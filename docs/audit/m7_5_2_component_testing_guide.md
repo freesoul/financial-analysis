@@ -275,3 +275,22 @@ makes bounded public HTTP requests only (no research/AI). Offline cache misses a
 `docs/audit/m7_5_4b_component_testing.md`/`.json` and `docs/audit/m7_5_4b_acceptance.md`; tests:
 `tests/analysis/test_m7_5_4b_*.py`.
 
+
+## Milestone 7.5.4B.1 — event understanding, financial intelligence and benchmark additions
+
+New targeted tests and offline builders (no network or AI unless explicitly `--live`):
+
+```bash
+scripts/run-tests.sh uv run python -m unittest \
+  tests.analysis.test_m7_5_4b_1_event_quality \
+  tests.analysis.test_m7_5_4b_1_runtime_integration
+python docs/audit/m7_5_4b_1_build_event_quality.py --evaluate-only
+python docs/audit/m7_5_4b_1_build_case_studies.py
+python docs/audit/m7_5_4b_1_build_portfolio_briefing.py
+python docs/audit/m7_5_4b_1_run_live_ai.py --dry-run
+```
+
+Key added component/safety checks: filing header/shell versus substantive event separation; primary verification for specific official issuer announcements; SEC filing-excerpt source identity; product-scope token hygiene (generic words never prove applicability); EIA supply disruption versus FRED price observation; easing final rule versus effective restriction; guidance issuance versus revision; corporate announcement magnitude/refinancing materiality guards; event body evidence carried into materiality; bounded analyst output cap (6000 tokens); independent numerical reconstruction of Case A engine inputs; evaluator artifact integrity.
+
+Component matrix and results: `docs/audit/m7_5_4b_1_component_testing.md`; acceptance:
+`docs/audit/m7_5_4b_1_acceptance.md` / `.json`. Live WP6 budget spent: EUR 0.075955 (7 calls incl. one bounded analyst retry), well below the EUR 3.00 cap with the EUR 0.50 reserve intact.

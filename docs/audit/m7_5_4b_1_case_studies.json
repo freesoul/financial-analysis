@@ -1,0 +1,2083 @@
+{
+  "schema": "m7_5_4b_1_case_studies_v1",
+  "milestone": "7.5.4B.1",
+  "work_packages": [
+    "WP11 Cases A-D",
+    "WP16 demonstrations (four case studies; shared event with opposing impacts; engine valuation; justified refusals; beneficiary investigation)"
+  ],
+  "generated_by": "docs/audit/m7_5_4b_1_build_case_studies.py",
+  "as_of": "2026-12-26",
+  "method": {
+    "network_calls": 0,
+    "ai_calls": 0,
+    "ai_cost_eur": 0.0,
+    "sources": "cached primary/ind bodies in .cache/invest/events/ + cached quick analyses (.cache/invest/dev/m736_groupA/) + frozen ADBE regression doc; production APIs run offline (online=False / INVEST_OFFLINE=1)",
+    "production_code_edited": false,
+    "tests_edited": false,
+    "private_portfolio_data_used": false,
+    "rounding": "Money in USDm unless stated; per-share USD. Engine outputs reproduced exactly from production functions; derived arithmetic labelled as such."
+  },
+  "evidence_register": {
+    "EV_EIA_STEO_05b20f3b": {
+      "cache_key": "05b20f3be27eb3c85f51fe716e577771442b93c54f94d09761795ed5438a457e",
+      "url": "https://www.eia.gov/outlooks/steo/report/global_oil.php",
+      "retrieved_at": "2026-12-26T18:22:38.236418Z",
+      "status": 200,
+      "content_type": "text/html; charset=UTF-8",
+      "sha256": "b69129f4ca4fe027d83f4cf5b820e5d16967ee0eac66491825c24cca6b5bb612",
+      "body_bytes": 66523,
+      "body_path": ".cache/invest/events/05b20f3be27eb3c85f51fe716e577771442b93c54f94d09761795ed5438a457e.body",
+      "evidence_id": "EV_EIA_STEO_05b20f3b",
+      "label": "EIA Short-Term Energy Outlook, Global oil markets page (official Dec 8, 2026 release)",
+      "retrieval": "cached_cache_only_no_network_in_this_run",
+      "key_facts": [
+        "Release Dec 8, 2026; forecast completed Dec 3, 2026; next release Jan 12, 2027.",
+        "Middle East production shut-ins averaged 3.2 mb/d in Nov 2026 (1.8 mb/d Oct; 10.9 mb/d peak in May); shut-ins essentially flat in Dec on constrained Hormuz flows.",
+        "Brent averaged $96/bbl in Nov ($28/b lower than Oct), pushed back above November average in first week of Dec; EIA expects ~$95/bbl in Dec, below $90 in 2Q27, ~$77/bbl avg in 4Q27.",
+        "Global inventories building >1.2 mb/d in 4Q26 after falling >2.0 mb/d avg over prior two quarters; 2026 consumption ~2.3 mb/d below 2025 (China + Middle East air-travel/economic reduction cited)."
+      ],
+      "quotes": [
+        "ed push Brent spot prices back above the November average during the first week of December. We estimate that crude oil production shut-ins increased in November. We assess that production shut-ins in the Middle East averaged 3.2 million barrels per day (b/d) in November, up from 1.8 million b/d in October but below the 10.9 million b/d peak in May. Shut-in volumes in our forecast remain essential",
+        "global oil inventories. However, oil prices have remained volatile, as attacks on oil infrastructure in the region and constrained oil flows through the Strait of Hormuz helped push Brent spot prices back above the November average during the first week of December. We estimate that crude oil production shut-ins increased in November. We assess that production shut-ins in the Middle East averaged",
+        "orts through the Strait of Hormuz. Despite the constraints on oil exports from the Middle East, we estimate that global oil inventories are building at a rate of more than 1.2 million b/d in the fourth quarter of 2026 (4Q26), after falling by an average of more than 2.0 million b/d over the previous two quarters. Although we forecast global inventories will build in the coming months, the risk of"
+      ]
+    },
+    "EV_FRED_BRENT_a31e904a": {
+      "cache_key": "a31e904a59de90b974be4f795af9d8e896904d257244fb1a60fc626558d049ee",
+      "url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DCOILBRENTEU&limit=100000&sort_order=asc&observation_start=2024-01-01&observation_end=2026-12-26",
+      "retrieved_at": "2026-12-26T18:22:28.235346Z",
+      "status": 200,
+      "content_type": "application/json; charset=UTF-8",
+      "sha256": "a7c6b5a673928cb386c52458708106c041f5c657757677cd71081b1d6960c6ec",
+      "body_bytes": 74808,
+      "body_path": ".cache/invest/events/a31e904a59de90b974be4f795af9d8e896904d257244fb1a60fc626558d049ee.body",
+      "evidence_id": "EV_FRED_BRENT_a31e904a",
+      "label": "FRED DCOILBRENTEU daily Brent observations 2024-01-01..2026-12-26 (long pull)",
+      "retrieval": "cached_cache_only_no_network_in_this_run",
+      "key_facts": [
+        "Daily DCOILBRENTEU 2024-01-01..2026-12-26 (755 non-missing obs extracted); latest 2026-12-22 = 93.05 USD/bbl."
+      ]
+    },
+    "EV_FRED_BRENT_ad58848e": {
+      "cache_key": "ad58848eb4282e29b321f8c868ff02cf6d08e0eedba2bbc16781a0efabf8e456",
+      "url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DCOILBRENTEU&limit=60&sort_order=desc&observation_end=2026-12-25",
+      "retrieved_at": "2026-12-26T17:02:57.111929Z",
+      "status": 200,
+      "content_type": "application/json; charset=UTF-8",
+      "sha256": "d4375c8b7df8c8182b76f6b528b08d7f983854375a51ae84726596f70a16b848",
+      "body_bytes": 6054,
+      "body_path": ".cache/invest/events/ad58848eb4282e29b321f8c868ff02cf6d08e0eedba2bbc16781a0efabf8e456.body",
+      "evidence_id": "EV_FRED_BRENT_ad58848e",
+      "label": "FRED DCOILBRENTEU recent daily Brent observations to 2026-12-25 (descending pull)",
+      "retrieval": "cached_cache_only_no_network_in_this_run",
+      "key_facts": [
+        "Recent descending pull to 2026-12-25; confirms 2026-12-22 = 93.05 USD/bbl; peak in pull 2026-10-02 = 135.51 USD/bbl."
+      ]
+    },
+    "EV_FEDREG_2026_25447_d5d3a53c": {
+      "cache_key": "d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5",
+      "url": "https://www.federalregister.gov/documents/full_text/text/2026/12/15/2026-25447.txt",
+      "retrieved_at": "2026-12-26T17:00:13.376245Z",
+      "status": 200,
+      "content_type": "text/plain",
+      "sha256": "192aa4f843b7eafbc4b363c48e5d6992a6c3bbc5db5aa822bf139d4e1e458663",
+      "body_bytes": 90688,
+      "body_path": ".cache/invest/events/d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5.body",
+      "evidence_id": "EV_FEDREG_2026_25447_d5d3a53c",
+      "label": "Federal Register full text, FR Doc. 2026-25447 (BIS interim final rule)",
+      "retrieval": "cached_cache_only_no_network_in_this_run",
+      "key_facts": [
+        "BIS interim final rule effective 2026-12-15; worldwide RS licensing (case-by-case) for helium refrigeration systems, Cryo-ECAD, ultra-stable resonator cavities, BSPD software/technology.",
+        "Four new ECCNs added, four revised; exceptions limited to GOV 740.11(b) and STA 740.20(c)(1) for Country Group A:5; comments due 2027-02-16."
+      ],
+      "quotes": [
+        "worldwide licensing requirement on certain critical quantum and semiconductor commodities, software, and technologies that are essential to U.S. national security--namely, large-scale helium refrigeration systems, cryogenic electronic computer design automation (Cryo-ECAD) software, ultra stable resonator cavities, and backside power delivery (BSPD) software and technology. To establish these controls, this interim final rule (IFR) adds four new Export Control Classification Numbers (ECCNs) to the Commerce Control List (CCL) and revises four existing ECCNs. This IFR amends the Export Administration Regulations (EAR) to ensure that the licensing requirements and policies are consistent with U",
+        "This rule is effective December 15, 2026. Comments must be received by BIS no later than February 16, 2027. ADDRESSES: Comments on this IFR may be submitted to the Federal rulemaking portal ( www.regulations.gov ). The regulations.gov ID for this rule is: BIS-2026-0265. Please refer to RIN 0694-AK17",
+        ". This license requirement is implemented through a new RS reason for control under paragraph Sec. 742.6(a)(15). Applications for the export, reexport, or transfer (in-country) of these items will be reviewed on a case-by-case basis under new paragraph Sec. 742.6(b)(16). An exclusion for deemed exports and deemed reexports (unless to persons whose most recent citizenship or permanent residency is a destination specified in Country Group D:1 or D:5) of ``technology'' classified under ECCNs 3E001"
+      ]
+    },
+    "EV_ADBE_EX99_53dc0cdf": {
+      "cache_key": "53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d",
+      "url": "https://www.sec.gov/Archives/edgar/data/796343/000079634326000177/adbeex991q426.htm",
+      "retrieved_at": "2026-12-26T18:22:06.739832Z",
+      "status": 200,
+      "content_type": "text/html",
+      "sha256": "ade388bb411d1945076d131c935241d7d1f5531cf4093605920d2fa342999290",
+      "body_bytes": 332837,
+      "body_path": ".cache/invest/events/53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d.body",
+      "evidence_id": "EV_ADBE_EX99_53dc0cdf",
+      "label": "Adobe Q4/FY2026 earnings exhibit adbeex991q426.htm (SEC Ex-99.1)",
+      "retrieval": "cached_cache_only_no_network_in_this_run",
+      "key_facts": [
+        "Q4 FY26 revenue $6.87b (+11% y/y total; subscription $6.65b +12%); FY26 revenue $26.64b (+12%); ARR exiting $28.10b (+9.5%); AI-first revenue >$450m (>3x).",
+        "FY27 guides: revenue $27.90-28.10b incl. ~$520m 53rd week; ending ARR ~+3%; creativity subscription relatively flat; OCF ~$11b; buybacks 34.2m shares FY26."
+      ],
+      "quotes": [
+        "ions website: http://www.adobe.com/ADBE . Fourth Quarter FY2026 Financial Highlights \u2022 Adobe achieved record revenue of $6.87 billion in its fourth quarter of FY2026, which represents 11% year-over-year growth, or 10% in constant currency. Diluted earnings per share was $4.80 on a GAAP basis and $6.38 on a non-GAAP basis. \u2022 Total Adobe Annualized Recurring Revenue (\u201cARR\u201d) exiting the quarter was $",
+        ", which represents 20% year-over-year growth, or 19% in constant currency. FY2026 Financial Highlights \u2022 Adobe achieved revenue of $26.64 billion in FY2026, which represents 12% year-over-year growth as reported or 11% in constant currency. Diluted earnings per share was $18.27 on a GAAP basis and $24.52 on a non-GAAP basis. \u2022 ARR exiting the year was $28.10 billion, representing 9.5% year-over-ye",
+        "rent macroeconomic conditions. FY2027 is a 53-week fiscal year, with the additional week occurring in Q1. We expect the additional week to contribute approximately $520 million to Q1 and full-year revenue compared to a typical 52-week fiscal year. The following table summarizes Adobe\u2019s first quarter FY2027 targets: Total revenue $7.30 billion to $7.35 billion Earnings per share 1 GAAP: $5.70 to $5",
+        "of ~20.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~365 million for FY2027. In addition, for FY2027, we expect ending ARR to grow approximately 3%, Creativity subscription revenue to be relatively flat year over year, Productivity subscription revenue to grow high single digits year over year and CXO subscription revenue to grow low double digits year over year. Additional Informat",
+        "FY26 With Record Revenue and Operating Cash Flow \u2022 Company exceeds FY26 revenue and EPS targets \u2022 FY26 AI-first revenue more than triples year over year to over $450 million SAN JOSE, Calif. \u2013 Dec. 9, 2026 \u2013 Adobe (Nasdaq:ADBE), the global technology leader that unleashes creativity, productivity and customer experiences through innovative tools and platforms, today reported financial results for"
+      ]
+    },
+    "EV_RHEINMETALL_b611986d": {
+      "cache_key": "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099",
+      "url": "https://www.rheinmetall.com/en/media/news-watch/news/2026/12/2026-12-17-major-order-for-rheinmetall-call-off-artillery-ammunition-under-a-framework-agreement",
+      "retrieved_at": "2026-12-26T18:22:39.564699Z",
+      "status": 200,
+      "content_type": "text/html; charset=utf-8",
+      "sha256": "e1f0b9ba597d29114b1ee78cc23dc7df55191eff45983bad4730be9d71ae52a4",
+      "body_bytes": 288393,
+      "body_path": ".cache/invest/events/b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099.body",
+      "evidence_id": "EV_RHEINMETALL_b611986d",
+      "label": "Rheinmetall press release 17/12/2026, artillery ammunition call-off",
+      "retrieval": "cached_cache_only_no_network_in_this_run",
+      "key_facts": [
+        "Bundeswehr call-off under framework agreement signed 20 June 2024: additional DM141 and DM151 projectiles and MTLS DM92 modular propellant charge systems.",
+        "Contract worth over EUR1 billion; delivery scheduled by end of 2029.",
+        "Order keeps Unterluss and Aschau plants operating at full capacity; primary purpose replenishing Bundeswehr/allied stockpiles.",
+        "By 2030 annual artillery ammunition production set to increase to up to 1.1 million rounds."
+      ],
+      "quotes": [
+        "Facts Bundeswehr has contracted Rheinmetall to supply artillery ammunition Call-off under a framework agreement; order worth over one billion euros; delivery by 2029 Rheinmetall is a leading manufacturer of artillery ammunition The Bundeswehr has awarded Rheinmetall a major contract to supply artillery ammunition. Under the framework agreement signed on 20 June 2024, the German Armed Forces order",
+        "ros. Delivery is scheduled by the end of 2029. The given order will keep the plants in Unterl\u00fc\u00df and Aschau operating at full capacity. The primary purpose of the order is to replenish stockpiles of the Bundeswehr and its allies. This latest order underscores Rheinmetall\u2019s role as a major supplier of ammunition to the Bundeswehr. Rheinmetall is one of the leading ammunition manufacturers in the Wes",
+        "rers in the Western world. By 2030, Rheinmetall\u2019s annual production of artillery ammunition is set to increase to up to 1.1 million rounds. Further Information Filter close Reset Show all Content Page Rheinmetall Waffe Munition GmbH About us / Rheinmetall Waffe Munition GmbH (RWM), based in Unterl\u00fc\u00df, is a leading supplier of weapon systems and ammunition for infantry, direct and indirect fire, as"
+      ]
+    },
+    "EV_LEONARDO_608b667a": {
+      "cache_key": "608b667aa638d9912ef7c6b7c85e74c659c4ce4a5ef5fd01284975db20be4e77",
+      "url": "https://www.leonardo.com/en/press-release-detail/-/detail/23-12-2026-intermarine-immsi-group-and-leonardo-addendum-signed-with-navarm-for-the-procurement-of-the-sixth-next-generation-coastal-minehunter-for-the-italian-navy",
+      "retrieved_at": "2026-12-26T18:23:04.890431Z",
+      "status": 200,
+      "content_type": "text/html;charset=UTF-8",
+      "sha256": "ab8f13d0ef2546c17cc52870292a7cb13f263941dbfaf4c37e67600c88a94e68",
+      "body_bytes": 495817,
+      "body_path": ".cache/invest/events/608b667aa638d9912ef7c6b7c85e74c659c4ce4a5ef5fd01284975db20be4e77.body",
+      "evidence_id": "EV_LEONARDO_608b667a",
+      "label": "Leonardo/Intermarine press release 23-12-2026, sixth next-generation minehunter addendum",
+      "retrieval": "cached_cache_only_no_network_in_this_run",
+      "key_facts": [
+        "RTI (Intermarine/IMMSI + Leonardo) signed Addendum with NAVARM for supply of the sixth Next-Generation Coastal Minehunter (CNG-C) for the Italian Navy.",
+        "Launched under July 2024 agreement: first five CNG-C vessels plus options for a further three units (5+3); sixth covers vessel, logistics support and essential equipment for full operational capability.",
+        "Contract value: undisclosed in the release (explicit gap).",
+        "2025 context figures stated in release boilerplate: new orders EUR23.8b, order backlog EUR46.6b, consolidated revenues EUR19.5b (book-to-bill ~1.22x; backlog ~2.39x 2025 revenue \u2014 arithmetic on issuer-stated figures, context only)."
+      ],
+      "quotes": [
+        "nsortium of Companies (RTI) formed by Intermarine (IMMSI industrial group \u2013 IMS.MI) and Leonardo (LDO.MI) announces the signing of the Addendum to the contract for the supply of the sixth Next-Generation Coastal Minehunter (CNG-C) for mine detection and clearance operations . The contract for the sixth Minehunter has been launched in accordance with the provisions of the agreement signed in July 2",
+        "the agreement signed in July 2024, which provided for the initial supply of the first five CNG-C vessels, together with options for the procurement of a further three units. It covers the supply of the additional vessel, together with the related logistics support and the completion of certain essential equipment required to ensure the vessel's full operational capability. * * * Intermarine Interm",
+        "fence Administrations, Institutions and businesses. Listed on the Milan Stock Exchange (LDO), in 2025 Leonardo recorded new orders worth \u20ac23.8 billion, an order backlog of \u20ac46.6 billion and consolidated revenues of \u20ac19.5 billion. Included in the MIB ESG Index, the company has also been part of the Dow Jones Sustainability Indices (DJSI) since 2010. Joint press release Asset Publisher 18.12.2026 -"
+      ]
+    },
+    "EV_EU_EDIP_ca1feb50": {
+      "cache_key": "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b",
+      "url": "https://defence-industry-space.ec.europa.eu/commission-allocates-eur612-million-boost-europes-common-procurement-under-european-defence-industry-2026-12-21_en",
+      "retrieved_at": "2026-12-26T18:22:38.337883Z",
+      "status": 200,
+      "content_type": "text/html; charset=utf-8",
+      "sha256": "bedf87c002930287febb330def172e7a8100d9b603c90178d933ce99db846ffb",
+      "body_bytes": 96308,
+      "body_path": ".cache/invest/events/ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b.body",
+      "evidence_id": "EV_EU_EDIP_ca1feb50",
+      "label": "European Commission news article 21 December 2026, EDIP Common Procurement Action grants",
+      "retrieval": "cached_cache_only_no_network_in_this_run",
+      "key_facts": [
+        "EUR61.2m (EUR61,175,000) grants allocated to first five EDIP Common Procurement Action projects; selected proposals submitted by 16 Member States and Norway plus OCCAR; first call closed 13 Oct 2026.",
+        "81% supports procurement of ammunition, missiles and other explosive weapons; remainder counter-drone systems.",
+        "Projects expected to leverage at least EUR11.22b in common procurement (missiles, counter-drone systems, torpedoes, naval mines) \u2014 expected procurement, not EU spend and not named-company revenue.",
+        "Support is grants based on financing not linked to costs, paid after predefined milestones. Second EDIP CPA call (EUR150m) open until 16 Feb 2027."
+      ],
+      "quotes": [
+        "Commission allocates \u20ac61.2 million to boost Europe's Common Procurement under the European Defence Industry Programme - European Commission Skip to main content en Select your language Close bg \u0431\u044a\u043b\u0433\u0430\u0440\u0441\u043a\u0438 es espa\u00f1ol cs \u010de\u0161tina da dansk de Deutsch et eesti el \u03b5\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac en English fr fran\u00e7ais g",
+        "iles and other explosive weapons and the rest will be allocated for counter-drone systems. The projects are expected to leverage at least \u20ac11.22 billion in common procurement of defence products: missiles, counter drone systems, torpedoes and naval mines. The EU financial support will take the form of grants based on financing not linked to costs. Payments will be made following the achievement of",
+        "siles, counter drone systems, torpedoes and naval mines. The EU financial support will take the form of grants based on financing not linked to costs. Payments will be made following the achievement of predefined milestones. A second EDIP CPA call for proposals, with a dedicated budget of \u20ac150 million, remains open until 16 February 2027. It covers three priority areas: air and missile defence sys"
+      ]
+    },
+    "EV_BAE_BLOCKED_4001ded6": {
+      "cache_key": "4001ded6e526b3eb6577d30a886b66297ea5d975d0c687fc05e952998e67b1d6",
+      "url": "https://www.baesystems.com/en/article/five-nation-landmark-agreement-worth-6b-for-new-cv90-combat-vehicles?view=full",
+      "retrieved_at": "2026-12-26T18:22:38.816255Z",
+      "status": 200,
+      "content_type": "text/html",
+      "sha256": "4039fb986d6d09c5c33b8a779240d84019c63b9f2eb0cd9376305a8b35a808f7",
+      "body_bytes": 924,
+      "body_path": ".cache/invest/events/4001ded6e526b3eb6577d30a886b66297ea5d975d0c687fc05e952998e67b1d6.body",
+      "evidence_id": "EV_BAE_BLOCKED_4001ded6",
+      "label": "BAE Systems press-release URL fetch result (blocked; insufficient)",
+      "retrieval": "cached_cache_only_no_network_in_this_run",
+      "key_facts": [
+        "Cached body is 924 bytes and contains only an Incapsula block page ('Request unsuccessful'); no substantive BAE press-release text was acquired. Contents are NOT used."
+      ]
+    },
+    "EV_ANALYSIS_XOM": {
+      "evidence_id": "EV_ANALYSIS_XOM",
+      "label": "Cached quick analysis xom_quick.json (results[0] used; as_of 2026-12-20)",
+      "path": ".cache/invest/dev/m736_groupA/xom_quick.json",
+      "bytes": 3712984,
+      "retrieval": "cached_cache_only_no_network_in_this_run"
+    },
+    "EV_ANALYSIS_DAL": {
+      "evidence_id": "EV_ANALYSIS_DAL",
+      "label": "Cached quick analysis dal_quick.json (results[0] used; as_of 2026-12-20)",
+      "path": ".cache/invest/dev/m736_groupA/dal_quick.json",
+      "bytes": 2888745,
+      "retrieval": "cached_cache_only_no_network_in_this_run"
+    },
+    "EV_ANALYSIS_ASML": {
+      "evidence_id": "EV_ANALYSIS_ASML",
+      "label": "Cached quick analysis asml_quick.json (results[0] used; as_of 2026-12-20)",
+      "path": ".cache/invest/dev/m736_groupA/asml_quick.json",
+      "bytes": 2987848,
+      "retrieval": "cached_cache_only_no_network_in_this_run"
+    },
+    "EV_ANALYSIS_ADBE_FROZEN": {
+      "evidence_id": "EV_ANALYSIS_ADBE_FROZEN",
+      "label": "Frozen ADBE regression analysis docs/audit/m7_3_6_1_regression_ADBE.json (results[0])",
+      "path": "docs/audit/m7_3_6_1_regression_ADBE.json",
+      "bytes": 5403714,
+      "retrieval": "cached_cache_only_no_network_in_this_run"
+    }
+  },
+  "cases": {
+    "A": {
+      "case_id": "A_oil_supply_disruption_xom_dal",
+      "title": "Case A \u2014 Oil-supply disruption: ExxonMobil (XOM) vs Delta (DAL)",
+      "event_vs_observation_vs_scenario": {
+        "event_occurrence_established": {
+          "statement": "A Middle East supply-side disruption occurred/documented: EIA (official, release Dec 8, 2026; forecast completed Dec 3, 2026) estimates crude production shut-ins averaged 3.2 mb/d in November 2026 (up from 1.8 mb/d in October, below a 10.9 mb/d peak in May), attacks on oil infrastructure and constrained Strait of Hormuz flows (limited tanker availability, ship-to-ship transfers, bypass routes) kept exports constrained into December.",
+          "quotes": [
+            "ed push Brent spot prices back above the November average during the first week of December. We estimate that crude oil production shut-ins increased in November. We assess that production shut-ins in the Middle East averaged 3.2 million barrels per day (b/d) in November, up from 1.8 million b/d in October but below the 10.9 million b/d peak in May. Shut-in volumes in our forecast remain essential",
+            "global oil inventories. However, oil prices have remained volatile, as attacks on oil infrastructure in the region and constrained oil flows through the Strait of Hormuz helped push Brent spot prices back above the November average during the first week of December. We estimate that crude oil production shut-ins increased in November. We assess that production shut-ins in the Middle East averaged",
+            "orts through the Strait of Hormuz. Despite the constraints on oil exports from the Middle East, we estimate that global oil inventories are building at a rate of more than 1.2 million b/d in the fourth quarter of 2026 (4Q26), after falling by an average of more than 2.0 million b/d over the previous two quarters. Although we forecast global inventories will build in the coming months, the risk of"
+          ],
+          "evidence_ids": [
+            "EV_EIA_STEO_05b20f3b"
+          ]
+        },
+        "commodity_price_observation": {
+          "statement": "FRED DCOILBRENTEU is a daily Brent spot observation series only. Latest print in both cached pulls: 2026-12-22 = 93.05 USD/bbl. The observation establishes the price level on that date; by itself it establishes neither the disruption nor its cause, and no causal attribution of the Dec 22 print to the disruption is made here.",
+          "latest_date": "2026-12-22",
+          "latest_value_usd_per_bbl": 93.05,
+          "selected_observations_usd_per_bbl": {
+            "2026-10-02": 135.51,
+            "2026-10-30": 120.15,
+            "2026-11-30": 99.13,
+            "2026-12-01": 98.28,
+            "2026-12-08": 101.36,
+            "2026-12-22": 93.05
+          },
+          "peak_date_in_recent_pull": "2026-10-02",
+          "peak_value_usd_per_bbl_in_recent_pull": 135.51,
+          "evidence_ids": [
+            "EV_FRED_BRENT_a31e904a",
+            "EV_FRED_BRENT_ad58848e"
+          ]
+        },
+        "eia_price_path_forecast_not_scenario_input": "EIA forecasts Brent ~$95/bbl in December 2026, below $90/bbl in 2Q27 and ~$77/bbl average in 4Q27 as inventories build (+1.2 mb/d in 4Q26 after >2.0 mb/d draws in the prior two quarters) and Middle East (ex-Iran) production returns to pre-conflict averages by end-2Q27; Iran exports stay constrained. This is EIA's forecast path. The +/- scenario deltas below are analyst-chosen conditionals layered on the observed 93.05 baseline \u2014 they are NOT EIA forecasts and carry no probability.",
+        "duration_evidence": "No intrinsic duration is assigned. EIA's conditional path implies normalization through 2027 (workarounds, UAE pipeline capacity expected online in 2027, inventory rebuild), while warning Hormuz flows 'will likely remain susceptible to disruption'. Persistence/reversal are monitored via shut-ins, tanker/transit flows, inventories and Brent level vs the 67.862 regime threshold."
+      },
+      "shared_mechanism": "One shared Brent factor, two different company channels: XOM upstream earnings rise with Brent (disclosed after-tax sensitivity); DAL fuel expense rises with the effective jet-fuel price, which moves with Brent via the empirical refinery pass-through (NOT one-for-one per barrel). Brent beta and jet-fuel beta are kept distinct throughout.",
+      "xom_disclosed_sensitivity_verified": {
+        "benchmark": "Brent",
+        "factor_unit": "USD_per_bbl",
+        "sensitivity_per_unit_m_usd": 700.0,
+        "sensitivity_units": "million_USD_per_USD_per_bbl",
+        "tax_basis": "after_tax",
+        "financial_metric": "after_tax_earnings",
+        "scope": "Upstream consolidated plus equity company",
+        "exclusions": "the impact of derivatives",
+        "period_year": 2026,
+        "approximate_language": true,
+        "evidence_id_in_filing": "DISCLOSED_SENS_xom_0",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/34088/000003408826000045/xom-20251231.htm",
+        "quote": "For the year 2026, a $1 per barrel change in the Brent price would have an approximately $700 million annual after-tax effect on Upstream consolidated plus equity company earnings, excluding the impact of derivatives",
+        "derived": "+$5/bbl => +$3,500m after-tax upstream earnings (annual, before timing); -$10/bbl => -$7,000m. Scope is upstream consolidated + equity company only, excludes derivatives; it is NOT consolidated profit or FCFF without the explicit bridge recorded by the activation (after_tax_income line, engine applies without second tax; no incremental D&A/capex/WC assumed \u2014 disclosed assumption, see limitations)."
+      },
+      "dal_fuel_channel_verified": {
+        "cached_edge_dependency_id": "effective_fuel_price_expense",
+        "cached_edge_mechanism": "At fixed fuel consumption, a change in Delta's effective price per gallon changes aircraft fuel expense.",
+        "sensitivity_per_quarter_usd_m_per_usd_per_gallon": 1067.25,
+        "derived_annual_sensitivity_usd_m_per_usd_per_gallon": 4269.0,
+        "derived_annual_consumption_gallons_m": 4269.0,
+        "note": "4,269m gallons/year / 4 quarters = 1,067.25 USDm per USD/gallon per quarter at fixed consumption. The production activation multiplies the quarterly edge by 4 for a sustained annual effect. Without an empirical Brent->effective-jet-fuel translation the production function refuses to quantify (see guard below) \u2014 a barrel of Brent is never assumed to become a barrel/gallon of jet fuel 1:1.",
+        "fuel_price_translation_high_regime": {
+          "delta_fuel_usd_per_gallon_per_brent_usd_per_bbl": 0.04027126744129782,
+          "estimation_method": "C_regression_derived_relationship",
+          "evidence_ids": [
+            "RES_FRED_DCOILBRENTEU_c41271d7",
+            "RES_FRED_DJFUELUSGULF_c9b5d232",
+            "RES_SEC_DAL_10K_2026-02-11_0_c3081f3c"
+          ],
+          "evidence_quote": "Selected lag 0; regime slopes: independent_level < 67.862 -> 0.0258924 $/gal per $/bbl; >= 67.862 -> 0.0402713 $/gal per $/bbl; substituted formula slope*42 gives 1.6914 jet USD/bbl per Brent USD/bbl in the high regime.",
+          "regression": {
+            "edge_id": "brent_to_jet_price",
+            "cause_id": "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+            "effect_id": "jet_fuel.price.global.jet_a1.usd_per_bbl.usd.all_in.quarterly",
+            "method": "C_empirical_historical_relationship",
+            "sample_size_differences": 43,
+            "coverage": [
+              "2015-06-30",
+              "2025-12-31"
+            ],
+            "frequency": "quarterly",
+            "transform": "differences",
+            "selected_lag": 0,
+            "selected_beta_usd_per_gallon_per_usd_per_bbl": 0.04027126744129782,
+            "full_sample_beta_usd_per_gallon_per_usd_per_bbl": 0.03232070326476416,
+            "r2_lag0": 0.7120016788825003,
+            "regime_threshold_usd_per_bbl": 67.862,
+            "slope_low_usd_per_gallon_per_usd_per_bbl": 0.025892401754486,
+            "slope_high_usd_per_gallon_per_usd_per_bbl": 0.04027126744129782,
+            "jet_usd_per_bbl_per_brent_usd_per_bbl_high": 1.6913932325345082,
+            "jet_usd_per_bbl_per_brent_usd_per_bbl_low": 1.087480873688412,
+            "gallons_per_barrel_declared_constant": 42.0,
+            "causal_status": "not_established_by_statistics; used_for_scenario_calibration_only",
+            "limitations": [
+              "Observational relationship; causality is not established by statistics alone.",
+              "Structural breaks and changing business/market mix can alter the relationship.",
+              "Sample period, frequency, lag selection and adjustments affect the estimate.",
+              "Out-of-sample performance and subsample stability limit confidence; published range reflects instability.",
+              "Seasonality diagnostic is limited by the selected aggregation frequency (quarterly data resolves only quarter-end months).",
+              "U.S. Gulf Coast kerosene-type jet fuel is a proxy for the global jet A1 factor, not Delta's delivered all-in fuel cost.",
+              "The price-to-price slope is not divided by four. Run the tests before using this edge.",
+              "When chaining Brent through jet fuel to Delta, do not also add a separate direct Brent-to-fuel expense effect or count the same jet-price shock twice."
+            ]
+          },
+          "limitations": [
+            "Observational (differences) regression, not a causal estimate; refining/crack-spread mechanism is the causal story, statistics only calibrate magnitude.",
+            "High/low regime split at Brent 67.862 USD/bbl is data-driven and may reflect structural breaks/mix; baseline Brent 93.05 places scenarios in the high regime unless price falls below threshold.",
+            "Translation is Gulf Coast jet fuel vs Brent; Delta's all-in effective price also reflects basis, taxes, refinery (Monroe) economics, hedging and consumption response, none modelled here."
+          ]
+        },
+        "fuel_price_translation_low_regime_sensitivity": {
+          "delta_fuel_usd_per_gallon_per_brent_usd_per_bbl": 0.025892401754486,
+          "estimation_method": "C_regression_derived_relationship",
+          "evidence_ids": [
+            "RES_FRED_DCOILBRENTEU_c41271d7",
+            "RES_FRED_DJFUELUSGULF_c9b5d232",
+            "RES_SEC_DAL_10K_2026-02-11_0_c3081f3c"
+          ],
+          "evidence_quote": "Low-regime sensitivity only (independent_level < 67.862 USD/bbl); shown as a sensitivity, not the main case.",
+          "regression": {
+            "edge_id": "brent_to_jet_price",
+            "cause_id": "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+            "effect_id": "jet_fuel.price.global.jet_a1.usd_per_bbl.usd.all_in.quarterly",
+            "method": "C_empirical_historical_relationship",
+            "sample_size_differences": 43,
+            "coverage": [
+              "2015-06-30",
+              "2025-12-31"
+            ],
+            "frequency": "quarterly",
+            "transform": "differences",
+            "selected_lag": 0,
+            "selected_beta_usd_per_gallon_per_usd_per_bbl": 0.04027126744129782,
+            "full_sample_beta_usd_per_gallon_per_usd_per_bbl": 0.03232070326476416,
+            "r2_lag0": 0.7120016788825003,
+            "regime_threshold_usd_per_bbl": 67.862,
+            "slope_low_usd_per_gallon_per_usd_per_bbl": 0.025892401754486,
+            "slope_high_usd_per_gallon_per_usd_per_bbl": 0.04027126744129782,
+            "jet_usd_per_bbl_per_brent_usd_per_bbl_high": 1.6913932325345082,
+            "jet_usd_per_bbl_per_brent_usd_per_bbl_low": 1.087480873688412,
+            "gallons_per_barrel_declared_constant": 42.0,
+            "causal_status": "not_established_by_statistics; used_for_scenario_calibration_only",
+            "limitations": [
+              "Observational relationship; causality is not established by statistics alone.",
+              "Structural breaks and changing business/market mix can alter the relationship.",
+              "Sample period, frequency, lag selection and adjustments affect the estimate.",
+              "Out-of-sample performance and subsample stability limit confidence; published range reflects instability.",
+              "Seasonality diagnostic is limited by the selected aggregation frequency (quarterly data resolves only quarter-end months).",
+              "U.S. Gulf Coast kerosene-type jet fuel is a proxy for the global jet A1 factor, not Delta's delivered all-in fuel cost.",
+              "The price-to-price slope is not divided by four. Run the tests before using this edge.",
+              "When chaining Brent through jet fuel to Delta, do not also add a separate direct Brent-to-fuel expense effect or count the same jet-price shock twice."
+            ]
+          },
+          "limitations": [
+            "Observational (differences) regression, not a causal estimate; refining/crack-spread mechanism is the causal story, statistics only calibrate magnitude.",
+            "High/low regime split at Brent 67.862 USD/bbl is data-driven and may reflect structural breaks/mix; baseline Brent 93.05 places scenarios in the high regime unless price falls below threshold.",
+            "Translation is Gulf Coast jet fuel vs Brent; Delta's all-in effective price also reflects basis, taxes, refinery (Monroe) economics, hedging and consumption response, none modelled here."
+          ]
+        }
+      },
+      "dal_no_translation_guard": {
+        "activations": [],
+        "missing_bridges": [
+          {
+            "dependency_id": "effective_fuel_price_expense",
+            "missing": "verified_relationship_between_brent_shock_and_effective_jet_fuel_price",
+            "detail": "Existing Delta dependency measures fuel expense per USD/gallon of effective aircraft fuel price; a Brent shock cannot be assumed to translate one-for-one into jet fuel. Supply an empirical or explicitly ranged fuel-price translation to quantify this channel.",
+            "supported_dependency": {
+              "financial_line": "operating_expense",
+              "sensitivity_per_usd_per_gallon_m": 4269.0,
+              "basis": "At fixed fuel consumption, a change in Delta's effective price per gallon changes aircraft fuel expense.",
+              "source": null,
+              "evidence_ids": null,
+              "cautions": [
+                "Annual consumption is evenly allocated across quarters; actual volume and seasonality vary.",
+                "Excludes changes in consumption, taxes, refinery economics and other offsets; it is not a net consolidated fuel-price sensitivity."
+              ]
+            }
+          }
+        ],
+        "interpretation": "Production guard works: with no verified translation, DAL Brent exposure is reported as a missing bridge, not quantified."
+      },
+      "dal_low_regime_sensitivity": {
+        "activation": {
+          "financial_line": "operating_expense",
+          "kind": "native_dependency_with_empirical_fuel_translation",
+          "method": "C_regression_derived_relationship",
+          "source": "existing_dependencies",
+          "dependency_id": "effective_fuel_price_expense",
+          "mechanism": "At fixed fuel consumption, a change in Delta's effective price per gallon changes aircraft fuel expense.",
+          "brent_delta_usd_per_bbl": 5.0,
+          "fuel_price_beta_usd_per_gallon_per_usd_per_bbl": 0.025892401754486,
+          "fuel_delta_usd_per_gallon": 0.12946200877243,
+          "sensitivity_per_quarter_usd_per_gallon_m": 1067.25,
+          "annual_sensitivity_usd_per_gallon_m": 4269.0,
+          "annual_effect_m": 552.6733154495037,
+          "path_m": [
+            552.673315,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "evidence": [
+            "RES_FRED_DCOILBRENTEU_c41271d7",
+            "RES_FRED_DJFUELUSGULF_c9b5d232",
+            "RES_SEC_DAL_10K_2026-02-11_0_c3081f3c"
+          ],
+          "evidence_quote": "Low-regime sensitivity only (independent_level < 67.862 USD/bbl); shown as a sensitivity, not the main case.",
+          "regression": {
+            "edge_id": "brent_to_jet_price",
+            "cause_id": "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+            "effect_id": "jet_fuel.price.global.jet_a1.usd_per_bbl.usd.all_in.quarterly",
+            "method": "C_empirical_historical_relationship",
+            "sample_size_differences": 43,
+            "coverage": [
+              "2015-06-30",
+              "2025-12-31"
+            ],
+            "frequency": "quarterly",
+            "transform": "differences",
+            "selected_lag": 0,
+            "selected_beta_usd_per_gallon_per_usd_per_bbl": 0.04027126744129782,
+            "full_sample_beta_usd_per_gallon_per_usd_per_bbl": 0.03232070326476416,
+            "r2_lag0": 0.7120016788825003,
+            "regime_threshold_usd_per_bbl": 67.862,
+            "slope_low_usd_per_gallon_per_usd_per_bbl": 0.025892401754486,
+            "slope_high_usd_per_gallon_per_usd_per_bbl": 0.04027126744129782,
+            "jet_usd_per_bbl_per_brent_usd_per_bbl_high": 1.6913932325345082,
+            "jet_usd_per_bbl_per_brent_usd_per_bbl_low": 1.087480873688412,
+            "gallons_per_barrel_declared_constant": 42.0,
+            "causal_status": "not_established_by_statistics; used_for_scenario_calibration_only",
+            "limitations": [
+              "Observational relationship; causality is not established by statistics alone.",
+              "Structural breaks and changing business/market mix can alter the relationship.",
+              "Sample period, frequency, lag selection and adjustments affect the estimate.",
+              "Out-of-sample performance and subsample stability limit confidence; published range reflects instability.",
+              "Seasonality diagnostic is limited by the selected aggregation frequency (quarterly data resolves only quarter-end months).",
+              "U.S. Gulf Coast kerosene-type jet fuel is a proxy for the global jet A1 factor, not Delta's delivered all-in fuel cost.",
+              "The price-to-price slope is not divided by four. Run the tests before using this edge.",
+              "When chaining Brent through jet fuel to Delta, do not also add a separate direct Brent-to-fuel expense effect or count the same jet-price shock twice."
+            ]
+          },
+          "limitations": [
+            "Observational (differences) regression, not a causal estimate; refining/crack-spread mechanism is the causal story, statistics only calibrate magnitude.",
+            "High/low regime split at Brent 67.862 USD/bbl is data-driven and may reflect structural breaks/mix; baseline Brent 93.05 places scenarios in the high regime unless price falls below threshold.",
+            "Translation is Gulf Coast jet fuel vs Brent; Delta's all-in effective price also reflects basis, taxes, refinery (Monroe) economics, hedging and consumption response, none modelled here."
+          ],
+          "bridge_to_fcff": {
+            "status": "pre_tax_cost_to_ebit_fcff",
+            "assumption": "operating expense adjustment flows through pre-tax operating income at the engine cash tax rate; no volume or capacity response modelled"
+          },
+          "company_id": "DAL",
+          "currency": "USD",
+          "unit_scale": "USD_m"
+        },
+        "adjustments_by_line_usd_m": {
+          "operating_expense": [
+            552.673315,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "interpretation": "Low-regime slope (0.0258924 $/gal per $/bbl) shown only as sensitivity; main case uses high regime because baseline Brent 93.05 > 67.862 threshold."
+      },
+      "companies": {
+        "XOM": {
+          "cached_analysis": ".cache/invest/dev/m736_groupA/xom_quick.json",
+          "baseline": {
+            "base_value_per_share_usd": 121.15942818301052,
+            "currency": "USD",
+            "unit": "USD_m",
+            "shares_m": 4166.763453,
+            "market_price": 154.30999755859375,
+            "wacc": 0.07165366658078637,
+            "valuation_status": "conditional_on_unresolved_claims",
+            "unresolved_claims": [
+              "short_term_investments",
+              "preferred_stock"
+            ]
+          },
+          "scenarios": [
+            {
+              "scenario_name": "short_lived_up5_12m",
+              "label": "Short-lived +$5/bbl for 12 months, then back to baseline (terminal unchanged)",
+              "assumption_origin": "analyst-chosen conditional scenario (NOT an EIA forecast)",
+              "brent_delta_usd_per_bbl": 5.0,
+              "brent_scenario_level_usd_per_bbl": 98.05,
+              "duration_months": 12,
+              "structural_terminal_change": false,
+              "activation_status": "activated",
+              "activation": {
+                "financial_line": "after_tax_income",
+                "kind": "disclosed_sensitivity",
+                "method": "A_disclosed_company_sensitivity",
+                "source": "existing_disclosed_sensitivities",
+                "benchmark": "Brent",
+                "factor_delta": 5.0,
+                "factor_unit": "USD_per_bbl",
+                "sensitivity_per_unit_m": 700.0,
+                "sensitivity_units": "million_USD_per_USD_per_bbl",
+                "tax_basis": "after_tax",
+                "financial_metric": "after_tax_earnings",
+                "scope": "Upstream consolidated plus equity company",
+                "exclusions": "the impact of derivatives",
+                "quote": "For the year 2026, a $1 per barrel change in the Brent price would have an approximately $700 million annual after-tax effect on Upstream consolidated plus equity company earnings, excluding the impact of derivatives",
+                "evidence_id": "DISCLOSED_SENS_xom_0",
+                "source_url": "https://www.sec.gov/Archives/edgar/data/34088/000003408826000045/xom-20251231.htm",
+                "company_id": "XOM",
+                "currency": "USD",
+                "unit_scale": "USD_m",
+                "annual_effect_m": 3500.0,
+                "path_m": [
+                  3500.0,
+                  0.0,
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "bridge_to_fcff": {
+                  "status": "explicit_assumption_required",
+                  "assumption": "after_tax_earnings_sensitivity_used_directly_as_after_tax_income_adjustment; engine applies line without second tax; assumption: no incremental D&A, capex or working-capital effect from the price move (explicitly disclosed, not hidden)",
+                  "not_automatic_operating_profit": true
+                },
+                "limitations": [
+                  "Filing labels the sensitivity approximate; no explicit low/high range is disclosed.",
+                  "Disclosed scope: Upstream consolidated plus equity company; not necessarily the consolidated company total.",
+                  "Excludes: the impact of derivatives; taxes/government take, price lags, volumes, derivatives and hedging may alter realized outcomes."
+                ],
+                "approximate_language": true
+              },
+              "adjustments_by_line_usd_m": {
+                "after_tax_income": [
+                  3500.0,
+                  0.0,
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "missing_bridges": [],
+              "refused": [],
+              "valuation_status": "completed",
+              "valuation_reasons": null,
+              "original_intrinsic_value": {
+                "value_per_share": 121.15942818301052,
+                "enterprise_value": 538701.6773393464,
+                "equity_value": 504842.6773393464,
+                "frozen_value_per_share": 121.15942818301052,
+                "frozen_enterprise_value": 538701.6773393464,
+                "frozen_equity_value": 504842.6773393464,
+                "currency": "USD",
+                "unit": "USD_m",
+                "shares": 4166.763453,
+                "market_price": 154.30999755859375,
+                "valuation_date": "not_recorded_in_frozen_input"
+              },
+              "adjusted_intrinsic_value": {
+                "value_per_share": 121.94324530091251,
+                "enterprise_value": 541967.6578600561,
+                "equity_value": 508108.65786005615,
+                "currency": "USD",
+                "unit": "USD_m"
+              },
+              "intrinsic_value_change": {
+                "value_per_share": 0.783817,
+                "enterprise_value": 3265.980521,
+                "equity_value": 3265.980521,
+                "percentage_of_original_intrinsic_value": 0.006469
+              },
+              "terminal_value_treatment": {
+                "basis": "frozen_base_terminal_held_constant",
+                "base_terminal_fcff": 26143.110452020217,
+                "adjusted_terminal_fcff": 26143.110452020217,
+                "temporary_event_does_not_alter_terminal_value": true
+              }
+            },
+            {
+              "scenario_name": "persistent_up5_5y_terminal_unchanged",
+              "label": "Persistent +$5/bbl across the 5-year forecast horizon; terminal value held at frozen base",
+              "assumption_origin": "analyst-chosen conditional scenario (NOT an EIA forecast)",
+              "brent_delta_usd_per_bbl": 5.0,
+              "brent_scenario_level_usd_per_bbl": 98.05,
+              "duration_months": null,
+              "structural_terminal_change": false,
+              "activation_status": "activated",
+              "activation": {
+                "financial_line": "after_tax_income",
+                "kind": "disclosed_sensitivity",
+                "method": "A_disclosed_company_sensitivity",
+                "source": "existing_disclosed_sensitivities",
+                "benchmark": "Brent",
+                "factor_delta": 5.0,
+                "factor_unit": "USD_per_bbl",
+                "sensitivity_per_unit_m": 700.0,
+                "sensitivity_units": "million_USD_per_USD_per_bbl",
+                "tax_basis": "after_tax",
+                "financial_metric": "after_tax_earnings",
+                "scope": "Upstream consolidated plus equity company",
+                "exclusions": "the impact of derivatives",
+                "quote": "For the year 2026, a $1 per barrel change in the Brent price would have an approximately $700 million annual after-tax effect on Upstream consolidated plus equity company earnings, excluding the impact of derivatives",
+                "evidence_id": "DISCLOSED_SENS_xom_0",
+                "source_url": "https://www.sec.gov/Archives/edgar/data/34088/000003408826000045/xom-20251231.htm",
+                "company_id": "XOM",
+                "currency": "USD",
+                "unit_scale": "USD_m",
+                "annual_effect_m": 3500.0,
+                "path_m": [
+                  3500.0,
+                  3500.0,
+                  3500.0,
+                  3500.0,
+                  3500.0
+                ],
+                "bridge_to_fcff": {
+                  "status": "explicit_assumption_required",
+                  "assumption": "after_tax_earnings_sensitivity_used_directly_as_after_tax_income_adjustment; engine applies line without second tax; assumption: no incremental D&A, capex or working-capital effect from the price move (explicitly disclosed, not hidden)",
+                  "not_automatic_operating_profit": true
+                },
+                "limitations": [
+                  "Filing labels the sensitivity approximate; no explicit low/high range is disclosed.",
+                  "Disclosed scope: Upstream consolidated plus equity company; not necessarily the consolidated company total.",
+                  "Excludes: the impact of derivatives; taxes/government take, price lags, volumes, derivatives and hedging may alter realized outcomes."
+                ],
+                "approximate_language": true
+              },
+              "adjustments_by_line_usd_m": {
+                "after_tax_income": [
+                  3500.0,
+                  3500.0,
+                  3500.0,
+                  3500.0,
+                  3500.0
+                ]
+              },
+              "missing_bridges": [],
+              "refused": [],
+              "valuation_status": "completed",
+              "valuation_reasons": null,
+              "original_intrinsic_value": {
+                "value_per_share": 121.15942818301052,
+                "enterprise_value": 538701.6773393464,
+                "equity_value": 504842.6773393464,
+                "frozen_value_per_share": 121.15942818301052,
+                "frozen_enterprise_value": 538701.6773393464,
+                "frozen_equity_value": 504842.6773393464,
+                "currency": "USD",
+                "unit": "USD_m",
+                "shares": 4166.763453,
+                "market_price": 154.30999755859375,
+                "valuation_date": "not_recorded_in_frozen_input"
+              },
+              "adjusted_intrinsic_value": {
+                "value_per_share": 124.58831809852106,
+                "enterprise_value": 552989.050523656,
+                "equity_value": 519130.05052365595,
+                "currency": "USD",
+                "unit": "USD_m"
+              },
+              "intrinsic_value_change": {
+                "value_per_share": 3.42889,
+                "enterprise_value": 14287.373184,
+                "equity_value": 14287.373184,
+                "percentage_of_original_intrinsic_value": 0.028301
+              },
+              "terminal_value_treatment": {
+                "basis": "frozen_base_terminal_held_constant",
+                "base_terminal_fcff": 26143.110452020217,
+                "adjusted_terminal_fcff": 26143.110452020217,
+                "temporary_event_does_not_alter_terminal_value": true
+              }
+            },
+            {
+              "scenario_name": "normalization_down10_12m",
+              "label": "Normalization -$10/bbl for 12 months, then back to baseline (terminal unchanged)",
+              "assumption_origin": "analyst-chosen conditional scenario (NOT an EIA forecast)",
+              "brent_delta_usd_per_bbl": -10.0,
+              "brent_scenario_level_usd_per_bbl": 83.05,
+              "duration_months": 12,
+              "structural_terminal_change": false,
+              "activation_status": "activated",
+              "activation": {
+                "financial_line": "after_tax_income",
+                "kind": "disclosed_sensitivity",
+                "method": "A_disclosed_company_sensitivity",
+                "source": "existing_disclosed_sensitivities",
+                "benchmark": "Brent",
+                "factor_delta": -10.0,
+                "factor_unit": "USD_per_bbl",
+                "sensitivity_per_unit_m": 700.0,
+                "sensitivity_units": "million_USD_per_USD_per_bbl",
+                "tax_basis": "after_tax",
+                "financial_metric": "after_tax_earnings",
+                "scope": "Upstream consolidated plus equity company",
+                "exclusions": "the impact of derivatives",
+                "quote": "For the year 2026, a $1 per barrel change in the Brent price would have an approximately $700 million annual after-tax effect on Upstream consolidated plus equity company earnings, excluding the impact of derivatives",
+                "evidence_id": "DISCLOSED_SENS_xom_0",
+                "source_url": "https://www.sec.gov/Archives/edgar/data/34088/000003408826000045/xom-20251231.htm",
+                "company_id": "XOM",
+                "currency": "USD",
+                "unit_scale": "USD_m",
+                "annual_effect_m": -7000.0,
+                "path_m": [
+                  -7000.0,
+                  -0.0,
+                  -0.0,
+                  -0.0,
+                  -0.0
+                ],
+                "bridge_to_fcff": {
+                  "status": "explicit_assumption_required",
+                  "assumption": "after_tax_earnings_sensitivity_used_directly_as_after_tax_income_adjustment; engine applies line without second tax; assumption: no incremental D&A, capex or working-capital effect from the price move (explicitly disclosed, not hidden)",
+                  "not_automatic_operating_profit": true
+                },
+                "limitations": [
+                  "Filing labels the sensitivity approximate; no explicit low/high range is disclosed.",
+                  "Disclosed scope: Upstream consolidated plus equity company; not necessarily the consolidated company total.",
+                  "Excludes: the impact of derivatives; taxes/government take, price lags, volumes, derivatives and hedging may alter realized outcomes."
+                ],
+                "approximate_language": true
+              },
+              "adjustments_by_line_usd_m": {
+                "after_tax_income": [
+                  -7000.0,
+                  0.0,
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "missing_bridges": [],
+              "refused": [],
+              "valuation_status": "completed",
+              "valuation_reasons": null,
+              "original_intrinsic_value": {
+                "value_per_share": 121.15942818301052,
+                "enterprise_value": 538701.6773393464,
+                "equity_value": 504842.6773393464,
+                "frozen_value_per_share": 121.15942818301052,
+                "frozen_enterprise_value": 538701.6773393464,
+                "frozen_equity_value": 504842.6773393464,
+                "currency": "USD",
+                "unit": "USD_m",
+                "shares": 4166.763453,
+                "market_price": 154.30999755859375,
+                "valuation_date": "not_recorded_in_frozen_input"
+              },
+              "adjusted_intrinsic_value": {
+                "value_per_share": 119.59179394720658,
+                "enterprise_value": 532169.716297927,
+                "equity_value": 498310.71629792696,
+                "currency": "USD",
+                "unit": "USD_m"
+              },
+              "intrinsic_value_change": {
+                "value_per_share": -1.567634,
+                "enterprise_value": -6531.961041,
+                "equity_value": -6531.961041,
+                "percentage_of_original_intrinsic_value": -0.012939
+              },
+              "terminal_value_treatment": {
+                "basis": "frozen_base_terminal_held_constant",
+                "base_terminal_fcff": 26143.110452020217,
+                "adjusted_terminal_fcff": 26143.110452020217,
+                "temporary_event_does_not_alter_terminal_value": true
+              }
+            }
+          ]
+        },
+        "DAL": {
+          "cached_analysis": ".cache/invest/dev/m736_groupA/dal_quick.json",
+          "baseline": {
+            "base_value_per_share_usd": 60.81054428174883,
+            "currency": "USD",
+            "unit": "USD_m",
+            "shares_m": 654.0,
+            "market_price": 81.6500015258789,
+            "wacc": 0.10240899549717039,
+            "valuation_status": "conditional_on_unresolved_claims",
+            "unresolved_claims": [
+              "short_term_investments",
+              "minority_interest",
+              "preferred_stock"
+            ]
+          },
+          "scenarios": [
+            {
+              "scenario_name": "short_lived_up5_12m",
+              "label": "Short-lived +$5/bbl for 12 months, then back to baseline (terminal unchanged)",
+              "assumption_origin": "analyst-chosen conditional scenario (NOT an EIA forecast)",
+              "brent_delta_usd_per_bbl": 5.0,
+              "brent_scenario_level_usd_per_bbl": 98.05,
+              "duration_months": 12,
+              "structural_terminal_change": false,
+              "activation_status": "activated",
+              "activation": {
+                "financial_line": "operating_expense",
+                "kind": "native_dependency_with_empirical_fuel_translation",
+                "method": "C_regression_derived_relationship",
+                "source": "existing_dependencies",
+                "dependency_id": "effective_fuel_price_expense",
+                "mechanism": "At fixed fuel consumption, a change in Delta's effective price per gallon changes aircraft fuel expense.",
+                "brent_delta_usd_per_bbl": 5.0,
+                "fuel_price_beta_usd_per_gallon_per_usd_per_bbl": 0.04027126744129782,
+                "fuel_delta_usd_per_gallon": 0.2013563372064891,
+                "sensitivity_per_quarter_usd_per_gallon_m": 1067.25,
+                "annual_sensitivity_usd_per_gallon_m": 4269.0,
+                "annual_effect_m": 859.5902035345019,
+                "path_m": [
+                  859.590204,
+                  0.0,
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "evidence": [
+                  "RES_FRED_DCOILBRENTEU_c41271d7",
+                  "RES_FRED_DJFUELUSGULF_c9b5d232",
+                  "RES_SEC_DAL_10K_2026-02-11_0_c3081f3c"
+                ],
+                "evidence_quote": "Selected lag 0; regime slopes: independent_level < 67.862 -> 0.0258924 $/gal per $/bbl; >= 67.862 -> 0.0402713 $/gal per $/bbl; substituted formula slope*42 gives 1.6914 jet USD/bbl per Brent USD/bbl in the high regime.",
+                "regression": {
+                  "edge_id": "brent_to_jet_price",
+                  "cause_id": "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+                  "effect_id": "jet_fuel.price.global.jet_a1.usd_per_bbl.usd.all_in.quarterly",
+                  "method": "C_empirical_historical_relationship",
+                  "sample_size_differences": 43,
+                  "coverage": [
+                    "2015-06-30",
+                    "2025-12-31"
+                  ],
+                  "frequency": "quarterly",
+                  "transform": "differences",
+                  "selected_lag": 0,
+                  "selected_beta_usd_per_gallon_per_usd_per_bbl": 0.04027126744129782,
+                  "full_sample_beta_usd_per_gallon_per_usd_per_bbl": 0.03232070326476416,
+                  "r2_lag0": 0.7120016788825003,
+                  "regime_threshold_usd_per_bbl": 67.862,
+                  "slope_low_usd_per_gallon_per_usd_per_bbl": 0.025892401754486,
+                  "slope_high_usd_per_gallon_per_usd_per_bbl": 0.04027126744129782,
+                  "jet_usd_per_bbl_per_brent_usd_per_bbl_high": 1.6913932325345082,
+                  "jet_usd_per_bbl_per_brent_usd_per_bbl_low": 1.087480873688412,
+                  "gallons_per_barrel_declared_constant": 42.0,
+                  "causal_status": "not_established_by_statistics; used_for_scenario_calibration_only",
+                  "limitations": [
+                    "Observational relationship; causality is not established by statistics alone.",
+                    "Structural breaks and changing business/market mix can alter the relationship.",
+                    "Sample period, frequency, lag selection and adjustments affect the estimate.",
+                    "Out-of-sample performance and subsample stability limit confidence; published range reflects instability.",
+                    "Seasonality diagnostic is limited by the selected aggregation frequency (quarterly data resolves only quarter-end months).",
+                    "U.S. Gulf Coast kerosene-type jet fuel is a proxy for the global jet A1 factor, not Delta's delivered all-in fuel cost.",
+                    "The price-to-price slope is not divided by four. Run the tests before using this edge.",
+                    "When chaining Brent through jet fuel to Delta, do not also add a separate direct Brent-to-fuel expense effect or count the same jet-price shock twice."
+                  ]
+                },
+                "limitations": [
+                  "Observational (differences) regression, not a causal estimate; refining/crack-spread mechanism is the causal story, statistics only calibrate magnitude.",
+                  "High/low regime split at Brent 67.862 USD/bbl is data-driven and may reflect structural breaks/mix; baseline Brent 93.05 places scenarios in the high regime unless price falls below threshold.",
+                  "Translation is Gulf Coast jet fuel vs Brent; Delta's all-in effective price also reflects basis, taxes, refinery (Monroe) economics, hedging and consumption response, none modelled here."
+                ],
+                "bridge_to_fcff": {
+                  "status": "pre_tax_cost_to_ebit_fcff",
+                  "assumption": "operating expense adjustment flows through pre-tax operating income at the engine cash tax rate; no volume or capacity response modelled"
+                },
+                "company_id": "DAL",
+                "currency": "USD",
+                "unit_scale": "USD_m"
+              },
+              "adjustments_by_line_usd_m": {
+                "operating_expense": [
+                  859.590204,
+                  0.0,
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "missing_bridges": [],
+              "refused": [],
+              "valuation_status": "completed",
+              "valuation_reasons": null,
+              "original_intrinsic_value": {
+                "value_per_share": 60.81054428174883,
+                "enterprise_value": 48768.09596026374,
+                "equity_value": 39770.09596026374,
+                "frozen_value_per_share": 60.81054428174883,
+                "frozen_enterprise_value": 48768.09596026374,
+                "frozen_equity_value": 39770.09596026374,
+                "currency": "USD",
+                "unit": "USD_m",
+                "shares": 654.0,
+                "market_price": 81.6500015258789,
+                "valuation_date": "not_recorded_in_frozen_input"
+              },
+              "adjusted_intrinsic_value": {
+                "value_per_share": 59.91634930819979,
+                "enterprise_value": 48183.292447562664,
+                "equity_value": 39185.292447562664,
+                "currency": "USD",
+                "unit": "USD_m"
+              },
+              "intrinsic_value_change": {
+                "value_per_share": -0.894195,
+                "enterprise_value": -584.803513,
+                "equity_value": -584.803513,
+                "percentage_of_original_intrinsic_value": -0.014705
+              },
+              "terminal_value_treatment": {
+                "basis": "frozen_base_terminal_held_constant",
+                "base_terminal_fcff": 4702.569061329014,
+                "adjusted_terminal_fcff": 4702.569061329014,
+                "temporary_event_does_not_alter_terminal_value": true
+              }
+            },
+            {
+              "scenario_name": "persistent_up5_5y_terminal_unchanged",
+              "label": "Persistent +$5/bbl across the 5-year forecast horizon; terminal value held at frozen base",
+              "assumption_origin": "analyst-chosen conditional scenario (NOT an EIA forecast)",
+              "brent_delta_usd_per_bbl": 5.0,
+              "brent_scenario_level_usd_per_bbl": 98.05,
+              "duration_months": null,
+              "structural_terminal_change": false,
+              "activation_status": "activated",
+              "activation": {
+                "financial_line": "operating_expense",
+                "kind": "native_dependency_with_empirical_fuel_translation",
+                "method": "C_regression_derived_relationship",
+                "source": "existing_dependencies",
+                "dependency_id": "effective_fuel_price_expense",
+                "mechanism": "At fixed fuel consumption, a change in Delta's effective price per gallon changes aircraft fuel expense.",
+                "brent_delta_usd_per_bbl": 5.0,
+                "fuel_price_beta_usd_per_gallon_per_usd_per_bbl": 0.04027126744129782,
+                "fuel_delta_usd_per_gallon": 0.2013563372064891,
+                "sensitivity_per_quarter_usd_per_gallon_m": 1067.25,
+                "annual_sensitivity_usd_per_gallon_m": 4269.0,
+                "annual_effect_m": 859.5902035345019,
+                "path_m": [
+                  859.590204,
+                  859.590204,
+                  859.590204,
+                  859.590204,
+                  859.590204
+                ],
+                "evidence": [
+                  "RES_FRED_DCOILBRENTEU_c41271d7",
+                  "RES_FRED_DJFUELUSGULF_c9b5d232",
+                  "RES_SEC_DAL_10K_2026-02-11_0_c3081f3c"
+                ],
+                "evidence_quote": "Selected lag 0; regime slopes: independent_level < 67.862 -> 0.0258924 $/gal per $/bbl; >= 67.862 -> 0.0402713 $/gal per $/bbl; substituted formula slope*42 gives 1.6914 jet USD/bbl per Brent USD/bbl in the high regime.",
+                "regression": {
+                  "edge_id": "brent_to_jet_price",
+                  "cause_id": "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+                  "effect_id": "jet_fuel.price.global.jet_a1.usd_per_bbl.usd.all_in.quarterly",
+                  "method": "C_empirical_historical_relationship",
+                  "sample_size_differences": 43,
+                  "coverage": [
+                    "2015-06-30",
+                    "2025-12-31"
+                  ],
+                  "frequency": "quarterly",
+                  "transform": "differences",
+                  "selected_lag": 0,
+                  "selected_beta_usd_per_gallon_per_usd_per_bbl": 0.04027126744129782,
+                  "full_sample_beta_usd_per_gallon_per_usd_per_bbl": 0.03232070326476416,
+                  "r2_lag0": 0.7120016788825003,
+                  "regime_threshold_usd_per_bbl": 67.862,
+                  "slope_low_usd_per_gallon_per_usd_per_bbl": 0.025892401754486,
+                  "slope_high_usd_per_gallon_per_usd_per_bbl": 0.04027126744129782,
+                  "jet_usd_per_bbl_per_brent_usd_per_bbl_high": 1.6913932325345082,
+                  "jet_usd_per_bbl_per_brent_usd_per_bbl_low": 1.087480873688412,
+                  "gallons_per_barrel_declared_constant": 42.0,
+                  "causal_status": "not_established_by_statistics; used_for_scenario_calibration_only",
+                  "limitations": [
+                    "Observational relationship; causality is not established by statistics alone.",
+                    "Structural breaks and changing business/market mix can alter the relationship.",
+                    "Sample period, frequency, lag selection and adjustments affect the estimate.",
+                    "Out-of-sample performance and subsample stability limit confidence; published range reflects instability.",
+                    "Seasonality diagnostic is limited by the selected aggregation frequency (quarterly data resolves only quarter-end months).",
+                    "U.S. Gulf Coast kerosene-type jet fuel is a proxy for the global jet A1 factor, not Delta's delivered all-in fuel cost.",
+                    "The price-to-price slope is not divided by four. Run the tests before using this edge.",
+                    "When chaining Brent through jet fuel to Delta, do not also add a separate direct Brent-to-fuel expense effect or count the same jet-price shock twice."
+                  ]
+                },
+                "limitations": [
+                  "Observational (differences) regression, not a causal estimate; refining/crack-spread mechanism is the causal story, statistics only calibrate magnitude.",
+                  "High/low regime split at Brent 67.862 USD/bbl is data-driven and may reflect structural breaks/mix; baseline Brent 93.05 places scenarios in the high regime unless price falls below threshold.",
+                  "Translation is Gulf Coast jet fuel vs Brent; Delta's all-in effective price also reflects basis, taxes, refinery (Monroe) economics, hedging and consumption response, none modelled here."
+                ],
+                "bridge_to_fcff": {
+                  "status": "pre_tax_cost_to_ebit_fcff",
+                  "assumption": "operating expense adjustment flows through pre-tax operating income at the engine cash tax rate; no volume or capacity response modelled"
+                },
+                "company_id": "DAL",
+                "currency": "USD",
+                "unit_scale": "USD_m"
+              },
+              "adjustments_by_line_usd_m": {
+                "operating_expense": [
+                  859.590204,
+                  859.590204,
+                  859.590204,
+                  859.590204,
+                  859.590204
+                ]
+              },
+              "missing_bridges": [],
+              "refused": [],
+              "valuation_status": "completed",
+              "valuation_reasons": null,
+              "original_intrinsic_value": {
+                "value_per_share": 60.81054428174883,
+                "enterprise_value": 48768.09596026374,
+                "equity_value": 39770.09596026374,
+                "frozen_value_per_share": 60.81054428174883,
+                "frozen_enterprise_value": 48768.09596026374,
+                "frozen_equity_value": 39770.09596026374,
+                "currency": "USD",
+                "unit": "USD_m",
+                "shares": 654.0,
+                "market_price": 81.6500015258789,
+                "valuation_date": "not_recorded_in_frozen_input"
+              },
+              "adjusted_intrinsic_value": {
+                "value_per_share": 57.09658972726871,
+                "enterprise_value": 46339.169681633735,
+                "equity_value": 37341.169681633735,
+                "currency": "USD",
+                "unit": "USD_m"
+              },
+              "intrinsic_value_change": {
+                "value_per_share": -3.713955,
+                "enterprise_value": -2428.926279,
+                "equity_value": -2428.926279,
+                "percentage_of_original_intrinsic_value": -0.061074
+              },
+              "terminal_value_treatment": {
+                "basis": "frozen_base_terminal_held_constant",
+                "base_terminal_fcff": 4702.569061329014,
+                "adjusted_terminal_fcff": 4702.569061329014,
+                "temporary_event_does_not_alter_terminal_value": true
+              }
+            },
+            {
+              "scenario_name": "normalization_down10_12m",
+              "label": "Normalization -$10/bbl for 12 months, then back to baseline (terminal unchanged)",
+              "assumption_origin": "analyst-chosen conditional scenario (NOT an EIA forecast)",
+              "brent_delta_usd_per_bbl": -10.0,
+              "brent_scenario_level_usd_per_bbl": 83.05,
+              "duration_months": 12,
+              "structural_terminal_change": false,
+              "activation_status": "activated",
+              "activation": {
+                "financial_line": "operating_expense",
+                "kind": "native_dependency_with_empirical_fuel_translation",
+                "method": "C_regression_derived_relationship",
+                "source": "existing_dependencies",
+                "dependency_id": "effective_fuel_price_expense",
+                "mechanism": "At fixed fuel consumption, a change in Delta's effective price per gallon changes aircraft fuel expense.",
+                "brent_delta_usd_per_bbl": -10.0,
+                "fuel_price_beta_usd_per_gallon_per_usd_per_bbl": 0.04027126744129782,
+                "fuel_delta_usd_per_gallon": -0.4027126744129782,
+                "sensitivity_per_quarter_usd_per_gallon_m": 1067.25,
+                "annual_sensitivity_usd_per_gallon_m": 4269.0,
+                "annual_effect_m": -1719.1804070690039,
+                "path_m": [
+                  -1719.180407,
+                  -0.0,
+                  -0.0,
+                  -0.0,
+                  -0.0
+                ],
+                "evidence": [
+                  "RES_FRED_DCOILBRENTEU_c41271d7",
+                  "RES_FRED_DJFUELUSGULF_c9b5d232",
+                  "RES_SEC_DAL_10K_2026-02-11_0_c3081f3c"
+                ],
+                "evidence_quote": "Selected lag 0; regime slopes: independent_level < 67.862 -> 0.0258924 $/gal per $/bbl; >= 67.862 -> 0.0402713 $/gal per $/bbl; substituted formula slope*42 gives 1.6914 jet USD/bbl per Brent USD/bbl in the high regime.",
+                "regression": {
+                  "edge_id": "brent_to_jet_price",
+                  "cause_id": "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+                  "effect_id": "jet_fuel.price.global.jet_a1.usd_per_bbl.usd.all_in.quarterly",
+                  "method": "C_empirical_historical_relationship",
+                  "sample_size_differences": 43,
+                  "coverage": [
+                    "2015-06-30",
+                    "2025-12-31"
+                  ],
+                  "frequency": "quarterly",
+                  "transform": "differences",
+                  "selected_lag": 0,
+                  "selected_beta_usd_per_gallon_per_usd_per_bbl": 0.04027126744129782,
+                  "full_sample_beta_usd_per_gallon_per_usd_per_bbl": 0.03232070326476416,
+                  "r2_lag0": 0.7120016788825003,
+                  "regime_threshold_usd_per_bbl": 67.862,
+                  "slope_low_usd_per_gallon_per_usd_per_bbl": 0.025892401754486,
+                  "slope_high_usd_per_gallon_per_usd_per_bbl": 0.04027126744129782,
+                  "jet_usd_per_bbl_per_brent_usd_per_bbl_high": 1.6913932325345082,
+                  "jet_usd_per_bbl_per_brent_usd_per_bbl_low": 1.087480873688412,
+                  "gallons_per_barrel_declared_constant": 42.0,
+                  "causal_status": "not_established_by_statistics; used_for_scenario_calibration_only",
+                  "limitations": [
+                    "Observational relationship; causality is not established by statistics alone.",
+                    "Structural breaks and changing business/market mix can alter the relationship.",
+                    "Sample period, frequency, lag selection and adjustments affect the estimate.",
+                    "Out-of-sample performance and subsample stability limit confidence; published range reflects instability.",
+                    "Seasonality diagnostic is limited by the selected aggregation frequency (quarterly data resolves only quarter-end months).",
+                    "U.S. Gulf Coast kerosene-type jet fuel is a proxy for the global jet A1 factor, not Delta's delivered all-in fuel cost.",
+                    "The price-to-price slope is not divided by four. Run the tests before using this edge.",
+                    "When chaining Brent through jet fuel to Delta, do not also add a separate direct Brent-to-fuel expense effect or count the same jet-price shock twice."
+                  ]
+                },
+                "limitations": [
+                  "Observational (differences) regression, not a causal estimate; refining/crack-spread mechanism is the causal story, statistics only calibrate magnitude.",
+                  "High/low regime split at Brent 67.862 USD/bbl is data-driven and may reflect structural breaks/mix; baseline Brent 93.05 places scenarios in the high regime unless price falls below threshold.",
+                  "Translation is Gulf Coast jet fuel vs Brent; Delta's all-in effective price also reflects basis, taxes, refinery (Monroe) economics, hedging and consumption response, none modelled here."
+                ],
+                "bridge_to_fcff": {
+                  "status": "pre_tax_cost_to_ebit_fcff",
+                  "assumption": "operating expense adjustment flows through pre-tax operating income at the engine cash tax rate; no volume or capacity response modelled"
+                },
+                "company_id": "DAL",
+                "currency": "USD",
+                "unit_scale": "USD_m"
+              },
+              "adjustments_by_line_usd_m": {
+                "operating_expense": [
+                  -1719.180407,
+                  0.0,
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "missing_bridges": [],
+              "refused": [],
+              "valuation_status": "completed",
+              "valuation_reasons": null,
+              "original_intrinsic_value": {
+                "value_per_share": 60.81054428174883,
+                "enterprise_value": 48768.09596026374,
+                "equity_value": 39770.09596026374,
+                "frozen_value_per_share": 60.81054428174883,
+                "frozen_enterprise_value": 48768.09596026374,
+                "frozen_equity_value": 39770.09596026374,
+                "currency": "USD",
+                "unit": "USD_m",
+                "shares": 654.0,
+                "market_price": 81.6500015258789,
+                "valuation_date": "not_recorded_in_frozen_input"
+              },
+              "adjusted_intrinsic_value": {
+                "value_per_share": 62.59893422780664,
+                "enterprise_value": 49937.70298498554,
+                "equity_value": 40939.70298498554,
+                "currency": "USD",
+                "unit": "USD_m"
+              },
+              "intrinsic_value_change": {
+                "value_per_share": 1.78839,
+                "enterprise_value": 1169.607025,
+                "equity_value": 1169.607025,
+                "percentage_of_original_intrinsic_value": 0.029409
+              },
+              "terminal_value_treatment": {
+                "basis": "frozen_base_terminal_held_constant",
+                "base_terminal_fcff": 4702.569061329014,
+                "adjusted_terminal_fcff": 4702.569061329014,
+                "temporary_event_does_not_alter_terminal_value": true
+              }
+            }
+          ]
+        }
+      },
+      "independent_financial_impact_reconstruction": {
+        "method": "Recomputed annual USDm operating/earnings effects from disclosed XOM Brent sensitivity and the independently fitted M5.1 empirical Brent->jet translation plus disclosed DAL gallon sensitivity, without calling the production activation function; then compared to production route outputs.",
+        "max_absolute_difference_usd_m": 0.0,
+        "all_match": true,
+        "checks": [
+          {
+            "ticker": "XOM",
+            "scenario_name": "short_lived_up5_12m",
+            "formula": "delta_brent * 700 USDm after-tax per USD/bbl",
+            "brent_delta_usd_per_bbl": 5.0,
+            "independent_annual_effect_usd_m": 3500.0,
+            "production_activation_annual_effect_usd_m": 3500.0,
+            "absolute_difference_usd_m": 0.0,
+            "matches_production": true
+          },
+          {
+            "ticker": "XOM",
+            "scenario_name": "persistent_up5_5y_terminal_unchanged",
+            "formula": "delta_brent * 700 USDm after-tax per USD/bbl",
+            "brent_delta_usd_per_bbl": 5.0,
+            "independent_annual_effect_usd_m": 3500.0,
+            "production_activation_annual_effect_usd_m": 3500.0,
+            "absolute_difference_usd_m": 0.0,
+            "matches_production": true
+          },
+          {
+            "ticker": "XOM",
+            "scenario_name": "normalization_down10_12m",
+            "formula": "delta_brent * 700 USDm after-tax per USD/bbl",
+            "brent_delta_usd_per_bbl": -10.0,
+            "independent_annual_effect_usd_m": -7000.0,
+            "production_activation_annual_effect_usd_m": -7000.0,
+            "absolute_difference_usd_m": 0.0,
+            "matches_production": true
+          },
+          {
+            "ticker": "DAL",
+            "scenario_name": "short_lived_up5_12m",
+            "formula": "delta_brent * beta_high_USD_per_gal_per_bbl * (1067.25 USDm per USD/gal per quarter * 4)",
+            "brent_delta_usd_per_bbl": 5.0,
+            "independent_annual_effect_usd_m": 859.590204,
+            "production_activation_annual_effect_usd_m": 859.5902035345019,
+            "absolute_difference_usd_m": 0.0,
+            "matches_production": true
+          },
+          {
+            "ticker": "DAL",
+            "scenario_name": "persistent_up5_5y_terminal_unchanged",
+            "formula": "delta_brent * beta_high_USD_per_gal_per_bbl * (1067.25 USDm per USD/gal per quarter * 4)",
+            "brent_delta_usd_per_bbl": 5.0,
+            "independent_annual_effect_usd_m": 859.590204,
+            "production_activation_annual_effect_usd_m": 859.5902035345019,
+            "absolute_difference_usd_m": 0.0,
+            "matches_production": true
+          },
+          {
+            "ticker": "DAL",
+            "scenario_name": "normalization_down10_12m",
+            "formula": "delta_brent * beta_high_USD_per_gal_per_bbl * (1067.25 USDm per USD/gal per quarter * 4)",
+            "brent_delta_usd_per_bbl": -10.0,
+            "independent_annual_effect_usd_m": -1719.180407,
+            "production_activation_annual_effect_usd_m": -1719.1804070690039,
+            "absolute_difference_usd_m": 0.0,
+            "matches_production": true
+          }
+        ]
+      },
+      "opposing_effects_demonstrated": "Same Brent delta: XOM intrinsic value rises when Brent rises (after-tax upstream sensitivity); DAL intrinsic value falls when Brent rises (pre-tax fuel cost). Signs reverse under normalization. See companies.XOM/DAL scenario tables for engine-computed deltas (USD/share, USDm EV/equity).",
+      "double_counting_notes": [
+        "Baseline valuations are frozen cached quick analyses as of 2026-12-20; FRED baseline print is 2026-12-22. Scenario deltas are incremental to those frozen baselines and are labelled analyst-chosen; no claim is made that the baseline already embeds (or excludes) Dec 22 Brent \u2014 overlap is unresolved and must be checked before any portfolio aggregation.",
+        "XOM: disclosed sensitivity activation suppresses the overlapping native Brent dependency edge in the same call (production guard), avoiding double counting within the activation.",
+        "DAL: only the effective-fuel-price edge is activated via the empirical translation; the qualitative brent_to_expense edge in the cached graph is not separately quantified."
+      ],
+      "limitations": [
+        "XOM bridge: after-tax upstream earnings sensitivity is applied as an after_tax_income adjustment with engine tax not re-applied and no incremental D&A/capex/working-capital modelled. Scope excludes derivatives and non-upstream segments; consolidated effect may differ (refining/chemicals offsets or amplifications unquantified; jet crack-spread edge in cached XOM graph is qualitative).",
+        "DAL bridge: pre-tax operating-expense adjustment flows through engine cash tax; no fare pass-through, demand/capacity response, hedging, refinery (Monroe) margin offset, basis/timing lag modelled. Lag_months is 0 in all scenarios (immediate within-year effect as coded by _timed_path).",
+        "Scenario price levels are mechanical deltas on the Dec 22, 2026 print (93.05). Brent regime (high/low at 67.862) is held at the high-regime slope even in the -$10 scenario (level 83.05 remains above threshold); a deeper fall below threshold would require the low-regime slope.",
+        "Terminal value is held at the frozen base in every scenario (structural_terminal_change=False). A persistent 5-year shock therefore still does not capitalise into terminal value \u2014 by design; a structural claim would need separate evidence.",
+        "Valuation deltas are conditional intrinsic-value changes, not predicted market-price moves. Frozen baselines are conditional on unresolved claims listed per company.",
+        "EIA text documents constrained flows/shut-ins/volatility but does not, in the cached excerpt, name the conflict parties or a start date; none is asserted here. Causation between the disruption and any single daily Brent print is not established."
+      ]
+    },
+    "B": {
+      "case_id": "B_semiconductor_export_restrictions_asml",
+      "title": "Case B \u2014 Semiconductor export restrictions (FR 2026-25447) vs ASML; TSMC/NVIDIA context",
+      "rule_established": {
+        "document": "Federal Register Vol. 91 No. 239 (Dec 15, 2026), FR Doc. 2026-25447, BIS interim final rule, RIN 0694-AK17, Docket 260918-0010",
+        "action": "Interim final rule (enacted/effective), NOT a pending bill or proposal. Comments due Feb 16, 2027 do not suspend effectiveness.",
+        "effective_date": "2026-12-15",
+        "jurisdiction": "US Export Administration Regulations (EAR); worldwide licensing requirement under new Regional Stability (RS) reason for control, Sec. 742.6(a)(15)/(b)(16), applications reviewed case-by-case.",
+        "controlled_categories_exact": [
+          "large-scale helium refrigeration systems",
+          "cryogenic electronic computer design automation (Cryo-ECAD) software",
+          "ultra-stable resonator cavities",
+          "backside power delivery (BSPD) software and technology"
+        ],
+        "eccns_implicated": [
+          "3A004",
+          "3D007",
+          "3D008",
+          "3E001 (for 3A004 commodities)",
+          "3E005",
+          "6A004.a.5",
+          "6A005.d.7/.e.4",
+          "6C004.g",
+          "6E001 (for listed 6A/6C commodities)"
+        ],
+        "licensing_notes": [
+          "License exceptions limited to GOV (Sec. 740.11(b) US Government provision) and STA (Sec. 740.20(c)(1)) for Country Group A:5 destinations.",
+          "Deemed-export/deemed-reexport exclusion for specified 3E/6E technology and 3D008 software unless to persons whose most recent citizenship/permanent residency is Country Group D:1 or D:5.",
+          "Items treated as critical technologies for CFIUS purposes under 50 U.S.C. 4565(a)(6)(A)(ii) via the RS reason."
+        ],
+        "quotes": [
+          "worldwide licensing requirement on certain critical quantum and semiconductor commodities, software, and technologies that are essential to U.S. national security--namely, large-scale helium refrigeration systems, cryogenic electronic computer design automation (Cryo-ECAD) software, ultra stable resonator cavities, and backside power delivery (BSPD) software and technology. To establish these controls, this interim final rule (IFR) adds four new Export Control Classification Numbers (ECCNs) to the Commerce Control List (CCL) and revises four existing ECCNs. This IFR amends the Export Administration Regulations (EAR) to ensure that the licensing requirements and policies are consistent with U",
+          "This rule is effective December 15, 2026. Comments must be received by BIS no later than February 16, 2027. ADDRESSES: Comments on this IFR may be submitted to the Federal rulemaking portal ( www.regulations.gov ). The regulations.gov ID for this rule is: BIS-2026-0265. Please refer to RIN 0694-AK17",
+          ". This license requirement is implemented through a new RS reason for control under paragraph Sec. 742.6(a)(15). Applications for the export, reexport, or transfer (in-country) of these items will be reviewed on a case-by-case basis under new paragraph Sec. 742.6(b)(16). An exclusion for deemed exports and deemed reexports (unless to persons whose most recent citizenship or permanent residency is a destination specified in Country Group D:1 or D:5) of ``technology'' classified under ECCNs 3E001"
+        ],
+        "evidence_ids": [
+          "EV_FEDREG_2026_25447_d5d3a53c"
+        ]
+      },
+      "production_pipeline_run": {
+        "depth": "quick",
+        "online": false,
+        "ai_calls": 0,
+        "canonical_event_count": 1,
+        "material_event_count": 0,
+        "potential_lead_count": 0,
+        "event": {
+          "event_id": "EVT_849c0ff29411fffb34df",
+          "title": "Implementation of Certain Controls on Critical Quantum and Semiconductor Technologies (FR Doc. 2026-25447)",
+          "event_category": "export_control",
+          "event_kind": "effective_restriction",
+          "lifecycle_status": "effective",
+          "verified_status": "verified_primary",
+          "verification_supports_material_claim": true,
+          "independent_source_count": 1,
+          "claim_count": 1,
+          "version_count": 1,
+          "recent_material_changes": [
+            [
+              "effective_date",
+              "entities",
+              "event_category",
+              "event_family",
+              "event_kind",
+              "expiration_date",
+              "jurisdictions",
+              "lifecycle_status",
+              "parameters",
+              "products",
+              "summary",
+              "title"
+            ]
+          ],
+          "discovery_only": false,
+          "substantive_source": true,
+          "relevance_level": "contextual",
+          "materiality_classification": "relevant_but_immaterial",
+          "materiality": {
+            "classification": "relevant_but_immaterial",
+            "event_kind": "effective_restriction",
+            "affected_business_or_dependency": [
+              "2026",
+              "semiconductor",
+              "should",
+              "systems"
+            ],
+            "mechanism": "restriction on products, customers or geography can reduce revenue or raise compliance cost",
+            "exposure_scope": null,
+            "timing": "2026-12-15",
+            "magnitude_rationale": null,
+            "counterarguments_or_mitigating_factors": [
+              "geographic footprint alone is not direct legal applicability"
+            ],
+            "missing_for_materiality": [
+              "specific_affected_business_or_dependency",
+              "exposure_scope_or_explicit_unknown",
+              "reason_magnitude_could_matter"
+            ]
+          },
+          "geopolitical_applicability": {
+            "status": "geographic_exposure_without_direct_scope_match",
+            "distinctions": {
+              "geographic_exposure": true,
+              "direct_legal_applicability": false,
+              "indirect_customer_exposure": false,
+              "supply_chain_exposure": false,
+              "contextual_relevance": true,
+              "unresolved_applicability": true,
+              "no_supported_applicability": false
+            },
+            "matched_products": [],
+            "reasons": [
+              "company has geographic exposure but no verified product-scope match"
+            ]
+          },
+          "duration": {
+            "duration_available": false,
+            "applicability": "open_ended",
+            "median_remaining_months": null,
+            "probability_basis": "open_ended_or_no_explicit_expiration",
+            "evidence_hierarchy": "level_1_open_ended_formal_status",
+            "persistence_conditions": [],
+            "reversal_conditions": [],
+            "observable_indicators": [
+              "official reversal/repeal/settlement",
+              "restored shipment or licensing approvals",
+              "normalizing spreads/lead times",
+              "inventory coverage",
+              "carry-over capacity",
+              "temporary licensing/waiver"
+            ],
+            "upcoming_decisions": [],
+            "scenario_paths_are_conditional": true
+          },
+          "evidence_gaps": [
+            "specific_affected_business_or_dependency",
+            "exposure_scope_or_explicit_unknown",
+            "reason_magnitude_could_matter",
+            "actor"
+          ],
+          "follow_up_sources": [],
+          "explanation": "Implementation of Certain Controls on Critical Quantum and Semiconductor Technologies (FR Doc. 2026-25447) \u2014 classified as effective restriction; relevant_but_immaterial; verification=verified_primary; applicability=geographic_exposure_without_direct_scope_match. Materiality: Relevant to the company but not established as financially material (effective restriction).."
+        },
+        "geopolitical_exposure_summary": [
+          {
+            "event_id": "EVT_849c0ff29411fffb34df",
+            "applicability_status": "geographic_exposure_without_direct_scope_match",
+            "jurisdiction_overlap": [
+              "US"
+            ]
+          }
+        ],
+        "duration_summary": [
+          {
+            "event_id": "EVT_849c0ff29411fffb34df",
+            "lifecycle_status": "effective",
+            "duration_available": false,
+            "median_remaining_months": null,
+            "probability_basis": "open_ended_or_no_explicit_expiration"
+          }
+        ],
+        "relevance_counts": {
+          "material": 0,
+          "contextual": 1,
+          "irrelevant": 0
+        },
+        "economic_transmission_summary": {
+          "relationship_count": 3,
+          "refused_count": 3,
+          "qualified_quantitative_relationships": 0
+        },
+        "entities_injected_for_asml": false,
+        "products_supplied_from_official_rule": [
+          "large-scale helium refrigeration systems",
+          "cryogenic electronic computer design automation (Cryo-ECAD) software",
+          "ultra-stable resonator cavities",
+          "backside power delivery (BSPD) software and technology"
+        ]
+      },
+      "asml_product_scope_test": {
+        "asml_products_from_cached_context": [
+          "Product",
+          "Service And Field Options",
+          "EXE",
+          "NXE",
+          "Arf Immersion",
+          "Arf Dry",
+          "Krf",
+          "Iline",
+          "Metrology And Inspection",
+          "New Systems",
+          "Used Systems"
+        ],
+        "asml_geography_sales_from_cached_context": [
+          "CN",
+          "JP",
+          "KR",
+          "NL",
+          "Rest Of Asia",
+          "Rest Of Europe And Middle East",
+          "SG",
+          "TW",
+          "US"
+        ],
+        "asml_geography_production_from_cached_context": [],
+        "exact_product_name_overlap_with_rule": [],
+        "pipeline_matched_products": [],
+        "assessment": "ASML's cached products are lithography systems and services (EXE, NXE, Arf Immersion/Dry, Krf, Iline, metrology/inspection, new/used systems, service & field options). None is a large-scale helium refrigeration system, Cryo-ECAD software, ultra-stable resonator cavity, or BSPD software/technology. The shared word 'systems' (e.g. ASML 'New Systems' vs 'helium refrigeration systems') is not a product match and the pipeline correctly returns matched_products=[].",
+        "classification": {
+          "rule_event_occurred": "established (effective restriction, verified_primary)",
+          "direct_legal_applicability_to_asml": "not established / no direct scope match (geographic_exposure_without_direct_scope_match)",
+          "production_materiality": "relevant_but_immaterial",
+          "investor_use": "relevant_but_immaterial contextual lead only; monitor \u2014 do NOT book as a verified material ASML revenue/valuation event."
+        }
+      },
+      "contrast_in_scope_category": "Contrast: a firm actually selling Cryo-ECAD design software, BSPD software/technology, large-scale helium refrigeration systems for quantum computers, or ultra-stable resonator cavities subject to the listed ECCNs would face a worldwide US licence requirement from Dec 15, 2026 (case-by-case RS review; only GOV/STA-A:5 exceptions) \u2014 i.e. direct_legal_applicability_likely for that product/destination, subject to ECCN thresholds and deemed-export rules in the full text. That is the category ASML lithography does not fall into on cached evidence.",
+      "tsmc_nvidia_context": {
+        "established": "Nothing in the cached rule excerpt or cached ASML context establishes that TSMC or NVIDIA sells/uses the four controlled categories as covered items, nor names them. ASML cached segment lines reference logic/memory customer groupings but the extracted context does not name TSMC/NVIDIA as customers for these categories. No direct product coverage is asserted for either company.",
+        "unresolved_indirect_exposure": "Second-order channels remain unresolved: (i) customers' quantum/BSPD programmes could face licence friction affecting fab/equipment demand; (ii) US-origin content/EAR reach into non-US supply chains is a legal question not answered by the excerpt; (iii) STA A:5 eligibility vs case-by-case outcomes by destination. These are monitoring questions, not quantified exposures.",
+        "evidence_gaps": [
+          "No cached TSMC/NVIDIA company analysis or product filing excerpt in the evidence set for this case.",
+          "No evidence mapping any ASML named customer to Cryo-ECAD/BSPD/helium-refrigeration procurement.",
+          "Full ECCN threshold text beyond the excerpt not relied upon for company-level conclusions."
+        ]
+      },
+      "quantification_decision": {
+        "decision": "justified refusal to quantify",
+        "reason": "No supported affected revenue share, licence-denial probability, destination mix for controlled items, or ASML product overlap exists. Applying a generic semiconductor multiple or assuming China/other revenue at risk would fabricate materiality. Production pipeline likewise applied zero quantitative relationships, and valuation is correctly unchanged.",
+        "break_even_question_preserved": "What disclosed revenue (if any) involves US-subject Cryo-ECAD/BSPD/helium/refrigerator items, and what licence outcomes by destination? Until answered, exposure_scope remains unknown (pipeline: missing specific_affected_business_or_dependency, exposure_scope_or_explicit_unknown, reason_magnitude_could_matter)."
+      },
+      "duration": {
+        "production_result": "duration_available=False; applicability=open_ended; median=None; basis=open_ended_or_no_explicit_expiration",
+        "interpretation": "The IFR states no expiration. It remains in force unless amended/repealed after comment (comments due 2027-02-16). No 18-month or other generic duration is assigned. Observable indicators: final-rule revisions, licence grant/denial patterns, STA scope changes, customer disclosures."
+      },
+      "monitoring_points": [
+        "BIS final rule after Feb 16, 2027 comment close; any scope/threshold changes to ECCNs 3A004/3D007/3D008/3E005/6A004/6A005/6C004.",
+        "ASML/peer disclosures naming quantum/BSPD-related product lines or US licence requirements (only then revisit direct applicability).",
+        "Licence-exception STA A:5 destination practice and case-by-case RS outcomes for the four categories.",
+        "Any Dutch/EU counterpart controls (none established in this cached evidence set \u2014 do not infer)."
+      ],
+      "limitations": [
+        "Pipeline 'affected_business_or_dependency' tokens are noisy word fragments (see production_bugs_found); the structured applicability/matched_products fields, not those tokens, carry the conclusion.",
+        "Jurisdiction overlap ['US'] reflects ASML's US sales geography in cached context; EAR worldwide licensing can reach non-US parties for US-subject items, but that legal reach to ASML specifically is unresolved, not established.",
+        "Cached news items mentioning a pending semiconductor bill were deliberately not used: an enacted effective rule and a legislative proposal are different event kinds."
+      ]
+    },
+    "C": {
+      "case_id": "C_adobe_forecast_disagreement",
+      "title": "Case C \u2014 Adobe (ADBE): management ~5.1% vs independent ~11.3% FY2027 revenue growth",
+      "primary_document_established": {
+        "document": "Adobe Ex-99.1 earnings release (adbeex991q426.htm), Dec 9, 2026; FY2026 ended Nov 27, 2026",
+        "url": "https://www.sec.gov/Archives/edgar/data/796343/000079634326000177/adbeex991q426.htm",
+        "evidence_ids": [
+          "EV_ADBE_EX99_53dc0cdf"
+        ],
+        "q4_fy26_revenue_usd_b": 6.87,
+        "q4_total_revenue_growth_yoy": "11% reported (10% constant currency) \u2014 exhibit text. (Q4 subscription revenue $6.65b grew 12%; FY26 total revenue grew 12% reported / 11% cc. The +12% belongs to those lines, not Q4 total revenue.)",
+        "fy26_revenue_usd_b": 26.64,
+        "fy26_revenue_growth_yoy": "12% reported (11% constant currency)",
+        "fy26_ai_first_revenue": "more than triples y/y to over $450m (subscription/credit-plan/enterprise-licence revenue from AI-native offerings)",
+        "total_arr_exiting_fy26_usd_b": 28.1,
+        "arr_growth_yoy_fy26": "9.5%",
+        "rpo_usd_b": 23.36,
+        "crpo_share": "66%",
+        "fy26_operating_cash_flow_usd_b": 10.45,
+        "buybacks": "8.2m shares in Q4; ~34.2m shares in FY26 (no dividend amount is stated in the extracted exhibit text; none is asserted)",
+        "fy27_targets": {
+          "revenue_usd_b_range": [
+            27.9,
+            28.1
+          ],
+          "revenue_midpoint_usd_b": 28.0,
+          "non_gaap_operating_margin_assumption": "~45.0% FY27 (~46.5% Q1)",
+          "diluted_share_count_assumption_m": "~365m FY27 (~380m Q1)",
+          "ending_arr_growth": "~3%",
+          "creativity_subscription_revenue": "relatively flat y/y",
+          "productivity_subscription_revenue": "high single digits y/y",
+          "cxo_subscription_revenue": "low double digits y/y",
+          "operating_cash_flow_target_usd_b": "~11",
+          "extra_week": "FY27 is a 53-week year; additional week in Q1 contributes ~$520m to Q1 and full-year revenue vs a typical 52-week year"
+        },
+        "quotes": [
+          "ions website: http://www.adobe.com/ADBE . Fourth Quarter FY2026 Financial Highlights \u2022 Adobe achieved record revenue of $6.87 billion in its fourth quarter of FY2026, which represents 11% year-over-year growth, or 10% in constant currency. Diluted earnings per share was $4.80 on a GAAP basis and $6.38 on a non-GAAP basis. \u2022 Total Adobe Annualized Recurring Revenue (\u201cARR\u201d) exiting the quarter was $",
+          ", which represents 20% year-over-year growth, or 19% in constant currency. FY2026 Financial Highlights \u2022 Adobe achieved revenue of $26.64 billion in FY2026, which represents 12% year-over-year growth as reported or 11% in constant currency. Diluted earnings per share was $18.27 on a GAAP basis and $24.52 on a non-GAAP basis. \u2022 ARR exiting the year was $28.10 billion, representing 9.5% year-over-ye",
+          "rent macroeconomic conditions. FY2027 is a 53-week fiscal year, with the additional week occurring in Q1. We expect the additional week to contribute approximately $520 million to Q1 and full-year revenue compared to a typical 52-week fiscal year. The following table summarizes Adobe\u2019s first quarter FY2027 targets: Total revenue $7.30 billion to $7.35 billion Earnings per share 1 GAAP: $5.70 to $5",
+          "of ~20.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~365 million for FY2027. In addition, for FY2027, we expect ending ARR to grow approximately 3%, Creativity subscription revenue to be relatively flat year over year, Productivity subscription revenue to grow high single digits year over year and CXO subscription revenue to grow low double digits year over year. Additional Informat",
+          "FY26 With Record Revenue and Operating Cash Flow \u2022 Company exceeds FY26 revenue and EPS targets \u2022 FY26 AI-first revenue more than triples year over year to over $450 million SAN JOSE, Calif. \u2013 Dec. 9, 2026 \u2013 Adobe (Nasdaq:ADBE), the global technology leader that unleashes creativity, productivity and customer experiences through innovative tools and platforms, today reported financial results for"
+        ]
+      },
+      "forecast_disagreement_in_frozen_model": {
+        "frozen_document": "docs/audit/m7_3_6_1_regression_ADBE.json",
+        "independent_history_anchored_growth_y1": 0.11304747441737861,
+        "independent_basis": "assumptions_fixture revenue_growth[0] anchored to 2y reported CAGR 11.30% (revenue_cagr field). Milestone text rounds this debate as ~11.26%; the frozen file's exact value is 11.3047% and is used here.",
+        "management_implied_growth_y1": 0.05097214923804527,
+        "management_basis": "FY27 guidance midpoint $28,000m / FY26 actual $26,642m - 1 (commitment revenue:FY2027, published 2026-12-09, evidence EARN_0000796343-26-000177)",
+        "guidance_range_growth": [
+          0.04721867727648066,
+          0.054725621199609664
+        ],
+        "applied_model_path": {
+          "operating_driver_application_prior_values": [
+            0.1,
+            0.09,
+            0.08,
+            0.07,
+            0.06,
+            0.05
+          ],
+          "operating_driver_application_new_values": [
+            0.0509721492,
+            0.09,
+            0.08,
+            0.07,
+            0.06,
+            0.05
+          ],
+          "applied_metric": "revenue_growth",
+          "basis_kind": "structured_guidance",
+          "evidence_ids": [
+            "EARN_0000796343-26-000109",
+            "EARN_0000796343-26-000177"
+          ],
+          "note": "The frozen production model already replaced year-1 revenue growth with the structured-guidance value (5.0972%) via operating-driver guidance application. Both numbers coexist in the frozen doc (fixture fallback 11.3047% vs applied guidance 5.0972%) \u2014 the disagreement is preserved, not erased."
+        },
+        "operating_driver_forecast_year1_growth": 0.0509721492
+      },
+      "numerical_mechanism": {
+        "extra_week_usd_m": 520.0,
+        "extra_week_pct_of_fy26_revenue": 0.019518054200135124,
+        "underlying_52week_growth_at_guidance_midpoint": 0.03145409503791008,
+        "underlying_52week_growth_range": [
+          0.027700623076345687,
+          0.03520756699947447
+        ],
+        "arr_vs_revenue": "Exiting ARR $28.10b (+9.5% y/y) already exceeds FY26 revenue $26.64b, yet management guides ending-ARR growth to ~3% in FY27 \u2014 the forward recurring-revenue stock decelerates far below both the 12% FY26 revenue print and the 11.30% history anchor.",
+        "mix_mechanism": "Creativity (largest subscription pool; Q4 $3.01b, +6% y/y in Q4) guided relatively flat in FY27, while Productivity (high-single) and CXO (low-double) grow faster from smaller bases \u2014 mix alone cannot reproduce 11%+ total growth without creativity re-acceleration. AI-first revenue (>$450m, ~1.7% of FY26 revenue at the disclosed floor) is growing >3x but off a small base; it does not arithmetically bridge a ~$1.6b gap between guidance-midpoint growth and an 11.3% path in year 1.",
+        "gap_usd_m_midpoint_vs_independent_path": 1653.810813427801,
+        "interpretation": "Primary evidence supports management's ~5.1% (reported, incl. 53rd week) / ~3.1% underlying expectation and makes the independent 11.30% extrapolation look stretched for FY27 unless creativity/AI monetisation re-accelerates sharply. This is an evidence weighting, not proof management will hit guidance."
+      },
+      "event_layer_pipeline_run": {
+        "depth": "quick",
+        "online": false,
+        "ai_calls": 0,
+        "canonical_event_count": 1,
+        "material_event_count": 1,
+        "event": {
+          "event_id": "EVT_ea4d79da864f7f490fac",
+          "title": "Adobe Q4 FY2026 and FY2026 results; FY2027 targets (Ex-99.1)",
+          "event_category": "reported_financial_result",
+          "event_kind": "reported_financial_result",
+          "lifecycle_status": "announced",
+          "verified_status": "verified_primary",
+          "verification_supports_material_claim": true,
+          "independent_source_count": 1,
+          "claim_count": 1,
+          "version_count": 1,
+          "recent_material_changes": [
+            [
+              "effective_date",
+              "entities",
+              "event_category",
+              "event_family",
+              "event_kind",
+              "expiration_date",
+              "jurisdictions",
+              "lifecycle_status",
+              "parameters",
+              "products",
+              "summary",
+              "title"
+            ]
+          ],
+          "discovery_only": false,
+          "substantive_source": true,
+          "relevance_level": "material",
+          "materiality_classification": "verified_material_event",
+          "materiality": {
+            "classification": "verified_material_event",
+            "event_kind": "reported_financial_result",
+            "affected_business_or_dependency": [
+              "27.90",
+              "28.10",
+              "520",
+              "across",
+              "additional",
+              "adobe"
+            ],
+            "mechanism": "reported financial results update near-term earnings and cash-flow expectations",
+            "exposure_scope": "unknown",
+            "timing": "2026-12-09T00:00:00Z",
+            "magnitude_rationale": "the event names the company and overlaps its business/geography, so an economic consequence is plausible but the affected scope is unresolved",
+            "counterarguments_or_mitigating_factors": [
+              "counterarguments require case-specific evidence review"
+            ],
+            "missing_for_materiality": []
+          },
+          "geopolitical_applicability": {
+            "status": "geographic_exposure_only",
+            "distinctions": {
+              "geographic_exposure": true,
+              "direct_legal_applicability": false,
+              "indirect_customer_exposure": false,
+              "supply_chain_exposure": false,
+              "contextual_relevance": true,
+              "unresolved_applicability": true,
+              "no_supported_applicability": false
+            },
+            "matched_products": [],
+            "reasons": [
+              "event is not a trade restriction; geography overlap is economic exposure only"
+            ]
+          },
+          "duration": {
+            "duration_available": false,
+            "applicability": "not_applicable_for_disclosed_result",
+            "median_remaining_months": null,
+            "probability_basis": "not_applicable_for_disclosed_result",
+            "evidence_hierarchy": "not_applicable_for_disclosed_result",
+            "persistence_conditions": [],
+            "reversal_conditions": [],
+            "observable_indicators": [
+              "official reversal/repeal/settlement",
+              "restored shipment or licensing approvals",
+              "normalizing spreads/lead times",
+              "inventory coverage",
+              "carry-over capacity",
+              "temporary licensing/waiver"
+            ],
+            "upcoming_decisions": [
+              {
+                "decision": "formal adoption/implementation/appeal milestone",
+                "date_or_trigger": "official source update required"
+              }
+            ],
+            "scenario_paths_are_conditional": true
+          },
+          "evidence_gaps": [
+            "actor"
+          ],
+          "follow_up_sources": [],
+          "explanation": "Adobe Q4 FY2026 and FY2026 results; FY2027 targets (Ex-99.1) \u2014 classified as reported financial result; material; verification=verified_primary; applicability=geographic_exposure_only. Materiality: Substantive reported financial result with company-specific mechanism, known timing and magnitude rationale.."
+        },
+        "duration": {
+          "duration_available": false,
+          "applicability": "not_applicable_for_disclosed_result",
+          "median_remaining_months": null,
+          "probability_basis": "not_applicable_for_disclosed_result",
+          "evidence_hierarchy": "not_applicable_for_disclosed_result",
+          "persistence_conditions": [],
+          "reversal_conditions": [],
+          "observable_indicators": [
+            "official reversal/repeal/settlement",
+            "restored shipment or licensing approvals",
+            "normalizing spreads/lead times",
+            "inventory coverage",
+            "carry-over capacity",
+            "temporary licensing/waiver"
+          ],
+          "upcoming_decisions": [
+            {
+              "decision": "formal adoption/implementation/appeal milestone",
+              "date_or_trigger": "official source update required"
+            }
+          ],
+          "scenario_paths_are_conditional": true
+        },
+        "event_scenarios_applied": [],
+        "what_it_did": "Verified the exhibit as a substantive reported financial result (verified_primary, reported_financial_result, material) with timing Dec 9, 2026; duration correctly not_applicable_for_disclosed_result.",
+        "what_it_did_not_do": "No forecast or valuation revision was performed by the event layer in this run: no event_scenarios were supplied, event_scenarios=[], and no financial-impact relationship was applied. The FY27 growth used in the frozen model came from structured management-guidance extraction/operating-driver application in the base analysis \u2014 NOT from this event-pipeline run. Claiming the event layer revised the forecast would be false."
+      },
+      "investment_thesis_reassessment": {
+        "note": "Evaluative research-thesis reassessment from primary evidence; the frozen production forecast/disagreement was not overwritten (see event_layer_pipeline_run and forecast_disagreement_in_frozen_model).",
+        "production_function": "invest.analysis.event_transmission.assess_event_thesis_change",
+        "assessment": {
+          "schema": "m7_5_4b_thesis_change_v1",
+          "event_id": "EVT_ea4d79da864f7f490fac",
+          "company_id": "ADBE",
+          "classification": "weakens_thesis",
+          "legacy_thesis_evolution": {
+            "evolution": "insufficient_evidence",
+            "price_vs_fundamentals": null,
+            "material_changes": [],
+            "origin": "user",
+            "confidence": "low",
+            "claim_category": "unknown"
+          },
+          "origin": "user",
+          "origin_preserved": true,
+          "original_thesis_unchanged": true,
+          "previous_belief": "Adobe can sustain roughly 11.3% FY2027 revenue growth as AI-first monetisation offsets competition and creativity maturity.",
+          "new_evidence": [
+            "EV_ADBE_EX99_53dc0cdf",
+            "EARN_0000796343-26-000177"
+          ],
+          "affected_assumption": "FY2027 revenue growth approximately 11.3% (history-anchored fixture fallback)",
+          "reason_for_reassessment": "Management's primary FY27 targets support materially lower growth than the prior 11.3% thesis assumption; the evidence weakens that assumption without proving the long-term decline case or an automatic model revision.",
+          "quantitative_impact": {
+            "management_implied_growth_y1": 0.05097214923804527,
+            "prior_assumed_growth_y1": 0.11304747441737861,
+            "year1_revenue_gap_at_guidance_midpoint_usd_m": 1653.8
+          },
+          "quantitative_refusal": null,
+          "confidence": "moderate",
+          "remaining_uncertainty": [
+            "Management delivery vs conservative guidance",
+            "AI-first revenue conversion to ARR and creativity seat retention",
+            "Absence of peer/customer evidence in cached set"
+          ],
+          "next_event_or_evidence_to_monitor": "Q1 FY2027 actuals ex-53rd-week and ending-ARR net additions",
+          "trade_or_order_triggered": false,
+          "red_flag_consequence": {
+            "underlying_event_id": "EVT_ea4d79da864f7f490fac",
+            "dedup_key": "92826e877be706bf8f23",
+            "single_underlying_event_penalized_once": true,
+            "arbitrary_valuation_haircut_applied": false
+          }
+        }
+      },
+      "what_would_resolve_uncertainty": [
+        "Q1 FY27 print (53-week quarter): reported growth ex-$520m extra week; ending ARR net additions vs ~3% guide path.",
+        "Creativity subscription revenue/churn and pricing (utilisation of AI credits add-on, enterprise renewals) \u2014 flat guide is the key swing factor.",
+        "AI-first revenue conversion to ARR (>$450m floor disclosed; need recognised ARR run-rate, retention, cannibalisation of legacy creativity seats).",
+        "Productivity (high-single) and CXO (low-double) delivery vs guide; any guidance raise/maintain at Q1/Q2.",
+        "Counter-evidence to seek: competitor AI-tool adoption/pricing, customer seat contraction, FX/macro drag cited in targets."
+      ],
+      "separation_of_effects": {
+        "temporary_reporting_effect": "53rd week ~$520m (~1.95% of FY26 revenue) inflates reported FY27 growth; underlying ~3.1% at midpoint.",
+        "company_specific_slowdown": "Guided ARR deceleration 9.5% -> ~3% and flat creativity subscription point to company-specific maturity/competition pressure, not yet proven structural decline.",
+        "industry_wide_weakness": "Not established by this single exhibit; macro conditions are factored into targets per management, but no peer evidence is in this case's cached set.",
+        "business_model_transition": "AI-first >3x growth and renamed Creativity/Productivity/CXO reporting support a transition narrative, but base share (~1.7% floor) is too small to offset guided deceleration in FY27.",
+        "unresolved": "Whether ~3% ending-ARR growth is conservative guidance (beat-and-raise history) or a true run-rate; frozen model track-record evaluation count is 0 for this commitment (pending), so credibility is unproven in-model."
+      },
+      "limitations": [
+        "Single primary document (earnings exhibit). No call transcript, investor presentation, peer or customer evidence in the cached set for this case; competitive claims are therefore unresolved, not asserted.",
+        "FY27 targets are forward-looking management statements (company itself flags macro/forward-looking uncertainty), not realised results.",
+        "Independent 11.3047% is a history-CAGR fallback anchor in the frozen fixture, not a live analyst forecast; the applied forecast path already uses guidance for year 1 (see above).",
+        "Pipeline materiality tokens (affected_business_or_dependency) are noisy fragments; classification fields are used instead (see production_bugs_found)."
+      ]
+    },
+    "D": {
+      "case_id": "D_european_defense_contractors",
+      "title": "Case D \u2014 European defence spending & contractors: Rheinmetall, Leonardo, BAE/EU (international, non-US-SEC workflow)",
+      "evidence": {
+        "rheinmetall": {
+          "document": "Rheinmetall press release, 17/12/2026 (issuer primary source)",
+          "url": "https://www.rheinmetall.com/en/media/news-watch/news/2026/12/2026-12-17-major-order-for-rheinmetall-call-off-artillery-ammunition-under-a-framework-agreement",
+          "evidence_ids": [
+            "EV_RHEINMETALL_b611986d"
+          ],
+          "facts": [
+            "Bundeswehr call-off under framework agreement signed 20 June 2024: additional DM141 and DM151 projectiles and MTLS DM92 modular propellant charge systems.",
+            "Contract worth over EUR1 billion; delivery scheduled by end of 2029.",
+            "Order keeps Unterluss and Aschau plants operating at full capacity; primary purpose replenishing Bundeswehr/allied stockpiles.",
+            "By 2030 annual artillery ammunition production set to increase to up to 1.1 million rounds."
+          ],
+          "quotes": [
+            "Facts Bundeswehr has contracted Rheinmetall to supply artillery ammunition Call-off under a framework agreement; order worth over one billion euros; delivery by 2029 Rheinmetall is a leading manufacturer of artillery ammunition The Bundeswehr has awarded Rheinmetall a major contract to supply artillery ammunition. Under the framework agreement signed on 20 June 2024, the German Armed Forces order",
+            "ros. Delivery is scheduled by the end of 2029. The given order will keep the plants in Unterl\u00fc\u00df and Aschau operating at full capacity. The primary purpose of the order is to replenish stockpiles of the Bundeswehr and its allies. This latest order underscores Rheinmetall\u2019s role as a major supplier of ammunition to the Bundeswehr. Rheinmetall is one of the leading ammunition manufacturers in the Wes",
+            "rers in the Western world. By 2030, Rheinmetall\u2019s annual production of artillery ammunition is set to increase to up to 1.1 million rounds. Further Information Filter close Reset Show all Content Page Rheinmetall Waffe Munition GmbH About us / Rheinmetall Waffe Munition GmbH (RWM), based in Unterl\u00fc\u00df, is a leading supplier of weapon systems and ammunition for infantry, direct and indirect fire, as"
+          ],
+          "classification": "signed_order (call-off under framework) \u2014 direct beneficiary evidence for Rheinmetall"
+        },
+        "leonardo": {
+          "document": "Leonardo/Intermarine joint press release, 23 December 2026 (issuer primary source)",
+          "url": "https://www.leonardo.com/en/press-release-detail/-/detail/23-12-2026-intermarine-immsi-group-and-leonardo-addendum-signed-with-navarm-for-the-procurement-of-the-sixth-next-generation-coastal-minehunter-for-the-italian-navy",
+          "evidence_ids": [
+            "EV_LEONARDO_608b667a"
+          ],
+          "facts": [
+            "RTI (Intermarine/IMMSI + Leonardo) signed Addendum with NAVARM for supply of the sixth Next-Generation Coastal Minehunter (CNG-C) for the Italian Navy.",
+            "Launched under July 2024 agreement: first five CNG-C vessels plus options for a further three units (5+3); sixth covers vessel, logistics support and essential equipment for full operational capability.",
+            "Contract value: undisclosed in the release (explicit gap).",
+            "2025 context figures stated in release boilerplate: new orders EUR23.8b, order backlog EUR46.6b, consolidated revenues EUR19.5b (book-to-bill ~1.22x; backlog ~2.39x 2025 revenue \u2014 arithmetic on issuer-stated figures, context only)."
+          ],
+          "quotes": [
+            "nsortium of Companies (RTI) formed by Intermarine (IMMSI industrial group \u2013 IMS.MI) and Leonardo (LDO.MI) announces the signing of the Addendum to the contract for the supply of the sixth Next-Generation Coastal Minehunter (CNG-C) for mine detection and clearance operations . The contract for the sixth Minehunter has been launched in accordance with the provisions of the agreement signed in July 2",
+            "the agreement signed in July 2024, which provided for the initial supply of the first five CNG-C vessels, together with options for the procurement of a further three units. It covers the supply of the additional vessel, together with the related logistics support and the completion of certain essential equipment required to ensure the vessel's full operational capability. * * * Intermarine Interm",
+            "fence Administrations, Institutions and businesses. Listed on the Milan Stock Exchange (LDO), in 2025 Leonardo recorded new orders worth \u20ac23.8 billion, an order backlog of \u20ac46.6 billion and consolidated revenues of \u20ac19.5 billion. Included in the MIB ESG Index, the company has also been part of the Dow Jones Sustainability Indices (DJSI) since 2010. Joint press release Asset Publisher 18.12.2026 -"
+          ],
+          "classification": "signed_addendum/order (sixth vessel) \u2014 direct beneficiary evidence for RTI, Leonardo share/value unresolved"
+        },
+        "eu_commission": {
+          "document": "European Commission news article, 21 December 2026 (DG Defence Industry and Space)",
+          "url": "https://defence-industry-space.ec.europa.eu/commission-allocates-eur612-million-boost-europes-common-procurement-under-european-defence-industry-2026-12-21_en",
+          "evidence_ids": [
+            "EV_EU_EDIP_ca1feb50"
+          ],
+          "facts": [
+            "EUR61.2m (EUR61,175,000) grants allocated to first five EDIP Common Procurement Action projects; selected proposals submitted by 16 Member States and Norway plus OCCAR; first call closed 13 Oct 2026.",
+            "81% supports procurement of ammunition, missiles and other explosive weapons; remainder counter-drone systems.",
+            "Projects expected to leverage at least EUR11.22b in common procurement (missiles, counter-drone systems, torpedoes, naval mines) \u2014 expected procurement, not EU spend and not named-company revenue.",
+            "Support is grants based on financing not linked to costs, paid after predefined milestones. Second EDIP CPA call (EUR150m) open until 16 Feb 2027."
+          ],
+          "quotes": [
+            "Commission allocates \u20ac61.2 million to boost Europe's Common Procurement under the European Defence Industry Programme - European Commission Skip to main content en Select your language Close bg \u0431\u044a\u043b\u0433\u0430\u0440\u0441\u043a\u0438 es espa\u00f1ol cs \u010de\u0161tina da dansk de Deutsch et eesti el \u03b5\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac en English fr fran\u00e7ais g",
+            "iles and other explosive weapons and the rest will be allocated for counter-drone systems. The projects are expected to leverage at least \u20ac11.22 billion in common procurement of defence products: missiles, counter drone systems, torpedoes and naval mines. The EU financial support will take the form of grants based on financing not linked to costs. Payments will be made following the achievement of",
+            "siles, counter drone systems, torpedoes and naval mines. The EU financial support will take the form of grants based on financing not linked to costs. Payments will be made following the achievement of predefined milestones. A second EDIP CPA call for proposals, with a dedicated budget of \u20ac150 million, remains open until 16 February 2027. It covers three priority areas: air and missile defence sys"
+          ],
+          "classification": "funding programme / grant allocation \u2014 NO direct contractor revenue established; beneficiaries unnamed in excerpt"
+        },
+        "bae_systems": {
+          "document": "BAE Systems press-release URL fetch (cached body 924 bytes)",
+          "url": "https://www.baesystems.com/en/article/five-nation-landmark-agreement-worth-6b-for-new-cv90-combat-vehicles?view=full",
+          "evidence_ids": [
+            "EV_BAE_BLOCKED_4001ded6"
+          ],
+          "facts": [
+            "Cached body contains only 'Request unsuccessful. Incapsula incident ID...' \u2014 acquisition blocked/insufficient. No substantive BAE content is used or inferred (including any CV90/contract-value interpretation of the URL slug)."
+          ],
+          "classification": "insufficient evidence \u2014 unverified lead only; excluded from beneficiary support"
+        }
+      },
+      "distinction_signed_vs_promised": {
+        "political_promises_or_targets": "None of the three primary documents is a mere spending promise: Rheinmetall (framework call-off) and Leonardo (addendum) are signed contractual events; the EU item is an enacted grant allocation under EDIP CPA.",
+        "approved_budgets_programmes": "EU EDIP CPA: EUR61.175m grants allocated; EUR11.22b is expected leveraged common procurement by states, not an EU budget line and not contractor revenue.",
+        "signed_contracts_orders_backlog": "Rheinmetall >EUR1b call-off (delivery by end-2029); Leonardo sixth-vessel addendum (value undisclosed) within stated EUR46.6b backlog context.",
+        "capacity_delivery_revenue_cash": [
+          "Rheinmetall: capacity evidence strong (full-capacity plants; 1.1m rounds/year by 2030) but no annual revenue/cash phasing or margin disclosed.",
+          "Leonardo: delivery schedule, RTI split and margin undisclosed; revenue recognition timing unknown.",
+          "EU: milestone-based grant payments to project consortia/states; downstream contractor revenue/cash timing entirely undisclosed in excerpt."
+        ]
+      },
+      "production_beneficiary_assessment": {
+        "schema": "m7_5_4b_beneficiary_assessment_v1",
+        "event_id": "EVT_EU_DEFENSE_2026_12",
+        "candidates": [
+          {
+            "company_id": "Rheinmetall",
+            "status": "supported_potential_beneficiary",
+            "why_it_could_benefit": "Direct contracted supplier: Bundeswehr call-off under framework agreement for 155mm artillery ammunition worth over EUR1 billion, delivery by end of 2029, plants at full capacity.",
+            "can_capture_opportunity": true,
+            "available_capacity": "Plants Unterluss and Aschau operating at full capacity under this order; artillery ammunition production set to increase to up to 1.1 million rounds/year by 2030.",
+            "customer_switching_costs": null,
+            "regulatory_constraints": [],
+            "execution_risks": [
+              "Annual delivery/phasing not disclosed",
+              "Capacity ramp to 2030 execution",
+              "Stockpile-replenishment purpose may not repeat at same scale"
+            ],
+            "timing": "Delivery scheduled by end of 2029 (press release 17 Dec 2026).",
+            "margin_impact": "Not disclosed in press release \u2014 margin impact unknown.",
+            "counterarguments": [
+              "Order value is aggregate 'over EUR1b' with no unit price, annual split or cash timing"
+            ],
+            "evidence_ids": [
+              "EV_RHEINMETALL_b611986d"
+            ],
+            "evidence_required": [
+              "Annual revenue phasing 2027-2029",
+              "Margin/price per round",
+              "Order backlog recognition policy"
+            ],
+            "rejection_reasons": [],
+            "research_candidate_only": true,
+            "not_automatically_classified_as_opportunity": true
+          },
+          {
+            "company_id": "Leonardo (with Intermarine)",
+            "status": "supported_potential_beneficiary",
+            "why_it_could_benefit": "Co-contractor (RTI with Intermarine) signing NAVARM addendum for sixth next-generation coastal minehunter under July 2024 programme; backlog context EUR46.6b at end-2025.",
+            "can_capture_opportunity": true,
+            "available_capacity": null,
+            "customer_switching_costs": null,
+            "regulatory_constraints": [],
+            "execution_risks": [
+              "Leonardo revenue share within RTI undisclosed",
+              "Delivery schedule undisclosed"
+            ],
+            "timing": "Not disclosed in press release (signed 23 Dec 2026).",
+            "margin_impact": "Not disclosed \u2014 contract value undisclosed.",
+            "counterarguments": [
+              "Single vessel addendum within EUR46.6b backlog may be quantitatively minor"
+            ],
+            "evidence_ids": [
+              "EV_LEONARDO_608b667a"
+            ],
+            "evidence_required": [
+              "Contract value and Leonardo share",
+              "Delivery/revenue schedule",
+              "Margin"
+            ],
+            "rejection_reasons": [],
+            "research_candidate_only": true,
+            "not_automatically_classified_as_opportunity": true
+          },
+          {
+            "company_id": "BAE Systems",
+            "status": "rejected_no_supported_mechanism",
+            "why_it_could_benefit": "CV90 context referenced in blocked press-release URL cannot be verified from cached body.",
+            "can_capture_opportunity": false,
+            "available_capacity": null,
+            "customer_switching_costs": null,
+            "regulatory_constraints": [],
+            "execution_risks": [],
+            "timing": null,
+            "margin_impact": null,
+            "counterarguments": [],
+            "evidence_ids": [],
+            "evidence_required": [
+              "Accessible substantive primary document"
+            ],
+            "rejection_reasons": [
+              "mechanism_missing_traceable_evidence"
+            ],
+            "research_candidate_only": true,
+            "not_automatically_classified_as_opportunity": true
+          }
+        ],
+        "summary": {
+          "candidates": 3,
+          "supported": 2,
+          "unverified_or_rejected": 1
+        },
+        "note": "generates research candidates only; does not implement a portfolio screener"
+      },
+      "valuation_decision": {
+        "decision": "justified refusal to quantify valuation/revenue uplift from these documents alone",
+        "reasons": [
+          "Rheinmetall: 'over EUR1b' aggregate to end-2029 with no annual split, unit economics, margin, working-capital or cash timing. Spreading EUR1b evenly (e.g. ~EUR333m/yr over 2027-29) would be an invented phasing \u2014 shown only to be rejected as a forecast.",
+          "Leonardo: contract value undisclosed and Leonardo's RTI share undisclosed \u2014 any revenue estimate would be fabrication.",
+          "EU: EUR61.2m grants and EUR11.22b expected leveraged procurement name no contractor, share, price or timing; converting programme totals into company revenue is expressly not done.",
+          "BAE: blocked acquisition \u2014 no usable evidence.",
+          "No cached frozen valuation/forecast/claims for Rheinmetall or Leonardo exist in the evidence set, so the engine revaluation path used in Case A cannot be run honestly for these issuers in this case."
+        ],
+        "what_quantification_would_require": [
+          "Contract values and company shares; annual delivery/revenue-recognition schedules; gross-margin or cost-to-complete; payment milestones/working capital; backlog burn vs new-order replacement; share count/net debt/claims in valuation currency for any DCF."
+        ]
+      },
+      "monitoring_indicators": [
+        "Rheinmetall: 2027-2029 deliveries vs end-2029 deadline; order intake/backlog updates; Unterluss/Aschau utilisation and progress to 1.1m rounds/year by 2030; Bundeswehr budget/framework call-off cadence.",
+        "Leonardo: order-backlog trajectory from EUR46.6b (2025), new orders vs EUR23.8b (2025), CNG-C programme milestones for units 6-8, any disclosed addendum value/share.",
+        "EDIP CPA: second call outcome (closes 16 Feb 2027, EUR150m); conversion of EUR11.22b expected common procurement into signed state contracts and named suppliers.",
+        "BAE/CV90: re-acquire an accessible primary source before any beneficiary claim; do not rely on blocked fetch or URL slug.",
+        "Cross-cutting: national defence budgets actually appropriated vs announced; production capacity constraints (energetics, propellants) binding delivery."
+      ],
+      "limitations": [
+        "Issuer press releases establish the stated contractual facts but are promotional in framing; quantities are taken at face value as issuer disclosures, not independently audited here.",
+        "Leonardo 2025 orders/backlog/revenue are boilerplate context in the release, not audited segment financials for the minehunter programme.",
+        "EUR/USD conversion is deliberately not performed (no FX rate in evidence set for a valuation claim; all defence values stay in EUR)."
+      ]
+    }
+  },
+  "cross_case_demonstrations": {
+    "one_shared_event_multiple_businesses": "Case A: EIA-documented disruption -> Brent scenarios -> XOM gain / DAL loss.",
+    "opposing_company_impacts": "Case A engine tables (+ vs - per share for same delta).",
+    "quantitative_transmission_verified_sensitivities": "Case A (XOM disclosed 700; DAL gallon edge + empirical translation).",
+    "valuation_recomputed_through_engine": "Case A revalue_event_scenario_via_engine, terminal held frozen.",
+    "justified_quantitative_refusals": "Case B (ASML scope refusal), Case D (valuation refusal), Case A DAL-without-translation guard.",
+    "beneficiary_investigation": "Case D production assess_beneficiary_candidates (Rheinmetall/Leonardo supported on evidence; BAE rejected).",
+    "investment_thesis_reassessment": "Case C: production assess_event_thesis_change reassesses a prior ~11.3% FY27 growth thesis as weakens_thesis from primary guidance (~5.1% reported / ~3.1% underlying), preserving the original thesis and the frozen model disagreement.",
+    "thesis_reassessment_preserved_disagreement": "Case C: management vs independent growth preserved; event layer verified disclosure without itself revising forecast.",
+    "international_non_us_workflow": "Case D (German issuer, Italian issuer/EU Commission primary sources, EUR)."
+  },
+  "production_bugs_found": [
+    {
+      "id": "BUG-1-materiality-tokens",
+      "finding": "Production pipeline materiality.affected_business_or_dependency returns noisy word fragments instead of a structured affected business/dependency (ASML: ['2026', 'semiconductor', 'should', 'systems']; ADBE: ['27.90', '28.10', '520', 'across', 'additional', 'adobe']). Structured applicability/matched_products/classification fields are correct and were used instead. Fix belongs in event_understanding token extraction (production code; not edited here)."
+    },
+    {
+      "id": "BUG-2-version-change-noise",
+      "finding": "First-version events report recent_material_changes containing every creation field (effective_date, entities, products, summary, title, ...) in both Case B and Case C pipeline outputs, conflating initial ingestion with a material change. Downstream consumers could mistake creation for amendment."
+    },
+    {
+      "id": "BUG-3-asml-customer-factor-id",
+      "finding": "company_context() for cached ASML analysis lists customers=[semiconductor_capex_cycle.capex_change.global.standard.percent...] \u2014 a dependency factor id classified as a customer. This can only degrade indirect-customer matching for ASML-like contexts."
+    },
+    {
+      "id": "BUG-4-xom-edge-quarterly-confusion-risk",
+      "finding": "Cached XOM Brent dependency edge stores uncertainty.base=175.0 (700/4 quarterly conversion) alongside the disclosed annual 700 sensitivity. activate_company_dependencies correctly prefers the disclosed row and suppresses the overlapping edge in this case, but other consumers reading edge base as annual would understate by 4x. Unit/period labelling on that edge is fragile (factor_unit is null; unit inferred from cause_id)."
+    },
+    {
+      "id": "BUG-5-duration-noise-on-results",
+      "finding": "Duration stage emits generic upcoming_decisions ('formal adoption/implementation/appeal milestone') even for reported_financial_result events whose duration is correctly not_applicable. Harmless here (duration_available=False, median null) but noisy for report rendering."
+    },
+    {
+      "id": "EVIDENCE-CORRECTIONS-vs-task-brief",
+      "finding": "Where the assignment brief and primary evidence differ, primary evidence was followed: (1) ADBE Q4 total revenue growth is +11% y/y in the exhibit (+12% is Q4 subscription and FY26 total); (2) frozen independent ADBE growth anchor is 11.3047% (2y CAGR), milestone '~11.26%' is approximate; (3) no dividend amount appears in the extracted Adobe exhibit text (buyback only: 34.2m FY26 shares) \u2014 no dividend figure is asserted. (4) BAE CV90 contents remain unverified (blocked fetch)."
+    }
+  ],
+  "global_limitations": [
+    "All evidence is point-in-time cached as retrieved (see sidecar retrieved_at/status per item); later amendments/revisions are out of scope and would require re-acquisition.",
+    "Scenario deltas in Case A are analyst-chosen conditionals with no probabilities; EIA forecast path is reported separately and not used as a scenario probability.",
+    "No live AI investigation was performed in this offline build (AI calls = 0); WP6 live-AI demonstrations, if required, must be evidenced separately with recorded usage \u2014 nothing here claims otherwise.",
+    "Company baselines are frozen cached quick analyses (as_of 2026-12-20) and the frozen ADBE regression doc; they are not refreshed analyses."
+  ]
+}

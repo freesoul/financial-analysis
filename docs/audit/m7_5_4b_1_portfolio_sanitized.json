@@ -1,0 +1,132 @@
+{
+  "schema": "m7_5_4b_1_portfolio_sanitized_v1",
+  "milestone": "7.5.4B.1 WP14",
+  "mode": "offline deterministic local mapping of researched public events to a stored private portfolio; no network/AI calls; no broker refresh; read-only",
+  "ai_calls": 0,
+  "http_calls": 0,
+  "denominators": {
+    "resolved_issuer_count_including_lookthrough_only": 87,
+    "direct_resolved_issuer_count": 67,
+    "position_lots_count": 122,
+    "lots_without_base_value_count": 0,
+    "lots_without_base_value_pct": 0.0,
+    "usd_fx_injected_from_stored_verified_observation": true,
+    "analysis_documents_loaded_count": 8
+  },
+  "coverage": {
+    "by_issuer_count": {
+      "processed": 7,
+      "unprocessed": 60,
+      "unavailable": 0,
+      "genuinely_unaffected": 1,
+      "fund_or_non_research_eligible": 20
+    },
+    "by_nav_weight_pct": {
+      "processed": 9.8708,
+      "unprocessed": 84.4477,
+      "unavailable": 0,
+      "genuinely_unaffected": 2.0636,
+      "fund_or_non_research_eligible": 5.6815
+    },
+    "note": "processed = assessed against the researched events; unprocessed issuers remain for future event research; absence of acquired news is not evidence of absence of risk"
+  },
+  "exposure": {
+    "nav_pct_potentially_exposed": 7.8072,
+    "opposing_same_event_exposure_count": 0,
+    "qualitative_exposure_count": 0,
+    "unmapped_exposure_count": 0,
+    "direct_holding_exposure_count": 7,
+    "verified_complete_lookthrough_exposure_count": 0,
+    "note": "exposed NAV % is association weight, never an amount at risk; intrinsic-value effects are not market losses"
+  },
+  "lookthrough": {
+    "fund_count": 11,
+    "funds_with_partial_top_holdings_count": 4,
+    "funds_without_holdings_count": 7,
+    "looked_through_weight_pct_of_fund_nav": 4.2993,
+    "underlying_exposure_row_count": 21,
+    "classification": "partial top-holdings only; not a verified complete look-through; exposure-only, never added to NAV"
+  },
+  "restricted": {
+    "restricted_positions_count": 0,
+    "declarations_count": 0
+  },
+  "per_event_class": [
+    {
+      "event_class": "documented Middle East oil supply disruption",
+      "candidate_issuers_considered_count": 2,
+      "direct_matched_issuer_count": 0,
+      "indirect_only_matched_issuer_count": 0,
+      "not_held_directly_or_in_partial_lookthrough_count": 2,
+      "direct_nav_weight_pct": 0,
+      "indirect_exposure_pct_of_nav_partial_lookthrough": 0
+    },
+    {
+      "event_class": "US semiconductor/quantum export-control interim final rule",
+      "candidate_issuers_considered_count": 5,
+      "direct_matched_issuer_count": 4,
+      "indirect_only_matched_issuer_count": 0,
+      "not_held_directly_or_in_partial_lookthrough_count": 1,
+      "direct_nav_weight_pct": 6.58,
+      "indirect_exposure_pct_of_nav_partial_lookthrough": 0.16
+    },
+    {
+      "event_class": "software issuer quarterly results and guidance issuance",
+      "candidate_issuers_considered_count": 1,
+      "direct_matched_issuer_count": 1,
+      "indirect_only_matched_issuer_count": 0,
+      "not_held_directly_or_in_partial_lookthrough_count": 0,
+      "direct_nav_weight_pct": 0.38,
+      "indirect_exposure_pct_of_nav_partial_lookthrough": 0
+    },
+    {
+      "event_class": "European defence contract call-off (artillery ammunition)",
+      "candidate_issuers_considered_count": 1,
+      "direct_matched_issuer_count": 1,
+      "indirect_only_matched_issuer_count": 0,
+      "not_held_directly_or_in_partial_lookthrough_count": 0,
+      "direct_nav_weight_pct": 2.51,
+      "indirect_exposure_pct_of_nav_partial_lookthrough": 0
+    },
+    {
+      "event_class": "European defence procurement addendum (naval minehunters)",
+      "candidate_issuers_considered_count": 1,
+      "direct_matched_issuer_count": 1,
+      "indirect_only_matched_issuer_count": 0,
+      "not_held_directly_or_in_partial_lookthrough_count": 0,
+      "direct_nav_weight_pct": 0.4,
+      "indirect_exposure_pct_of_nav_partial_lookthrough": 0
+    },
+    {
+      "event_class": "European common-procurement programme allocation announcement",
+      "candidate_issuers_considered_count": 0,
+      "direct_matched_issuer_count": 0,
+      "indirect_only_matched_issuer_count": 0,
+      "not_held_directly_or_in_partial_lookthrough_count": 0,
+      "direct_nav_weight_pct": 0,
+      "indirect_exposure_pct_of_nav_partial_lookthrough": 0
+    }
+  ],
+  "scenario_activation": {
+    "oil_candidates_directly_matched_count": 0,
+    "activations_with_company_annual_effect_count": 0,
+    "revaluations_completed_count": 0,
+    "note": "the only scenario size used is an explicitly labelled illustrative Brent +$5/bbl for 12 months; company effects are reported only where a stored verified sensitivity bridge activated, and are never summed into a portfolio loss figure"
+  },
+  "method_findings": [
+    "A commodity price observation was kept distinct from an underlying supply event: causal attribution required documented production shut-ins/flow constraints, not a price level.",
+    "An effective export-control rule for four named technology categories was not mapped onto sector neighbours by keyword: one equipment issuer had no direct product match (refused), and others remained unresolved/contextual without product-level mapping.",
+    "A quarterly earnings exhibit was classified as reported results plus guidance issuance, not as a guidance revision, absent a prior-vintage comparison; the pre-existing expectation disagreement was preserved unresolved.",
+    "Defence benefit was credited only on signed contract/call-off and signed procurement-addendum evidence; a programme allocation announcement without a named beneficiary was left unresolved and produced no issuer exposure.",
+    "Funds look-through in stored computed coverage is partial fact-sheet top-holdings for a minority of funds; indirect matches were downgraded from verified status and separated from direct exposure.",
+    "No generic event durations were assigned: explicit effective dates and contractual delivery schedules were used where present, otherwise duration was recorded as unknown.",
+    "Opposing signs on a shared commodity factor were preserved per issuer (producer-beneficial versus fuel-cost-adverse channel) rather than netted at portfolio level."
+  ],
+  "limitations": [
+    "Only six researched public events were mapped; most resolved issuers remain unprocessed for event risk (see coverage).",
+    "Partial top-holdings look-through cannot support complete indirect exposure claims; funds without holdings files contribute no underlying mapping.",
+    "Where no stored verified sensitivity bridge existed, only direction/mechanism are reported; magnitudes are refused rather than invented.",
+    "Company analyses were available for only a subset of holdings, limiting offline production event-summary cross-checks to that subset."
+  ],
+  "runtime_seconds": 2.02
+}

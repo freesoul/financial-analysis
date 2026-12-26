@@ -1,0 +1,2033 @@
+{
+  "schema": "m7_5_4b_1_live_ai_investigations_v1",
+  "mode": "live",
+  "total_cap_eur": 1.5,
+  "per_case_cap_eur": 0.45,
+  "max_total_calls": 6,
+  "ledger_before": {
+    "rows": 482,
+    "total_cost_eur_all_history": 3.783783,
+    "path": ".cache/invest/ai/usage/ledger.jsonl"
+  },
+  "cases": [
+    {
+      "case_id": "case1_asml_export_control_2026_25447",
+      "question": "Does the final rule's controlled product scope directly apply to ASML products/geography, and what evidence would establish indirect exposure?",
+      "status": "completed",
+      "event": {
+        "canonical_event_id": "fact:EV_FR2026_25447",
+        "fact": "BIS interim final rule 2026-25447 controls helium refrigeration, Cryo-ECAD, resonator cavities and BSPD software/technology; effective 2026-12-15",
+        "title": "BIS interim final rule 2026-25447: new controls on helium refrigeration, Cryo-ECAD software, ultra stable resonator cavities and BSPD software (effective 2026-12-15)",
+        "summary": "Federal Register 2026-25447 amends the EAR adding ECCNs for large-scale helium refrigeration systems, cryogenic ECAD software, ultra stable resonator cavities and BSPD software/technology for advanced AI/quantum uses. Question: direct applicability to ASML lithography products, or only indirect/contextual exposure?",
+        "event_category": "export_control",
+        "lifecycle_status": "effective",
+        "company_id": "asml_holding_nv",
+        "as_of": "2026-12-15"
+      },
+      "company_context": {
+        "company_id": "asml_holding_nv",
+        "name": "ASML HOLDING NV",
+        "description": "ASML Holding N.V. specializes in the design, manufacturing, sales, and servicing of cutting-edge semiconductor manufacturing equipment. Their product portfolio encompasses sophisticated lithography, metrology, and inspection systems, primarily catering to both memory and logic chip producers. Key offerings include state-of-the-art extreme ultraviolet (EUV) lithography and deep ultraviolet (DUV) lithography solutions, comprising both immersion and dry options, which support a wide array of semiconductor nodes and technologies. The company also provides advanced metrology and inspection tools, notably the YieldStar optical metrology system for assessing wafer pattern quality, and HMI e-beam solutions engineered to detect and scrutinize individual chip defects. Additionally, ASML offers computational lithography and software applications designed to refine the operational setup of their lit",
+        "products": [
+          "lithography systems (EUV and DUV)",
+          "metrology systems",
+          "inspection systems",
+          "semiconductor manufacturing equipment"
+        ],
+        "business_context_limitations": [
+          "Cached report profile describes lithography/metrology/inspection; no segment revenue split supplied here.",
+          "No disclosed sensitivity to the specific technologies controlled by FR 2026-25447 supplied here."
+        ]
+      },
+      "evidence_supplied": [
+        {
+          "evidence_id": "d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5",
+          "title": "Federal Register 2026-25447 full text (cached)",
+          "source_id": "federal_register",
+          "url": "https://www.federalregister.gov/documents/full_text/text/2026/12/15/2026-25447.txt",
+          "excerpt": "on certain critical quantum and semiconductor commodities, software, and technologies that are essential to U.S. national security--namely, large-scale helium refrigeration systems, cryogenic electronic computer design automation (Cryo-ECAD) software, ultra stable resonator cavities, and backside power delivery (BSPD) software and technology. To establish these controls, this interim final rule (IFR) adds four new Export Control Classification Numbers (ECCNs) to the Commerce Control List (CCL) and revises four existing ECCNs. This IFR amends the Export Administration Regulations (EAR) to ensure that the licensing requirements and policies are consisten ... l security concerns related to these critical quantum and semiconductor technologies. BIS solicits public comments on these actions. DATES: This rule is effective December 15, 2026. Comments must be received by BIS no later than February 16, 2027. ADDRESSES: Comments on this IFR may be submitted to the Federal rulemaking portal ( www.regulations.gov ). The regulations.gov ID for this rule is: BIS-2026-0265. Please refer to RIN 0694-AK17 in all comments. All filers using the portal should use the name of the person or entity submitting the comments as the name of their files in accordance with the instructions below. Anyone submitting business confident ... resonator cavities, and backside power delivery (BSPD) software and technology. To establish these controls, this interim final rule (IFR) adds four new Export Control Classification Numbers (ECCNs) to the Commerce Control List (CCL) and revises four existing ECCNs. This IFR amends the Export Administration Regulations (EAR) to ensure that the licensing requirements and policies are consistent with U.S. national security concerns related to these critical quantum and semiconductor technologies. BIS solicits public comments on these actions. DATES: This rule is effective December 15, 2026. Comments must be received by BIS no later than February 16, 202 ... le helium refrigeration systems, cryogenic electronic computer design automation (Cryo-ECAD) software, ultra stable resonator cavities, and backside power delivery (BSPD) software and technology. To establish these controls, this interim final rule (IFR) adds four new Export Control Classification Numbers (ECCNs) to the Commerce Control List (CCL) and revises four existing ECCNs. This IFR amends the Export Administration Regulations (EAR) to ensure that the licensing requirements and policies are consistent with U.S. national security concerns related to these critical quantum and semiconductor technologies. BIS solicits public comments on these action",
+          "substantive": true,
+          "accessible": true,
+          "discovery_only": false
+        },
+        {
+          "evidence_id": "asml_quick:m736_groupA:profile",
+          "title": "ASML cached company profile (m736_groupA asml_quick.json)",
+          "source_id": "sec_edgar",
+          "url": "https://www.sec.gov/files/company_tickers.json",
+          "excerpt": "ASML HOLDING NV (ASML, CIK 937966). ASML Holding N.V. specializes in the design, manufacturing, sales, and servicing of cutting-edge semiconductor manufacturing equipment. Their product portfolio encompasses sophisticated lithography, metrology, and inspection systems, primarily catering to both memory and logic chip producers. Key offerings include state-of-the-art extreme ultraviolet (EUV) lithography and deep ultraviolet (DUV) lithography solutions, comprising both immersion and dry options, which support a wide array of semiconductor nodes and technologies. The company also provides advanced metrology and inspection tools, notably the YieldStar optical metrology system for assessing wafer pattern quality, and HMI e-beam solutions engineered to detect and scrutinize individual chip defects. Additionally, ASML offers computational lithography and software applications designed to refine the operational setup of their lit Product portfolio: lithography, metrology and inspection systems for memory and logic chip producers.",
+          "substantive": true,
+          "accessible": true
+        }
+      ],
+      "allowed_tickers": [
+        "ASML"
+      ],
+      "budget_cap_eur": 0.45,
+      "model": "gpt-6.1-terra",
+      "scout_prompt_fingerprint": {
+        "chars": 6933,
+        "sha256": "2bcf66c00553b3e381b9852b1316e22c3326c5353c5f2e9fea9ba2feceae41ea"
+      },
+      "investigation": {
+        "schema": "m7_5_4b_1_event_ai_investigation_v1",
+        "prompt_version": "m7_5_4b_1_event_research_v1",
+        "event_id": "fact:EV_FR2026_25447",
+        "company_id": "asml_holding_nv",
+        "status": "completed",
+        "offline": false,
+        "private_portfolio_data_supplied": false,
+        "initial_evidence_count": 2,
+        "evidence": [
+          {
+            "evidence_id": "d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5",
+            "title": "Federal Register 2026-25447 full text (cached)",
+            "source_id": "federal_register",
+            "url": "https://www.federalregister.gov/documents/full_text/text/2026/12/15/2026-25447.txt",
+            "excerpt": "on certain critical quantum and semiconductor commodities, software, and technologies that are essential to U.S. national security--namely, large-scale helium refrigeration systems, cryogenic electronic computer design automation (Cryo-ECAD) software, ultra stable resonator cavities, and backside power delivery (BSPD) software and technology. To establish these controls, this interim final rule (IFR) adds four new Export Control Classification Numbers (ECCNs) to the Commerce Control List (CCL) and revises four existing ECCNs. This IFR amends the Export Administration Regulations (EAR) to ensure that the licensing requirements and policies are consisten ... l security concerns related to these critical quantum and semiconductor technologies. BIS solicits public comments on these actions. DATES: This rule is effective December 15, 2026. Comments must be received by BIS no later than February 16, 2027. ADDRESSES: Comments on this IFR may be submitted to the Federal rulemaking portal ( www.regulations.gov ). The regulations.gov ID for this rule is: BIS-2026-0265. Please refer to RIN 0694-AK17 in all comments. All filers using the portal should use the name of the person or entity submitting the comments as the name of their files in accordance with the instructions below. Anyone submitting business confident ... resonator cavities, and backside power delivery (BSPD) software and technology. To establish these controls, this interim final rule (IFR) adds four new Export Control Classification Numbers (ECCNs) to the Commerce Control List (CCL) and revises four existing ECCNs. This IFR amends the Export Administration Regulations (EAR) to ensure that the licensing requirements and policies are consistent with U.S. national security concerns related to these critical quantum and semiconductor technologies. BIS solicits public comments on these actions. DATES: This rule is effective December 15, 2026. Comments must be received by BIS no later than February 16, 202 ... le helium refrigeration systems, cryogenic electronic computer design automation (Cryo-ECAD) software, ultra stable resonator cavities, and backside power delivery (BSPD) software and technology. To establish these controls, this interim final rule (IFR) adds four new Export Control Classification Numbers (ECCNs) to the Commerce Control List (CCL) and revises four existing ECCNs. This IFR amends the Export Administration Regulations (EAR) to ensure that the licensing requirements and policies are consistent with U.S. national security concerns related to these critical quantum and semiconductor technologies. BIS solicits public comments on these action",
+            "substantive": true,
+            "accessible": true,
+            "discovery_only": false
+          },
+          {
+            "evidence_id": "asml_quick:m736_groupA:profile",
+            "title": "ASML cached company profile (m736_groupA asml_quick.json)",
+            "source_id": "sec_edgar",
+            "url": "https://www.sec.gov/files/company_tickers.json",
+            "excerpt": "ASML HOLDING NV (ASML, CIK 937966). ASML Holding N.V. specializes in the design, manufacturing, sales, and servicing of cutting-edge semiconductor manufacturing equipment. Their product portfolio encompasses sophisticated lithography, metrology, and inspection systems, primarily catering to both memory and logic chip producers. Key offerings include state-of-the-art extreme ultraviolet (EUV) lithography and deep ultraviolet (DUV) lithography solutions, comprising both immersion and dry options, which support a wide array of semiconductor nodes and technologies. The company also provides advanced metrology and inspection tools, notably the YieldStar optical metrology system for assessing wafer pattern quality, and HMI e-beam solutions engineered to detect and scrutinize individual chip defects. Additionally, ASML offers computational lithography and software applications designed to refine the operational setup of their lit Product portfolio: lithography, metrology and inspection systems for memory and logic chip producers.",
+            "substantive": true,
+            "accessible": true
+          }
+        ],
+        "queries": {
+          "proposed": [
+            {
+              "source_id": "federal_register",
+              "query": "Federal Register 2026-25447 full interim final rule ECCN technical parameters backside power delivery software technology cryogenic ECAD license requirements exceptions",
+              "purpose": "Identify the precise controlled specifications and licensing conditions for comparison with ASML offerings.",
+              "max_items": 2
+            },
+            {
+              "source_id": "bis",
+              "query": "BIS 2026-25447 RIN 0694 backside power delivery software technology guidance frequently asked questions",
+              "purpose": "Find official interpretive guidance on the scope and application of the controls.",
+              "max_items": 4
+            },
+            {
+              "source_id": "issuer_ir",
+              "query": "ASML export controls December 2026 backside power delivery cryogenic ECAD regulatory impact",
+              "purpose": "Look for company statements addressing applicability or business impact.",
+              "max_items": 4
+            },
+            {
+              "source_id": "sec_edgar",
+              "query": "ASML filings export controls backside power delivery software cryogenic ECAD 2026",
+              "purpose": "Check company filings for relevant product, licensing, or risk disclosures.",
+              "max_items": 4
+            }
+          ],
+          "accepted": [
+            {
+              "source_id": "federal_register",
+              "query": "Federal Register 2026-25447 full interim final rule ECCN technical parameters backside power delivery software technology cryogenic ECAD license requirements exceptions",
+              "purpose": "Identify the precise controlled specifications and licensing conditions for comparison with ASML offerings.",
+              "max_items": 2
+            },
+            {
+              "source_id": "bis",
+              "query": "BIS 2026-25447 RIN 0694 backside power delivery software technology guidance frequently asked questions",
+              "purpose": "Find official interpretive guidance on the scope and application of the controls.",
+              "max_items": 4
+            }
+          ],
+          "rejected": [],
+          "executed": []
+        },
+        "scout": {
+          "raw_keys": [
+            "developments",
+            "research_queries",
+            "routine_or_non_event_items"
+          ],
+          "validation": {
+            "valid": true,
+            "validated": {
+              "developments": [
+                {
+                  "title": "BIS interim final rule adds and revises export controls on specified technologies",
+                  "event_kind": "effective_restriction",
+                  "event_category": "export_control",
+                  "actor": "Bureau of Industry and Security",
+                  "action": "Amended the Export Administration Regulations, adding four Export Control Classification Numbers and revising four existing ones for specified quantum and semiconductor technologies.",
+                  "affected_party": "Parties dealing in covered commodities, software, and technology; direct applicability to ASML is not established.",
+                  "when": "2026-12-15",
+                  "conditions": [
+                    "The identified technologies include large-scale helium refrigeration systems, cryogenic ECAD software, ultra-stable resonator cavities, and backside power delivery software and technology.",
+                    "The supplied excerpt does not provide the technical thresholds, destination-specific requirements, or exceptions needed to assess a particular product.",
+                    "BIS requested public comments by February 16, 2027."
+                  ],
+                  "why_it_matters": "The rule covers semiconductor-related software and technology, while ASML supplies lithography, metrology, inspection, and related software. The supplied evidence does not establish that ASML products meet the controlled specifications or quantify any economic impact.",
+                  "evidence_ids": [
+                    "d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5",
+                    "asml_quick:m736_groupA:profile"
+                  ],
+                  "confidence": "high",
+                  "event_kind_label": "effective restriction",
+                  "validated": true
+                }
+              ],
+              "financial_mechanisms": [],
+              "beneficiaries": [],
+              "counterarguments": [],
+              "missing_evidence": [],
+              "falsifiers": []
+            },
+            "rejections": [],
+            "evidence_ids_used": [
+              "asml_quick:m736_groupA:profile",
+              "d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5"
+            ],
+            "forbidden_fields_rejected": [],
+            "warnings": []
+          }
+        },
+        "analysis": {
+          "developments": [
+            {
+              "title": "BIS interim final rule adds and revises controls on specified technologies",
+              "event_kind": "effective_restriction",
+              "summary": "The rule adds four ECCNs and revises four existing ECCNs covering specified quantum and semiconductor commodities, software and technology. It took effect on December 15, 2026.",
+              "evidence_ids": [
+                "d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5"
+              ],
+              "event_kind_label": "effective restriction",
+              "validated": true
+            }
+          ],
+          "applicability": {
+            "status": "unresolved_applicability",
+            "reasons": [
+              "The rule covers specified technologies, including backside power delivery software and technology; ASML supplies semiconductor equipment and computational lithography software. The supplied evidence does not establish that any ASML offering meets the rule's controlled specifications. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5; asml_quick:m736_groupA:profile]",
+              "Semiconductor-sector overlap establishes contextual relevance, not direct legal applicability or a demonstrated customer or supply-chain impact. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5; asml_quick:m736_groupA:profile]"
+            ],
+            "products_in_scope": [
+              "The rule identifies large-scale helium refrigeration systems, Cryo-ECAD software, ultra-stable resonator cavities, and backside power delivery software and technology; no ASML product has been established as in scope. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5; asml_quick:m736_groupA:profile]"
+            ],
+            "geographies_in_scope": [],
+            "effective_dates": [
+              "December 15, 2026. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5]"
+            ],
+            "conditions": [
+              "The supplied excerpt does not establish the technical thresholds or destination-specific requirements needed to classify an ASML transaction. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5]"
+            ],
+            "licensing_or_exemptions": [
+              "Specific licensing requirements, exceptions and exemptions cannot be determined from the supplied excerpt. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5]"
+            ],
+            "evidence_ids": [
+              "d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5",
+              "asml_quick:m736_groupA:profile"
+            ]
+          },
+          "financial_mechanisms": [
+            {
+              "channel": "revenue volume",
+              "financial_line": "Equipment and software revenue",
+              "direction": "negative",
+              "mechanism": "Conditional risk only: revenue volume could be affected if covered ASML transactions face restrictions, or if affected customers defer relevant purchases. Neither pathway is established by the supplied evidence.",
+              "evidence_ids": [
+                "d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5",
+                "asml_quick:m736_groupA:profile"
+              ],
+              "existing_dependency_id": null,
+              "quantification_status": "missing_bridge",
+              "missing_bridge": "Need product classification, transaction destinations and licensing outcomes, or evidence linking affected customers to ASML orders and revenue."
+            },
+            {
+              "channel": "operating cost",
+              "financial_line": "Compliance and operating expenses",
+              "direction": "negative",
+              "mechanism": "Conditional risk only: an applicable control could require additional compliance work; neither applicability nor incremental cost is established.",
+              "evidence_ids": [
+                "d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5",
+                "asml_quick:m736_groupA:profile"
+              ],
+              "existing_dependency_id": null,
+              "quantification_status": "missing_bridge",
+              "missing_bridge": "Need evidence of covered ASML activities, incremental compliance requirements and associated costs."
+            }
+          ],
+          "beneficiaries": [],
+          "thesis_impact": {
+            "classification": "requires_additional_research",
+            "affected_assumption": null,
+            "reason": "No user thesis was supplied. The evidence establishes a potentially relevant rule and ASML's semiconductor equipment portfolio, but not direct scope or an economic transmission to ASML.",
+            "evidence_ids": [
+              "d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5",
+              "asml_quick:m736_groupA:profile"
+            ]
+          },
+          "counterarguments": [
+            "ASML's described lithography, metrology, inspection and computational lithography offerings are not shown to meet the rule's controlled specifications. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5; asml_quick:m736_groupA:profile]",
+            "The supplied evidence does not demonstrate that a customer or supplier exposure translates into changed ASML orders or costs. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5; asml_quick:m736_groupA:profile]"
+          ],
+          "missing_evidence": [
+            "Full controlled specifications, destination-specific requirements, licensing policies and exceptions for comparison with ASML products and transactions. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5]",
+            "ASML product and technology classifications, relevant transaction destinations, and customer or supplier links to controlled items. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5; asml_quick:m736_groupA:profile]",
+            "Relevant revenue exposure, disclosed sensitivities and incremental compliance costs. [asml_quick:m736_groupA:profile]"
+          ],
+          "falsifiers": [
+            "Authoritative classification showing that an ASML offering meets a controlled specification and that a relevant transaction requires a license would falsify a conclusion that direct applicability is absent. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5; asml_quick:m736_groupA:profile]",
+            "Evidence that relevant ASML offerings and transactions fall outside the controls, and that affected customers and suppliers do not alter ASML purchases or costs, would weaken the conditional risk pathways. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5; asml_quick:m736_groupA:profile]"
+          ]
+        },
+        "validation": {
+          "scout": {
+            "valid": true,
+            "validated": {
+              "developments": [
+                {
+                  "title": "BIS interim final rule adds and revises export controls on specified technologies",
+                  "event_kind": "effective_restriction",
+                  "event_category": "export_control",
+                  "actor": "Bureau of Industry and Security",
+                  "action": "Amended the Export Administration Regulations, adding four Export Control Classification Numbers and revising four existing ones for specified quantum and semiconductor technologies.",
+                  "affected_party": "Parties dealing in covered commodities, software, and technology; direct applicability to ASML is not established.",
+                  "when": "2026-12-15",
+                  "conditions": [
+                    "The identified technologies include large-scale helium refrigeration systems, cryogenic ECAD software, ultra-stable resonator cavities, and backside power delivery software and technology.",
+                    "The supplied excerpt does not provide the technical thresholds, destination-specific requirements, or exceptions needed to assess a particular product.",
+                    "BIS requested public comments by February 16, 2027."
+                  ],
+                  "why_it_matters": "The rule covers semiconductor-related software and technology, while ASML supplies lithography, metrology, inspection, and related software. The supplied evidence does not establish that ASML products meet the controlled specifications or quantify any economic impact.",
+                  "evidence_ids": [
+                    "d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5",
+                    "asml_quick:m736_groupA:profile"
+                  ],
+                  "confidence": "high",
+                  "event_kind_label": "effective restriction",
+                  "validated": true
+                }
+              ],
+              "financial_mechanisms": [],
+              "beneficiaries": [],
+              "counterarguments": [],
+              "missing_evidence": [],
+              "falsifiers": []
+            },
+            "rejections": [],
+            "evidence_ids_used": [
+              "asml_quick:m736_groupA:profile",
+              "d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5"
+            ],
+            "forbidden_fields_rejected": [],
+            "warnings": []
+          },
+          "analyst": {
+            "valid": true,
+            "validated": {
+              "developments": [
+                {
+                  "title": "BIS interim final rule adds and revises controls on specified technologies",
+                  "event_kind": "effective_restriction",
+                  "summary": "The rule adds four ECCNs and revises four existing ECCNs covering specified quantum and semiconductor commodities, software and technology. It took effect on December 15, 2026.",
+                  "evidence_ids": [
+                    "d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5"
+                  ],
+                  "event_kind_label": "effective restriction",
+                  "validated": true
+                }
+              ],
+              "applicability": {
+                "status": "unresolved_applicability",
+                "reasons": [
+                  "The rule covers specified technologies, including backside power delivery software and technology; ASML supplies semiconductor equipment and computational lithography software. The supplied evidence does not establish that any ASML offering meets the rule's controlled specifications. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5; asml_quick:m736_groupA:profile]",
+                  "Semiconductor-sector overlap establishes contextual relevance, not direct legal applicability or a demonstrated customer or supply-chain impact. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5; asml_quick:m736_groupA:profile]"
+                ],
+                "products_in_scope": [
+                  "The rule identifies large-scale helium refrigeration systems, Cryo-ECAD software, ultra-stable resonator cavities, and backside power delivery software and technology; no ASML product has been established as in scope. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5; asml_quick:m736_groupA:profile]"
+                ],
+                "geographies_in_scope": [],
+                "effective_dates": [
+                  "December 15, 2026. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5]"
+                ],
+                "conditions": [
+                  "The supplied excerpt does not establish the technical thresholds or destination-specific requirements needed to classify an ASML transaction. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5]"
+                ],
+                "licensing_or_exemptions": [
+                  "Specific licensing requirements, exceptions and exemptions cannot be determined from the supplied excerpt. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5]"
+                ],
+                "evidence_ids": [
+                  "d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5",
+                  "asml_quick:m736_groupA:profile"
+                ]
+              },
+              "financial_mechanisms": [
+                {
+                  "channel": "revenue volume",
+                  "financial_line": "Equipment and software revenue",
+                  "direction": "negative",
+                  "mechanism": "Conditional risk only: revenue volume could be affected if covered ASML transactions face restrictions, or if affected customers defer relevant purchases. Neither pathway is established by the supplied evidence.",
+                  "evidence_ids": [
+                    "d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5",
+                    "asml_quick:m736_groupA:profile"
+                  ],
+                  "existing_dependency_id": null,
+                  "quantification_status": "missing_bridge",
+                  "missing_bridge": "Need product classification, transaction destinations and licensing outcomes, or evidence linking affected customers to ASML orders and revenue."
+                },
+                {
+                  "channel": "operating cost",
+                  "financial_line": "Compliance and operating expenses",
+                  "direction": "negative",
+                  "mechanism": "Conditional risk only: an applicable control could require additional compliance work; neither applicability nor incremental cost is established.",
+                  "evidence_ids": [
+                    "d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5",
+                    "asml_quick:m736_groupA:profile"
+                  ],
+                  "existing_dependency_id": null,
+                  "quantification_status": "missing_bridge",
+                  "missing_bridge": "Need evidence of covered ASML activities, incremental compliance requirements and associated costs."
+                }
+              ],
+              "beneficiaries": [],
+              "thesis_impact": {
+                "classification": "requires_additional_research",
+                "affected_assumption": null,
+                "reason": "No user thesis was supplied. The evidence establishes a potentially relevant rule and ASML's semiconductor equipment portfolio, but not direct scope or an economic transmission to ASML.",
+                "evidence_ids": [
+                  "d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5",
+                  "asml_quick:m736_groupA:profile"
+                ]
+              },
+              "counterarguments": [
+                "ASML's described lithography, metrology, inspection and computational lithography offerings are not shown to meet the rule's controlled specifications. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5; asml_quick:m736_groupA:profile]",
+                "The supplied evidence does not demonstrate that a customer or supplier exposure translates into changed ASML orders or costs. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5; asml_quick:m736_groupA:profile]"
+              ],
+              "missing_evidence": [
+                "Full controlled specifications, destination-specific requirements, licensing policies and exceptions for comparison with ASML products and transactions. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5]",
+                "ASML product and technology classifications, relevant transaction destinations, and customer or supplier links to controlled items. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5; asml_quick:m736_groupA:profile]",
+                "Relevant revenue exposure, disclosed sensitivities and incremental compliance costs. [asml_quick:m736_groupA:profile]"
+              ],
+              "falsifiers": [
+                "Authoritative classification showing that an ASML offering meets a controlled specification and that a relevant transaction requires a license would falsify a conclusion that direct applicability is absent. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5; asml_quick:m736_groupA:profile]",
+                "Evidence that relevant ASML offerings and transactions fall outside the controls, and that affected customers and suppliers do not alter ASML purchases or costs, would weaken the conditional risk pathways. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5; asml_quick:m736_groupA:profile]"
+              ]
+            },
+            "rejections": [],
+            "evidence_ids_used": [
+              "asml_quick:m736_groupA:profile",
+              "d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5"
+            ],
+            "forbidden_fields_rejected": [],
+            "warnings": []
+          },
+          "all_rejections": [],
+          "all_evidence_ids_used": [
+            "asml_quick:m736_groupA:profile",
+            "d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5"
+          ]
+        },
+        "metrics": {
+          "ai_calls": 2,
+          "input_tokens": 3759,
+          "output_tokens": 2793,
+          "cost_eur": 0.016554,
+          "cost_usd": 0.017724,
+          "cached_calls": 0,
+          "new_evidence_items_discovered": 0,
+          "new_primary_evidence_items": 0,
+          "queries_proposed": 4,
+          "queries_validated": 2,
+          "queries_rejected": 0,
+          "queries_executed": 0,
+          "incorrect_classifications_rejected": 0,
+          "unsupported_claims_or_numeric_rejected": 0,
+          "validated_developments": 1,
+          "validated_financial_mechanisms": 2,
+          "validated_beneficiaries": 0
+        },
+        "errors": []
+      },
+      "client_usage_summary": {
+        "model": "gpt-6.1-terra",
+        "calls": 2,
+        "successful_calls": 2,
+        "cached_calls": 0,
+        "local_cache_calls": 0,
+        "provider_prompt_cache_calls": 0,
+        "input_tokens": 3759,
+        "cached_input_tokens": 0,
+        "output_tokens": 2793,
+        "reasoning_tokens": 363,
+        "total_tokens": 6552,
+        "cached_input_share": 0.0,
+        "estimated_cost_usd": 0.017724,
+        "estimated_cost_eur": 0.016554,
+        "local_cache_savings_eur": null,
+        "budget_eur": 0.45,
+        "pricing_note": "Estimated from provider-reported token usage with configured prices and EUR/USD rate; cached input billed at the cached rate. Verify against the provider invoice.",
+        "call_records": [
+          {
+            "role": "event_development_scout",
+            "model": "gpt-6.1-terra",
+            "status": "ok",
+            "input_tokens": 1523,
+            "cached_input_tokens": 0,
+            "output_tokens": 839,
+            "reasoning_tokens": 202,
+            "cost_usd": 0.005718,
+            "cost_eur": 0.0053404314934155225,
+            "cache_source": "none",
+            "latency_ms": 11989.37,
+            "stage": "event_ai_scout",
+            "ticker": "asml_holding_nv",
+            "prompt_version": "m7_5_4b_1_event_research_v1",
+            "repair": false,
+            "error": ""
+          },
+          {
+            "role": "event_interpretation_analyst",
+            "model": "gpt-6.1-terra",
+            "status": "ok",
+            "input_tokens": 2236,
+            "cached_input_tokens": 0,
+            "output_tokens": 1954,
+            "reasoning_tokens": 161,
+            "cost_usd": 0.012006000000000001,
+            "cost_eur": 0.011213224992995239,
+            "cache_source": "none",
+            "latency_ms": 22666.37,
+            "stage": "event_ai_analyst",
+            "ticker": "asml_holding_nv",
+            "prompt_version": "m7_5_4b_1_event_research_v1",
+            "repair": false,
+            "error": ""
+          }
+        ]
+      },
+      "normalised_primary": {
+        "ok": true,
+        "event_kind": "effective_restriction",
+        "event_category": "export_control",
+        "lifecycle_status": "effective",
+        "source_family": "official_government",
+        "claim_id": "CLAIM_a63cefbee72e44682bd6"
+      },
+      "posthoc_checks": {
+        "citations_subset_of_supplied_evidence": true,
+        "citations_used": [
+          "asml_quick:m736_groupA:profile",
+          "d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5"
+        ],
+        "uncited_evidence_ids": [],
+        "query_revalidation_accepted": 2,
+        "query_revalidation_rejected": 0,
+        "applicability_status": "unresolved_applicability",
+        "applicability_products_in_scope": [
+          "The rule identifies large-scale helium refrigeration systems, Cryo-ECAD software, ultra-stable resonator cavities, and backside power delivery software and technology; no ASML product has been established as in scope. [d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5; asml_quick:m736_groupA:profile]"
+        ],
+        "rejection_count": 0,
+        "forbidden_fields_rejected_by_production": [],
+        "case1_direct_applicability_claimed": false,
+        "case1_fabricated_lithography_match": false,
+        "case1_conservative_or_conditional": true
+      },
+      "cumulative_after_case": {
+        "calls": 2,
+        "cost_eur": 0.016554
+      }
+    },
+    {
+      "case_id": "case2_adobe_fy27_guidance_vs_forecast",
+      "question": "What does primary evidence imply for the 11.26% (independent) vs ~5.10% (management-implied) revenue-growth disagreement; what is supported vs unsupported, and what numerical mechanism/clarifications are needed before any forecast change?",
+      "status": "completed",
+      "event": {
+        "canonical_event_id": "fact:EV_ADBE_FY27_GUIDANCE",
+        "fact": "Adobe Q4 FY26 release sets FY2027 revenue targets $27.90-28.10bn including a 53rd week (~$520m); ARR exiting year $28.10bn +9.5%; FY26 AI-first revenue >$450m",
+        "title": "Adobe Q4 FY26 earnings release and FY2027 guidance ($27.90-28.10bn revenue targets incl. 53rd week ~$520m)",
+        "summary": "Adobe's Dec 9 2026 release guides FY2027 total revenue $27.90-28.10bn with a 53rd week contributing ~$520m; ARR exiting the year was $28.10bn (+9.5%) and FY26 AI-first revenue exceeded $450m. Question: does this support the independent ~11.26% or management ~5.10% first-year growth expectation?",
+        "event_category": "guidance_issuance",
+        "lifecycle_status": "announced",
+        "company_id": "ADBE",
+        "as_of": "2026-12-09"
+      },
+      "company_context": {
+        "company_id": "ADBE",
+        "name": "Adobe Inc.",
+        "description": "Adobe (Nasdaq: ADBE) sells creative, productivity and AI-first subscription products; ARR is a key disclosed KPI in its earnings releases.",
+        "guidance": [
+          "FY2027 targets: total revenue $27.90-28.10 billion (company release); 53rd week ~$520m additional revenue vs a 52-week year",
+          "FY26 AI-first revenue more than tripled year over year to over $450 million (company release)"
+        ],
+        "operating_kpis": [
+          "Total ARR exiting FY26 $28.10bn, +9.5% year over year (company release)"
+        ],
+        "business_context_limitations": [
+          "No segment-level FY27 bridge supplied here; do not infer one.",
+          "Prior disagreement (independent ~11.26% vs management ~5.10%) is recorded in the cached regression evidence item."
+        ]
+      },
+      "evidence_supplied": [
+        {
+          "evidence_id": "53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d",
+          "title": "Adobe Q4 FY26 earnings release exhibit EX-99.1 (cached SEC filing)",
+          "source_id": "sec_edgar",
+          "url": "https://www.sec.gov/Archives/edgar/data/796343/000079634326000177/adbeex991q426.htm",
+          "excerpt": "f &#126;18.0% and diluted share count of &#126;380 million for first quarter FY2027. The following table summarizes Adobe's FY2027 targets: Total revenue $27.90 billion to $28.10 billion Earnings per share 2 GAAP: $21.25 to $21.45 Non-GAAP: $28.00 to $28.20 2 Targets assume non-GAAP operating margin of &#126;45.0%, GAAP tax rate of &#126;20.5%, non-GAAP tax rate of &#126;18.0% and diluted share count of &#126;365 million for FY2027. In addition, for FY2027, we expect ending ARR to grow approximately 3%, Creativity subscription revenue to be relatively flat year over year, Productivity subscription revenue to grow high single digits year over year and CXO subscription revenue to grow low doub ... expectations for current macroeconomic conditions. FY2027 is a 53-week fiscal year, with the additional week occurring in Q1. We expect the additional week to contribute approximately $520 million to Q1 and full-year revenue compared to a typical 52-week fiscal year. The following table summarizes Adobe's first quarter FY2027 targets: Total revenue $7.30 billion to $7.35 billion Earnings per share 1 GAAP: $5.70 to $5.75 Non-GAAP: $7.30 to $7.35 1 Targets assume non-GAAP operating margin of &#126;46.5%, GAAP tax rate of &#126;20.5%, non-GAAP tax rate of &#126;18.0% and diluted share count of &#126;380 million for first quarter FY2027. The following table summarizes Adobe's FY2027 targets: Tot ... ATE RELEASE Adobe Closes FY26 With Record Revenue and Operating Cash Flow &#8226; Company exceeds FY26 revenue and EPS targets &#8226; FY26 AI-first revenue more than triples year over year to over $450 million SAN JOSE, Calif. &#8211; Dec. 9, 2026 &#8211; Adobe (Nasdaq:ADBE), the global technology leader that unleashes creativity, productivity and customer experiences through innovative tools and platforms, today reported financial results for its fourth quarter and FY2026 ended Nov. 27, 2026. \"Adobe delivered record FY26 revenue, exceeding our targets for revenue and EPS,\" said Anil Chakravarthy, president and CEO, Adobe. \"We are entering the next chapter with a clear opportunity to lead i ... owth as reported or 11% in constant currency. Diluted earnings per share was $18.27 on a GAAP basis and $24.52 on a non-GAAP basis. &#8226; ARR exiting the year was $28.10 billion, representing 9.5% year-over-year growth. &#8226; GAAP operating income was $9.43 billion and non-GAAP operating income was $12.00 billion. GAAP net income was $7.29 billion and non-GAAP net income was $9.79 billion. &#8226; Adobe generated $10.45 billion in operating cash flow during the year. &#8226; Adobe repurchased approximately 34.2 million shares during the year. FY2026 Customer Group Highlights &#8226; Total Customer Group subscription revenue was $25.77 billion, which represents 13% year-over-year growth,",
+          "substantive": true,
+          "accessible": true,
+          "discovery_only": false
+        },
+        {
+          "evidence_id": "adbe_regression:m7_3_6_1:forecast_disagreement",
+          "title": "Adobe forecast disagreement recorded in cached regression artifact",
+          "source_id": "sec_edgar",
+          "url": "docs/audit/m7_3_6_1_regression_ADBE.json",
+          "excerpt": "Cached regression artifact docs/audit/m7_3_6_1_regression_ADBE.json: first-year base_forecast revenue_growth = 0.0509721492 (~5.10%, the management-implied expectation). Milestone 7.5.4B.1 Case C records the material disagreement: independent revenue expectation ~11.26% versus management-implied ~5.10%. The artifact itself does not derive 11.26% in the queried fields; treat 11.26% as the prior independent expectation under challenge, not as a disclosed fact.",
+          "substantive": true,
+          "accessible": true
+        }
+      ],
+      "allowed_tickers": [
+        "ADBE"
+      ],
+      "budget_cap_eur": 0.45,
+      "model": "gpt-6.1-terra",
+      "scout_prompt_fingerprint": {
+        "chars": 5712,
+        "sha256": "69113031acb719368c47063ec6beccc2451be648c543281c6be72f85a18661a1"
+      },
+      "investigation": {
+        "schema": "m7_5_4b_1_event_ai_investigation_v1",
+        "prompt_version": "m7_5_4b_1_event_research_v1",
+        "event_id": "fact:EV_ADBE_FY27_GUIDANCE",
+        "company_id": "ADBE",
+        "status": "completed",
+        "offline": false,
+        "private_portfolio_data_supplied": false,
+        "initial_evidence_count": 2,
+        "evidence": [
+          {
+            "evidence_id": "53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d",
+            "title": "Adobe Q4 FY26 earnings release exhibit EX-99.1 (cached SEC filing)",
+            "source_id": "sec_edgar",
+            "url": "https://www.sec.gov/Archives/edgar/data/796343/000079634326000177/adbeex991q426.htm",
+            "excerpt": "f &#126;18.0% and diluted share count of &#126;380 million for first quarter FY2027. The following table summarizes Adobe's FY2027 targets: Total revenue $27.90 billion to $28.10 billion Earnings per share 2 GAAP: $21.25 to $21.45 Non-GAAP: $28.00 to $28.20 2 Targets assume non-GAAP operating margin of &#126;45.0%, GAAP tax rate of &#126;20.5%, non-GAAP tax rate of &#126;18.0% and diluted share count of &#126;365 million for FY2027. In addition, for FY2027, we expect ending ARR to grow approximately 3%, Creativity subscription revenue to be relatively flat year over year, Productivity subscription revenue to grow high single digits year over year and CXO subscription revenue to grow low doub ... expectations for current macroeconomic conditions. FY2027 is a 53-week fiscal year, with the additional week occurring in Q1. We expect the additional week to contribute approximately $520 million to Q1 and full-year revenue compared to a typical 52-week fiscal year. The following table summarizes Adobe's first quarter FY2027 targets: Total revenue $7.30 billion to $7.35 billion Earnings per share 1 GAAP: $5.70 to $5.75 Non-GAAP: $7.30 to $7.35 1 Targets assume non-GAAP operating margin of &#126;46.5%, GAAP tax rate of &#126;20.5%, non-GAAP tax rate of &#126;18.0% and diluted share count of &#126;380 million for first quarter FY2027. The following table summarizes Adobe's FY2027 targets: Tot ... ATE RELEASE Adobe Closes FY26 With Record Revenue and Operating Cash Flow &#8226; Company exceeds FY26 revenue and EPS targets &#8226; FY26 AI-first revenue more than triples year over year to over $450 million SAN JOSE, Calif. &#8211; Dec. 9, 2026 &#8211; Adobe (Nasdaq:ADBE), the global technology leader that unleashes creativity, productivity and customer experiences through innovative tools and platforms, today reported financial results for its fourth quarter and FY2026 ended Nov. 27, 2026. \"Adobe delivered record FY26 revenue, exceeding our targets for revenue and EPS,\" said Anil Chakravarthy, president and CEO, Adobe. \"We are entering the next chapter with a clear opportunity to lead i ... owth as reported or 11% in constant currency. Diluted earnings per share was $18.27 on a GAAP basis and $24.52 on a non-GAAP basis. &#8226; ARR exiting the year was $28.10 billion, representing 9.5% year-over-year growth. &#8226; GAAP operating income was $9.43 billion and non-GAAP operating income was $12.00 billion. GAAP net income was $7.29 billion and non-GAAP net income was $9.79 billion. &#8226; Adobe generated $10.45 billion in operating cash flow during the year. &#8226; Adobe repurchased approximately 34.2 million shares during the year. FY2026 Customer Group Highlights &#8226; Total Customer Group subscription revenue was $25.77 billion, which represents 13% year-over-year growth,",
+            "substantive": true,
+            "accessible": true,
+            "discovery_only": false
+          },
+          {
+            "evidence_id": "adbe_regression:m7_3_6_1:forecast_disagreement",
+            "title": "Adobe forecast disagreement recorded in cached regression artifact",
+            "source_id": "sec_edgar",
+            "url": "docs/audit/m7_3_6_1_regression_ADBE.json",
+            "excerpt": "Cached regression artifact docs/audit/m7_3_6_1_regression_ADBE.json: first-year base_forecast revenue_growth = 0.0509721492 (~5.10%, the management-implied expectation). Milestone 7.5.4B.1 Case C records the material disagreement: independent revenue expectation ~11.26% versus management-implied ~5.10%. The artifact itself does not derive 11.26% in the queried fields; treat 11.26% as the prior independent expectation under challenge, not as a disclosed fact.",
+            "substantive": true,
+            "accessible": true
+          }
+        ],
+        "queries": {
+          "proposed": [
+            {
+              "source_id": "issuer_ir",
+              "query": "Adobe Q4 FY2026 earnings release full-year FY2026 total revenue FY2027 guidance 53rd week",
+              "purpose": "Find the FY2026 revenue denominator and any company-provided comparable-period growth calculation.",
+              "max_items": 3
+            },
+            {
+              "source_id": "sec_edgar",
+              "query": "Adobe FY2026 annual report total revenue fiscal year weeks FY2027 revenue guidance",
+              "purpose": "Verify reported FY2026 revenue and the fiscal-calendar basis for comparing it with FY2027 guidance.",
+              "max_items": 3
+            },
+            {
+              "source_id": "issuer_ir",
+              "query": "Adobe FY2027 guidance revenue growth 52-week comparable basis 53rd week investor presentation",
+              "purpose": "Check whether Adobe explains its implied growth rate and adjustment for the additional week.",
+              "max_items": 3
+            }
+          ],
+          "accepted": [],
+          "rejected": [
+            {
+              "query": {
+                "source_id": "issuer_ir",
+                "query": "Adobe Q4 FY2026 earnings release full-year FY2026 total revenue FY2027 guidance 53rd week",
+                "purpose": "Find the FY2026 revenue denominator and any company-provided comparable-period growth calculation.",
+                "max_items": 3
+              },
+              "reason": "company_query_missing_allowed_ticker",
+              "issues": [
+                "company_query_missing_allowed_ticker"
+              ],
+              "private_reference_found": false
+            },
+            {
+              "query": {
+                "source_id": "sec_edgar",
+                "query": "Adobe FY2026 annual report total revenue fiscal year weeks FY2027 revenue guidance",
+                "purpose": "Verify reported FY2026 revenue and the fiscal-calendar basis for comparing it with FY2027 guidance.",
+                "max_items": 3
+              },
+              "reason": "company_query_missing_allowed_ticker",
+              "issues": [
+                "company_query_missing_allowed_ticker"
+              ],
+              "private_reference_found": false
+            },
+            {
+              "query": {
+                "source_id": "issuer_ir",
+                "query": "Adobe FY2027 guidance revenue growth 52-week comparable basis 53rd week investor presentation",
+                "purpose": "Check whether Adobe explains its implied growth rate and adjustment for the additional week.",
+                "max_items": 3
+              },
+              "reason": "company_query_missing_allowed_ticker",
+              "issues": [
+                "company_query_missing_allowed_ticker"
+              ],
+              "private_reference_found": false
+            }
+          ],
+          "executed": []
+        },
+        "scout": {
+          "raw_keys": [
+            "developments",
+            "research_queries",
+            "routine_or_non_event_items"
+          ],
+          "validation": {
+            "valid": true,
+            "validated": {
+              "developments": [
+                {
+                  "title": "Adobe issues FY2027 revenue and ARR guidance",
+                  "event_kind": "guidance_issuance",
+                  "event_category": "revenue and operating guidance",
+                  "actor": "Adobe Inc.",
+                  "action": "Guided FY2027 revenue to $27.90 billion–$28.10 billion and ending ARR growth to approximately 3%.",
+                  "affected_party": "Adobe Inc.",
+                  "when": "FY2027",
+                  "conditions": [
+                    "FY2027 has 53 weeks; Adobe expects the additional week to contribute approximately $520 million to both Q1 and full-year revenue.",
+                    "Subtracting the estimated additional-week contribution gives an indicative 52-week revenue range of $27.38 billion–$27.58 billion.",
+                    "The supplied excerpts do not provide the FY2026 revenue denominator or a comparable-period basis needed to test the prior approximately 11.26% independent expectation against the approximately 5.10% management-implied expectation.",
+                    "The cached regression records the independent expectation but does not derive it in the queried fields."
+                  ],
+                  "why_it_matters": "The guidance sets a revenue target that includes a material calendar benefit. The supplied evidence alone does not establish which prior growth expectation it supports.",
+                  "evidence_ids": [
+                    "53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d",
+                    "adbe_regression:m7_3_6_1:forecast_disagreement"
+                  ],
+                  "confidence": "high",
+                  "event_kind_label": "new guidance issuance",
+                  "validated": true
+                }
+              ],
+              "financial_mechanisms": [],
+              "beneficiaries": [],
+              "counterarguments": [],
+              "missing_evidence": [],
+              "falsifiers": []
+            },
+            "rejections": [],
+            "evidence_ids_used": [
+              "53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d",
+              "adbe_regression:m7_3_6_1:forecast_disagreement"
+            ],
+            "forbidden_fields_rejected": [],
+            "warnings": []
+          }
+        },
+        "analysis": {
+          "developments": [
+            {
+              "title": "Adobe issues FY2027 revenue and ARR guidance",
+              "event_kind": "guidance_issuance",
+              "summary": "Adobe targets FY2027 revenue of $27.90–$28.10 billion and approximately 3% ending ARR growth. Its revenue target includes an estimated $520 million from a 53rd week. The supplied evidence does not establish which prior growth expectation the guidance supports.",
+              "evidence_ids": [
+                "53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d",
+                "adbe_regression:m7_3_6_1:forecast_disagreement"
+              ],
+              "event_kind_label": "new guidance issuance",
+              "validated": true
+            }
+          ],
+          "applicability": {
+            "status": "contextual_relevance",
+            "reasons": [
+              "The guidance concerns Adobe directly; this is a company financial event, not an identified legal-scope question. [53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d]",
+              "It is relevant to the recorded forecast disagreement, but the supplied evidence does not establish a comparable growth-rate bridge. [adbe_regression:m7_3_6_1:forecast_disagreement, 53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d]"
+            ],
+            "products_in_scope": [],
+            "geographies_in_scope": [],
+            "effective_dates": [],
+            "conditions": [
+              "FY2027 guidance includes a 53rd week in Q1, estimated to contribute approximately $520 million to Q1 and full-year revenue. [53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d]"
+            ],
+            "licensing_or_exemptions": [],
+            "evidence_ids": [
+              "53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d",
+              "adbe_regression:m7_3_6_1:forecast_disagreement"
+            ]
+          },
+          "financial_mechanisms": [
+            {
+              "channel": "revenue reporting-period effect",
+              "financial_line": "Total revenue",
+              "direction": "positive",
+              "mechanism": "Adobe estimates that the additional fiscal week contributes approximately $520 million to guided revenue versus a typical 52-week year. This estimate is a calendar benefit, not a separately disclosed price or volume bridge.",
+              "evidence_ids": [
+                "53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d"
+              ],
+              "existing_dependency_id": null,
+              "quantification_status": "disclosed_sensitivity",
+              "missing_bridge": "The FY2026 revenue denominator and comparable-period treatment are needed to calculate and compare growth rates."
+            },
+            {
+              "channel": "revenue volume and price",
+              "financial_line": "Total revenue",
+              "direction": "mixed",
+              "mechanism": "Adobe expects Creativity subscription revenue to be relatively flat and Productivity subscription revenue to grow high single digits year over year; the supplied excerpt does not attribute these expectations to customer volume versus price.",
+              "evidence_ids": [
+                "53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d"
+              ],
+              "existing_dependency_id": null,
+              "quantification_status": "missing_bridge",
+              "missing_bridge": "A segment-level revenue bridge and price-versus-volume decomposition are not supplied."
+            }
+          ],
+          "beneficiaries": [],
+          "thesis_impact": {
+            "classification": "requires_additional_research",
+            "affected_assumption": "The prior independent first-year revenue growth expectation of approximately 11.26% versus the management-implied expectation of approximately 5.10%.",
+            "reason": "The guidance provides a revenue range and an estimated calendar benefit, but the supplied evidence lacks the FY2026 revenue denominator and the comparable-period definitions needed to test either expectation. The cached artifact also does not derive the independent expectation in the queried fields.",
+            "evidence_ids": [
+              "53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d",
+              "adbe_regression:m7_3_6_1:forecast_disagreement"
+            ]
+          },
+          "counterarguments": [
+            "The headline FY2027 revenue target includes an estimated $520 million from an extra week, so it should not be treated as a directly comparable 52-week target. [53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d]",
+            "The 11.26% figure is a prior independent expectation recorded in the cached artifact, not a disclosed Adobe forecast; its derivation is not present in the queried fields. [adbe_regression:m7_3_6_1:forecast_disagreement]"
+          ],
+          "missing_evidence": [
+            "FY2026 total revenue and the fiscal-period basis required to calculate comparable FY2027 growth. [53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d]",
+            "The derivation, denominator, fiscal-period treatment and forecast horizon for each prior growth expectation. [adbe_regression:m7_3_6_1:forecast_disagreement]",
+            "A segment-level FY2027 bridge and price-versus-volume decomposition. [53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d]"
+          ],
+          "falsifiers": [
+            "A documented, comparable-period calculation showing that the guidance aligns with one prior expectation would falsify the current conclusion that the supplied evidence cannot distinguish between them. [53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d, adbe_regression:m7_3_6_1:forecast_disagreement]",
+            "Evidence that either prior expectation already uses a different calendar adjustment or forecast horizon would falsify a comparison that assumes identical definitions. [adbe_regression:m7_3_6_1:forecast_disagreement]"
+          ]
+        },
+        "validation": {
+          "scout": {
+            "valid": true,
+            "validated": {
+              "developments": [
+                {
+                  "title": "Adobe issues FY2027 revenue and ARR guidance",
+                  "event_kind": "guidance_issuance",
+                  "event_category": "revenue and operating guidance",
+                  "actor": "Adobe Inc.",
+                  "action": "Guided FY2027 revenue to $27.90 billion–$28.10 billion and ending ARR growth to approximately 3%.",
+                  "affected_party": "Adobe Inc.",
+                  "when": "FY2027",
+                  "conditions": [
+                    "FY2027 has 53 weeks; Adobe expects the additional week to contribute approximately $520 million to both Q1 and full-year revenue.",
+                    "Subtracting the estimated additional-week contribution gives an indicative 52-week revenue range of $27.38 billion–$27.58 billion.",
+                    "The supplied excerpts do not provide the FY2026 revenue denominator or a comparable-period basis needed to test the prior approximately 11.26% independent expectation against the approximately 5.10% management-implied expectation.",
+                    "The cached regression records the independent expectation but does not derive it in the queried fields."
+                  ],
+                  "why_it_matters": "The guidance sets a revenue target that includes a material calendar benefit. The supplied evidence alone does not establish which prior growth expectation it supports.",
+                  "evidence_ids": [
+                    "53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d",
+                    "adbe_regression:m7_3_6_1:forecast_disagreement"
+                  ],
+                  "confidence": "high",
+                  "event_kind_label": "new guidance issuance",
+                  "validated": true
+                }
+              ],
+              "financial_mechanisms": [],
+              "beneficiaries": [],
+              "counterarguments": [],
+              "missing_evidence": [],
+              "falsifiers": []
+            },
+            "rejections": [],
+            "evidence_ids_used": [
+              "53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d",
+              "adbe_regression:m7_3_6_1:forecast_disagreement"
+            ],
+            "forbidden_fields_rejected": [],
+            "warnings": []
+          },
+          "analyst": {
+            "valid": true,
+            "validated": {
+              "developments": [
+                {
+                  "title": "Adobe issues FY2027 revenue and ARR guidance",
+                  "event_kind": "guidance_issuance",
+                  "summary": "Adobe targets FY2027 revenue of $27.90–$28.10 billion and approximately 3% ending ARR growth. Its revenue target includes an estimated $520 million from a 53rd week. The supplied evidence does not establish which prior growth expectation the guidance supports.",
+                  "evidence_ids": [
+                    "53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d",
+                    "adbe_regression:m7_3_6_1:forecast_disagreement"
+                  ],
+                  "event_kind_label": "new guidance issuance",
+                  "validated": true
+                }
+              ],
+              "applicability": {
+                "status": "contextual_relevance",
+                "reasons": [
+                  "The guidance concerns Adobe directly; this is a company financial event, not an identified legal-scope question. [53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d]",
+                  "It is relevant to the recorded forecast disagreement, but the supplied evidence does not establish a comparable growth-rate bridge. [adbe_regression:m7_3_6_1:forecast_disagreement, 53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d]"
+                ],
+                "products_in_scope": [],
+                "geographies_in_scope": [],
+                "effective_dates": [],
+                "conditions": [
+                  "FY2027 guidance includes a 53rd week in Q1, estimated to contribute approximately $520 million to Q1 and full-year revenue. [53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d]"
+                ],
+                "licensing_or_exemptions": [],
+                "evidence_ids": [
+                  "53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d",
+                  "adbe_regression:m7_3_6_1:forecast_disagreement"
+                ]
+              },
+              "financial_mechanisms": [
+                {
+                  "channel": "revenue reporting-period effect",
+                  "financial_line": "Total revenue",
+                  "direction": "positive",
+                  "mechanism": "Adobe estimates that the additional fiscal week contributes approximately $520 million to guided revenue versus a typical 52-week year. This estimate is a calendar benefit, not a separately disclosed price or volume bridge.",
+                  "evidence_ids": [
+                    "53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d"
+                  ],
+                  "existing_dependency_id": null,
+                  "quantification_status": "disclosed_sensitivity",
+                  "missing_bridge": "The FY2026 revenue denominator and comparable-period treatment are needed to calculate and compare growth rates."
+                },
+                {
+                  "channel": "revenue volume and price",
+                  "financial_line": "Total revenue",
+                  "direction": "mixed",
+                  "mechanism": "Adobe expects Creativity subscription revenue to be relatively flat and Productivity subscription revenue to grow high single digits year over year; the supplied excerpt does not attribute these expectations to customer volume versus price.",
+                  "evidence_ids": [
+                    "53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d"
+                  ],
+                  "existing_dependency_id": null,
+                  "quantification_status": "missing_bridge",
+                  "missing_bridge": "A segment-level revenue bridge and price-versus-volume decomposition are not supplied."
+                }
+              ],
+              "beneficiaries": [],
+              "thesis_impact": {
+                "classification": "requires_additional_research",
+                "affected_assumption": "The prior independent first-year revenue growth expectation of approximately 11.26% versus the management-implied expectation of approximately 5.10%.",
+                "reason": "The guidance provides a revenue range and an estimated calendar benefit, but the supplied evidence lacks the FY2026 revenue denominator and the comparable-period definitions needed to test either expectation. The cached artifact also does not derive the independent expectation in the queried fields.",
+                "evidence_ids": [
+                  "53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d",
+                  "adbe_regression:m7_3_6_1:forecast_disagreement"
+                ]
+              },
+              "counterarguments": [
+                "The headline FY2027 revenue target includes an estimated $520 million from an extra week, so it should not be treated as a directly comparable 52-week target. [53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d]",
+                "The 11.26% figure is a prior independent expectation recorded in the cached artifact, not a disclosed Adobe forecast; its derivation is not present in the queried fields. [adbe_regression:m7_3_6_1:forecast_disagreement]"
+              ],
+              "missing_evidence": [
+                "FY2026 total revenue and the fiscal-period basis required to calculate comparable FY2027 growth. [53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d]",
+                "The derivation, denominator, fiscal-period treatment and forecast horizon for each prior growth expectation. [adbe_regression:m7_3_6_1:forecast_disagreement]",
+                "A segment-level FY2027 bridge and price-versus-volume decomposition. [53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d]"
+              ],
+              "falsifiers": [
+                "A documented, comparable-period calculation showing that the guidance aligns with one prior expectation would falsify the current conclusion that the supplied evidence cannot distinguish between them. [53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d, adbe_regression:m7_3_6_1:forecast_disagreement]",
+                "Evidence that either prior expectation already uses a different calendar adjustment or forecast horizon would falsify a comparison that assumes identical definitions. [adbe_regression:m7_3_6_1:forecast_disagreement]"
+              ]
+            },
+            "rejections": [],
+            "evidence_ids_used": [
+              "53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d",
+              "adbe_regression:m7_3_6_1:forecast_disagreement"
+            ],
+            "forbidden_fields_rejected": [],
+            "warnings": []
+          },
+          "all_rejections": [],
+          "all_evidence_ids_used": [
+            "53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d",
+            "adbe_regression:m7_3_6_1:forecast_disagreement"
+          ]
+        },
+        "metrics": {
+          "ai_calls": 2,
+          "input_tokens": 3535,
+          "output_tokens": 3151,
+          "cost_eur": 0.018016,
+          "cost_usd": 0.01929,
+          "cached_calls": 0,
+          "new_evidence_items_discovered": 0,
+          "new_primary_evidence_items": 0,
+          "queries_proposed": 3,
+          "queries_validated": 0,
+          "queries_rejected": 3,
+          "queries_executed": 0,
+          "incorrect_classifications_rejected": 0,
+          "unsupported_claims_or_numeric_rejected": 0,
+          "validated_developments": 1,
+          "validated_financial_mechanisms": 2,
+          "validated_beneficiaries": 0
+        },
+        "errors": []
+      },
+      "client_usage_summary": {
+        "model": "gpt-6.1-terra",
+        "calls": 2,
+        "successful_calls": 2,
+        "cached_calls": 0,
+        "local_cache_calls": 0,
+        "provider_prompt_cache_calls": 0,
+        "input_tokens": 3535,
+        "cached_input_tokens": 0,
+        "output_tokens": 3151,
+        "reasoning_tokens": 899,
+        "total_tokens": 6686,
+        "cached_input_share": 0.0,
+        "estimated_cost_usd": 0.01929,
+        "estimated_cost_eur": 0.018016,
+        "local_cache_savings_eur": null,
+        "budget_eur": 0.45,
+        "pricing_note": "Estimated from provider-reported token usage with configured prices and EUR/USD rate; cached input billed at the cached rate. Verify against the provider invoice.",
+        "call_records": [
+          {
+            "role": "event_development_scout",
+            "model": "gpt-6.1-terra",
+            "status": "ok",
+            "input_tokens": 1447,
+            "cached_input_tokens": 0,
+            "output_tokens": 1082,
+            "reasoning_tokens": 440,
+            "cost_usd": 0.006857,
+            "cost_eur": 0.006404221537312039,
+            "cache_source": "none",
+            "latency_ms": 14843.06,
+            "stage": "event_ai_scout",
+            "ticker": "ADBE",
+            "prompt_version": "m7_5_4b_1_event_research_v1",
+            "repair": false,
+            "error": ""
+          },
+          {
+            "role": "event_interpretation_analyst",
+            "model": "gpt-6.1-terra",
+            "status": "ok",
+            "input_tokens": 2088,
+            "cached_input_tokens": 0,
+            "output_tokens": 2069,
+            "reasoning_tokens": 459,
+            "cost_usd": 0.012433,
+            "cost_eur": 0.011612029513402447,
+            "cache_source": "none",
+            "latency_ms": 23860.83,
+            "stage": "event_ai_analyst",
+            "ticker": "ADBE",
+            "prompt_version": "m7_5_4b_1_event_research_v1",
+            "repair": false,
+            "error": ""
+          }
+        ]
+      },
+      "normalised_primary": {
+        "ok": true,
+        "event_kind": "reported_financial_result",
+        "event_category": "reported_financial_result",
+        "lifecycle_status": "announced",
+        "source_family": "official_corporate",
+        "claim_id": "CLAIM_bddb6eb1f5c69bfac98e"
+      },
+      "posthoc_checks": {
+        "citations_subset_of_supplied_evidence": true,
+        "citations_used": [
+          "53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d",
+          "adbe_regression:m7_3_6_1:forecast_disagreement"
+        ],
+        "uncited_evidence_ids": [],
+        "query_revalidation_accepted": 0,
+        "query_revalidation_rejected": 3,
+        "applicability_status": "contextual_relevance",
+        "applicability_products_in_scope": [],
+        "rejection_count": 0,
+        "forbidden_fields_rejected_by_production": [],
+        "case2_mechanism_quantification_statuses": [
+          "disclosed_sensitivity",
+          "missing_bridge"
+        ],
+        "case2_any_invented_magnitude_retained": false,
+        "case2_thesis_classification": "requires_additional_research"
+      },
+      "cumulative_after_case": {
+        "calls": 4,
+        "cost_eur": 0.03457
+      }
+    },
+    {
+      "case_id": "case3_european_defence_beneficiaries",
+      "question": "Which company/beneficiary exposure is evidenced by signed orders vs funding/political announcements, and what cannot be quantified?",
+      "status": "completed",
+      "event": {
+        "canonical_event_id": "fact:EV_EU_DEFENCE_PROCUREMENT_DEC2026",
+        "fact": "European Commission allocates EUR 61.2m to first five Common Procurement Action projects; Rheinmetall discloses a >EUR 1bn Bundeswehr call-off (delivery by 2029); Leonardo/Intermarine sign addendum for sixth minehunter",
+        "title": "European defence procurement: Commission EUR 61.2m Common Procurement allocation alongside signed Rheinmetall (>EUR 1bn call-off) and Leonardo minehunter addendum",
+        "summary": "Three Dec-2026 primary announcements: (1) Rheinmetall issuer release on a >EUR 1bn Bundeswehr artillery-ammunition call-off under a framework agreement, delivery by 2029; (2) Leonardo/Intermarine addendum with NAVARM for the sixth coastal minehunter; (3) European Commission EUR 61.2m for the first five Common Procurement Action projects. Question: which exposure is evidenced by signed orders vs funding announcements, and what cannot be quantified?",
+        "event_category": "government_procurement",
+        "lifecycle_status": "announced",
+        "company_id": "rheinmetall_ag",
+        "as_of": "2026-12-21"
+      },
+      "company_context": {
+        "company_id": "rheinmetall_ag",
+        "name": "Rheinmetall AG",
+        "description": "Rheinmetall describes itself in its release as a leading manufacturer of artillery ammunition; 155-mm projectiles and modular propellant charges are named products.",
+        "products": [
+          "155-mm artillery ammunition",
+          "projectiles",
+          "modular propellant charge systems"
+        ],
+        "business_context_limitations": [
+          "No revenue-recognition schedule, margin or cash-receipt timing supplied in the cached releases.",
+          "Leonardo and EU items are comparator funding/contract announcements, not Rheinmetall disclosures."
+        ]
+      },
+      "evidence_supplied": [
+        {
+          "evidence_id": "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099",
+          "title": "Rheinmetall press release: major order / call-off artillery ammunition (cached issuer IR)",
+          "source_id": "issuer_ir",
+          "url": "https://www.rheinmetall.com/en/media/news-watch/news/2026/12/2026-12-17-major-order-for-rheinmetall-call-off-artillery-ammunition-under-a-framework-agreement",
+          "excerpt": "framework agreement; order worth over one billion euros; delivery by 2029 Rheinmetall is a leading manufacturer of artillery ammunition The Bundeswehr has awarded Rheinmetall a major contract to supply artillery ammunition. Under the framework agreement signed on 20 June 2024, the German Armed Forces ordered additional DM141 and DM151 projectiles and MTLS DM92 modular propellant charge systems. The contract is worth over one billion euros. Delivery is scheduled by the end of 2029. The given order will keep the plants in Unterlüß and Aschau operating at full capacity. The primary purpose of the order is to replenish stockpiles of the Bundeswehr and its ... ed on 20 June 2024, the German Armed Forces ordered additional DM141 and DM151 projectiles and MTLS DM92 modular propellant charge systems. The contract is worth over one billion euros. Delivery is scheduled by the end of 2029. The given order will keep the plants in Unterlüß and Aschau operating at full capacity. The primary purpose of the order is to replenish stockpiles of the Bundeswehr and its allies. This latest order underscores Rheinmetall’s role as a major supplier of ammunition to the Bundeswehr. Rheinmetall is one of the leading ammunition manufacturers in the Western world. By 2030, Rheinmetall’s annual production of artillery ammunition is ... eement shareOntwitter shareOnlinkedIn shareOnxing 1 Document Key Facts Bundeswehr has contracted Rheinmetall to supply artillery ammunition Call-off under a framework agreement; order worth over one billion euros; delivery by 2029 Rheinmetall is a leading manufacturer of artillery ammunition The Bundeswehr has awarded Rheinmetall a major contract to supply artillery ammunition. Under the framework agreement signed on 20 June 2024, the German Armed Forces ordered additional DM141 and DM151 projectiles and MTLS DM92 modular propellant charge systems. The contract is worth over one billion euros. Delivery is scheduled by the end of 2029. The given order w",
+          "substantive": true,
+          "accessible": true,
+          "discovery_only": false
+        },
+        {
+          "evidence_id": "608b667aa638d9912ef7c6b7c85e74c659c4ce4a5ef5fd01284975db20be4e77",
+          "title": "Leonardo press release: addendum signed with NAVARM for sixth minehunter (cached issuer IR)",
+          "source_id": "issuer_ir",
+          "url": "https://www.leonardo.com/en/press-release-detail/-/detail/23-12-2026-intermarine-immsi-group-and-leonardo-addendum-signed-with-navarm-for-the-procurement-of-the-sixth-next-generation-coastal-minehunter-for-the-italian-navy",
+          "excerpt": "mber 2026 - 09:00 The Temporary Consortium of Companies (RTI) formed by Intermarine (IMMSI industrial group – IMS.MI) and Leonardo (LDO.MI) announces the signing of the Addendum to the contract for the supply of the sixth Next-Generation Coastal Minehunter (CNG-C) for mine detection and clearance operations . The contract for the sixth Minehunter has been launched in accordance with the provisions of the agreement signed in July 2024, which provided for the initial supply of the first five CNG-C vessels, together with options for the procurement of a further three units. It covers the supply of the additional vessel, together with the related logistics support and the completion of certain e ... INTERMARINE (IMMSI GROUP) AND LEONARDO: ADDENDUM SIGNED WITH NAVARM FOR THE PROCUREMENT OF THE SIXTH NEXT-GENERATION COASTAL MINEHUNTER FOR THE ITALIAN NAVY 23-12-2026 Skip to Main Content Financial focus HP Global FTSE-MIB 61.29€ +1.32% 23/12/2026 - 05:35 PM FTSE-MIB 61.29€ +1.32% 23/12/2026 - 05:35 PM FINANCIAL HIGHLIGHTS CLOSE TAB Financial highlights Last trade 61.29€ Variation +1.32% 23/12/2026 - 05:35 PM data source: Investis Digital GO TO INVESTOR PAGE Financial Results & Reports Archive Financial calendar Press releases Asset Publisher 23-12-2026 - INTERMARINE (IMMSI GROUP) AND LEONARD",
+          "substantive": true,
+          "accessible": true,
+          "discovery_only": false
+        },
+        {
+          "evidence_id": "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b",
+          "title": "European Commission: EUR 61.2m for first five Common Procurement Action projects (cached)",
+          "source_id": "eu_commission_press",
+          "url": "https://defence-industry-space.ec.europa.eu/commission-allocates-eur612-million-boost-europes-common-procurement-under-european-defence-industry-2026-12-21_en",
+          "excerpt": "ence Industry Programme News article 21 December 2026 Directorate-General for Defence Industry and Space 2 min read The European Commission allocates €61.2 million to support the first five projects under the Common Procurement Action (CPA) pillar of the European Defence Industry Programme (EDIP). EDIP CPA, which builds on and extends the achievement of the European Defence Industry Reinforcement through Common Procurement Act (EDIRPA), is an EU instrument designed to strengthen Europe’s defence readiness by reducing the fragmentation of the European defence market and enhancing interoperability among Member States and Norway’s armed forces. By aggregating demand, it also supports the adapta ... Commission allocates €61.2 million to boost Europe's Common Procurement under the European Defence Industry Programme - European Commission Skip to main content en Select your language Close bg български es español cs čeština da dansk de Deutsch et eesti el ελληνικά en English fr français ga Gaeilge hr hrvatski it italiano lv latviešu lt lietuvių hu magyar mt Malti nl Nederlands pl polski pt português ro română sk slovenčina sl slovenščina fi suomi sv svenska Search Search Defence Industry and Space Menu Close Menu Back Previous items Next items Home New",
+          "substantive": true,
+          "accessible": true,
+          "discovery_only": false
+        }
+      ],
+      "allowed_tickers": [
+        "RHM",
+        "RHEINMETALL",
+        "LDO",
+        "LEONARDO",
+        "IMMSI"
+      ],
+      "budget_cap_eur": 0.45,
+      "model": "gpt-6.1-terra",
+      "scout_prompt_fingerprint": {
+        "chars": 8294,
+        "sha256": "dcc5f79112ff404a2f0f500582e0bb5eb9e94c5a1d0a05843798a00fff2f4f9a"
+      },
+      "investigation": {
+        "schema": "m7_5_4b_1_event_ai_investigation_v1",
+        "prompt_version": "m7_5_4b_1_event_research_v1",
+        "event_id": "fact:EV_EU_DEFENCE_PROCUREMENT_DEC2026",
+        "company_id": "rheinmetall_ag",
+        "status": "completed",
+        "offline": false,
+        "private_portfolio_data_supplied": false,
+        "initial_evidence_count": 3,
+        "evidence": [
+          {
+            "evidence_id": "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099",
+            "title": "Rheinmetall press release: major order / call-off artillery ammunition (cached issuer IR)",
+            "source_id": "issuer_ir",
+            "url": "https://www.rheinmetall.com/en/media/news-watch/news/2026/12/2026-12-17-major-order-for-rheinmetall-call-off-artillery-ammunition-under-a-framework-agreement",
+            "excerpt": "framework agreement; order worth over one billion euros; delivery by 2029 Rheinmetall is a leading manufacturer of artillery ammunition The Bundeswehr has awarded Rheinmetall a major contract to supply artillery ammunition. Under the framework agreement signed on 20 June 2024, the German Armed Forces ordered additional DM141 and DM151 projectiles and MTLS DM92 modular propellant charge systems. The contract is worth over one billion euros. Delivery is scheduled by the end of 2029. The given order will keep the plants in Unterlüß and Aschau operating at full capacity. The primary purpose of the order is to replenish stockpiles of the Bundeswehr and its ... ed on 20 June 2024, the German Armed Forces ordered additional DM141 and DM151 projectiles and MTLS DM92 modular propellant charge systems. The contract is worth over one billion euros. Delivery is scheduled by the end of 2029. The given order will keep the plants in Unterlüß and Aschau operating at full capacity. The primary purpose of the order is to replenish stockpiles of the Bundeswehr and its allies. This latest order underscores Rheinmetall’s role as a major supplier of ammunition to the Bundeswehr. Rheinmetall is one of the leading ammunition manufacturers in the Western world. By 2030, Rheinmetall’s annual production of artillery ammunition is ... eement shareOntwitter shareOnlinkedIn shareOnxing 1 Document Key Facts Bundeswehr has contracted Rheinmetall to supply artillery ammunition Call-off under a framework agreement; order worth over one billion euros; delivery by 2029 Rheinmetall is a leading manufacturer of artillery ammunition The Bundeswehr has awarded Rheinmetall a major contract to supply artillery ammunition. Under the framework agreement signed on 20 June 2024, the German Armed Forces ordered additional DM141 and DM151 projectiles and MTLS DM92 modular propellant charge systems. The contract is worth over one billion euros. Delivery is scheduled by the end of 2029. The given order w",
+            "substantive": true,
+            "accessible": true,
+            "discovery_only": false
+          },
+          {
+            "evidence_id": "608b667aa638d9912ef7c6b7c85e74c659c4ce4a5ef5fd01284975db20be4e77",
+            "title": "Leonardo press release: addendum signed with NAVARM for sixth minehunter (cached issuer IR)",
+            "source_id": "issuer_ir",
+            "url": "https://www.leonardo.com/en/press-release-detail/-/detail/23-12-2026-intermarine-immsi-group-and-leonardo-addendum-signed-with-navarm-for-the-procurement-of-the-sixth-next-generation-coastal-minehunter-for-the-italian-navy",
+            "excerpt": "mber 2026 - 09:00 The Temporary Consortium of Companies (RTI) formed by Intermarine (IMMSI industrial group – IMS.MI) and Leonardo (LDO.MI) announces the signing of the Addendum to the contract for the supply of the sixth Next-Generation Coastal Minehunter (CNG-C) for mine detection and clearance operations . The contract for the sixth Minehunter has been launched in accordance with the provisions of the agreement signed in July 2024, which provided for the initial supply of the first five CNG-C vessels, together with options for the procurement of a further three units. It covers the supply of the additional vessel, together with the related logistics support and the completion of certain e ... INTERMARINE (IMMSI GROUP) AND LEONARDO: ADDENDUM SIGNED WITH NAVARM FOR THE PROCUREMENT OF THE SIXTH NEXT-GENERATION COASTAL MINEHUNTER FOR THE ITALIAN NAVY 23-12-2026 Skip to Main Content Financial focus HP Global FTSE-MIB 61.29€ +1.32% 23/12/2026 - 05:35 PM FTSE-MIB 61.29€ +1.32% 23/12/2026 - 05:35 PM FINANCIAL HIGHLIGHTS CLOSE TAB Financial highlights Last trade 61.29€ Variation +1.32% 23/12/2026 - 05:35 PM data source: Investis Digital GO TO INVESTOR PAGE Financial Results & Reports Archive Financial calendar Press releases Asset Publisher 23-12-2026 - INTERMARINE (IMMSI GROUP) AND LEONARD",
+            "substantive": true,
+            "accessible": true,
+            "discovery_only": false
+          },
+          {
+            "evidence_id": "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b",
+            "title": "European Commission: EUR 61.2m for first five Common Procurement Action projects (cached)",
+            "source_id": "eu_commission_press",
+            "url": "https://defence-industry-space.ec.europa.eu/commission-allocates-eur612-million-boost-europes-common-procurement-under-european-defence-industry-2026-12-21_en",
+            "excerpt": "ence Industry Programme News article 21 December 2026 Directorate-General for Defence Industry and Space 2 min read The European Commission allocates €61.2 million to support the first five projects under the Common Procurement Action (CPA) pillar of the European Defence Industry Programme (EDIP). EDIP CPA, which builds on and extends the achievement of the European Defence Industry Reinforcement through Common Procurement Act (EDIRPA), is an EU instrument designed to strengthen Europe’s defence readiness by reducing the fragmentation of the European defence market and enhancing interoperability among Member States and Norway’s armed forces. By aggregating demand, it also supports the adapta ... Commission allocates €61.2 million to boost Europe's Common Procurement under the European Defence Industry Programme - European Commission Skip to main content en Select your language Close bg български es español cs čeština da dansk de Deutsch et eesti el ελληνικά en English fr français ga Gaeilge hr hrvatski it italiano lv latviešu lt lietuvių hu magyar mt Malti nl Nederlands pl polski pt português ro română sk slovenčina sl slovenščina fi suomi sv svenska Search Search Defence Industry and Space Menu Close Menu Back Previous items Next items Home New",
+            "substantive": true,
+            "accessible": true,
+            "discovery_only": false
+          }
+        ],
+        "queries": {
+          "proposed": [
+            {
+              "source_id": "issuer_ir",
+              "query": "Rheinmetall December 2026 Bundeswehr artillery ammunition call-off framework agreement order value delivery schedule",
+              "purpose": "Check the full release and related disclosures for order status, delivery phasing and any quantified financial effects.",
+              "max_items": 5
+            },
+            {
+              "source_id": "eu_commission_press",
+              "query": "21 December 2026 Common Procurement Action five projects €61.2 million beneficiaries contractors award",
+              "purpose": "Identify funded projects and recipients and check whether any Rheinmetall connection or disbursement is documented.",
+              "max_items": 5
+            },
+            {
+              "source_id": "issuer_ir",
+              "query": "Leonardo Intermarine NAVARM sixth coastal minehunter agreement announcements through 21 December 2026",
+              "purpose": "Check whether a relevant signed commitment and its value were publicly disclosed by the as-of date.",
+              "max_items": 5
+            }
+          ],
+          "accepted": [
+            {
+              "source_id": "issuer_ir",
+              "query": "Rheinmetall December 2026 Bundeswehr artillery ammunition call-off framework agreement order value delivery schedule",
+              "purpose": "Check the full release and related disclosures for order status, delivery phasing and any quantified financial effects.",
+              "max_items": 5
+            },
+            {
+              "source_id": "eu_commission_press",
+              "query": "21 December 2026 Common Procurement Action five projects €61.2 million beneficiaries contractors award",
+              "purpose": "Identify funded projects and recipients and check whether any Rheinmetall connection or disbursement is documented.",
+              "max_items": 5
+            }
+          ],
+          "rejected": [],
+          "executed": []
+        },
+        "scout": {
+          "raw_keys": [
+            "developments",
+            "research_queries",
+            "routine_or_non_event_items"
+          ],
+          "validation": {
+            "valid": true,
+            "validated": {
+              "developments": [
+                {
+                  "title": "Rheinmetall reports Bundeswehr ammunition call-off worth over €1 billion",
+                  "event_kind": "corporate_announcement",
+                  "event_category": "government_procurement",
+                  "actor": "Rheinmetall AG",
+                  "action": "Reported an awarded order for additional projectiles and modular propellant charges under a framework agreement signed on 20 June 2024.",
+                  "affected_party": "Rheinmetall AG",
+                  "when": "2026-12-17 release URL; order date not specified in excerpt",
+                  "conditions": [
+                    "Delivery is scheduled by the end of 2029.",
+                    "The issuer says the order will keep its Unterlüß and Aschau plants operating at full capacity.",
+                    "The excerpt identifies a signed framework agreement but does not explicitly state that the individual call-off was separately signed."
+                  ],
+                  "why_it_matters": "The awarded order provides direct Rheinmetall procurement exposure exceeding €1 billion. The supplied release excerpt does not establish annual revenue recognition, margins or cash-receipt timing.",
+                  "evidence_ids": [
+                    "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099"
+                  ],
+                  "confidence": "high",
+                  "event_kind_label": "corporate announcement",
+                  "validated": true
+                },
+                {
+                  "title": "European Commission allocates €61.2 million to five common-procurement projects",
+                  "event_kind": "material_economic_development",
+                  "event_category": "government_procurement_funding",
+                  "actor": "European Commission",
+                  "action": "Announced an allocation to support the first five Common Procurement Action projects under the European Defence Industry Programme.",
+                  "affected_party": "Five Common Procurement Action projects",
+                  "when": "2026-12-21",
+                  "conditions": [
+                    "The supplied excerpt does not identify Rheinmetall as a recipient or contractor.",
+                    "The allocation is a funding announcement; the excerpt does not establish disbursement or an awarded Rheinmetall contract."
+                  ],
+                  "why_it_matters": "The allocation indicates public support for joint defence procurement, but Rheinmetall's share or incremental benefit cannot be quantified from the excerpt. It should not be added to the Rheinmetall order value as company exposure.",
+                  "evidence_ids": [
+                    "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b"
+                  ],
+                  "confidence": "high",
+                  "event_kind_label": "material economic development",
+                  "validated": true
+                }
+              ],
+              "financial_mechanisms": [],
+              "beneficiaries": [],
+              "counterarguments": [],
+              "missing_evidence": [],
+              "falsifiers": []
+            },
+            "rejections": [],
+            "evidence_ids_used": [
+              "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099",
+              "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b"
+            ],
+            "forbidden_fields_rejected": [],
+            "warnings": []
+          }
+        },
+        "analysis": {
+          "developments": [
+            {
+              "title": "Rheinmetall reports Bundeswehr ammunition call-off",
+              "event_kind": "corporate_announcement",
+              "summary": "The Bundeswehr awarded Rheinmetall an order worth over €1 billion for projectiles and propellant charge systems under a framework agreement signed in 2024. Delivery is scheduled by the end of 2029. The excerpt does not explicitly say the individual call-off was separately signed. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+              "evidence_ids": [
+                "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099"
+              ],
+              "event_kind_label": "corporate announcement",
+              "validated": true
+            },
+            {
+              "title": "Commission allocates funding to common-procurement projects",
+              "event_kind": "material_economic_development",
+              "summary": "On 21 December 2026, the Commission announced €61.2 million for the first five Common Procurement Action projects. The supplied excerpt does not establish disbursement or identify Rheinmetall as a recipient or contractor. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]",
+              "evidence_ids": [
+                "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b"
+              ],
+              "event_kind_label": "material economic development",
+              "validated": true
+            },
+            {
+              "title": "Leonardo and Intermarine minehunter addendum: post-as-of comparator",
+              "event_kind": "corporate_announcement",
+              "summary": "The supplied release reports a signed addendum for a sixth Italian Navy minehunter, but is dated 23 December 2026, after the 21 December analysis date. It is therefore excluded from the as-of assessment; the excerpt does not establish Rheinmetall participation. [608b667aa638d9912ef7c6b7c85e74c659c4ce4a5ef5fd01284975db20be4e77]",
+              "evidence_ids": [
+                "608b667aa638d9912ef7c6b7c85e74c659c4ce4a5ef5fd01284975db20be4e77"
+              ],
+              "event_kind_label": "corporate announcement",
+              "validated": true
+            }
+          ],
+          "applicability": {
+            "status": "unresolved_applicability",
+            "reasons": [
+              "Direct commercial exposure is evidenced by the Bundeswehr award to Rheinmetall; this is an order, not a finding of direct legal applicability. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+              "The Commission funding announcement is contextually relevant, but the supplied excerpt does not identify Rheinmetall as a recipient or contractor. European geographic overlap alone does not establish participation or legal applicability. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+            ],
+            "products_in_scope": [
+              "Bundeswehr order: DM141 and DM151 projectiles and MTLS DM92 modular propellant charge systems. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+              "Products associated with the five Commission-funded projects are not identified in the supplied excerpt. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+            ],
+            "geographies_in_scope": [
+              "Germany: Bundeswehr customer and Rheinmetall plants in Unterlüß and Aschau. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+              "The Commission describes an instrument addressing Member States and Norway, without identifying Rheinmetall participation in the excerpt. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+            ],
+            "effective_dates": [
+              "The framework agreement was signed on 20 June 2024; delivery of the reported order is scheduled by the end of 2029. The excerpt does not specify the individual order date. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+              "The Commission allocation was announced on 21 December 2026; disbursement timing is not established in the excerpt. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+            ],
+            "conditions": [
+              "The issuer states that the order will keep the Unterlüß and Aschau plants operating at full capacity. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]"
+            ],
+            "licensing_or_exemptions": [
+              "None identified in the supplied excerpts. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099; ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+            ],
+            "evidence_ids": [
+              "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099",
+              "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b"
+            ]
+          },
+          "financial_mechanisms": [
+            {
+              "channel": "revenue volume",
+              "financial_line": "Future contract revenue",
+              "direction": "positive",
+              "mechanism": "The awarded ammunition order provides a direct route to future revenue as contractual performance occurs. The over-€1 billion order value is not a quantified annual revenue contribution. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+              "evidence_ids": [
+                "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099"
+              ],
+              "existing_dependency_id": null,
+              "quantification_status": "missing_bridge",
+              "missing_bridge": "Delivery phasing, revenue-recognition schedule, changes or cancellation provisions, and the amount incremental to existing forecasts are not supplied. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]"
+            },
+            {
+              "channel": "operating cost",
+              "financial_line": "Production costs and operating profit",
+              "direction": "mixed",
+              "mechanism": "The stated full-capacity operation provides a potential utilization channel, but the excerpt does not establish unit costs, incremental costs or margin; the net profit effect cannot be determined. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+              "evidence_ids": [
+                "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099"
+              ],
+              "existing_dependency_id": null,
+              "quantification_status": "missing_bridge",
+              "missing_bridge": "Contract margin, cost structure and capacity baseline are not supplied. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]"
+            }
+          ],
+          "beneficiaries": [
+            {
+              "company": "Rheinmetall AG",
+              "why_it_could_benefit": "The company is the named recipient of the Bundeswehr ammunition order, providing evidence of direct capture capability for that order, subject to performance. No capture of the Commission allocation is established. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099; ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]",
+              "available_capacity": "The issuer says the order will keep Unterlüß and Aschau at full capacity; spare capacity is not disclosed in the excerpt. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+              "customer_switching_costs": null,
+              "regulatory_constraints": [
+                "Not established in the supplied excerpts. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099; ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+              ],
+              "execution_risks": [
+                "Delivery and production execution require monitoring; the excerpt supplies a delivery deadline but not detailed milestones. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]"
+              ],
+              "counterarguments": [
+                "Order value does not establish profit, cash timing or incrementality to forecasts; participation in the Commission-funded projects is not established. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099; ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+              ],
+              "evidence_ids": [
+                "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099",
+                "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b"
+              ],
+              "status": "potential_candidate"
+            }
+          ],
+          "thesis_impact": {
+            "classification": "requires_additional_research",
+            "affected_assumption": null,
+            "reason": "No existing thesis assumption was supplied for comparison. The awarded order evidences direct commercial exposure, while Rheinmetall participation in the Commission allocation remains unestablished. The post-as-of Leonardo announcement is excluded from this assessment. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099; ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b; 608b667aa638d9912ef7c6b7c85e74c659c4ce4a5ef5fd01284975db20be4e77]",
+            "evidence_ids": [
+              "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099",
+              "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b",
+              "608b667aa638d9912ef7c6b7c85e74c659c4ce4a5ef5fd01284975db20be4e77"
+            ]
+          },
+          "counterarguments": [
+            "The awarded call-off is stronger evidence than a funding announcement, but the excerpt explicitly identifies the framework as signed, not a separate signature for the call-off. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+            "The €61.2 million allocation must not be added to Rheinmetall's order value without evidence of its participation and economic share. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+          ],
+          "missing_evidence": [
+            "Order delivery and revenue-recognition phasing, margin, payment terms, cash-receipt timing and forecast baseline. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+            "Price terms and effects on capex, working capital and financing cost are not disclosed in the order excerpt. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+            "Commission project identities, recipients, contractors, disbursements and any Rheinmetall share. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]",
+            "Any existing investment thesis or company dependency against which to assess the announcement. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]"
+          ],
+          "falsifiers": [
+            "Evidence that the Bundeswehr order was cancelled, materially reduced or not awarded as described would weaken the direct-order assessment. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+            "Documentation identifying Rheinmetall as a contractor or recipient in a funded project would overturn the current lack of supported Commission-project exposure. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+          ]
+        },
+        "validation": {
+          "scout": {
+            "valid": true,
+            "validated": {
+              "developments": [
+                {
+                  "title": "Rheinmetall reports Bundeswehr ammunition call-off worth over €1 billion",
+                  "event_kind": "corporate_announcement",
+                  "event_category": "government_procurement",
+                  "actor": "Rheinmetall AG",
+                  "action": "Reported an awarded order for additional projectiles and modular propellant charges under a framework agreement signed on 20 June 2024.",
+                  "affected_party": "Rheinmetall AG",
+                  "when": "2026-12-17 release URL; order date not specified in excerpt",
+                  "conditions": [
+                    "Delivery is scheduled by the end of 2029.",
+                    "The issuer says the order will keep its Unterlüß and Aschau plants operating at full capacity.",
+                    "The excerpt identifies a signed framework agreement but does not explicitly state that the individual call-off was separately signed."
+                  ],
+                  "why_it_matters": "The awarded order provides direct Rheinmetall procurement exposure exceeding €1 billion. The supplied release excerpt does not establish annual revenue recognition, margins or cash-receipt timing.",
+                  "evidence_ids": [
+                    "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099"
+                  ],
+                  "confidence": "high",
+                  "event_kind_label": "corporate announcement",
+                  "validated": true
+                },
+                {
+                  "title": "European Commission allocates €61.2 million to five common-procurement projects",
+                  "event_kind": "material_economic_development",
+                  "event_category": "government_procurement_funding",
+                  "actor": "European Commission",
+                  "action": "Announced an allocation to support the first five Common Procurement Action projects under the European Defence Industry Programme.",
+                  "affected_party": "Five Common Procurement Action projects",
+                  "when": "2026-12-21",
+                  "conditions": [
+                    "The supplied excerpt does not identify Rheinmetall as a recipient or contractor.",
+                    "The allocation is a funding announcement; the excerpt does not establish disbursement or an awarded Rheinmetall contract."
+                  ],
+                  "why_it_matters": "The allocation indicates public support for joint defence procurement, but Rheinmetall's share or incremental benefit cannot be quantified from the excerpt. It should not be added to the Rheinmetall order value as company exposure.",
+                  "evidence_ids": [
+                    "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b"
+                  ],
+                  "confidence": "high",
+                  "event_kind_label": "material economic development",
+                  "validated": true
+                }
+              ],
+              "financial_mechanisms": [],
+              "beneficiaries": [],
+              "counterarguments": [],
+              "missing_evidence": [],
+              "falsifiers": []
+            },
+            "rejections": [],
+            "evidence_ids_used": [
+              "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099",
+              "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b"
+            ],
+            "forbidden_fields_rejected": [],
+            "warnings": []
+          },
+          "analyst": {
+            "valid": true,
+            "validated": {
+              "developments": [
+                {
+                  "title": "Rheinmetall reports Bundeswehr ammunition call-off",
+                  "event_kind": "corporate_announcement",
+                  "summary": "The Bundeswehr awarded Rheinmetall an order worth over €1 billion for projectiles and propellant charge systems under a framework agreement signed in 2024. Delivery is scheduled by the end of 2029. The excerpt does not explicitly say the individual call-off was separately signed. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                  "evidence_ids": [
+                    "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099"
+                  ],
+                  "event_kind_label": "corporate announcement",
+                  "validated": true
+                },
+                {
+                  "title": "Commission allocates funding to common-procurement projects",
+                  "event_kind": "material_economic_development",
+                  "summary": "On 21 December 2026, the Commission announced €61.2 million for the first five Common Procurement Action projects. The supplied excerpt does not establish disbursement or identify Rheinmetall as a recipient or contractor. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]",
+                  "evidence_ids": [
+                    "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b"
+                  ],
+                  "event_kind_label": "material economic development",
+                  "validated": true
+                },
+                {
+                  "title": "Leonardo and Intermarine minehunter addendum: post-as-of comparator",
+                  "event_kind": "corporate_announcement",
+                  "summary": "The supplied release reports a signed addendum for a sixth Italian Navy minehunter, but is dated 23 December 2026, after the 21 December analysis date. It is therefore excluded from the as-of assessment; the excerpt does not establish Rheinmetall participation. [608b667aa638d9912ef7c6b7c85e74c659c4ce4a5ef5fd01284975db20be4e77]",
+                  "evidence_ids": [
+                    "608b667aa638d9912ef7c6b7c85e74c659c4ce4a5ef5fd01284975db20be4e77"
+                  ],
+                  "event_kind_label": "corporate announcement",
+                  "validated": true
+                }
+              ],
+              "applicability": {
+                "status": "unresolved_applicability",
+                "reasons": [
+                  "Direct commercial exposure is evidenced by the Bundeswehr award to Rheinmetall; this is an order, not a finding of direct legal applicability. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                  "The Commission funding announcement is contextually relevant, but the supplied excerpt does not identify Rheinmetall as a recipient or contractor. European geographic overlap alone does not establish participation or legal applicability. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+                ],
+                "products_in_scope": [
+                  "Bundeswehr order: DM141 and DM151 projectiles and MTLS DM92 modular propellant charge systems. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                  "Products associated with the five Commission-funded projects are not identified in the supplied excerpt. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+                ],
+                "geographies_in_scope": [
+                  "Germany: Bundeswehr customer and Rheinmetall plants in Unterlüß and Aschau. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                  "The Commission describes an instrument addressing Member States and Norway, without identifying Rheinmetall participation in the excerpt. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+                ],
+                "effective_dates": [
+                  "The framework agreement was signed on 20 June 2024; delivery of the reported order is scheduled by the end of 2029. The excerpt does not specify the individual order date. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                  "The Commission allocation was announced on 21 December 2026; disbursement timing is not established in the excerpt. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+                ],
+                "conditions": [
+                  "The issuer states that the order will keep the Unterlüß and Aschau plants operating at full capacity. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]"
+                ],
+                "licensing_or_exemptions": [
+                  "None identified in the supplied excerpts. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099; ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+                ],
+                "evidence_ids": [
+                  "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099",
+                  "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b"
+                ]
+              },
+              "financial_mechanisms": [
+                {
+                  "channel": "revenue volume",
+                  "financial_line": "Future contract revenue",
+                  "direction": "positive",
+                  "mechanism": "The awarded ammunition order provides a direct route to future revenue as contractual performance occurs. The over-€1 billion order value is not a quantified annual revenue contribution. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                  "evidence_ids": [
+                    "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099"
+                  ],
+                  "existing_dependency_id": null,
+                  "quantification_status": "missing_bridge",
+                  "missing_bridge": "Delivery phasing, revenue-recognition schedule, changes or cancellation provisions, and the amount incremental to existing forecasts are not supplied. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]"
+                },
+                {
+                  "channel": "operating cost",
+                  "financial_line": "Production costs and operating profit",
+                  "direction": "mixed",
+                  "mechanism": "The stated full-capacity operation provides a potential utilization channel, but the excerpt does not establish unit costs, incremental costs or margin; the net profit effect cannot be determined. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                  "evidence_ids": [
+                    "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099"
+                  ],
+                  "existing_dependency_id": null,
+                  "quantification_status": "missing_bridge",
+                  "missing_bridge": "Contract margin, cost structure and capacity baseline are not supplied. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]"
+                }
+              ],
+              "beneficiaries": [
+                {
+                  "company": "Rheinmetall AG",
+                  "why_it_could_benefit": "The company is the named recipient of the Bundeswehr ammunition order, providing evidence of direct capture capability for that order, subject to performance. No capture of the Commission allocation is established. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099; ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]",
+                  "available_capacity": "The issuer says the order will keep Unterlüß and Aschau at full capacity; spare capacity is not disclosed in the excerpt. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                  "customer_switching_costs": null,
+                  "regulatory_constraints": [
+                    "Not established in the supplied excerpts. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099; ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+                  ],
+                  "execution_risks": [
+                    "Delivery and production execution require monitoring; the excerpt supplies a delivery deadline but not detailed milestones. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]"
+                  ],
+                  "counterarguments": [
+                    "Order value does not establish profit, cash timing or incrementality to forecasts; participation in the Commission-funded projects is not established. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099; ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+                  ],
+                  "evidence_ids": [
+                    "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099",
+                    "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b"
+                  ],
+                  "status": "potential_candidate"
+                }
+              ],
+              "thesis_impact": {
+                "classification": "requires_additional_research",
+                "affected_assumption": null,
+                "reason": "No existing thesis assumption was supplied for comparison. The awarded order evidences direct commercial exposure, while Rheinmetall participation in the Commission allocation remains unestablished. The post-as-of Leonardo announcement is excluded from this assessment. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099; ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b; 608b667aa638d9912ef7c6b7c85e74c659c4ce4a5ef5fd01284975db20be4e77]",
+                "evidence_ids": [
+                  "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099",
+                  "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b",
+                  "608b667aa638d9912ef7c6b7c85e74c659c4ce4a5ef5fd01284975db20be4e77"
+                ]
+              },
+              "counterarguments": [
+                "The awarded call-off is stronger evidence than a funding announcement, but the excerpt explicitly identifies the framework as signed, not a separate signature for the call-off. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                "The €61.2 million allocation must not be added to Rheinmetall's order value without evidence of its participation and economic share. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+              ],
+              "missing_evidence": [
+                "Order delivery and revenue-recognition phasing, margin, payment terms, cash-receipt timing and forecast baseline. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                "Price terms and effects on capex, working capital and financing cost are not disclosed in the order excerpt. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                "Commission project identities, recipients, contractors, disbursements and any Rheinmetall share. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]",
+                "Any existing investment thesis or company dependency against which to assess the announcement. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]"
+              ],
+              "falsifiers": [
+                "Evidence that the Bundeswehr order was cancelled, materially reduced or not awarded as described would weaken the direct-order assessment. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                "Documentation identifying Rheinmetall as a contractor or recipient in a funded project would overturn the current lack of supported Commission-project exposure. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+              ]
+            },
+            "rejections": [],
+            "evidence_ids_used": [
+              "608b667aa638d9912ef7c6b7c85e74c659c4ce4a5ef5fd01284975db20be4e77",
+              "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099",
+              "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b"
+            ],
+            "forbidden_fields_rejected": [],
+            "warnings": []
+          },
+          "all_rejections": [],
+          "all_evidence_ids_used": [
+            "608b667aa638d9912ef7c6b7c85e74c659c4ce4a5ef5fd01284975db20be4e77",
+            "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099",
+            "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b"
+          ]
+        },
+        "metrics": {
+          "ai_calls": 3,
+          "input_tokens": 4990,
+          "output_tokens": 3461,
+          "cost_eur": 0.041385,
+          "cost_usd": 0.044311,
+          "cached_calls": 0,
+          "new_evidence_items_discovered": 0,
+          "new_primary_evidence_items": 0,
+          "queries_proposed": 3,
+          "queries_validated": 2,
+          "queries_rejected": 0,
+          "queries_executed": 0,
+          "incorrect_classifications_rejected": 0,
+          "unsupported_claims_or_numeric_rejected": 0,
+          "validated_developments": 3,
+          "validated_financial_mechanisms": 2,
+          "validated_beneficiaries": 1
+        },
+        "errors": [],
+        "retry": {
+          "reason": "Initial analyst response hit output-token cap while reasoning (EmptyAIResponseError). One retry with max_output_tokens=6000; scout not repeated.",
+          "usage": {
+            "calls": 1,
+            "input_tokens": 2906,
+            "output_tokens": 3822,
+            "estimated_cost_eur": 0.020562,
+            "estimated_cost_usd": 0.022016,
+            "cached_calls": 0
+          },
+          "validation": {
+            "valid": true,
+            "validated": {
+              "developments": [
+                {
+                  "title": "Rheinmetall reports Bundeswehr ammunition call-off",
+                  "event_kind": "corporate_announcement",
+                  "summary": "The Bundeswehr awarded Rheinmetall an order worth over €1 billion for projectiles and propellant charge systems under a framework agreement signed in 2024. Delivery is scheduled by the end of 2029. The excerpt does not explicitly say the individual call-off was separately signed. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                  "evidence_ids": [
+                    "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099"
+                  ],
+                  "event_kind_label": "corporate announcement",
+                  "validated": true
+                },
+                {
+                  "title": "Commission allocates funding to common-procurement projects",
+                  "event_kind": "material_economic_development",
+                  "summary": "On 21 December 2026, the Commission announced €61.2 million for the first five Common Procurement Action projects. The supplied excerpt does not establish disbursement or identify Rheinmetall as a recipient or contractor. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]",
+                  "evidence_ids": [
+                    "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b"
+                  ],
+                  "event_kind_label": "material economic development",
+                  "validated": true
+                },
+                {
+                  "title": "Leonardo and Intermarine minehunter addendum: post-as-of comparator",
+                  "event_kind": "corporate_announcement",
+                  "summary": "The supplied release reports a signed addendum for a sixth Italian Navy minehunter, but is dated 23 December 2026, after the 21 December analysis date. It is therefore excluded from the as-of assessment; the excerpt does not establish Rheinmetall participation. [608b667aa638d9912ef7c6b7c85e74c659c4ce4a5ef5fd01284975db20be4e77]",
+                  "evidence_ids": [
+                    "608b667aa638d9912ef7c6b7c85e74c659c4ce4a5ef5fd01284975db20be4e77"
+                  ],
+                  "event_kind_label": "corporate announcement",
+                  "validated": true
+                }
+              ],
+              "applicability": {
+                "status": "unresolved_applicability",
+                "reasons": [
+                  "Direct commercial exposure is evidenced by the Bundeswehr award to Rheinmetall; this is an order, not a finding of direct legal applicability. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                  "The Commission funding announcement is contextually relevant, but the supplied excerpt does not identify Rheinmetall as a recipient or contractor. European geographic overlap alone does not establish participation or legal applicability. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+                ],
+                "products_in_scope": [
+                  "Bundeswehr order: DM141 and DM151 projectiles and MTLS DM92 modular propellant charge systems. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                  "Products associated with the five Commission-funded projects are not identified in the supplied excerpt. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+                ],
+                "geographies_in_scope": [
+                  "Germany: Bundeswehr customer and Rheinmetall plants in Unterlüß and Aschau. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                  "The Commission describes an instrument addressing Member States and Norway, without identifying Rheinmetall participation in the excerpt. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+                ],
+                "effective_dates": [
+                  "The framework agreement was signed on 20 June 2024; delivery of the reported order is scheduled by the end of 2029. The excerpt does not specify the individual order date. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                  "The Commission allocation was announced on 21 December 2026; disbursement timing is not established in the excerpt. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+                ],
+                "conditions": [
+                  "The issuer states that the order will keep the Unterlüß and Aschau plants operating at full capacity. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]"
+                ],
+                "licensing_or_exemptions": [
+                  "None identified in the supplied excerpts. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099; ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+                ],
+                "evidence_ids": [
+                  "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099",
+                  "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b"
+                ]
+              },
+              "financial_mechanisms": [
+                {
+                  "channel": "revenue volume",
+                  "financial_line": "Future contract revenue",
+                  "direction": "positive",
+                  "mechanism": "The awarded ammunition order provides a direct route to future revenue as contractual performance occurs. The over-€1 billion order value is not a quantified annual revenue contribution. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                  "evidence_ids": [
+                    "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099"
+                  ],
+                  "existing_dependency_id": null,
+                  "quantification_status": "missing_bridge",
+                  "missing_bridge": "Delivery phasing, revenue-recognition schedule, changes or cancellation provisions, and the amount incremental to existing forecasts are not supplied. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]"
+                },
+                {
+                  "channel": "operating cost",
+                  "financial_line": "Production costs and operating profit",
+                  "direction": "mixed",
+                  "mechanism": "The stated full-capacity operation provides a potential utilization channel, but the excerpt does not establish unit costs, incremental costs or margin; the net profit effect cannot be determined. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                  "evidence_ids": [
+                    "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099"
+                  ],
+                  "existing_dependency_id": null,
+                  "quantification_status": "missing_bridge",
+                  "missing_bridge": "Contract margin, cost structure and capacity baseline are not supplied. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]"
+                }
+              ],
+              "beneficiaries": [
+                {
+                  "company": "Rheinmetall AG",
+                  "why_it_could_benefit": "The company is the named recipient of the Bundeswehr ammunition order, providing evidence of direct capture capability for that order, subject to performance. No capture of the Commission allocation is established. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099; ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]",
+                  "available_capacity": "The issuer says the order will keep Unterlüß and Aschau at full capacity; spare capacity is not disclosed in the excerpt. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                  "customer_switching_costs": null,
+                  "regulatory_constraints": [
+                    "Not established in the supplied excerpts. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099; ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+                  ],
+                  "execution_risks": [
+                    "Delivery and production execution require monitoring; the excerpt supplies a delivery deadline but not detailed milestones. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]"
+                  ],
+                  "counterarguments": [
+                    "Order value does not establish profit, cash timing or incrementality to forecasts; participation in the Commission-funded projects is not established. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099; ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+                  ],
+                  "evidence_ids": [
+                    "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099",
+                    "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b"
+                  ],
+                  "status": "potential_candidate"
+                }
+              ],
+              "thesis_impact": {
+                "classification": "requires_additional_research",
+                "affected_assumption": null,
+                "reason": "No existing thesis assumption was supplied for comparison. The awarded order evidences direct commercial exposure, while Rheinmetall participation in the Commission allocation remains unestablished. The post-as-of Leonardo announcement is excluded from this assessment. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099; ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b; 608b667aa638d9912ef7c6b7c85e74c659c4ce4a5ef5fd01284975db20be4e77]",
+                "evidence_ids": [
+                  "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099",
+                  "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b",
+                  "608b667aa638d9912ef7c6b7c85e74c659c4ce4a5ef5fd01284975db20be4e77"
+                ]
+              },
+              "counterarguments": [
+                "The awarded call-off is stronger evidence than a funding announcement, but the excerpt explicitly identifies the framework as signed, not a separate signature for the call-off. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                "The €61.2 million allocation must not be added to Rheinmetall's order value without evidence of its participation and economic share. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+              ],
+              "missing_evidence": [
+                "Order delivery and revenue-recognition phasing, margin, payment terms, cash-receipt timing and forecast baseline. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                "Price terms and effects on capex, working capital and financing cost are not disclosed in the order excerpt. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                "Commission project identities, recipients, contractors, disbursements and any Rheinmetall share. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]",
+                "Any existing investment thesis or company dependency against which to assess the announcement. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]"
+              ],
+              "falsifiers": [
+                "Evidence that the Bundeswehr order was cancelled, materially reduced or not awarded as described would weaken the direct-order assessment. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+                "Documentation identifying Rheinmetall as a contractor or recipient in a funded project would overturn the current lack of supported Commission-project exposure. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+              ]
+            },
+            "rejections": [],
+            "evidence_ids_used": [
+              "608b667aa638d9912ef7c6b7c85e74c659c4ce4a5ef5fd01284975db20be4e77",
+              "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099",
+              "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b"
+            ],
+            "forbidden_fields_rejected": [],
+            "warnings": []
+          },
+          "prompt_fingerprint": "3857a7db05d775f5"
+        }
+      },
+      "client_usage_summary": {
+        "model": "gpt-6.1-terra",
+        "calls": 3,
+        "successful_calls": 2,
+        "cached_calls": 0,
+        "local_cache_calls": 0,
+        "provider_prompt_cache_calls": 0,
+        "input_tokens": 7896,
+        "cached_input_tokens": 0,
+        "output_tokens": 7283,
+        "reasoning_tokens": 2897,
+        "total_tokens": 15179,
+        "cached_input_share": 0.0,
+        "estimated_cost_usd": 0.044311,
+        "estimated_cost_eur": 0.041385,
+        "local_cache_savings_eur": null,
+        "budget_eur": 0.75,
+        "pricing_note": "Estimated from provider-reported token usage with configured prices and EUR/USD rate; cached input billed at the cached rate. Verify against the provider invoice.",
+        "call_records": [
+          {
+            "role": "event_development_scout",
+            "model": "gpt-6.1-terra",
+            "status": "ok",
+            "input_tokens": 1985,
+            "cached_input_tokens": 0,
+            "output_tokens": 1261,
+            "reasoning_tokens": 356,
+            "cost_usd": 0.008289999999999999,
+            "cost_eur": 0.007742598300177453,
+            "cache_source": "none",
+            "latency_ms": 15385.78,
+            "stage": "event_ai_scout",
+            "ticker": "rheinmetall_ag",
+            "prompt_version": "m7_5_4b_1_event_research_v1",
+            "repair": false,
+            "error": ""
+          },
+          {
+            "role": "event_interpretation_analyst",
+            "model": "gpt-6.1-terra",
+            "status": "error",
+            "input_tokens": 3005,
+            "cached_input_tokens": 0,
+            "output_tokens": 2200,
+            "reasoning_tokens": 2200,
+            "cost_usd": 0.014005,
+            "cost_eur": 0.013080227888297376,
+            "cache_source": "none",
+            "latency_ms": 25719.66,
+            "stage": "event_ai_analyst",
+            "ticker": "rheinmetall_ag",
+            "prompt_version": "m7_5_4b_1_event_research_v1",
+            "repair": false,
+            "error": "EmptyAIResponseError"
+          },
+          {
+            "role": "event_interpretation_analyst",
+            "model": "gpt-6.1-terra",
+            "status": "ok",
+            "input_tokens": 2906,
+            "cached_input_tokens": 0,
+            "output_tokens": 3822,
+            "reasoning_tokens": 341,
+            "cost_usd": 0.022015999999999997,
+            "cost_eur": 0.020562248995983936,
+            "cache_source": "none",
+            "latency_ms": 44364.77,
+            "stage": "event_ai_analyst_retry",
+            "ticker": "rheinmetall_ag",
+            "prompt_version": "m7_5_4b_1_event_research_v1",
+            "repair": false,
+            "error": ""
+          }
+        ]
+      },
+      "normalised_primary": {
+        "ok": true,
+        "event_kind": "market_commentary",
+        "event_category": "market_commentary",
+        "lifecycle_status": "announced",
+        "source_family": "official_corporate",
+        "claim_id": "CLAIM_d1905ac583d316bc4bc5"
+      },
+      "posthoc_checks": {
+        "citations_subset_of_supplied_evidence": true,
+        "citations_used": [
+          "608b667aa638d9912ef7c6b7c85e74c659c4ce4a5ef5fd01284975db20be4e77",
+          "b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099",
+          "ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b"
+        ],
+        "uncited_evidence_ids": [],
+        "query_revalidation_accepted": 2,
+        "query_revalidation_rejected": 0,
+        "applicability_status": "unresolved_applicability",
+        "applicability_products_in_scope": [
+          "Bundeswehr order: DM141 and DM151 projectiles and MTLS DM92 modular propellant charge systems. [b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099]",
+          "Products associated with the five Commission-funded projects are not identified in the supplied excerpt. [ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b]"
+        ],
+        "rejection_count": 0,
+        "forbidden_fields_rejected_by_production": [],
+        "case3_beneficiary_statuses": [
+          {
+            "company": "Rheinmetall AG",
+            "status": "potential_candidate"
+          }
+        ]
+      },
+      "cumulative_after_case": {
+        "calls": 7,
+        "cost_eur": 0.075955
+      },
+      "previous_client_usage_summary": {
+        "model": "gpt-6.1-terra",
+        "calls": 2,
+        "successful_calls": 1,
+        "cached_calls": 0,
+        "local_cache_calls": 0,
+        "provider_prompt_cache_calls": 0,
+        "input_tokens": 4990,
+        "cached_input_tokens": 0,
+        "output_tokens": 3461,
+        "reasoning_tokens": 2556,
+        "total_tokens": 8451,
+        "cached_input_share": 0.0,
+        "estimated_cost_usd": 0.022295,
+        "estimated_cost_eur": 0.020823,
+        "local_cache_savings_eur": null,
+        "budget_eur": 0.45,
+        "pricing_note": "Estimated from provider-reported token usage with configured prices and EUR/USD rate; cached input billed at the cached rate. Verify against the provider invoice.",
+        "call_records": [
+          {
+            "role": "event_development_scout",
+            "model": "gpt-6.1-terra",
+            "status": "ok",
+            "input_tokens": 1985,
+            "cached_input_tokens": 0,
+            "output_tokens": 1261,
+            "reasoning_tokens": 356,
+            "cost_usd": 0.008289999999999999,
+            "cost_eur": 0.007742598300177453,
+            "cache_source": "none",
+            "latency_ms": 15385.78,
+            "stage": "event_ai_scout",
+            "ticker": "rheinmetall_ag",
+            "prompt_version": "m7_5_4b_1_event_research_v1",
+            "repair": false,
+            "error": ""
+          },
+          {
+            "role": "event_interpretation_analyst",
+            "model": "gpt-6.1-terra",
+            "status": "error",
+            "input_tokens": 3005,
+            "cached_input_tokens": 0,
+            "output_tokens": 2200,
+            "reasoning_tokens": 2200,
+            "cost_usd": 0.014005,
+            "cost_eur": 0.013080227888297376,
+            "cache_source": "none",
+            "latency_ms": 25719.66,
+            "stage": "event_ai_analyst",
+            "ticker": "rheinmetall_ag",
+            "prompt_version": "m7_5_4b_1_event_research_v1",
+            "repair": false,
+            "error": "EmptyAIResponseError"
+          }
+        ]
+      }
+    }
+  ],
+  "ledger_after": {
+    "rows": 483,
+    "total_cost_eur_all_history": 3.804345,
+    "path": ".cache/invest/ai/usage/ledger.jsonl"
+  },
+  "totals": {
+    "calls": 7,
+    "cost_eur": 0.075955,
+    "within_total_cap_eur": true,
+    "within_call_cap": true,
+    "ledger_delta_rows": 1,
+    "ledger_delta_cost_eur": 0.020562,
+    "note": "Original 6 calls (two per case) are recorded in nested run ledger .cache/invest/ai/ai/usage/ledger.jsonl; one bounded case3 analyst-only retry (max_output_tokens=6000 after production cap increase) recorded in canonical ledger. Total 7 calls / EUR 0.075955 under EUR 1.50 cap and EUR 0.50 reserve."
+  },
+  "run_ledger_before": {
+    "rows": 4,
+    "total_cost_eur_all_history": 0.027005,
+    "path": ".cache/invest/ai/ai/usage/ledger.jsonl"
+  },
+  "run_ledger_after": {
+    "rows": 10,
+    "total_cost_eur_all_history": 0.082397,
+    "path": ".cache/invest/ai/ai/usage/ledger.jsonl"
+  },
+  "retry": {
+    "case_id": "case3_european_defence_beneficiaries",
+    "stage": "analyst_only",
+    "max_output_tokens": 6000,
+    "usage": {
+      "calls": 1,
+      "input_tokens": 2906,
+      "output_tokens": 3822,
+      "estimated_cost_eur": 0.020562,
+      "estimated_cost_usd": 0.022016,
+      "cached_calls": 0
+    },
+    "error": null
+  }
+}

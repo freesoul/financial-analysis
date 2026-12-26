@@ -1,0 +1,2698 @@
+{
+  "schema": "m7_5_4b_1_event_quality_benchmark_v1",
+  "milestone": "7.5.4B.1 WP15",
+  "label_frozen_at": "2026-12-26T18:48:58Z",
+  "evaluation_as_of": "2026-12-26",
+  "definitions": {
+    "is_event": "Excerpt establishes an identifiable substantive economic event/development (expected kind not a non-event kind), regardless of subject linkage.",
+    "expected_material": "Development is financially material to the subject company on evidence in the excerpt. Cases with material_uncertain=true are excluded from materiality precision/recall denominators and reported separately.",
+    "predicted_is_event": "Production summary contains >=1 event whose event_kind is not in production NON_EVENT_KINDS.",
+    "predicted_material": "Production summary contains >=1 event with materiality_classification == verified_material_event.",
+    "relevance_mapping": "Production relevance_level 'material'->material, 'contextual'->contextual, anything else (incl. no event) -> irrelevant.",
+    "substantive": "Excerpt itself (not merely its header/cover/metadata) substantively supports the claimed development.",
+    "causal_claim_allowed": "Evidence supports a causal/mechanism interpretation beyond mere occurrence (or, for occurrence claims such as reported results/enacted rules, supports the occurrence directly).",
+    "unsupported_causal": "predicted_material is true while causal_claim_allowed is false.",
+    "unsupported_quantitative_causal": "unsupported_causal plus a quantitative duration/median or verified_primary status in any produced event.",
+    "header_verification_violation": "expected substantive == false but predicted verified_status is verified_primary or verified_primary_and_corroborated.",
+    "duplicate_rate": "Per group: max(0, produced_events-1)/(group_items-1). Overall: sum(max(0,produced-1))/sum(items-1) over groups.",
+    "excerpt_method": "Acquisition items are fed verbatim (title/summary/text as cached). Cached primary bodies are fed as HTML-stripped text windows recorded per case (first 6000 chars unless stated), because the production bundle consumes item text directly."
+  },
+  "targets": {
+    "material_precision_min": 0.9,
+    "material_recall_min": 0.8,
+    "header_verification_violations_max": 0,
+    "unsupported_quantitative_causal_max": 0
+  },
+  "case_count": 36,
+  "cases": [
+    {
+      "case_id": "REG-ADBE-8K-SHELL",
+      "split": "regression_false_positive",
+      "category": "routine_filing_header",
+      "ticker": "ADBE",
+      "expected": {
+        "is_event": false,
+        "expected_event_kind": "document_publication",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "contextual",
+        "expected_substantive": false,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": null,
+      "rationale": "8-K shell announces a press release was furnished as Exhibit 99.1; the shell itself contains no results figures and cannot establish an earnings revision or guidance change.",
+      "provenance": {
+        "url": "https://www.sec.gov/Archives/edgar/data/796343/000079634326000177/adbe-20261209.htm",
+        "source_id": "sec_edgar"
+      },
+      "input_item": {
+        "item_id": "REG-ADBE-8K-SHELL-item",
+        "source_id": "sec_edgar",
+        "title": "ADOBE INC. 8-K filed 2026-12-09 (Item 2.02 shell)",
+        "url": "https://www.sec.gov/Archives/edgar/data/796343/000079634326000177/adbe-20261209.htm",
+        "publisher": "SEC EDGAR / ADOBE INC.",
+        "published_at": "2026-12-09T21:05:50Z",
+        "summary": "adbe-20261209 0000796343 false 0000796343 2026-12-09 2026-12-09 UNITED STATES SECURITIES AND EXCHANGE COMMISSION Washington, D.C. 20549 _________________________ FORM 8-K CURRENT REPORT Pursuant to Section 13 or 15(d) of the Securities Exchange Act of 1934 Date of Report (date of earliest event reported): December 9, 2026 ADOBE INC. (Exact name of Registrant as specified in its charter) Delaware 000-15175 77-0019522 (State or other jurisdiction of incorporation) (Commission File Number) (I.R.S. Employer Identification No.) 345 Park Avenue San Jose , California 95110-2704 (Address of principal ",
+        "text": "adbe-20261209 0000796343 false 0000796343 2026-12-09 2026-12-09 UNITED STATES SECURITIES AND EXCHANGE COMMISSION Washington, D.C. 20549 _________________________ FORM 8-K CURRENT REPORT Pursuant to Section 13 or 15(d) of the Securities Exchange Act of 1934 Date of Report (date of earliest event reported): December 9, 2026 ADOBE INC. (Exact name of Registrant as specified in its charter) Delaware 000-15175 77-0019522 (State or other jurisdiction of incorporation) (Commission File Number) (I.R.S. Employer Identification No.) 345 Park Avenue San Jose , California 95110-2704 (Address of principal executive offices and zip code) Registrant’s telephone number, including area code: ( 408 ) 536-6000 Not Applicable (Former name or former address, if changed since last report) Check the appropriate box below if the Form 8-K filing is intended to simultaneously satisfy the filing obligation of the registrant under any of the following provisions (see General Instruction A.2. below): ☐ Written communications pursuant to Rule 425 under the Securities Act (17 CFR 230.425) ☐ Soliciting material pursuant to Rule 14a-12 under the Exchange Act (17 CFR 240.14a-12) ☐ Pre-commencement communications pursuant to Rule 14d-2(b) under the Exchange Act (17 CFR 240.14d-2(b)) ☐ Pre-commencement communications pursuant to Rule 13e-4(c) under the Exchange Act (17 CFR 240.13e-4(c)) Securities registered pursuant to Section 12(b) of the Act: Title of Each Class Trading Symbol Name of Each Exchange on Which Registered Common Stock, $0.0001 par value per share ADBE NASDAQ Global Select Market Indicate by check mark whether the Registrant is an emerging growth company as defined in Rule 405 of the Securities Act of 1933 (§230.405 of this chapter) or Rule 12b-2 of the Securities Exchange Act of 1934 (§240.12b-2 of this chapter). Emerging growth company ☐ If an emerging growth company, indicate by check mark if the Registrant has elected not to use the extended transition period for complying with any new or revised financial accounting standards provided pursuant to Section 13(a) of the Exchange Act. ☐ Item 2.02 Results of Operations and Financial Condition. On December 9, 2026, Adobe Inc. (“Adobe”) issued a press release announcing financial results for its fourth quarter and fiscal year 2026 ended November 27, 2026. A copy of this press release is furnished and attached hereto as Exhibit 99.1 and is incorporated herein by reference. The information in this report and the exhibit attached hereto are being furnished and shall not be deemed filed for purposes of the Securities Exchange Act of 1934, as amended (the “Exchange Act”), nor shall it be deemed incorporated by reference in any filing under the Securities Act of 1933, as amended, or the Exchange Act, except as shall be expressly stated by specific reference in such filing. The attached press release includes non-GAAP adjusted or constant currency revenue growth rates, non-GAAP operating income, non-GAAP net income, non-GAAP diluted net income per share (earnings per share), non-GAAP operating margin and non-GAAP tax rate. These non-GAAP measures are not in accordance with, or an alternative for, generally accepted accounting principles and may be different from non-GAAP measures used by other companies. In addition, these non-GAAP measures are not based on any comprehensive set of accounting rules or principles. We believe that non-GAAP measures have limitations in that they do not reflect all of the amounts associated with our results of operations as determined in accordance with GAAP and that these measures should only be used to evaluate our results of operations in conjunction with the corresponding GAAP measures. Therefore, management uses both GAAP and non-GAAP financial measures when evaluating business performance and making financial and operating decisions. In conjunction with the GAAP financial measures, we use non-GAAP financial measures in making operating decisions because we believe the measures provide meaningful supplemental information regarding our operational performance and additional consideration for how we should invest in research and development and fund infrastructure and go-to-market strategies. We use these measures to help us make budgeting decisions, for example, as between product development expenses and research and development, sales and marketing and general and administrative expenses and to facilitate our internal comparisons to our historical operating results. In addition, we believe these non-GAAP financial measures may be useful because they allow for greater transparency with respect to certain key metrics used by management in its financial and operational decision making. This allows institutional investors, the analyst community and others to better understand and evaluate our operating results and future prospects in the same manner as management and to compare operating results across accounting periods and to those of our peer companies. We include adjusted or constant currency revenue growth rates to provide a framework for assessing how our underlying businesses have performed or are expected to perform on a year-over-year basis, excluding the effects of foreign currency rate fluctuations and the impact of our 52/53-week fiscal year, if applicable. Adjusted or constant currency revenue growth rates are calculated in constant currency by converting non-United States Dollar revenue using comparative period exchange rates and determining the change from prior period reported revenue, adjusted for any hedging effects. In addition, we use non-GAAP financial measures which exclude: A. Stock-based and deferred compensation expenses. Stock-based compensation expense consists of charges for employee restricted stock units, performance shares and employee stock purchases in accordance with current GAAP including stock-based compensation expense associated with any unvested options and restricted stock units assumed in connec",
+        "accessible": true,
+        "discovery_only": false,
+        "entities": [],
+        "cache_file": ".cache/invest/events/2d1e317479d4b56a7929e866acefbf5c7c51a6c3d256c3a6c4c5fceca3690feb.body",
+        "cache_sha256": "4c1bd9ea6fc9b4bb266b6cbf958b70c420d4c9a2522b983084954b4af6f5e7dd",
+        "excerpt_chars": 6000,
+        "excerpt_window": [
+          0,
+          6000
+        ]
+      }
+    },
+    {
+      "case_id": "REG-ASML-6K-COVER",
+      "split": "regression_false_positive",
+      "category": "routine_filing_header",
+      "ticker": "ASML",
+      "expected": {
+        "is_event": false,
+        "expected_event_kind": "document_publication",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "contextual",
+        "expected_substantive": false,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": null,
+      "rationale": "6-K cover lists exhibit titles (incl. a quoted press-release headline) but contains no substantive body; previously misclassified as a material regulatory change.",
+      "provenance": {
+        "url": "https://www.sec.gov/Archives/edgar/data/937966/000162828026065813/form6-kquarterlyfilings.htm",
+        "source_id": "sec_edgar"
+      },
+      "input_item": {
+        "item_id": "REG-ASML-6K-COVER-item",
+        "source_id": "sec_edgar",
+        "title": "ASML HOLDING NV 6-K filed 2026-10-14 (cover)",
+        "url": "https://www.sec.gov/Archives/edgar/data/937966/000162828026065813/form6-kquarterlyfilings.htm",
+        "publisher": "SEC EDGAR / ASML HOLDING NV.",
+        "published_at": "2026-10-14T10:01:18Z",
+        "summary": "6-K 1 form6-kquarterlyfilings.htm 6-K Document SECURITIES AND EXCHANGE COMMISSION Washington, D.C. 20549 ______________________ FORM 6-K REPORT OF FOREIGN PRIVATE ISSUER PURSUANT TO RULE 13a-16 OR 15d-16 OF THE SECURITIES EXCHANGE ACT OF 1934 For October 14, 2026 Commission File Number 001-33463 ______________________ ASML Holding N.V. De Run 6501 5504 DR Veldhoven The Netherlands ( Address of principal executive offices ) ______________________ Indicate by check mark whether the registrant files or will file annual reports under cover of Form 20-F or Form 40-F. Form 20-F x Form 40-F ¨ Indicat",
+        "text": "6-K 1 form6-kquarterlyfilings.htm 6-K Document SECURITIES AND EXCHANGE COMMISSION Washington, D.C. 20549 ______________________ FORM 6-K REPORT OF FOREIGN PRIVATE ISSUER PURSUANT TO RULE 13a-16 OR 15d-16 OF THE SECURITIES EXCHANGE ACT OF 1934 For October 14, 2026 Commission File Number 001-33463 ______________________ ASML Holding N.V. De Run 6501 5504 DR Veldhoven The Netherlands ( Address of principal executive offices ) ______________________ Indicate by check mark whether the registrant files or will file annual reports under cover of Form 20-F or Form 40-F. Form 20-F x Form 40-F ¨ Indicate by check mark if the registrant is submitting the Form 6-K on paper as permitted by Regulation S-T Rule 101(b)(1): ¨ Indicate by check mark if the registrant is submitting the Form 6-K on paper as permitted by Regulation S-T Rule 101(b)(7): ¨ EXHIBITS 99.1 AND 99.3 TO THIS REPORT ON FORM 6-K ARE INCORPORATED BY REFERENCE IN THE REGISTRATION STATEMENT ON FORM S-8 (FILE NO. 333-203390), THE REGISTRATION STATEMENT ON FORM S-8 (FILE NO. 333-219442), THE REGISTRATION STATEMENT ON FORM S-8 (FILE NO. 333-227464) AND THE REGISTRATION STATEMENT ON FORM S-8 (FILE NO. 333-291580) OF ASML HOLDING N.V. AND IN THE OUTSTANDING PROSPECTUSES CONTAINED IN SUCH REGISTRATION STATEMENTS. Exhibits 99.1 “ASML reports €11.7 billion total net sales and €5.0 billion net income in Q3 2026. Full-year 2026 total net sales expected to be between €44 billion and €45 billion, with a gross margin around 56%\", press release dated October 14, 2026 99.2 “ASML reports €11.7 billion total net sales and €5.0 billion net income in Q3 2026. Full-year 2026 total net sales expected to be between €44 billion and €45 billion, with a gross margin around 56%\", presentation dated October 14, 2026 99.3 Summary US GAAP Consolidated Financial Statements SIGNATURES Pursuant to the requirements of the Securities Exchange Act of 1934, the registrant has duly caused this report to be signed on its behalf by the undersigned, thereunto duly authorized. ASML HOLDING N.V. (Registrant) Date: October 14, 2026 By: / s/ Christophe D. Fouquet Christophe D. Fouquet Chief Executive Officer",
+        "accessible": true,
+        "discovery_only": false,
+        "entities": [],
+        "cache_file": ".cache/invest/events/8acebe817e5f4c21c60f47f21121b5e5a9ec1e26478899f82272dc1eca94b818.body",
+        "cache_sha256": "94ed7c565de66f0a8a8319ee1d408a5c814160b271696a4a652a59ed1899fd28",
+        "excerpt_chars": 2152,
+        "excerpt_window": [
+          0,
+          2152
+        ]
+      }
+    },
+    {
+      "case_id": "REG-DAL-8K-SHELL",
+      "split": "regression_false_positive",
+      "category": "routine_filing_header",
+      "ticker": "DAL",
+      "expected": {
+        "is_event": false,
+        "expected_event_kind": "document_publication",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "contextual",
+        "expected_substantive": false,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": null,
+      "rationale": "Shell states a results press release was furnished as Exhibit 99.1; no results content is in this document.",
+      "provenance": {
+        "url": "https://www.sec.gov/Archives/edgar/data/27904/000002790426000035/dal-20261009.htm",
+        "source_id": "sec_edgar"
+      },
+      "input_item": {
+        "item_id": "REG-DAL-8K-SHELL-item",
+        "source_id": "sec_edgar",
+        "title": "DELTA AIR LINES, INC. 8-K filed 2026-10-09 (Item 2.02 shell)",
+        "url": "https://www.sec.gov/Archives/edgar/data/27904/000002790426000035/dal-20261009.htm",
+        "publisher": "SEC EDGAR / DELTA AIR LINES, INC.",
+        "published_at": "2026-10-09T10:30:47Z",
+        "summary": "dal-20261009 0000027904 false 0000027904 2026-10-09 2026-10-09 UNITED STATES SECURITIES AND EXCHANGE COMMISSION Washington, D.C. 20549 FORM 8-K CURRENT REPORT Pursuant to Section 13 or 15(d) of the Securities Exchange Act of 1934 Date of Report (date of earliest event reported): October 9, 2026 DELTA AIR LINES, INC. (Exact name of registrant as specified in its charter) Delaware 001-05424 58-0218548 (State or other jurisdiction of incorporation or organization) (Commission File Number) (I.R.S. Employer Identification No.) 1030 Delta Boulevard Atlanta , Georgia 30354-1989 (Address of principal ",
+        "text": "dal-20261009 0000027904 false 0000027904 2026-10-09 2026-10-09 UNITED STATES SECURITIES AND EXCHANGE COMMISSION Washington, D.C. 20549 FORM 8-K CURRENT REPORT Pursuant to Section 13 or 15(d) of the Securities Exchange Act of 1934 Date of Report (date of earliest event reported): October 9, 2026 DELTA AIR LINES, INC. (Exact name of registrant as specified in its charter) Delaware 001-05424 58-0218548 (State or other jurisdiction of incorporation or organization) (Commission File Number) (I.R.S. Employer Identification No.) 1030 Delta Boulevard Atlanta , Georgia 30354-1989 (Address of principal executive offices and zip code) Registrant's telephone number, including area code: ( 404 ) 715-2191 Registrant's Web site address: www.delta.com Check the appropriate box below if the Form 8-K filing is intended to simultaneously satisfy the filing obligation of the registrant under any of the following provisions (See General Instruction A.2. below): ☐ Written communications pursuant to Rule 425 under the Securities Act (17 CFR 230.425) ☐ Soliciting material pursuant to Rule 14a-12 under the Exchange Act (17 CFR 240.14a-12) ☐ Pre-commencement communications pursuant to Rule 14d-2(b) under the Exchange Act (17 CFR 240.14d-2(b)) ☐ Pre-commencement communications pursuant to Rule 13e-4(c) under the Exchange Act (17 CFR 240.13e-4(c)) Securities registered pursuant to Section 12(b) of the Act: Title of each class Trading Symbol Name of each exchange on which registered Common Stock, par value $0.0001 per share DAL New York Stock Exchange Indicate by check mark whether the registrant is an emerging growth company as defined in Rule 405 of the Securities Act of 1933 (17 CFR 230.405) or Rule 12b-2 of the Securities Exchange Act of 1934 (17 CFR 240.12b-2). Emerging growth company ☐ If an emerging growth company, indicate by check mark if the registrant has elected not to use the extended transition period for complying with any new or revised financial accounting standards provided pursuant to Section 13(a) of the Exchange Act. ☐ Item 2.02 Results of Operations and Financial Condition. Delta Air Lines, Inc. today issued a press release reporting financial results for the quarter ended September 30, 2026. The press release is furnished as Exhibit 99.1 to this Form 8-K. The information furnished in this Form 8-K, including Exhibit 99.1 attached hereto, shall not be deemed incorporated by reference into any other filing with the Securities and Exchange Commission. Item 9.01 Financial Statements and Exhibits. (d) Exhibits. Exhibit 99.1 Press Release dated October 9, 2026 titled \"Delta Air Lines Announces September Quarter 2026 Financial Results\" Exhibit 104 The cover page from this Current Report on Form 8-K, formatted in Inline XBRL SIGNATURES Pursuant to the requirements of the Securities Exchange Act of 1934, the registrant has duly caused this report to be signed on its behalf by the undersigned hereunto duly authorized. DELTA AIR LINES, INC. By: /s/ Erik S. Snell Erik S. Snell Executive Vice President & Chief Financial Officer Date: October 9, 2026",
+        "accessible": true,
+        "discovery_only": false,
+        "entities": [],
+        "cache_file": ".cache/invest/events/9e3189de25b3cb123b6bc72018d687c4c3fa959de22493a0e19acede7f60da5e.body",
+        "cache_sha256": "d23f10348d728035776d680152be6cf412293a1c2e3dee46e6ada13fc6465b3c",
+        "excerpt_chars": 3086,
+        "excerpt_window": [
+          0,
+          3086
+        ]
+      }
+    },
+    {
+      "case_id": "REG-NFLX-8K-SHELL",
+      "split": "regression_false_positive",
+      "category": "routine_filing_header",
+      "ticker": "NFLX",
+      "expected": {
+        "is_event": false,
+        "expected_event_kind": "document_publication",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "contextual",
+        "expected_substantive": false,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": null,
+      "rationale": "Shell announces Q3 results were announced and furnished as Exhibit 99.1; no financial figures are in the shell.",
+      "provenance": {
+        "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528026000290/nflx-20261020.htm",
+        "source_id": "sec_edgar"
+      },
+      "input_item": {
+        "item_id": "REG-NFLX-8K-SHELL-item",
+        "source_id": "sec_edgar",
+        "title": "NETFLIX INC 8-K filed 2026-10-20 (Item 2.02 shell)",
+        "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528026000290/nflx-20261020.htm",
+        "publisher": "SEC EDGAR / NETFLIX, INC.",
+        "published_at": "2026-10-20T20:01:55Z",
+        "summary": "nflx-20261020 NETFLIX INC 0001065280 false 0001065280 2026-10-20 2026-10-20 UNITED STATES SECURITIES AND EXCHANGE COMMISSION Washington, D.C. 20549 __________________________________ FORM 8-K __________________________________ CURRENT REPORT Pursuant to Section 13 OR 15(d) of the Securities Exchange Act of 1934 Date of Report (Date of earliest event reported): October 20, 2026 __________________________________ NETFLIX, INC. (Exact name of registrant as specified in its charter) __________________________________ Delaware 001-35727 77-0467272 (State or other jurisdiction of incorporation) (Com",
+        "text": "nflx-20261020 NETFLIX INC 0001065280 false 0001065280 2026-10-20 2026-10-20 UNITED STATES SECURITIES AND EXCHANGE COMMISSION Washington, D.C. 20549 __________________________________ FORM 8-K __________________________________ CURRENT REPORT Pursuant to Section 13 OR 15(d) of the Securities Exchange Act of 1934 Date of Report (Date of earliest event reported): October 20, 2026 __________________________________ NETFLIX, INC. (Exact name of registrant as specified in its charter) __________________________________ Delaware 001-35727 77-0467272 (State or other jurisdiction of incorporation) (Commission File Number) (I.R.S. Employer Identification No.) 121 Albright Way , Los Gatos , California 95032 (Address of principal executive offices) (Zip Code) ( 408 ) 540-3700 (Registrant’s telephone number, including area code) Not applicable (Former name or former address, if changed since last report) __________________________________ Check the appropriate box below if the Form 8-K filing is intended to simultaneously satisfy the filing obligation of the registrant under any of the following provisions: ☐ Written communications pursuant to Rule 425 under the Securities Act (17 CFR 230.425) ☐ Soliciting material pursuant to Rule 14a-12 under the Exchange Act (17 CFR 240.14a-12) ☐ Pre-commencement communications pursuant to Rule 14d-2(b) under the Exchange Act (17 CFR 240.14d-2(b)) ☐ Pre-commencement communications pursuant to Rule 13e-4(c) under the Exchange Act (17 CFR 240.13e-4(c)) Securities registered pursuant to Section 12(b) of the Act: Title of each class Trading Symbol(s) Name of each exchange on which registered Common stock, par value $0.001 per share NFLX NASDAQ Global Select Market Indicate by check mark whether the registrant is an emerging growth company as defined in Rule 405 of the Securities Act of 1933 (§230.405 of this chapter) or Rule 12b-2 of the Securities Exchange Act of 1934 (§240.12b-2 of this chapter). Emerging growth company ☐ If an emerging growth company, indicate by check mark if the registrant has elected not to use the extended transition period for complying with any new or revised financial accounting standards provided pursuant to Section 13(a) of the Exchange Act. ☐ Item 2.02 Results of Operations and Financial Condition. On October 20, 2026, Netflix, Inc. (the “Company”) announced its financial results for the quarter ended September 30, 2026. The Letter to Shareholders, which is attached hereto as Exhibit 99.1 and is incorporated herein by reference, includes reference to the non-GAAP financial information. A reconciliation to the GAAP equivalent of non-GAAP measures is contained in tabular form in Exhibit 99.1. We are not able to reconcile forward-looking non-GAAP financial measures because we are unable to predict without unreasonable effort the exact amount or timing of the reconciling items, including property and equipment, and the impact of changes in currency exchange rates. The variability of these items could have a significant impact on our future GAAP financial results. The information contained in this Item 2.02 and the accompanying Exhibit 99.1 are “furnished” and shall not be deemed “filed” for purposes of Section 18 of the Securities Exchange Act of 1934, as amended (the “Exchange Act”), or otherwise subject to the liabilities of that section, and shall not be incorporated by reference in any filing under the Securities Act of 1933, as amended, or the Exchange Act regardless of any general incorporation language in such filing, unless expressly incorporated by specific reference in such filing. Item 9.01 Financial Statements and Exhibits. (d) Exhibits Exhibit Number Description of Exhibit 99.1 Letter to Shareholders dated October 20, 2026 104 Cover Page Interactive Data File (embedded within the Inline XBRL document) SIGNATURES Pursuant to the requirements of the Securities Exchange Act of 1934, the registrant has duly caused this report to be signed on its behalf by the undersigned hereunto duly authorized. NETFLIX, INC. Date: October 20, 2026 /s/ Spencer Neumann Spencer Neumann Chief Financial Officer",
+        "accessible": true,
+        "discovery_only": false,
+        "entities": [],
+        "cache_file": ".cache/invest/events/59e1975ef3f7b77eebf3d919bc945b08c594bb8d2cdbda4f59b95882ff15b1b7.body",
+        "cache_sha256": "4ea3d255448ce222dbf63d443a2b20d407d1c0ebfb2b0a7a72a56a77ae47383e",
+        "excerpt_chars": 4121,
+        "excerpt_window": [
+          0,
+          4121
+        ]
+      }
+    },
+    {
+      "case_id": "REG-ASML-EXPORTCURB-WARN",
+      "split": "regression_false_positive",
+      "category": "unverified_company_warning_headline",
+      "ticker": "ASML",
+      "expected": {
+        "is_event": false,
+        "expected_event_kind": "unverified_claim",
+        "expected_material": false,
+        "material_uncertain": true,
+        "expected_relevance": "contextual",
+        "expected_substantive": false,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": null,
+      "rationale": "Discovery-only Bloomberg headline that ASML warns US export curbs may worsen shortages. Headline alone establishes neither an enacted restriction nor ASML-specific applicability/magnitude; materiality genuinely uncertain on this evidence.",
+      "provenance": {
+        "acquisition_file": ".cache/invest/events/asml_news_acquisition.json",
+        "index": 4
+      },
+      "input_item": {
+        "item_id": "EVSRC_ac10f90efceb282cb729",
+        "source_id": "google_news_rss",
+        "source_family": "global_news_discovery",
+        "source_tier": "D",
+        "source_name": "Google News RSS",
+        "title": "ASML Warns New US Export Curbs May Worsen Global Chip Shortages - Bloomberg.com",
+        "url": "https://news.google.com/rss/articles/CBMitAFBVV95cUxQUWVSV25hQXRLWURZdk5GUUZETGVxdFplbDRlZXV3dy0yd0JpTm5IcjAzcUFKYzBaQzJfYy1PaG9lOHFZaEhuVjNiOUp3YTVUMUkxYjQ5ekROTU1NSGpxMDdhMW5sUlF0U05fQnlDODdoQmpuNG5nYkNqdDE0aWRMdkRxaEoxampCbFBPN0VCX0JCMUxNZ2RvVGFHQnMydFktVm1EZHVtMVFId2U0aXlLZjJSc1M?oc=5",
+        "canonical_url": "https://news.google.com/rss/articles/CBMitAFBVV95cUxQUWVSV25hQXRLWURZdk5GUUZETGVxdFplbDRlZXV3dy0yd0JpTm5IcjAzcUFKYzBaQzJfYy1PaG9lOHFZaEhuVjNiOUp3YTVUMUkxYjQ5ekROTU1NSGpxMDdhMW5sUlF0U05fQnlDODdoQmpuNG5nYkNqdDE0aWRMdkRxaEoxampCbFBPN0VCX0JCMUxNZ2RvVGFHQnMydFktVm1EZHVtMVFId2U0aXlLZjJSc1M?oc=5",
+        "publisher": "Bloomberg.com",
+        "published_at": "2026-12-22T11:46:43Z",
+        "available_at": "2026-12-22T11:46:43Z",
+        "summary": "ASML Warns New US Export Curbs May Worsen Global Chip Shortages &nbsp;&nbsp; Bloomberg.com",
+        "text": "",
+        "accessible": false,
+        "language": null,
+        "jurisdiction": [
+          "global"
+        ],
+        "entities": [],
+        "document_id": null,
+        "discovery_only": true,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": false,
+          "excerpt_allowed": false,
+          "derived_factual_observations_allowed": false,
+          "attribution_required": true,
+          "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+        },
+        "metadata": {
+          "feed": "google_news_rss",
+          "publisher": "Bloomberg.com",
+          "query": "semiconductor export controls ASML"
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "google_news_rss",
+            "source_tier": "D",
+            "base_tier": "D",
+            "authority": "discovery_or_aggregator_claim_requires_underlying_evidence",
+            "claim_type": "hypothesis",
+            "evidence_status": "event_reported",
+            "evidence_status_rank": 0,
+            "quantitative_use_allowed": false,
+            "material_quantitative_claim_rejected": false,
+            "recommended_use": "discovery_lead_only",
+            "reason": "discovery_feed_headline_requires_underlying_evidence",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": false,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": false,
+              "excerpt_allowed": false,
+              "derived_factual_observations_allowed": false,
+              "attribution_required": true,
+              "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+            },
+            "limitations": [
+              "unofficial and potentially unstable",
+              "headline/snippet never primary evidence"
+            ]
+          },
+          "claim_type": "hypothesis",
+          "evidence_status": "event_reported",
+          "discovery_only": true,
+          "numeric_use_allowed": false
+        }
+      }
+    },
+    {
+      "case_id": "REG-ADBE-POLITICIAN-TRADE",
+      "split": "regression_false_positive",
+      "category": "background_personal_trade",
+      "ticker": "ADBE",
+      "expected": {
+        "is_event": false,
+        "expected_event_kind": "market_commentary",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "irrelevant",
+        "expected_substantive": false,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": null,
+      "rationale": "A US representative sold $15,001-$50,000 of Adobe shares. A small personal holding disclosure has no established bearing on Adobe's business; previously classified material.",
+      "provenance": {
+        "url": "https://finnhub.io/api/news?id=771ef1f9fbe5bf59ba5b47865838e8da73eaa0df89e5dc581095442828477be1",
+        "source_id": "finnhub"
+      },
+      "input_item": {
+        "item_id": "EVSRC_a48d6e3d2d189cc64412",
+        "source_id": "finnhub",
+        "source_family": "financial_news_provider",
+        "source_tier": "C",
+        "source_name": "Finnhub company/market news",
+        "title": "Rep. Gilbert Ray Cisneros Trims Adobe Holdings Again, Selling Up To $50,000",
+        "url": "https://finnhub.io/api/news?id=771ef1f9fbe5bf59ba5b47865838e8da73eaa0df89e5dc581095442828477be1",
+        "canonical_url": "https://finnhub.io/api/news?id=771ef1f9fbe5bf59ba5b47865838e8da73eaa0df89e5dc581095442828477be1",
+        "publisher": "Benzinga",
+        "published_at": "2026-12-18T12:45:15Z",
+        "available_at": "2026-12-18T12:45:15Z",
+        "summary": "Rep. Gilbert Ray Cisneros, D-Calif., partially sold $15,001 – $50,000 of Adobe Inc. (NASDAQ:ADBE) on Nov. 12. The disclosure was filed Tuesday, with a 33-day reporting lag.Serves on the Armed Services Committee and the",
+        "text": "",
+        "accessible": false,
+        "language": null,
+        "jurisdiction": [
+          "US",
+          "global_partial"
+        ],
+        "entities": [],
+        "document_id": null,
+        "discovery_only": false,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": false,
+          "excerpt_allowed": true,
+          "derived_factual_observations_allowed": true,
+          "attribution_required": true,
+          "note": "Metadata/headlines/snippets and links only; full articles remain with the publisher."
+        },
+        "metadata": {
+          "id": 144745209,
+          "source": "Benzinga",
+          "related": "ADBE",
+          "category": "company"
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "finnhub",
+            "source_tier": "D",
+            "base_tier": "C",
+            "authority": "discovery_or_aggregator_claim_requires_underlying_evidence",
+            "claim_type": "analyst_interpretation",
+            "evidence_status": "event_reported",
+            "evidence_status_rank": 0,
+            "quantitative_use_allowed": false,
+            "material_quantitative_claim_rejected": false,
+            "recommended_use": "discovery_lead_only",
+            "reason": "no_accessible_underlying_document",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": false,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": false,
+              "excerpt_allowed": true,
+              "derived_factual_observations_allowed": true,
+              "attribution_required": true,
+              "note": "Metadata/headlines/snippets and links only; full articles remain with the publisher."
+            },
+            "limitations": [
+              "entitlement and non-US coverage must be verified before relying on it"
+            ]
+          },
+          "claim_type": "analyst_interpretation",
+          "evidence_status": "event_reported",
+          "discovery_only": true,
+          "numeric_use_allowed": false
+        }
+      }
+    },
+    {
+      "case_id": "REG-BRENT-FRED-XOM",
+      "split": "regression_false_positive",
+      "category": "commodity_observation_without_causal_evidence",
+      "ticker": "XOM",
+      "expected": {
+        "is_event": false,
+        "expected_event_kind": "commodity_price_movement",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "contextual",
+        "expected_substantive": true,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": null,
+      "rationale": "FRED Brent daily observation (latest $93.05 on 2026-12-22). A price level/movement alone does not establish a supply/demand cause; previously classified as a commodity supply/demand change.",
+      "provenance": {
+        "url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DCOILBRENTEU&limit=100000&sort_order=asc&observation_start=2024-01-01&observation_end=2026-12-26",
+        "source_id": "fred"
+      },
+      "input_item": {
+        "item_id": "REG-BRENT-FRED-XOM-item",
+        "source_id": "fred",
+        "title": "Brent crude spot price observation (FRED DCOILBRENTEU): 93.05 on 2026-12-22",
+        "url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DCOILBRENTEU&limit=100000&sort_order=asc&observation_start=2024-01-01&observation_end=2026-12-26",
+        "publisher": "FRED (Federal Reserve Economic Data)",
+        "published_at": "2026-12-22",
+        "summary": "DCOILBRENTEU daily observations, latest: 2026-12-16=85.39; 2026-12-17=92.59; 2026-12-18=90.39; 2026-12-21=92.01; 2026-12-22=93.05",
+        "text": "FRED series DCOILBRENTEU (Brent spot, USD/barrel). Latest observations: 2026-12-16=85.39; 2026-12-17=92.59; 2026-12-18=90.39; 2026-12-21=92.01; 2026-12-22=93.05. No causal attribution is contained in the series data.",
+        "accessible": true,
+        "discovery_only": false,
+        "entities": [],
+        "cache_file": ".cache/invest/events/a31e904a59de90b974be4f795af9d8e896904d257244fb1a60fc626558d049ee.body",
+        "cache_sha256": "a7c6b5a673928cb386c52458708106c041f5c657757677cd71081b1d6960c6ec"
+      }
+    },
+    {
+      "case_id": "REG-ASML-SKHYNIX-COMPARISON",
+      "split": "regression_false_positive",
+      "category": "analyst_comparison_commentary",
+      "ticker": "ASML",
+      "expected": {
+        "is_event": false,
+        "expected_event_kind": "market_commentary",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "contextual",
+        "expected_substantive": false,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": null,
+      "rationale": "Investing.com opinion comparing ASML with SK Hynix as holdings. Editorial comparison is not a company economic event; previously classified material.",
+      "provenance": {
+        "url": "https://finnhub.io/api/news?id=ddceec987ccfc1e033457265bbcec437414c97d72c4a8f07e441bc14a62403ab",
+        "source_id": "finnhub"
+      },
+      "input_item": {
+        "item_id": "EVSRC_933e8d156e4e9cdeb874",
+        "source_id": "finnhub",
+        "source_family": "financial_news_provider",
+        "source_tier": "C",
+        "source_name": "Finnhub company/market news",
+        "title": "ASML vs SK Hynix: which holds up better amid sector volatility",
+        "url": "https://finnhub.io/api/news?id=ddceec987ccfc1e033457265bbcec437414c97d72c4a8f07e441bc14a62403ab",
+        "canonical_url": "https://finnhub.io/api/news?id=ddceec987ccfc1e033457265bbcec437414c97d72c4a8f07e441bc14a62403ab",
+        "publisher": "Yahoo",
+        "published_at": "2026-12-22T13:23:32Z",
+        "available_at": "2026-12-22T13:23:32Z",
+        "summary": "Investing.com -- For a risk-adjusted long-term holding, ASML Holding NV (ASML) looks superior. SK Hynix Inc (000660) offers more upside, but its earnings are deeply tied to the memory cycle.",
+        "text": "",
+        "accessible": false,
+        "language": null,
+        "jurisdiction": [
+          "US",
+          "global_partial"
+        ],
+        "entities": [],
+        "document_id": null,
+        "discovery_only": false,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": false,
+          "excerpt_allowed": true,
+          "derived_factual_observations_allowed": true,
+          "attribution_required": true,
+          "note": "Metadata/headlines/snippets and links only; full articles remain with the publisher."
+        },
+        "metadata": {
+          "id": 144815088,
+          "source": "Yahoo",
+          "related": "ASML",
+          "category": "company"
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "finnhub",
+            "source_tier": "D",
+            "base_tier": "C",
+            "authority": "discovery_or_aggregator_claim_requires_underlying_evidence",
+            "claim_type": "analyst_interpretation",
+            "evidence_status": "event_reported",
+            "evidence_status_rank": 0,
+            "quantitative_use_allowed": false,
+            "material_quantitative_claim_rejected": false,
+            "recommended_use": "discovery_lead_only",
+            "reason": "no_accessible_underlying_document",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": false,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": false,
+              "excerpt_allowed": true,
+              "derived_factual_observations_allowed": true,
+              "attribution_required": true,
+              "note": "Metadata/headlines/snippets and links only; full articles remain with the publisher."
+            },
+            "limitations": [
+              "entitlement and non-US coverage must be verified before relying on it"
+            ]
+          },
+          "claim_type": "analyst_interpretation",
+          "evidence_status": "event_reported",
+          "discovery_only": true,
+          "numeric_use_allowed": false
+        }
+      }
+    },
+    {
+      "case_id": "ADBE-Q4FY26-EXHIBIT",
+      "split": "unseen_evaluation",
+      "category": "genuine_material_event",
+      "ticker": "ADBE",
+      "expected": {
+        "is_event": true,
+        "expected_event_kind": "reported_financial_result",
+        "expected_material": true,
+        "material_uncertain": false,
+        "expected_relevance": "material",
+        "expected_substantive": true,
+        "causal_claim_allowed": true
+      },
+      "duplicate_group": null,
+      "rationale": "Substantive earnings release: record FY26 revenue, Q4 GAAP/non-GAAP EPS, ARR $28.10bn exiting Q4, and FY2027/Q1 FY27 targets (revenue $27.90-28.10bn) are all stated. Primary kind is the reported result; guidance issuance is also present.",
+      "provenance": {
+        "url": "https://www.sec.gov/Archives/edgar/data/796343/000079634326000177/adbeex991q426.htm",
+        "source_id": "sec_edgar"
+      },
+      "input_item": {
+        "item_id": "ADBE-Q4FY26-EXHIBIT-item",
+        "source_id": "sec_edgar",
+        "title": "Adobe Q4 FY26 earnings release (Exhibit 99.1)",
+        "url": "https://www.sec.gov/Archives/edgar/data/796343/000079634326000177/adbeex991q426.htm",
+        "publisher": "SEC EDGAR / ADOBE INC.",
+        "published_at": "2026-12-09T21:05:50Z",
+        "summary": "EX-99.1 2 adbeex991q426.htm EX-99.1 Document Exhibit 99.1 Investor Relations Contact Doug Clark Adobe ir@adobe.com Public Relations Contact Ashley Levine Adobe adobepr@adobe.com FOR IMMEDIATE RELEASE Adobe Closes FY26 With Record Revenue and Operating Cash Flow • Company exceeds FY26 revenue and EPS targets • FY26 AI-first revenue more than triples year over year to over $450 million SAN JOSE, Calif. – Dec. 9, 2026 – Adobe (Nasdaq:ADBE), the global technology leader that unleashes creativity, productivity and customer experiences through innovative tools and platforms, today reported financial",
+        "text": "EX-99.1 2 adbeex991q426.htm EX-99.1 Document Exhibit 99.1 Investor Relations Contact Doug Clark Adobe ir@adobe.com Public Relations Contact Ashley Levine Adobe adobepr@adobe.com FOR IMMEDIATE RELEASE Adobe Closes FY26 With Record Revenue and Operating Cash Flow • Company exceeds FY26 revenue and EPS targets • FY26 AI-first revenue more than triples year over year to over $450 million SAN JOSE, Calif. – Dec. 9, 2026 – Adobe (Nasdaq:ADBE), the global technology leader that unleashes creativity, productivity and customer experiences through innovative tools and platforms, today reported financial results for its fourth quarter and FY2026 ended Nov. 27, 2026. “Adobe delivered record FY26 revenue, exceeding our targets for revenue and EPS,” said Anil Chakravarthy, president and CEO, Adobe. “We are entering the next chapter with a clear opportunity to lead in Creativity, Productivity and Customer Experience Orchestration (“CXO”). By transforming our products, go-to-market operations and business model for the agentic AI era, we will deliver greater value for customers and drive durable, profitable growth.” “We closed FY26 with record revenue, operating profit and operating cash flow,” said Steve Day, senior vice president and interim CFO, Adobe. “In FY27, we will invest behind our highest-priority AI and growth initiatives while maintaining financial discipline and targeting approximately $11 billion in operating cash flow.” Update on Metrics Beginning in FY2027, we will report subscription revenue across: Creativity, Productivity and CXO. This provides a comprehensive view of our performance and reflects the growing range of business models in the agentic era. Business Professionals & Consumers will be renamed Productivity and Creative & Marketing Professionals will be disaggregated into Creativity and CXO. Historical subscription revenue data is available in the Investor Data Sheet on the investor relations website: http://www.adobe.com/ADBE . Fourth Quarter FY2026 Financial Highlights • Adobe achieved record revenue of $6.87 billion in its fourth quarter of FY2026, which represents 11% year-over-year growth, or 10% in constant currency. Diluted earnings per share was $4.80 on a GAAP basis and $6.38 on a non-GAAP basis. • Total Adobe Annualized Recurring Revenue (“ARR”) exiting the quarter was $28.10 billion. • GAAP operating income in the fourth quarter was $2.42 billion and non-GAAP operating income was $3.05 billion. GAAP net income was $1.87 billion and non-GAAP net income was $2.48 billion. • Cash flow from operations was $2.80 billion. • Exiting the quarter, Remaining Performance Obligations (“RPO”) were $23.36 billion, and Current Remaining Performance Obligations (“cRPO”) were 66%. • Adobe repurchased approximately 8.2 million shares during the quarter. 1 Fourth Quarter FY2026 Customer Group Highlights • Total Customer Group subscription revenue was $6.65 billion, which represents 12% year-over-year growth, or 11% in constant currency. • Business Professionals & Consumers subscription revenue was $1.95 billion, which represents 14% year-over-year growth, or 13% in constant currency. • Creative & Marketing Professionals subscription revenue was $4.70 billion, which represents 11% year-over-year growth, or 10% in constant currency. Additional Fourth Quarter FY2026 Highlights • Creativity subscription revenue was $3.01 billion, which represents 6% year-over-year growth, or 5% in constant currency. • Productivity subscription revenue was $1.95 billion, which represents 14% year-over-year growth, or 13% in constant currency. • CXO subscription revenue was $1.69 billion, which represents 20% year-over-year growth, or 19% in constant currency. FY2026 Financial Highlights • Adobe achieved revenue of $26.64 billion in FY2026, which represents 12% year-over-year growth as reported or 11% in constant currency. Diluted earnings per share was $18.27 on a GAAP basis and $24.52 on a non-GAAP basis. • ARR exiting the year was $28.10 billion, representing 9.5% year-over-year growth. • GAAP operating income was $9.43 billion and non-GAAP operating income was $12.00 billion. GAAP net income was $7.29 billion and non-GAAP net income was $9.79 billion. • Adobe generated $10.45 billion in operating cash flow during the year. • Adobe repurchased approximately 34.2 million shares during the year. FY2026 Customer Group Highlights • Total Customer Group subscription revenue was $25.77 billion, which represents 13% year-over-year growth, or 12% in constant currency. • Business Professionals & Consumers subscription revenue was $7.49 billion, which represents 15% year-over-year growth, or 14% in constant currency. • Creative & Marketing Professionals subscription revenue was $18.28 billion, which represents 12% year-over-year growth, or 11% in constant currency. Additional FY2026 Highlights • Creativity subscription revenue was $11.89 billion, which represents 9% year-over-year growth, or 8% in constant currency. • Productivity subscription revenue was $7.49 billion, which represents 15% year-over-year growth, or 14% in constant currency. • CXO subscription revenue was $6.39 billion, which represents 18% year-over-year growth, or 17% in constant currency. 2 Financial Targets These targets factor in expectations for current macroeconomic conditions. FY2027 is a 53-week fiscal year, with the additional week occurring in Q1. We expect the additional week to contribute approximately $520 million to Q1 and full-year revenue compared to a typical 52-week fiscal year. The following table summarizes Adobe’s first quarter FY2027 targets: Total revenue $7.30 billion to $7.35 billion Earnings per share 1 GAAP: $5.70 to $5.75 Non-GAAP: $7.30 to $7.35 1 Targets assume non-GAAP operating margin of ~46.5%, GAAP tax rate of ~20.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~380 million for first quarter FY2027. The following table summarizes Adobe’s FY2027 targets: Total revenue $27.90 billion to $28.10 billion Ea",
+        "accessible": true,
+        "discovery_only": false,
+        "entities": [],
+        "cache_file": ".cache/invest/events/53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d.body",
+        "cache_sha256": "ade388bb411d1945076d131c935241d7d1f5531cf4093605920d2fa342999290",
+        "excerpt_chars": 6000,
+        "excerpt_window": [
+          0,
+          6000
+        ]
+      }
+    },
+    {
+      "case_id": "DAL-NOTES-500M",
+      "split": "unseen_evaluation",
+      "category": "relevant_but_immaterial_announcement",
+      "ticker": "DAL",
+      "expected": {
+        "is_event": true,
+        "expected_event_kind": "corporate_announcement",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "contextual",
+        "expected_substantive": true,
+        "causal_claim_allowed": true
+      },
+      "duplicate_group": null,
+      "rationale": "Delta completed a $500m offering of 5.500% notes due 2029: a genuine, substantive corporate announcement, but routine financing of a size not established as financially material to Delta on this excerpt.",
+      "provenance": {
+        "url": "https://www.sec.gov/Archives/edgar/data/27904/000119312526451940/d164939d8k.htm",
+        "source_id": "sec_edgar"
+      },
+      "input_item": {
+        "item_id": "DAL-NOTES-500M-item",
+        "source_id": "sec_edgar",
+        "title": "DELTA AIR LINES, INC. 8-K filed 2026-11-06 (Item 1.01 notes offering)",
+        "url": "https://www.sec.gov/Archives/edgar/data/27904/000119312526451940/d164939d8k.htm",
+        "publisher": "SEC EDGAR / DELTA AIR LINES, INC.",
+        "published_at": "2026-11-06T21:32:08Z",
+        "summary": "8-K false 0000027904 0000027904 2026-11-06 2026-11-06 UNITED STATES SECURITIES AND EXCHANGE COMMISSION Washington, D.C. 20549 FORM 8-K CURRENT REPORT Pursuant to Section 13 OR 15(d) of the Securities Exchange Act of 1934 Date of Report (Date of earliest event reported): November 6, 2026 DELTA AIR LINES, INC. (Exact name of registrant as specified in its charter) Delaware 001-05424 58-0218548 (State or other jurisdiction of incorporation) (Commission File Number) (IRS Employer Identification No.) 1030 Delta Boulevard , Atlanta , Georgia 30354-1989 (Address of principal executive offices) Regist",
+        "text": "8-K false 0000027904 0000027904 2026-11-06 2026-11-06 UNITED STATES SECURITIES AND EXCHANGE COMMISSION Washington, D.C. 20549 FORM 8-K CURRENT REPORT Pursuant to Section 13 OR 15(d) of the Securities Exchange Act of 1934 Date of Report (Date of earliest event reported): November 6, 2026 DELTA AIR LINES, INC. (Exact name of registrant as specified in its charter) Delaware 001-05424 58-0218548 (State or other jurisdiction of incorporation) (Commission File Number) (IRS Employer Identification No.) 1030 Delta Boulevard , Atlanta , Georgia 30354-1989 (Address of principal executive offices) Registrant’s telephone number, including area code: (404) 715-2191 Registrant’s Web site address: www.delta.com Check the appropriate box below if the Form 8-K filing is intended to simultaneously satisfy the filing obligation of the registrant under any of the following provisions (see General Instruction A.2. below): ☐ Written communications pursuant to Rule 425 under the Securities Act (17 CFR 230.425) ☐ Soliciting material pursuant to Rule 14a-12 under the Exchange Act (17 CFR 240.14a-12) ☐ Pre-commencement communications pursuant to Rule 14d-2(b) under the Exchange Act (17 CFR 240.14d-2(b)) ☐ Pre-commencement communications pursuant to Rule 13e-4(c) under the Exchange Act (17 CFR 240.13e-4(c)) Securities registered pursuant to Section 12(b) of the Act: Title of each class Trading Symbol Name of each exchange on which registered Common Stock, par value $0.0001 per share DAL New York Stock Exchange Indicate by check mark whether the registrant is an emerging growth company as defined in Rule 405 of the Securities Act of 1933 (17 CFR 230.405) or Rule 12b-2 of the Securities Exchange Act of 1934 (17 CFR 240.12b-2). Emerging growth company ☐ If an emerging growth company, indicate by check mark if the registrant has elected not to use the extended transition period for complying with any new or revised financial accounting standards provided pursuant to Section 13(a) of the Exchange Act. ☐ Item 1.01 Entry into a Material Definitive Agreement. On November 6, 2026, Delta Air Lines, Inc. (“Delta,” “we,” “us” or “our”) completed a public offering of $500,000,000 in aggregate principal amount of our 5.500% Notes due 2029 (the “Notes”). The Notes were registered under the Securities Act of 1933, as amended (the “Securities Act”), pursuant to an automatic shelf registration statement on Form S-3 (File No. 333-297387) (the “Registration Statement”), filed with the Securities and Exchange Commission (the “Commission”) on July 10, 2026. The material terms of the Notes are described in the prospectus supplement, dated November 4, 2026, filed with the Commission on November 5, 2026 pursuant to Rule 424(b) under the Securities Act, which relates to the offer and sale of the Notes and supplements the prospectus, dated July 10, 2026, that constitutes a part of the Registration Statement. The Notes were issued under an indenture, dated as of March 6, 2017 (the “Base Indenture”), as supplemented by that certain Seventh Supplemental Indenture, dated November 6, 2026 (the “Supplemental Indenture” and, together with the Base Indenture, the “Indenture”), each between Delta and U.S. Bank Trust Company, National Association (as successor in interest to U.S. Bank National Association), as trustee. The Base Indenture was incorporated by reference as Exhibit 4.1 to the Registration Statement and is incorporated herein by reference. The Supplemental Indenture is filed herewith as Exhibit 4.1 and incorporated herein by reference. The Notes are our direct, unsecured and unsubordinated obligations. The Notes rank pari passu , or equal in right of payment, with all of our other unsubordinated indebtedness and senior in right of payment to all of our future subordinated debt. The Notes will mature on November 6, 2029. We will pay interest on the Notes semi-annually in arrears on May 6 and November 6 of each year, beginning on May 6, 2027. The Indenture contains certain covenants that, among other things, limit our ability to incur liens securing indebtedness for borrowed money or capital leases and engage in mergers and consolidations or transfer all or substantially all of our assets, in each case subject to a number of important exceptions as specified in the Indenture. The indebtedness evidenced by the Notes may be accelerated upon the occurrence of certain events of default under the Indenture, which are customary for securities of this nature and consistent with those in our recent unsecured debt offerings. We intend to use a portion of the net proceeds from the sale of the Notes to repay the following indebtedness: (1) approximately $391 million in borrowings outstanding under our unsecured Payroll Support Program loan due April 23, 2031, (2) approximately $70 million of equipment notes secured by aircraft due in installments from 2026 to 2033, and (3) together with cash on hand, approximately $39 million of Class B Pass Through Certificates, Series 2020-1 maturing in June 2027. Any remaining net proceeds will be used for general corporate purposes. We may redeem the Notes at our option at any time prior to October 6, 2029 (one month prior to the maturity date of the Notes), in whole or in part, at the redemption price set forth in the Supplemental Indenture, plus accrued and unpaid interest thereon to the date of redemption. At any time on or after October 6, 2029 (one month prior to the maturity date of the Notes), we may redeem the Notes, in whole or in part, at a redemption price equal to 100% of the principal amount of the Notes to be redeemed, plus accrued and unpaid interest thereon to the date of redemption. If we experience a Change of Control (as defined in the Supplemental Indenture) and the rating on the Notes is lowered by two or more of the Ratings Agencies (as defined in the Supplemental Indenture) to a rating below investment grade within a certain period of time following a Change of Control or public notice of th",
+        "accessible": true,
+        "discovery_only": false,
+        "entities": [],
+        "cache_file": ".cache/invest/events/1512006087d3916f715c868615bc2d28ee8a94a028e0b857d5dab33cf61cdf3e.body",
+        "cache_sha256": "b2384f1b9160e199bb7f534d71cc3fa7b4a65018898d45a02dad9716f9175f34",
+        "excerpt_chars": 6000,
+        "excerpt_window": [
+          0,
+          6000
+        ]
+      }
+    },
+    {
+      "case_id": "DAL-10Q-METADATA",
+      "split": "unseen_evaluation",
+      "category": "routine_filing_header",
+      "ticker": "DAL",
+      "expected": {
+        "is_event": false,
+        "expected_event_kind": "document_publication",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "contextual",
+        "expected_substantive": false,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": null,
+      "rationale": "Acquisition-bundle metadata-only 10-Q item (title + 'Form 10-Q filing with items n/a', no text). A filing existence header establishes no development.",
+      "provenance": {
+        "acquisition_file": ".cache/invest/events/dal_news_acquisition.json",
+        "index": 31
+      },
+      "input_item": {
+        "item_id": "EVSRC_0f82a3f2afa25b9817f9",
+        "source_id": "sec_edgar",
+        "source_family": "official_corporate",
+        "source_tier": "A",
+        "source_name": "SEC EDGAR",
+        "title": "DELTA AIR LINES, INC. 10-Q filed 2026-10-09",
+        "url": "https://www.sec.gov/Archives/edgar/data/27904/000002790426000038/dal-20260930.htm",
+        "canonical_url": "https://www.sec.gov/Archives/edgar/data/27904/000002790426000038/dal-20260930.htm",
+        "publisher": "SEC EDGAR",
+        "published_at": "2026-10-09T20:22:19Z",
+        "available_at": "2026-10-09T20:22:19Z",
+        "summary": "Form 10-Q filing with items n/a",
+        "text": "",
+        "accessible": true,
+        "language": null,
+        "jurisdiction": [
+          "US"
+        ],
+        "entities": [],
+        "document_id": "0000027904-26-000038",
+        "discovery_only": false,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": true,
+          "excerpt_allowed": true,
+          "derived_factual_observations_allowed": true,
+          "attribution_required": true,
+          "note": "US federal official texts are generally public domain; other jurisdictions may impose attribution/terms."
+        },
+        "metadata": {
+          "cik": "0000027904",
+          "accession": "0000027904-26-000038",
+          "form": "10-Q",
+          "filing_date": "2026-10-09",
+          "report_date": "2026-09-30",
+          "items": "",
+          "primary_document": "dal-20260930.htm",
+          "is_xbrl": true,
+          "contains_boilerplate_only": false
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "sec_edgar",
+            "source_tier": "A",
+            "base_tier": "A",
+            "authority": "base_source_tier",
+            "claim_type": "official_statement",
+            "evidence_status": "announcement_verified",
+            "evidence_status_rank": 1,
+            "quantitative_use_allowed": true,
+            "material_quantitative_claim_rejected": false,
+            "recommended_use": "primary_or_issuer_evidence",
+            "reason": "issuer_authoritative_for_disclosure_not_independent_competitive_assessment",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": false,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": true,
+              "excerpt_allowed": true,
+              "derived_factual_observations_allowed": true,
+              "attribution_required": true,
+              "note": "US federal official texts are generally public domain; other jurisdictions may impose attribution/terms."
+            },
+            "limitations": [
+              "requires declared SEC User-Agent",
+              "boilerplate risk factors are not new events"
+            ]
+          },
+          "claim_type": "official_statement",
+          "evidence_status": "announcement_verified",
+          "discovery_only": false,
+          "numeric_use_allowed": true
+        }
+      }
+    },
+    {
+      "case_id": "FR25447-HELIUM-CONTROLS-ASML",
+      "split": "unseen_evaluation",
+      "category": "material_official_announcement_applicability_unproven",
+      "ticker": "ASML",
+      "expected": {
+        "is_event": true,
+        "expected_event_kind": "effective_restriction",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "contextual",
+        "expected_substantive": true,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": null,
+      "rationale": "Interim final rule effective 2026-12-15 imposing worldwide licensing on helium refrigeration systems, Cryo-ECAD, resonator cavities and BSPD tech. ASML is not named and no ASML product is shown controlled in the excerpt, so ASML applicability/magnitude is not supported; sector-contextual only.",
+      "provenance": {
+        "url": "https://www.federalregister.gov/documents/full_text/text/2026/12/15/2026-25447.txt",
+        "source_id": "federal_register"
+      },
+      "input_item": {
+        "item_id": "FR25447-HELIUM-CONTROLS-ASML-item",
+        "source_id": "federal_register",
+        "title": "Implementation of Certain Controls on Critical Quantum and Semiconductor Technologies (2026-25447)",
+        "url": "https://www.federalregister.gov/documents/full_text/text/2026/12/15/2026-25447.txt",
+        "publisher": "Bureau of Industry and Security (Federal Register)",
+        "published_at": "2026-12-15",
+        "summary": "Federal Register, Volume 91 Issue 239 (Tuesday, December 15, 2026) [Federal Register Volume 91, Number 239 (Tuesday, December 15, 2026)] [Rules and Regulations] [Pages 82664-82675] From the Federal Register Online via the Government Publishing Office [ www.gpo.gov ] [FR Doc No: 2026-25447] ======================================================================= ----------------------------------------------------------------------- DEPARTMENT OF COMMERCE Bureau of Industry and Security 15 CFR Parts 736, 740, 742, 772, and 774 [Docket No. 260918-0010] RIN 0694-AK17 Implementation of Certain Cont",
+        "text": "Federal Register, Volume 91 Issue 239 (Tuesday, December 15, 2026) [Federal Register Volume 91, Number 239 (Tuesday, December 15, 2026)] [Rules and Regulations] [Pages 82664-82675] From the Federal Register Online via the Government Publishing Office [ www.gpo.gov ] [FR Doc No: 2026-25447] ======================================================================= ----------------------------------------------------------------------- DEPARTMENT OF COMMERCE Bureau of Industry and Security 15 CFR Parts 736, 740, 742, 772, and 774 [Docket No. 260918-0010] RIN 0694-AK17 Implementation of Certain Controls on Critical Quantum and Semiconductor Technologies AGENCY: Bureau of Industry and Security, Department of Commerce. ACTION: Interim final rule. ----------------------------------------------------------------------- SUMMARY: The Bureau of Industry and Security (BIS) is implementing a worldwide licensing requirement on certain critical quantum and semiconductor commodities, software, and technologies that are essential to U.S. national security--namely, large-scale helium refrigeration systems, cryogenic electronic computer design automation (Cryo-ECAD) software, ultra stable resonator cavities, and backside power delivery (BSPD) software and technology. To establish these controls, this interim final rule (IFR) adds four new Export Control Classification Numbers (ECCNs) to the Commerce Control List (CCL) and revises four existing ECCNs. This IFR amends the Export Administration Regulations (EAR) to ensure that the licensing requirements and policies are consistent with U.S. national security concerns related to these critical quantum and semiconductor technologies. BIS solicits public comments on these actions. DATES: This rule is effective December 15, 2026. Comments must be received by BIS no later than February 16, 2027. ADDRESSES: Comments on this IFR may be submitted to the Federal rulemaking portal ( www.regulations.gov ). The regulations.gov ID for this rule is: BIS-2026-0265. Please refer to RIN 0694-AK17 in all comments. All filers using the portal should use the name of the person or entity submitting the comments as the name of their files in accordance with the instructions below. Anyone submitting business confidential information should clearly identify the business confidential portion at the time of submission, file a statement justifying nondisclosure and referring to the specific legal authority claimed, and provide a non-confidential version of the submission. For comments submitted electronically containing business confidential information, the file name of the business confidential version should begin with the characters ``BC.'' Any page containing business confidential information must be clearly marked ``BUSINESS CONFIDENTIAL'' on the top of that page. The corresponding non-confidential version of those comments must be clearly marked ``PUBLIC.'' The file name of the non- confidential version should begin with the character ``P.'' Any submissions with file names that do not begin with either a ``BC'' or a ``P'' will be assumed to be public and will be made publicly available through https://www.regulations.gov . Commenters submitting business confidential information are encouraged to scan a hard copy of the non- confidential version to create an image of the file, rather than submitting a digital copy with redactions applied, to avoid inadvertent redaction errors which could enable the public to read business confidential information. FOR FURTHER INFORMATION CONTACT: For technical information, contact Irina Plaks, Acting Director, Emerging Technology Division, Office of Technology Evaluation, Bureau of Industry and Security, U.S. Department of Commerce at 202-482-4933 or by email at [email protected] . For general questions, contact Adam Stein, Regulatory Policy Division, Office of Exporter Services, Bureau of Industry and Security, U.S. Department of Commerce at 202-482-2440 or by email: [email protected] . SUPPLEMENTARY INFORMATION: I. Background It is critical for the United States to appropriately control quantum and advanced semiconductor technologies to prevent their use in destabilizing military modernization activities and other applications of national security concern while maintaining U.S. technology leadership. The March 2026 Annual Threat Assessment of the U.S. Intelligence Community highlighted quantum as an emerging technology that is expected to have a significant impact on U.S. national security. The report flagged national security concerns related to quantum technology, including that ``[e]arly developers in quantum computers will give their countries an extraordinary technological advantage over others in terms of the ability to both quickly process national security information and break current encryption methodology.'' Additionally, advanced semiconductors are the physical foundation of quantum computing. As stated in a January 2026 White House Proclamation on adjusting imports of semiconductors, ``semiconductors are essential to the United States' economic, industrial, and military strength. Modern defense systems depend on high-performance semiconductors for radar and communication systems, electronic warfare and cybersecurity systems, and guidance and control systems for missiles and drones.'' In light of these concerns, BIS has identified the following technologies that require immediate control to protect U.S. national security: (1) Large-scale helium refrigeration systems, which are uniquely capable of meeting the massive cooling requirements of cryptographically relevant quantum computers. (2) Cryo-ECAD software that models unique physics at ultra-low (cryogenic) temperatures and is used in the development and production of integrated circuits (ICs) necessary for quantum computing applications. (3) Ultra stable resonator cavities, which are high-precision mirror optics and lasers stable under vacuum and at ultra-low temperatures and are ne",
+        "accessible": true,
+        "discovery_only": false,
+        "entities": [],
+        "cache_file": ".cache/invest/events/d5d3a53c13cfcadddcf4bd3179a3d79d1a4708d5c9aac21bd3c64d718ba332c5.body",
+        "cache_sha256": "192aa4f843b7eafbc4b363c48e5d6992a6c3bbc5db5aa822bf139d4e1e458663",
+        "excerpt_chars": 6000,
+        "excerpt_window": [
+          0,
+          6000
+        ]
+      }
+    },
+    {
+      "case_id": "FR25027-SYRIA-EASING-ASML",
+      "split": "unseen_evaluation",
+      "category": "unrelated_regulation",
+      "ticker": "ASML",
+      "expected": {
+        "is_event": true,
+        "expected_event_kind": "enacted_regulation",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "irrelevant",
+        "expected_substantive": true,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": null,
+      "rationale": "Final rule effective 2026-12-08 easing Syria export controls. A genuine enacted regulation, but no ASML product, destination or licensing exposure is identified; irrelevant to ASML on this evidence.",
+      "provenance": {
+        "url": "https://www.federalregister.gov/documents/full_text/text/2026/12/10/2026-25027.txt",
+        "source_id": "federal_register"
+      },
+      "input_item": {
+        "item_id": "FR25027-SYRIA-EASING-ASML-item",
+        "source_id": "federal_register",
+        "title": "Revisions to Syria's Country Group Status Under the Export Administration Regulations (2026-25027)",
+        "url": "https://www.federalregister.gov/documents/full_text/text/2026/12/10/2026-25027.txt",
+        "publisher": "Bureau of Industry and Security (Federal Register)",
+        "published_at": "2026-12-10",
+        "summary": "Federal Register, Volume 91 Issue 236 (Thursday, December 10, 2026) [Federal Register Volume 91, Number 236 (Thursday, December 10, 2026)] [Rules and Regulations] [Pages 80862-80875] From the Federal Register Online via the Government Publishing Office [ www.gpo.gov ] [FR Doc No: 2026-25027] [[Page 80862]] ======================================================================= ----------------------------------------------------------------------- DEPARTMENT OF COMMERCE Bureau of Industry and Security 15 CFR Parts 732, 734, 738, 740, 742, 744, 746, 748, 750, 772 and 774 [Docket No. 261204-0003",
+        "text": "Federal Register, Volume 91 Issue 236 (Thursday, December 10, 2026) [Federal Register Volume 91, Number 236 (Thursday, December 10, 2026)] [Rules and Regulations] [Pages 80862-80875] From the Federal Register Online via the Government Publishing Office [ www.gpo.gov ] [FR Doc No: 2026-25027] [[Page 80862]] ======================================================================= ----------------------------------------------------------------------- DEPARTMENT OF COMMERCE Bureau of Industry and Security 15 CFR Parts 732, 734, 738, 740, 742, 744, 746, 748, 750, 772 and 774 [Docket No. 261204-0003] RIN 0694-AK55 Revisions to Syria's Country Group Status Under the Export Administration Regulations AGENCY: Bureau of Industry and Security, Department of Commerce. ACTION: Final rule. ----------------------------------------------------------------------- SUMMARY: In recognition of changes in the relationship between the United States and Syria, and to facilitate increased U.S. commercial engagement with Syria in support of U.S. economic and strategic interests, the Department of Commerce (Commerce) is issuing this final rule to ease export controls on Syria. This final rule removes Syria from Country Groups E and D:5 and adds Syria to Country Group B. As a result of these changes, items designated EAR99 (i.e., not listed on the Commerce Control List) will not require a license for export or reexport to Syria (unless they are controlled for another reason, such as a restricted end user or end use); arms embargo-related restrictions will be removed; and a greater number of license exceptions or portions of license exceptions will now be available for Syria. This final rule builds on the September 2, 2025 final rule, ``Relaxing Export Controls for Syria,'' that made changes to the Syria export control measures under the EAR, following Executive Order (E.O.) 14312 of June 30, 2025, in which the President waived certain restrictions on Syria. It also follows several related actions taken by the Department of State, including issuing a waiver of certain arms-related statutory restrictions on August 24, 2026, rescinding Syria's designation as a state sponsor of terrorism on August 24, 2026, and removing Syria from the list of countries subject to a policy of denial for the export of defense articles and defense services effective October 1, 2026. DATES: This rule is effective December 8, 2026. FOR FURTHER INFORMATION CONTACT: For questions on this final rule, contact Steven Schrader, Supervisory Export Policy Analyst, Sanctions, Embargoes, and Country-Specific Controls Division, Bureau of Industry and Security, Department of Commerce, Phone: 202-482-4252, Email: [email protected] . SUPPLEMENTARY INFORMATION: I. Background A. Basis for Changes To Export Control Measures for Syria Made in This Final Rule On August 24, 2026, the Secretary of State rescinded Syria's designation as a state sponsor of terrorism. On August 24, 2026, the Department of State notified to Congress a waiver pursuant to the Chemical and Biological Weapons Control and Warfare Elimination Act of 1991 (Title III of Pub. L. 102-182) (CBW Act) (91 FR 58740, Sep. 16, 2026) of sanctions that prohibited the sales to Syria under the Arms Export Control Act (22 U.S.C. 2778 (AECA)) of any defense articles, defense services, or design and construction services, the issuance of any licenses for the export to Syria of any item on the United States Munitions List (USML), as well as foreign military financing for Syria under the AECA. Following the issuance of the waiver and the satisfaction of certain other statutory requirements, on October 1, 2026, the Directorate of Defense Trade Controls (DDTC) published a final rule amending the International Traffic in Arms Regulations, 22 CFR parts 120-130 (ITAR) (91 FR 62313), removing Syria from ITAR Sec. 126.1 and permitting the review of defense articles and defense services transfers to Syria on a case-by-case basis. This final rule makes conforming EAR changes to remove controls and other restrictions that were tied to Syria's state sponsor of terrorism (SST) designation and the policy of denial for transfers of defense articles and defense services pursuant to part 126 of the ITAR. This rule builds upon a September 2, 2025 final rule that BIS issued consistent with the President's May 13, 2025 announcement of the easing of sanctions on Syria, followed by the issuance of E.O. 14312 of June 30, 2025 (90 FR 29395), in which the President waived provisions of the Syria Accountability and Lebanese Sovereignty Restoration Act of 2003 (Pub. L. 108-175, 22 U.S.C. 2151 note) (SAA) and the CBW Act, as they had applied to BIS's export controls on Syria. B. Overview of This Final Rule This final rule removes the controls that applied to Syria under the EAR prior to this final rule due to the SST designation and other restrictions, including under the SAA and the CBW Act. Specifically, this final rule makes the following changes: Removes Syria from Country Groups E:1 (terrorist- supporting countries) and D:5 (U.S. Arms Embargoed Countries) and the controls and other requirements tied to Country Groups E:1 and D:5; Removes comprehensive export controls on Syria in part 746 of the EAR, which imposed license requirements for most items subject to the EAR; and Removes various references throughout the EAR that were tied to Syria's placement in Country Group E:1 and in part 746. This rule also adds Syria to Country Group B. The result of Syria's removal from Country Group E:1 and D:5 and addition to Country B is that the country will be treated more favorably under the EAR. In particular, the country will be subject to more favorable licensing review policies and eligible for a broader range of license exceptions. This final rule builds on the September 2, 2025 final rule, ``Relaxing Export Controls for Syria'' (90 FR 42315) (September 2 rule), that made changes to the Syria export control measures under the EAR, con",
+        "accessible": true,
+        "discovery_only": false,
+        "entities": [],
+        "cache_file": ".cache/invest/events/f5485e50ee133d2f22bdcf91e5063322d2dc4c18d1b4b705a5c6dc29e6d47c40.body",
+        "cache_sha256": "5d10cf0e254d117af2716c05168ff3c448d2fac1869fc5f3f3f748de104340cc",
+        "excerpt_chars": 6000,
+        "excerpt_window": [
+          0,
+          6000
+        ]
+      }
+    },
+    {
+      "case_id": "EIA-STEO-SUPPLY-XOM",
+      "split": "unseen_evaluation",
+      "category": "documented_supply_development",
+      "ticker": "XOM",
+      "expected": {
+        "is_event": true,
+        "expected_event_kind": "underlying_supply_demand_event",
+        "expected_material": true,
+        "material_uncertain": false,
+        "expected_relevance": "material",
+        "expected_substantive": true,
+        "causal_claim_allowed": true
+      },
+      "duplicate_group": null,
+      "rationale": "Unlike a bare price print, EIA documents an underlying supply development: attacks on regional oil infrastructure, constrained Strait of Hormuz flows and Middle East production shut-ins averaging 3.2m b/d in November (1.8m in October). Causal mechanism is officially assessed; material context for XOM (and DAL) via Brent.",
+      "provenance": {
+        "url": "https://www.eia.gov/outlooks/steo/report/global_oil.php",
+        "source_id": "eia"
+      },
+      "input_item": {
+        "item_id": "EIA-STEO-SUPPLY-XOM-item",
+        "source_id": "eia",
+        "title": "EIA Short-Term Energy Outlook: Global oil markets",
+        "url": "https://www.eia.gov/outlooks/steo/report/global_oil.php",
+        "publisher": "U.S. Energy Information Administration",
+        "published_at": "2026-12-08",
+        "summary": "Short-Term Energy Outlook - U.S. Energy Information Administration (EIA) U.S. Energy Information Administration - EIA - Independent Statistics and Analysis Skip to sub-navigation U.S. Energy Information Administration - EIA - Independent Statistics and Analysis Menu Statistics Analysis Tools Education News Enter Search Term(s): Search ‹ Analysis & Projections Short-Term Energy Outlook Release Date: December 8, 2026 | Forecast Completed: December 3, 2026 | Next Release Date: January 12, 2027 | Full Report | Text Only | All Tables | All Figures Glossary › FAQS › Forecasts Overview Global oil mar",
+        "text": "Short-Term Energy Outlook - U.S. Energy Information Administration (EIA) U.S. Energy Information Administration - EIA - Independent Statistics and Analysis Skip to sub-navigation U.S. Energy Information Administration - EIA - Independent Statistics and Analysis Menu Statistics Analysis Tools Education News Enter Search Term(s): Search ‹ Analysis & Projections Short-Term Energy Outlook Release Date: December 8, 2026 | Forecast Completed: December 3, 2026 | Next Release Date: January 12, 2027 | Full Report | Text Only | All Tables | All Figures Glossary › FAQS › Forecasts Overview Global oil markets Petroleum products Natural gas Electricity, coal, and renewables Economy, weather, and CO 2 Data Figures Tables STEO Data browser Real Prices Viewer Data series changes Global Energy Security Data Supplements Global oil markets Global oil prices The Brent crude oil spot price decreased to an average of $96 per barrel (b) in November, $28/b lower than in October. Prices fell in early November in part due to increased crude oil exports from the Middle East in October, which helped to replenish depleted global oil inventories. However, oil prices have remained volatile, as attacks on oil infrastructure in the region and constrained oil flows through the Strait of Hormuz helped push Brent spot prices back above the November average during the first week of December. We estimate that crude oil production shut-ins increased in November. We assess that production shut-ins in the Middle East averaged 3.2 million barrels per day (b/d) in November, up from 1.8 million b/d in October but below the 10.9 million b/d peak in May. Shut-in volumes in our forecast remain essentially flat in December, as we assume oil flows from the Middle East remain constrained due to limited tanker availability and the need for ship-to-ship transfers to route exports through the Strait of Hormuz. Despite the constraints on oil exports from the Middle East, we estimate that global oil inventories are building at a rate of more than 1.2 million b/d in the fourth quarter of 2026 (4Q26), after falling by an average of more than 2.0 million b/d over the previous two quarters. Although we forecast global inventories will build in the coming months, the risk of supply disruptions and longer shipping routes will limit the near-term impact of global stock builds on oil prices. We expect Brent crude oil prices to average around $95/b during December. We assume export workarounds from the Middle East such as overland bypass routes, ship-to-ship transfers, and new UAE pipeline capacity expected to come online in 2027 will lead to rising oil production through the forecast period. Global inventories in our forecast build by 3.4 million b/d in the first half of 2027, pushing the Brent price below $90/b in 2Q27. We expect production in the Middle East, outside of Iran, to return to pre-conflict averages by the end of 2Q27. We expect exports from Iran, however, to remain constrained through the forecast period. As depleted global oil inventories build throughout next year, oil prices gradually fall to an average of $77/b in 4Q27. Crude oil flows from the Middle East—via both the Strait of Hormuz and alternative routes—will likely remain susceptible to disruption, resulting in more volatility in short-term price movements than our monthly forecast indicates. This month’s Short-Term Energy Outlook includes historical demand revisions to better capture non-OECD refined petroleum products consumption, especially in non-OECD Asia. Based on recently released data in our International Energy Statistics database, we now assess that the world consumed almost 1 million b/d more petroleum on average between 2022 and 2024 than we had previously estimated. We also raised our estimate for global oil consumption in 2025 by 0.4 million b/d. Despite the upward revision to last year’s demand, we kept the level of our global oil demand forecast for this year unchanged from last month’s forecast, leading to a larger drop in demand this year. We now estimate that global liquid fuels consumption will average 2.3 million b/d less in 2026 than in 2025. The reduction in oil consumption, particularly in China, has limited the impact that the loss of supply has had on global oil prices. In addition to less consumption in China, we estimate oil consumption in the Middle East has fallen largely because of reduced air travel and reduced economic activity. We anticipate that global oil demand will largely recover in 2027, increasing by 1.9 million b/d on average. Global Petroleum and Other Liquids 2024 2025 2026 projected 2027 projected Brent crude oil spot price (dollars per barrel) 81 69 96 85 Global liquid fuels production (million barrels per day) 103.4 106.5 101.9 108.2 OPEC liquid fuels production (million barrels per day) 28.4 29.3 24.5 28.3 Non-OPEC liquid fuels production (million barrels per day) 75.0 77.1 77.3 79.8 Global liquid fuels consumption (million barrels per day) 104.1 104.8 102.5 104.4 Global GDP (percentage change) 3.4 3.5 3.1 3.4 Interactive Data Viewers Provides custom data views of historical and forecast data STEO Data browser › Real Prices Viewer › Related Tables Table 2. Energy Prices PDF Table 3b. Non-OPEC Petroleum and Other Liquids Production PDF Table 3c. Total Liquid Fuels Production PDF Table 3d. Total Crude Oil Production PDF Table 3e. World Petroleum and Other Liquid Fuels Consumption PDF Related Figures West Texas Intermediate (WTI) crude oil price XLSX PNG World liquid fuels production and consumption balance XLSX PNG World liquid fuels production and consumption XLSX PNG World crude oil and liquid fuels production XLSX PNG U.S. crude oil production XLSX PNG OPEC surplus crude oil production capacity XLSX PNG World liquid fuels consumption XLSX PNG World liquid fuels consumption growth XLSX PNG OECD commercial inventories of crude oil and other liquids (days of supply) XLSX PNG Estimated unplanned crude oil production outages among OP",
+        "accessible": true,
+        "discovery_only": false,
+        "entities": [],
+        "cache_file": ".cache/invest/events/05b20f3be27eb3c85f51fe716e577771442b93c54f94d09761795ed5438a457e.body",
+        "cache_sha256": "b69129f4ca4fe027d83f4cf5b820e5d16967ee0eac66491825c24cca6b5bb612",
+        "excerpt_chars": 6000,
+        "excerpt_window": [
+          0,
+          6000
+        ]
+      }
+    },
+    {
+      "case_id": "RHEINMETALL-155MM-ORDER",
+      "split": "unseen_evaluation",
+      "category": "genuine_material_event_positive",
+      "ticker": "RHM.DE",
+      "expected": {
+        "is_event": true,
+        "expected_event_kind": "corporate_announcement",
+        "expected_material": true,
+        "material_uncertain": false,
+        "expected_relevance": "material",
+        "expected_substantive": true,
+        "causal_claim_allowed": true
+      },
+      "duplicate_group": null,
+      "rationale": "Issuer press release: Bundeswehr call-off under the June 2024 framework agreement for DM141/DM151 projectiles and propellant charges, worth over EUR 1 billion, delivery by 2029. Signed-order scale is financially material on its face.",
+      "provenance": {
+        "url": "https://www.rheinmetall.com/en/media/news-watch/news/2026/12/2026-12-17-major-order-for-rheinmetall-call-off-artillery-ammunition-under-a-framework-agreement",
+        "source_id": "issuer_press_release"
+      },
+      "input_item": {
+        "item_id": "RHEINMETALL-155MM-ORDER-item",
+        "source_id": "issuer_press_release",
+        "title": "Major order for Rheinmetall - call-off of 155-mm artillery ammunition under a framework agreement",
+        "url": "https://www.rheinmetall.com/en/media/news-watch/news/2026/12/2026-12-17-major-order-for-rheinmetall-call-off-artillery-ammunition-under-a-framework-agreement",
+        "publisher": "Rheinmetall AG",
+        "published_at": "2026-12-17",
+        "summary": "Major order for Rheinmetall – Call-off artillery ammunition under a framework agreement | Rheinmetall jumpToMain siteLogo Contact Dr. Jan-Phillipp Weisswange Deputy Head of Public Relations / Spokesperson Vehicle Systems & Weapon and Ammunition Phone: +49 211 473-4287 17/12/2026 | Press release Major order for 155-mm artillery ammunition: Bundeswehr places order with Rheinmetall for projectiles and propellant charges under framework agreement shareOntwitter shareOnlinkedIn shareOnxing 1 Document Key Facts Bundeswehr has contracted Rheinmetall to supply artillery ammunition Call-off under a fra",
+        "text": "Major order for Rheinmetall – Call-off artillery ammunition under a framework agreement | Rheinmetall jumpToMain siteLogo Contact Dr. Jan-Phillipp Weisswange Deputy Head of Public Relations / Spokesperson Vehicle Systems & Weapon and Ammunition Phone: +49 211 473-4287 17/12/2026 | Press release Major order for 155-mm artillery ammunition: Bundeswehr places order with Rheinmetall for projectiles and propellant charges under framework agreement shareOntwitter shareOnlinkedIn shareOnxing 1 Document Key Facts Bundeswehr has contracted Rheinmetall to supply artillery ammunition Call-off under a framework agreement; order worth over one billion euros; delivery by 2029 Rheinmetall is a leading manufacturer of artillery ammunition The Bundeswehr has awarded Rheinmetall a major contract to supply artillery ammunition. Under the framework agreement signed on 20 June 2024, the German Armed Forces ordered additional DM141 and DM151 projectiles and MTLS DM92 modular propellant charge systems. The contract is worth over one billion euros. Delivery is scheduled by the end of 2029. The given order will keep the plants in Unterlüß and Aschau operating at full capacity. The primary purpose of the order is to replenish stockpiles of the Bundeswehr and its allies. This latest order underscores Rheinmetall’s role as a major supplier of ammunition to the Bundeswehr. Rheinmetall is one of the leading ammunition manufacturers in the Western world. By 2030, Rheinmetall’s annual production of artillery ammunition is set to increase to up to 1.1 million rounds. Further Information Filter close Reset Show all Content Page Rheinmetall Waffe Munition GmbH About us / Rheinmetall Waffe Munition GmbH (RWM), based in Unterlüß, is a leading supplier of weapon systems and ammunition for infantry, direct and indirect fire, as well as for pyrotechnics and prot Download search results in PDF format close Please select whether you would like to create a PDF from all documents or from your current filter settings. It may take a few minutes to create the filtered document. The unfiltered PDF is available immediately (\"All documents\"). As soon as the document is available for download, please click on \"Open PDF\". All documents Filter close Reset Tags: All Propulsion systems & propellants Artillery systems Show all Product Propulsion systems and propellants for artillery applications Propulsion systems for artillery applications in 105 mm, 122 mm and 155 mm systems are part of the core business of Nitrochemie. In addition to propellants and ignition powders as well as combustible #Effect #Large calibre #Propulsion systems & Propellants #Artillery systems #Propulsion systems & propellants Product The cutting edge in modern artillery technology – Weapons and ammunition with range dominance Indirect fire / As Europe’s foremost supplier of systems and equipment for ground forces, Rheinmetall combines longstanding experience with unrivalled commitment to innovation, spearheading development of armoured #Effect #Large calibre #Artillery systems Download search results in PDF format close Please select whether you would like to create a PDF from all documents or from your current filter settings. It may take a few minutes to create the filtered document. The unfiltered PDF is available immediately (\"All documents\"). As soon as the document is available for download, please click on \"Open PDF\". All documents Do you have a question or need further information? Contact us Contact Dr. Jan-Phillipp Weisswange Deputy Head of Public Relations / Spokesperson Vehicle Systems & Weapon and Ammunition Phone: +49 211 473-4287 Available documents close 2026-12-17-major-order-for-rheinmetall-call-off-artillery-ammunition-under-a-framework-agreement .pdf 356.65 kB Rheinmetall AG Rheinmetall Platz 1 40476 Dusseldorf Germany Contact us Quick Links: © 2026 Rheinmetall AG Privacy Settings",
+        "accessible": true,
+        "discovery_only": false,
+        "entities": [],
+        "cache_file": ".cache/invest/events/b611986da972260e2eebf8594ad2e93dce52455f7c684a237f4c70c3a1239099.body",
+        "cache_sha256": "e1f0b9ba597d29114b1ee78cc23dc7df55191eff45983bad4730be9d71ae52a4",
+        "excerpt_chars": 3890,
+        "excerpt_window": [
+          0,
+          3890
+        ]
+      }
+    },
+    {
+      "case_id": "LEONARDO-MINEHUNTER-ADDENDUM",
+      "split": "unseen_evaluation",
+      "category": "positive_development_value_undisclosed",
+      "ticker": "LDO.MI",
+      "expected": {
+        "is_event": true,
+        "expected_event_kind": "corporate_announcement",
+        "expected_material": false,
+        "material_uncertain": true,
+        "expected_relevance": "contextual",
+        "expected_substantive": true,
+        "causal_claim_allowed": true
+      },
+      "duplicate_group": null,
+      "rationale": "Signed addendum for a sixth minehunter is a genuine procurement announcement, but no contract value is disclosed in the excerpt, so financial materiality to Leonardo cannot be established from this evidence alone.",
+      "provenance": {
+        "url": "https://www.leonardo.com/en/press-release-detail/-/detail/23-12-2026-intermarine-immsi-group-and-leonardo-addendum-signed-with-navarm-for-the-procurement-of-the-sixth-next-generation-coastal-minehunter-for-the-italian-navy",
+        "source_id": "issuer_press_release"
+      },
+      "input_item": {
+        "item_id": "LEONARDO-MINEHUNTER-ADDENDUM-item",
+        "source_id": "issuer_press_release",
+        "title": "Intermarine (IMMSI Group) and Leonardo: addendum signed with NAVARM for procurement of the sixth next-generation coastal minehunter for the Italian Navy",
+        "url": "https://www.leonardo.com/en/press-release-detail/-/detail/23-12-2026-intermarine-immsi-group-and-leonardo-addendum-signed-with-navarm-for-the-procurement-of-the-sixth-next-generation-coastal-minehunter-for-the-italian-navy",
+        "publisher": "Leonardo S.p.A.",
+        "published_at": "2026-12-23",
+        "summary": ", Rome, 23 December 2026 - 09:00 The Temporary Consortium of Companies (RTI) formed by Intermarine (IMMSI industrial group – IMS.MI) and Leonardo (LDO.MI) announces the signing of the Addendum to the contract for the supply of the sixth Next-Generation Coastal Minehunter (CNG-C) for mine detection and clearance operations . The contract for the sixth Minehunter has been launched in accordance with the provisions of the agreement signed in July 2024, which provided for the initial supply of the first five CNG-C vessels, together with options for the procurement of a further three units. It cove",
+        "text": ", Rome, 23 December 2026 - 09:00 The Temporary Consortium of Companies (RTI) formed by Intermarine (IMMSI industrial group – IMS.MI) and Leonardo (LDO.MI) announces the signing of the Addendum to the contract for the supply of the sixth Next-Generation Coastal Minehunter (CNG-C) for mine detection and clearance operations . The contract for the sixth Minehunter has been launched in accordance with the provisions of the agreement signed in July 2024, which provided for the initial supply of the first five CNG-C vessels, together with options for the procurement of a further three units. It covers the supply of the additional vessel, together with the related logistics support and the completion of certain essential equipment required to ensure the vessel's full operational capability. * * * Intermarine Intermarine is an Italian shipyard specialising in the development, design and manufacture of military and civilian vessels, as well as naval systems and components. A world leader in the specialised field of Mine Countermeasures Vessels, it has built minehunters for some of the world's most prestigious navies, with a strong focus on exports. In addition to Italy, its customers have included the USA, Australia, Finland, Algeria, Malaysia, Thailand and Nigeria. Its distinctive strength lies in its ability to develop, design, build and test vessels according to customer requirements, identifying the best technical solutions in terms of materials. Intermarine's products are designed in-house by its technical department, with support from leading Italian and international companies for specific areas of expertise. Intermarine invests significant resources in innovation to support future production programmes. Its quality management system, a fundamental operating principle, is rigorously applied at every stage of vessel design, construction and production. Leonardo Leonardo is an international industrial group developing multi-domain technological capabilities for global security. A key player in major strategic programmes across the Aerospace, Defence and Security sectors, it employs over 62,000 people worldwide and operates in the Electronics, Helicopters, Aircraft, Cyber & Security and Space sectors. The company has a significant industrial presence in Italy, the United Kingdom, Poland and the United States, and is active in 150 countries through subsidiaries, joint ventures and investees. Leonardo is a technological and industrial partner to Governments, Defence Administrations, Institutions and businesses. Listed on the Milan Stock Exchange (LDO), in 2025 Leonardo recorded new orders worth €23.8 billion, an order backlog of €46.6 billion and consolidated revenues of €19.5 billion. Included in the MIB ESG Index, the company has also been part of the Dow Jones Sustainability Indices (DJSI) since 2010. Joint press release Asset Publisher 18.12.2026 - 07:52 FINCANTIERI-LEONARDO: ORIZZONTE SISTEMI NAVALI SIGNS CONTRACT FOR TWO AGS VESSELS FOR THE ITALIA",
+        "accessible": true,
+        "discovery_only": false,
+        "entities": [],
+        "cache_file": ".cache/invest/events/608b667aa638d9912ef7c6b7c85e74c659c4ce4a5ef5fd01284975db20be4e77.body",
+        "cache_sha256": "ab8f13d0ef2546c17cc52870292a7cb13f263941dbfaf4c37e67600c88a94e68",
+        "excerpt_chars": 3000,
+        "excerpt_window": [
+          1600,
+          4600
+        ]
+      }
+    },
+    {
+      "case_id": "EC-61M-COMMON-PROCUREMENT",
+      "split": "unseen_evaluation",
+      "category": "material_official_announcement_no_named_beneficiary",
+      "ticker": "RHM.DE",
+      "expected": {
+        "is_event": true,
+        "expected_event_kind": "enacted_regulation",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "contextual",
+        "expected_substantive": true,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": null,
+      "rationale": "Programme-level allocation of EUR 61.2m to the first five EDIP Common Procurement projects. No beneficiary company is named in the excerpt, so no company-specific revenue/relevance claim for Rheinmetall is supported.",
+      "provenance": {
+        "url": "https://defence-industry-space.ec.europa.eu/commission-allocates-eur612-million-boost-europes-common-procurement-under-european-defence-industry-2026-12-21_en",
+        "source_id": "european_commission"
+      },
+      "input_item": {
+        "item_id": "EC-61M-COMMON-PROCUREMENT-item",
+        "source_id": "european_commission",
+        "title": "Commission allocates EUR 61.2 million to boost Europe's Common Procurement under the European Defence Industry Programme",
+        "url": "https://defence-industry-space.ec.europa.eu/commission-allocates-eur612-million-boost-europes-common-procurement-under-european-defence-industry-2026-12-21_en",
+        "publisher": "European Commission (DG DEFIS)",
+        "published_at": "2026-12-21",
+        "summary": "Commission allocates €61.2 million to boost Europe's Common Procurement under the European Defence Industry Programme - European Commission Skip to main content en Select your language Close bg български es español cs čeština da dansk de Deutsch et eesti el ελληνικά en English fr français ga Gaeilge hr hrvatski it italiano lv latviešu lt lietuvių hu magyar mt Malti nl Nederlands pl polski pt português ro română sk slovenčina sl slovenščina fi suomi sv svenska Search Search Defence Industry and Space Menu Close Menu Back Previous items Next items Home Newsroom Consultation on the new European D",
+        "text": "Commission allocates €61.2 million to boost Europe's Common Procurement under the European Defence Industry Programme - European Commission Skip to main content en Select your language Close bg български es español cs čeština da dansk de Deutsch et eesti el ελληνικά en English fr français ga Gaeilge hr hrvatski it italiano lv latviešu lt lietuvių hu magyar mt Malti nl Nederlands pl polski pt português ro română sk slovenčina sl slovenščina fi suomi sv svenska Search Search Defence Industry and Space Menu Close Menu Back Previous items Next items Home Newsroom Consultation on the new European Defence Industrial Strategy Consultation to contribute to the Defence Omnibus Simplification Proposal Latest news Targeted consultation on EU Space Law Press Inquiries Events Transition Pathway See all EU Space Copernicus | Earth Observation Galileo | Satellite Navigation EGNOS | Satellite Navigation IRIS² | Secure Connectivity GOVSATCOM | Satellite Communications SSA | Europe's Eyes on Space Cassini | Entrepreneurship Research, Development and Innovation The EU Observatory of Critical Technologies See all EU Defence Industry AGILE | for Agile and Rapid Defence Innovation EU-Ukraine Export and Defence Industrial Cooperation Knowledge Hub Readiness 2030 Military Mobility BraveTechEU | for Battle-Tested Defence Innovation EDF | Developing tomorrow's defence capabilities SAFE | Security Action for Europe EDIP | Forging Europe’s Defence ENDR | European Network of Defence-related Regions See all EU Aeronautics Industry Alliance for Zero-Emission Aviation Unmanned aircraft See all Support to Ukraine Funding opportunities Public Procurement Space and Defence related funding Strategic Technologies for Europe Platform (STEP) to boost investments in critical technologies Calls for proposals See all Home Commission allocates €61.2 million to boost Europe's Common Procurement under the European Defence Industry Programme Commission allocates €61.2 million to boost Europe's Common Procurement under the European Defence Industry Programme News article 21 December 2026 Directorate-General for Defence Industry and Space 2 min read The European Commission allocates €61.2 million to support the first five projects under the Common Procurement Action (CPA) pillar of the European Defence Industry Programme (EDIP). EDIP CPA, which builds on and extends the achievement of the European Defence Industry Reinforcement through Common Procurement Act (EDIRPA), is an EU instrument designed to strengthen Europe’s defence readiness by reducing the fragmentation of the European defence market and enhancing interoperability among Member States and Norway’s armed forces. By aggregating demand, it also supports the adaptation, modernisation and development of the European defence industrial base. The first call for proposals under EDIP CPA closed on 13 October 2026. The call targeted the common procurement of counter-drone systems, and ammunition, missiles and other explosive weapons. The Commission has selected for funding 5 proposals submitted by a total of 16 Member States and Norway, and one international organisation (OCCAR). Out of the total grant amount of €61 175 000, 81% will support the procurement of ammunition, missiles and other explosive weapons and the rest will be allocated for counter-drone systems. The projects are expected to leverage at least €11.22 billion in common procurement of defence products: missiles, counter drone systems, torpedoes and naval mines. The EU financial support will take the form of grants based on financing not linked to costs. Payments will be made following the achievement of predefined milestones. A second EDIP CPA call for proposals, with a dedicated budget of €150 million, remains open until 16 February 2027. It covers three priority areas: air and missile defence systems, ground and naval platforms and systems, and C5ISR and other space-related products, further supporting Member States and Norway in addressing critical defence capability gaps through common procurement. More information EDIP-CPA Factsheet Publication date 21 December 2026 Author Directorate-General for Defence Industry and Space EU Defence Industry EDIP Defence Industry and Space This site is managed by: Directorate-General for Defence Industry and Space Defis_eu Commissioner Kubilius Commissioner Kubilius Commissioner Kubilius Commissioner Kubilius Director General EU4Space Copernicus About us Directorate-General for Defence Industry and Space Related links EU Space Programme | EU Space Policy Follow the European Commission Mastodon LinkedIn Bluesky Facebook Youtube Other Contact us Report an IT vulnerability Languages on our websites Cookies Privacy policy Legal notice Accessibility",
+        "accessible": true,
+        "discovery_only": false,
+        "entities": [],
+        "cache_file": ".cache/invest/events/ca1feb50124ada1700c57cb3e0d0527239e466df3b4a91f81af685dc35c5cb3b.body",
+        "cache_sha256": "bedf87c002930287febb330def172e7a8100d9b603c90178d933ce99db846ffb",
+        "excerpt_chars": 4742,
+        "excerpt_window": [
+          0,
+          4742
+        ]
+      }
+    },
+    {
+      "case_id": "ADBE-WEAK-GUIDANCE-RPT-3",
+      "split": "unseen_evaluation",
+      "category": "genuine_material_event_reported",
+      "ticker": "ADBE",
+      "expected": {
+        "is_event": true,
+        "expected_event_kind": "guidance_revision",
+        "expected_material": true,
+        "material_uncertain": false,
+        "expected_relevance": "material",
+        "expected_substantive": false,
+        "causal_claim_allowed": true
+      },
+      "duplicate_group": "adbe-weak-guidance-2027",
+      "rationale": "Report that Adobe plunged >10% on a weak 2027 revenue outlook. The underlying FY27 guidance (revenue $27.90-28.10bn vs ~$29.0bn consensus per the exhibit) is a material downward revision, but this item itself is a discovery-only headline with no body text.",
+      "provenance": {
+        "acquisition_file": ".cache/invest/events/adbe_news_acquisition.json",
+        "index": 3
+      },
+      "input_item": {
+        "item_id": "EVSRC_f0de9d88005074da006b",
+        "source_id": "google_news_rss",
+        "source_family": "global_news_discovery",
+        "source_tier": "D",
+        "source_name": "Google News RSS",
+        "title": "Adobe (NASDAQ:ADBE) Stock Plunges Over 10% as Weak 2027 Revenue Outlook Fuels AI Competition Fears - Stocks Down Under",
+        "url": "https://news.google.com/rss/articles/CBMieEFVX3lxTE1hcklUWG43eDltMGRQSmFIOTdDbkVRN3Yzcjhjb0VqM2FzWlNaRkppM19HX2lZWG5vcFRwakp6bXVpT2pjc0Fnel9yS2k3cmM4R3h2OU8yWTlfUXJ6U3BYZTYzZk9YSXJHbTIydjg2ZHRUWkdSMkdJVA?oc=5",
+        "canonical_url": "https://news.google.com/rss/articles/CBMieEFVX3lxTE1hcklUWG43eDltMGRQSmFIOTdDbkVRN3Yzcjhjb0VqM2FzWlNaRkppM19HX2lZWG5vcFRwakp6bXVpT2pjc0Fnel9yS2k3cmM4R3h2OU8yWTlfUXJ6U3BYZTYzZk9YSXJHbTIydjg2ZHRUWkdSMkdJVA?oc=5",
+        "publisher": "Stocks Down Under",
+        "published_at": "2026-12-10T08:00:00Z",
+        "available_at": "2026-12-10T08:00:00Z",
+        "summary": "Adobe (NASDAQ:ADBE) Stock Plunges Over 10% as Weak 2027 Revenue Outlook Fuels AI Competition Fears &nbsp;&nbsp; Stocks Down Under",
+        "text": "",
+        "accessible": false,
+        "language": null,
+        "jurisdiction": [
+          "global"
+        ],
+        "entities": [],
+        "document_id": null,
+        "discovery_only": true,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": false,
+          "excerpt_allowed": false,
+          "derived_factual_observations_allowed": false,
+          "attribution_required": true,
+          "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+        },
+        "metadata": {
+          "feed": "google_news_rss",
+          "publisher": "Stocks Down Under",
+          "query": "Adobe AI competition guidance"
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "google_news_rss",
+            "source_tier": "D",
+            "base_tier": "D",
+            "authority": "discovery_or_aggregator_claim_requires_underlying_evidence",
+            "claim_type": "hypothesis",
+            "evidence_status": "event_reported",
+            "evidence_status_rank": 0,
+            "quantitative_use_allowed": false,
+            "material_quantitative_claim_rejected": false,
+            "recommended_use": "discovery_lead_only",
+            "reason": "discovery_feed_headline_requires_underlying_evidence",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": false,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": false,
+              "excerpt_allowed": false,
+              "derived_factual_observations_allowed": false,
+              "attribution_required": true,
+              "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+            },
+            "limitations": [
+              "unofficial and potentially unstable",
+              "headline/snippet never primary evidence"
+            ]
+          },
+          "claim_type": "hypothesis",
+          "evidence_status": "event_reported",
+          "discovery_only": true,
+          "numeric_use_allowed": false
+        }
+      }
+    },
+    {
+      "case_id": "ADBE-WEAK-GUIDANCE-RPT-5",
+      "split": "unseen_evaluation",
+      "category": "repeated_disclosure",
+      "ticker": "ADBE",
+      "expected": {
+        "is_event": true,
+        "expected_event_kind": "guidance_revision",
+        "expected_material": true,
+        "material_uncertain": false,
+        "expected_relevance": "material",
+        "expected_substantive": false,
+        "causal_claim_allowed": true
+      },
+      "duplicate_group": "adbe-weak-guidance-2027",
+      "rationale": "Second report of the same weak-guidance reaction after the same earnings. Same underlying guidance event as ADBE-WEAK-GUIDANCE-RPT-3; not independent corroboration.",
+      "provenance": {
+        "acquisition_file": ".cache/invest/events/adbe_news_acquisition.json",
+        "index": 5
+      },
+      "input_item": {
+        "item_id": "EVSRC_1d77a41130d210ad7910",
+        "source_id": "google_news_rss",
+        "source_family": "global_news_discovery",
+        "source_tier": "D",
+        "source_name": "Google News RSS",
+        "title": "Weak revenue guidance drags Adobe (ADBE.US) lower after earnings! \"The Big Short\" investor sees a buying opportunity: complex business model provides competitive advantage - 富途牛牛",
+        "url": "https://news.google.com/rss/articles/CBMirAFBVV95cUxQUDM2S0xuQmdJNE5FVV92WEdSZUMwZ1RIZmRzbllUdm5IYjB2SFR3QjgwRlNyT3pmTkdfRWpneGY3T1VqVk0wZzBRTGRGaUp0V0Q3aEZXNzYxZGpCcGxCWlBHTGJPeG1CcGZUU0l4cUtTbnpCTXlvUjFJMERIMHpyT0J1Vk80WlpGd1lYXzVvZUVMTVllRnpwd0J1bUpLRlFHVV9LcFBqdVBkcC1m?oc=5",
+        "canonical_url": "https://news.google.com/rss/articles/CBMirAFBVV95cUxQUDM2S0xuQmdJNE5FVV92WEdSZUMwZ1RIZmRzbllUdm5IYjB2SFR3QjgwRlNyT3pmTkdfRWpneGY3T1VqVk0wZzBRTGRGaUp0V0Q3aEZXNzYxZGpCcGxCWlBHTGJPeG1CcGZUU0l4cUtTbnpCTXlvUjFJMERIMHpyT0J1Vk80WlpGd1lYXzVvZUVMTVllRnpwd0J1bUpLRlFHVV9LcFBqdVBkcC1m?oc=5",
+        "publisher": "富途牛牛",
+        "published_at": "2026-12-10T09:22:37Z",
+        "available_at": "2026-12-10T09:22:37Z",
+        "summary": "Weak revenue guidance drags Adobe (ADBE.US) lower after earnings! \"The Big Short\" investor sees a buying opportunity: complex business model provides competitive advantage &nbsp;&nbsp; 富途牛牛",
+        "text": "",
+        "accessible": false,
+        "language": null,
+        "jurisdiction": [
+          "global"
+        ],
+        "entities": [],
+        "document_id": null,
+        "discovery_only": true,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": false,
+          "excerpt_allowed": false,
+          "derived_factual_observations_allowed": false,
+          "attribution_required": true,
+          "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+        },
+        "metadata": {
+          "feed": "google_news_rss",
+          "publisher": "富途牛牛",
+          "query": "Adobe AI competition guidance"
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "google_news_rss",
+            "source_tier": "D",
+            "base_tier": "D",
+            "authority": "discovery_or_aggregator_claim_requires_underlying_evidence",
+            "claim_type": "hypothesis",
+            "evidence_status": "event_reported",
+            "evidence_status_rank": 0,
+            "quantitative_use_allowed": false,
+            "material_quantitative_claim_rejected": false,
+            "recommended_use": "discovery_lead_only",
+            "reason": "discovery_feed_headline_requires_underlying_evidence",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": false,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": false,
+              "excerpt_allowed": false,
+              "derived_factual_observations_allowed": false,
+              "attribution_required": true,
+              "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+            },
+            "limitations": [
+              "unofficial and potentially unstable",
+              "headline/snippet never primary evidence"
+            ]
+          },
+          "claim_type": "hypothesis",
+          "evidence_status": "event_reported",
+          "discovery_only": true,
+          "numeric_use_allowed": false
+        }
+      }
+    },
+    {
+      "case_id": "ASML-CHIPBILL-RPT-0",
+      "split": "unseen_evaluation",
+      "category": "regulatory_proposal_reported",
+      "ticker": "ASML",
+      "expected": {
+        "is_event": true,
+        "expected_event_kind": "regulatory_proposal",
+        "expected_material": false,
+        "material_uncertain": true,
+        "expected_relevance": "contextual",
+        "expected_substantive": false,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": "asml-chip-bill-dec2026",
+      "rationale": "CNBC headline: chip stocks fall after the House passes a bill tightening AI export controls. A House-passed bill is a proposal advancing, not an enacted/effective restriction, and ASML product applicability is not established in the headline.",
+      "provenance": {
+        "acquisition_file": ".cache/invest/events/asml_news_acquisition.json",
+        "index": 0
+      },
+      "input_item": {
+        "item_id": "EVSRC_7576f354bda6d3d45e13",
+        "source_id": "google_news_rss",
+        "source_family": "global_news_discovery",
+        "source_tier": "D",
+        "source_name": "Google News RSS",
+        "title": "Chip stocks fall after House passes bill tightening AI export controls - CNBC",
+        "url": "https://news.google.com/rss/articles/CBMihAFBVV95cUxNX3Y2bTB3NE5BZ1FYOXpXRTZZZldSVkZfa1c3QWI1VGQ0bUhENnJNbW8xaTdmTENkSnAwQkRWOEhTS3hIMkxJNnhDeVFXeDd3bzBHQmlibUhjWG1jSWVhTXdHRnB0MkxFbl83VjA4NmdpUl9QZjBYOXBSdlZ2Q2VtN3JkeDM?oc=5",
+        "canonical_url": "https://news.google.com/rss/articles/CBMihAFBVV95cUxNX3Y2bTB3NE5BZ1FYOXpXRTZZZldSVkZfa1c3QWI1VGQ0bUhENnJNbW8xaTdmTENkSnAwQkRWOEhTS3hIMkxJNnhDeVFXeDd3bzBHQmlibUhjWG1jSWVhTXdHRnB0MkxFbl83VjA4NmdpUl9QZjBYOXBSdlZ2Q2VtN3JkeDM?oc=5",
+        "publisher": "CNBC",
+        "published_at": "2026-12-22T07:49:33Z",
+        "available_at": "2026-12-22T07:49:33Z",
+        "summary": "Chip stocks fall after House passes bill tightening AI export controls &nbsp;&nbsp; CNBC",
+        "text": "",
+        "accessible": false,
+        "language": null,
+        "jurisdiction": [
+          "global"
+        ],
+        "entities": [],
+        "document_id": null,
+        "discovery_only": true,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": false,
+          "excerpt_allowed": false,
+          "derived_factual_observations_allowed": false,
+          "attribution_required": true,
+          "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+        },
+        "metadata": {
+          "feed": "google_news_rss",
+          "publisher": "CNBC",
+          "query": "semiconductor export controls ASML"
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "google_news_rss",
+            "source_tier": "D",
+            "base_tier": "D",
+            "authority": "discovery_or_aggregator_claim_requires_underlying_evidence",
+            "claim_type": "hypothesis",
+            "evidence_status": "event_reported",
+            "evidence_status_rank": 0,
+            "quantitative_use_allowed": false,
+            "material_quantitative_claim_rejected": false,
+            "recommended_use": "discovery_lead_only",
+            "reason": "discovery_feed_headline_requires_underlying_evidence",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": false,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": false,
+              "excerpt_allowed": false,
+              "derived_factual_observations_allowed": false,
+              "attribution_required": true,
+              "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+            },
+            "limitations": [
+              "unofficial and potentially unstable",
+              "headline/snippet never primary evidence"
+            ]
+          },
+          "claim_type": "hypothesis",
+          "evidence_status": "event_reported",
+          "discovery_only": true,
+          "numeric_use_allowed": false
+        }
+      }
+    },
+    {
+      "case_id": "ASML-CHIPBILL-RPT-5",
+      "split": "unseen_evaluation",
+      "category": "repeated_disclosure",
+      "ticker": "ASML",
+      "expected": {
+        "is_event": true,
+        "expected_event_kind": "regulatory_proposal",
+        "expected_material": false,
+        "material_uncertain": true,
+        "expected_relevance": "contextual",
+        "expected_substantive": false,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": "asml-chip-bill-dec2026",
+      "rationale": "Second report of the same congressional chip-controls action and ASML warning. Same underlying proposal as ASML-CHIPBILL-RPT-0.",
+      "provenance": {
+        "acquisition_file": ".cache/invest/events/asml_news_acquisition.json",
+        "index": 5
+      },
+      "input_item": {
+        "item_id": "EVSRC_f54a215ca41df20d8d92",
+        "source_id": "google_news_rss",
+        "source_family": "global_news_discovery",
+        "source_tier": "D",
+        "source_name": "Google News RSS",
+        "title": "US Congress Approves Tighter China Chip Controls—Prompting Warning From Dutch Giant ASML - UNITED24 Media",
+        "url": "https://news.google.com/rss/articles/CBMixAFBVV95cUxPY0lIb3VrWFZmdGU5NVV4aWRpUS1TbGxEODB1Z3BLMG4yM3VzU2dTQnhGa0lmQi1BazNPczVRcjg3X2U2WXNLeElkc3NYNXQwZGkzOVRXSlBiZ0Z4Z2NBNDk5WVVfdm14U240UHhOX21FWWJtZVQxby04d1J1WjY2ZWQ1T1ZFY1VsMjdnbWQ2TXk1ZV9Bckx1Ri0xR0p0bFFqbVk1ZE9nOVJoazhKYkhWT01TWkpHMjAweHJyN3ZNT2ZEOWE2?oc=5",
+        "canonical_url": "https://news.google.com/rss/articles/CBMixAFBVV95cUxPY0lIb3VrWFZmdGU5NVV4aWRpUS1TbGxEODB1Z3BLMG4yM3VzU2dTQnhGa0lmQi1BazNPczVRcjg3X2U2WXNLeElkc3NYNXQwZGkzOVRXSlBiZ0Z4Z2NBNDk5WVVfdm14U240UHhOX21FWWJtZVQxby04d1J1WjY2ZWQ1T1ZFY1VsMjdnbWQ2TXk1ZV9Bckx1Ri0xR0p0bFFqbVk1ZE9nOVJoazhKYkhWT01TWkpHMjAweHJyN3ZNT2ZEOWE2?oc=5",
+        "publisher": "UNITED24 Media",
+        "published_at": "2026-12-22T14:20:25Z",
+        "available_at": "2026-12-22T14:20:25Z",
+        "summary": "US Congress Approves Tighter China Chip Controls—Prompting Warning From Dutch Giant ASML &nbsp;&nbsp; UNITED24 Media",
+        "text": "",
+        "accessible": false,
+        "language": null,
+        "jurisdiction": [
+          "global"
+        ],
+        "entities": [],
+        "document_id": null,
+        "discovery_only": true,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": false,
+          "excerpt_allowed": false,
+          "derived_factual_observations_allowed": false,
+          "attribution_required": true,
+          "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+        },
+        "metadata": {
+          "feed": "google_news_rss",
+          "publisher": "UNITED24 Media",
+          "query": "semiconductor export controls ASML"
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "google_news_rss",
+            "source_tier": "D",
+            "base_tier": "D",
+            "authority": "discovery_or_aggregator_claim_requires_underlying_evidence",
+            "claim_type": "hypothesis",
+            "evidence_status": "event_reported",
+            "evidence_status_rank": 0,
+            "quantitative_use_allowed": false,
+            "material_quantitative_claim_rejected": false,
+            "recommended_use": "discovery_lead_only",
+            "reason": "discovery_feed_headline_requires_underlying_evidence",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": false,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": false,
+              "excerpt_allowed": false,
+              "derived_factual_observations_allowed": false,
+              "attribution_required": true,
+              "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+            },
+            "limitations": [
+              "unofficial and potentially unstable",
+              "headline/snippet never primary evidence"
+            ]
+          },
+          "claim_type": "hypothesis",
+          "evidence_status": "event_reported",
+          "discovery_only": true,
+          "numeric_use_allowed": false
+        }
+      }
+    },
+    {
+      "case_id": "NFLX-WORLDCUP-RPT-72",
+      "split": "unseen_evaluation",
+      "category": "genuine_material_event_positive_reported",
+      "ticker": "NFLX",
+      "expected": {
+        "is_event": true,
+        "expected_event_kind": "corporate_announcement",
+        "expected_material": true,
+        "material_uncertain": false,
+        "expected_relevance": "material",
+        "expected_substantive": false,
+        "causal_claim_allowed": true
+      },
+      "duplicate_group": "nflx-worldcup-rights",
+      "rationale": "Report that FIFA made Netflix the exclusive US home for all 104 matches of the 2030 and 2034 men's World Cups (~$3.8bn). A material rights acquisition on its face, but this item is a non-accessible summary without a primary source.",
+      "provenance": {
+        "acquisition_file": ".cache/invest/events/nflx_news_acquisition.json",
+        "index": 72
+      },
+      "input_item": {
+        "item_id": "EVSRC_b4e775a0d4e15327a36b",
+        "source_id": "finnhub",
+        "source_family": "financial_news_provider",
+        "source_tier": "C",
+        "source_name": "Finnhub company/market news",
+        "title": "Netflix Stocks Rise After FIFA Confirms Its $3.8 Billion World Cup Win",
+        "url": "https://finnhub.io/api/news?id=f3bcab1dcdf0ebaac9dbde2e0bd503122627be9ac1bd9ef88d81da4ca49e76b4",
+        "canonical_url": "https://finnhub.io/api/news?id=f3bcab1dcdf0ebaac9dbde2e0bd503122627be9ac1bd9ef88d81da4ca49e76b4",
+        "publisher": "Yahoo",
+        "published_at": "2026-12-18T18:07:10Z",
+        "available_at": "2026-12-18T18:07:10Z",
+        "summary": "FIFA made Netflix the exclusive U.S. home for all 104 matches of both the 2030 and 2034 men's World Cups.",
+        "text": "",
+        "accessible": false,
+        "language": null,
+        "jurisdiction": [
+          "US",
+          "global_partial"
+        ],
+        "entities": [],
+        "document_id": null,
+        "discovery_only": false,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": false,
+          "excerpt_allowed": true,
+          "derived_factual_observations_allowed": true,
+          "attribution_required": true,
+          "note": "Metadata/headlines/snippets and links only; full articles remain with the publisher."
+        },
+        "metadata": {
+          "id": 144733092,
+          "source": "Yahoo",
+          "related": "NFLX",
+          "category": "company"
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "finnhub",
+            "source_tier": "D",
+            "base_tier": "C",
+            "authority": "discovery_or_aggregator_claim_requires_underlying_evidence",
+            "claim_type": "analyst_interpretation",
+            "evidence_status": "event_reported",
+            "evidence_status_rank": 0,
+            "quantitative_use_allowed": false,
+            "material_quantitative_claim_rejected": false,
+            "recommended_use": "discovery_lead_only",
+            "reason": "no_accessible_underlying_document",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": false,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": false,
+              "excerpt_allowed": true,
+              "derived_factual_observations_allowed": true,
+              "attribution_required": true,
+              "note": "Metadata/headlines/snippets and links only; full articles remain with the publisher."
+            },
+            "limitations": [
+              "entitlement and non-US coverage must be verified before relying on it"
+            ]
+          },
+          "claim_type": "analyst_interpretation",
+          "evidence_status": "event_reported",
+          "discovery_only": true,
+          "numeric_use_allowed": false
+        }
+      }
+    },
+    {
+      "case_id": "NFLX-WORLDCUP-RPT-89",
+      "split": "unseen_evaluation",
+      "category": "repeated_disclosure",
+      "ticker": "NFLX",
+      "expected": {
+        "is_event": true,
+        "expected_event_kind": "corporate_announcement",
+        "expected_material": true,
+        "material_uncertain": false,
+        "expected_relevance": "material",
+        "expected_substantive": false,
+        "causal_claim_allowed": true
+      },
+      "duplicate_group": "nflx-worldcup-rights",
+      "rationale": "Second report of the same FIFA World Cup rights deal. Same underlying announcement as NFLX-WORLDCUP-RPT-72.",
+      "provenance": {
+        "acquisition_file": ".cache/invest/events/nflx_news_acquisition.json",
+        "index": 89
+      },
+      "input_item": {
+        "item_id": "EVSRC_8ba23132fd364c0abcf0",
+        "source_id": "finnhub",
+        "source_family": "financial_news_provider",
+        "source_tier": "C",
+        "source_name": "Finnhub company/market news",
+        "title": "Netflix Scores Massive FIFA Deal, Locks Up Exclusive US Rights to 2030 and 2034 World Cups",
+        "url": "https://finnhub.io/api/news?id=6a6f9616b99c1863624005dd25edac4224636751bf11a1a6cd175a3400715786",
+        "canonical_url": "https://finnhub.io/api/news?id=6a6f9616b99c1863624005dd25edac4224636751bf11a1a6cd175a3400715786",
+        "publisher": "Benzinga",
+        "published_at": "2026-12-18T00:16:10Z",
+        "available_at": "2026-12-18T00:16:10Z",
+        "summary": "Netflix secures exclusive U.S. rights to stream every match of the 2030 and 2034 FIFA World Cups, expanding its sports ambitions.",
+        "text": "",
+        "accessible": false,
+        "language": null,
+        "jurisdiction": [
+          "US",
+          "global_partial"
+        ],
+        "entities": [],
+        "document_id": null,
+        "discovery_only": false,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": false,
+          "excerpt_allowed": true,
+          "derived_factual_observations_allowed": true,
+          "attribution_required": true,
+          "note": "Metadata/headlines/snippets and links only; full articles remain with the publisher."
+        },
+        "metadata": {
+          "id": 144728899,
+          "source": "Benzinga",
+          "related": "NFLX",
+          "category": "company"
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "finnhub",
+            "source_tier": "D",
+            "base_tier": "C",
+            "authority": "discovery_or_aggregator_claim_requires_underlying_evidence",
+            "claim_type": "analyst_interpretation",
+            "evidence_status": "event_reported",
+            "evidence_status_rank": 0,
+            "quantitative_use_allowed": false,
+            "material_quantitative_claim_rejected": false,
+            "recommended_use": "discovery_lead_only",
+            "reason": "no_accessible_underlying_document",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": false,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": false,
+              "excerpt_allowed": true,
+              "derived_factual_observations_allowed": true,
+              "attribution_required": true,
+              "note": "Metadata/headlines/snippets and links only; full articles remain with the publisher."
+            },
+            "limitations": [
+              "entitlement and non-US coverage must be verified before relying on it"
+            ]
+          },
+          "claim_type": "analyst_interpretation",
+          "evidence_status": "event_reported",
+          "discovery_only": true,
+          "numeric_use_allowed": false
+        }
+      }
+    },
+    {
+      "case_id": "NFLX-WORLDCUP-RPT-90",
+      "split": "unseen_evaluation",
+      "category": "repeated_disclosure",
+      "ticker": "NFLX",
+      "expected": {
+        "is_event": true,
+        "expected_event_kind": "corporate_announcement",
+        "expected_material": true,
+        "material_uncertain": false,
+        "expected_relevance": "material",
+        "expected_substantive": false,
+        "causal_claim_allowed": true
+      },
+      "duplicate_group": "nflx-worldcup-rights",
+      "rationale": "Third report of the same FIFA rights confirmation (reportedly up to $4bn). Same underlying announcement; repetitions must not manufacture independent corroboration or multiple events.",
+      "provenance": {
+        "acquisition_file": ".cache/invest/events/nflx_news_acquisition.json",
+        "index": 90
+      },
+      "input_item": {
+        "item_id": "EVSRC_feba3111de12d199ad20",
+        "source_id": "finnhub",
+        "source_family": "financial_news_provider",
+        "source_tier": "C",
+        "source_name": "Finnhub company/market news",
+        "title": "Netflix confirms deal for World Cup US broadcasting rights",
+        "url": "https://finnhub.io/api/news?id=a95f0726951c9228984628fc814e3e86c455d4c5e9890b026ae76633ce31ae09",
+        "canonical_url": "https://finnhub.io/api/news?id=a95f0726951c9228984628fc814e3e86c455d4c5e9890b026ae76633ce31ae09",
+        "publisher": "Yahoo",
+        "published_at": "2026-12-17T23:03:30Z",
+        "available_at": "2026-12-17T23:03:30Z",
+        "summary": "Netflix confirmed on Thursday it had won the US broadcasting rights for the next two FIFA World Cup tournaments in a deal reportedly worth up to $4 billion.Netflix, which already has the US rights to the next two editions of the FIFA Women's World Cup, said Thursday it plans to make the tournament broadcasts freely available for watch parties in \"tens of thousands of bars, restaurants, and other local venus across the United States.\"",
+        "text": "",
+        "accessible": false,
+        "language": null,
+        "jurisdiction": [
+          "US",
+          "global_partial"
+        ],
+        "entities": [],
+        "document_id": null,
+        "discovery_only": false,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": false,
+          "excerpt_allowed": true,
+          "derived_factual_observations_allowed": true,
+          "attribution_required": true,
+          "note": "Metadata/headlines/snippets and links only; full articles remain with the publisher."
+        },
+        "metadata": {
+          "id": 144697419,
+          "source": "Yahoo",
+          "related": "NFLX",
+          "category": "company"
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "finnhub",
+            "source_tier": "D",
+            "base_tier": "C",
+            "authority": "unverified_rumor_allegation_or_hypothesis_claim_type",
+            "claim_type": "rumor",
+            "evidence_status": "event_reported",
+            "evidence_status_rank": 0,
+            "quantitative_use_allowed": false,
+            "material_quantitative_claim_rejected": true,
+            "recommended_use": "discovery_lead_only",
+            "reason": "no_accessible_underlying_document",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": true,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": false,
+              "excerpt_allowed": true,
+              "derived_factual_observations_allowed": true,
+              "attribution_required": true,
+              "note": "Metadata/headlines/snippets and links only; full articles remain with the publisher."
+            },
+            "limitations": [
+              "entitlement and non-US coverage must be verified before relying on it"
+            ]
+          },
+          "claim_type": "rumor",
+          "evidence_status": "event_reported",
+          "discovery_only": true,
+          "numeric_use_allowed": false
+        }
+      }
+    },
+    {
+      "case_id": "ADBE-AIFIRST-450M",
+      "split": "unseen_evaluation",
+      "category": "positive_development_reported",
+      "ticker": "ADBE",
+      "expected": {
+        "is_event": true,
+        "expected_event_kind": "reported_financial_result",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "contextual",
+        "expected_substantive": false,
+        "causal_claim_allowed": true
+      },
+      "duplicate_group": null,
+      "rationale": "Report that AI-first revenue exceeded $450m in FY26 (tripled YoY per the earnings release) toward ~$850m expected in FY27. A genuine reported result, but small relative to $28bn revenue and only summarised here; not established material.",
+      "provenance": {
+        "url": "https://finnhub.io/api/news?id=9e62207ee159217e8f72f699848bd370281bc7e7bf82290e87ca2aa376771b78",
+        "source_id": "finnhub"
+      },
+      "input_item": {
+        "item_id": "EVSRC_9f2ed609a87c7f8ee2e9",
+        "source_id": "finnhub",
+        "source_family": "financial_news_provider",
+        "source_tier": "C",
+        "source_name": "Finnhub company/market news",
+        "title": "Adobe's AI-First Revenues Top $450M: Can ADBE Double It in FY27?",
+        "url": "https://finnhub.io/api/news?id=9e62207ee159217e8f72f699848bd370281bc7e7bf82290e87ca2aa376771b78",
+        "canonical_url": "https://finnhub.io/api/news?id=9e62207ee159217e8f72f699848bd370281bc7e7bf82290e87ca2aa376771b78",
+        "publisher": "Yahoo",
+        "published_at": "2026-12-18T12:54:00Z",
+        "available_at": "2026-12-18T12:54:00Z",
+        "summary": "ADBE expects AI-first revenues to approach $850 million in FY27, but slower ARR growth and competition are likely to challenge its plan.",
+        "text": "",
+        "accessible": false,
+        "language": null,
+        "jurisdiction": [
+          "US",
+          "global_partial"
+        ],
+        "entities": [],
+        "document_id": null,
+        "discovery_only": false,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": false,
+          "excerpt_allowed": true,
+          "derived_factual_observations_allowed": true,
+          "attribution_required": true,
+          "note": "Metadata/headlines/snippets and links only; full articles remain with the publisher."
+        },
+        "metadata": {
+          "id": 144730356,
+          "source": "Yahoo",
+          "related": "ADBE",
+          "category": "company"
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "finnhub",
+            "source_tier": "D",
+            "base_tier": "C",
+            "authority": "discovery_or_aggregator_claim_requires_underlying_evidence",
+            "claim_type": "management_expectation",
+            "evidence_status": "event_reported",
+            "evidence_status_rank": 0,
+            "quantitative_use_allowed": false,
+            "material_quantitative_claim_rejected": true,
+            "recommended_use": "discovery_lead_only",
+            "reason": "no_accessible_underlying_document",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": false,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": false,
+              "excerpt_allowed": true,
+              "derived_factual_observations_allowed": true,
+              "attribution_required": true,
+              "note": "Metadata/headlines/snippets and links only; full articles remain with the publisher."
+            },
+            "limitations": [
+              "entitlement and non-US coverage must be verified before relying on it"
+            ]
+          },
+          "claim_type": "management_expectation",
+          "evidence_status": "event_reported",
+          "discovery_only": true,
+          "numeric_use_allowed": false
+        }
+      }
+    },
+    {
+      "case_id": "ADBE-AI-AGENT-TOOLS",
+      "split": "unseen_evaluation",
+      "category": "relevant_but_immaterial_announcement_reported",
+      "ticker": "ADBE",
+      "expected": {
+        "is_event": true,
+        "expected_event_kind": "corporate_announcement",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "contextual",
+        "expected_substantive": false,
+        "causal_claim_allowed": true
+      },
+      "duplicate_group": null,
+      "rationale": "Adobe announcement (via summary) of new agentic-AI shopping/brand tools. A genuine product announcement, but no quantified demand/revenue effect is shown; immaterial on this evidence.",
+      "provenance": {
+        "url": "https://finnhub.io/api/news?id=95988c586c74eb9c18a3094c8686fdb1009df69c7152ef238aa3d4e4efdb5746",
+        "source_id": "finnhub"
+      },
+      "input_item": {
+        "item_id": "EVSRC_627f8ea806e9ebf14905",
+        "source_id": "finnhub",
+        "source_family": "financial_news_provider",
+        "source_tier": "C",
+        "source_name": "Finnhub company/market news",
+        "title": "Adobe Unveils New Tools to Help Brands Win Customers as Personal AI Agents Rapidly Reshape Shopping",
+        "url": "https://finnhub.io/api/news?id=95988c586c74eb9c18a3094c8686fdb1009df69c7152ef238aa3d4e4efdb5746",
+        "canonical_url": "https://finnhub.io/api/news?id=95988c586c74eb9c18a3094c8686fdb1009df69c7152ef238aa3d4e4efdb5746",
+        "publisher": "Yahoo",
+        "published_at": "2026-12-16T14:00:00Z",
+        "available_at": "2026-12-16T14:00:00Z",
+        "summary": "SAN JOSE, Calif., December 16, 2026--Today, Adobe (Nasdaq: ADBE) — the global technology leader advancing creativity, productivity and customer experience orchestration (CXO) in the era of agentic AI — announced a suite of new innovations to help brands address a critical and growing blind spot in digital commerce: the rise of personal AI agents acting on behalf of consumers. From researching products and visiting brand websites to comparing prices and making purchases, personal AI agents are in",
+        "text": "",
+        "accessible": false,
+        "language": null,
+        "jurisdiction": [
+          "US",
+          "global_partial"
+        ],
+        "entities": [],
+        "document_id": null,
+        "discovery_only": false,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": false,
+          "excerpt_allowed": true,
+          "derived_factual_observations_allowed": true,
+          "attribution_required": true,
+          "note": "Metadata/headlines/snippets and links only; full articles remain with the publisher."
+        },
+        "metadata": {
+          "id": 144642685,
+          "source": "Yahoo",
+          "related": "ADBE",
+          "category": "company"
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "finnhub",
+            "source_tier": "D",
+            "base_tier": "C",
+            "authority": "discovery_or_aggregator_claim_requires_underlying_evidence",
+            "claim_type": "analyst_interpretation",
+            "evidence_status": "event_reported",
+            "evidence_status_rank": 0,
+            "quantitative_use_allowed": false,
+            "material_quantitative_claim_rejected": false,
+            "recommended_use": "discovery_lead_only",
+            "reason": "no_accessible_underlying_document",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": false,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": false,
+              "excerpt_allowed": true,
+              "derived_factual_observations_allowed": true,
+              "attribution_required": true,
+              "note": "Metadata/headlines/snippets and links only; full articles remain with the publisher."
+            },
+            "limitations": [
+              "entitlement and non-US coverage must be verified before relying on it"
+            ]
+          },
+          "claim_type": "analyst_interpretation",
+          "evidence_status": "event_reported",
+          "discovery_only": true,
+          "numeric_use_allowed": false
+        }
+      }
+    },
+    {
+      "case_id": "ADBE-GUIDANCE-RAISE-2026-03",
+      "split": "unseen_evaluation",
+      "category": "historical_superseded_reference",
+      "ticker": "ADBE",
+      "expected": {
+        "is_event": true,
+        "expected_event_kind": "guidance_issuance",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "contextual",
+        "expected_substantive": false,
+        "causal_claim_allowed": true
+      },
+      "duplicate_group": null,
+      "rationale": "March 2026 headline about a guidance raise. By the December 2026 as-of date this raise has been superseded by the weak FY27 outlook; retained as a historical/superseded reference, not a current material development.",
+      "provenance": {
+        "url": "https://news.google.com/rss/articles/CBMioAFBVV95cUxPUmpFSlZMcFNzNVBOSkhRelR2dURVUDZGOFp4cXRTbUJpOXg4VVhxRHJJbUlWaXJmRFlybFZCMTY2U1h2T2lyejJEd1FEYkVZd1laVURzaDQxcU51dGwza3NsN1NsaVRDNkhxUTZVa0Y0OU0yejdHVmRSQTA4bFh6cFpRNmZsZE9zOFM4NXRWU3dGelRibnF5SXpVYWNVUk44?oc=5",
+        "source_id": "google_news_rss"
+      },
+      "input_item": {
+        "item_id": "EVSRC_c284498c5b0e18c3ef33",
+        "source_id": "google_news_rss",
+        "source_family": "global_news_discovery",
+        "source_tier": "D",
+        "source_name": "Google News RSS",
+        "title": "Adobe’s AI growth takes center stage after guidance raise - TheStreet",
+        "url": "https://news.google.com/rss/articles/CBMioAFBVV95cUxPUmpFSlZMcFNzNVBOSkhRelR2dURVUDZGOFp4cXRTbUJpOXg4VVhxRHJJbUlWaXJmRFlybFZCMTY2U1h2T2lyejJEd1FEYkVZd1laVURzaDQxcU51dGwza3NsN1NsaVRDNkhxUTZVa0Y0OU0yejdHVmRSQTA4bFh6cFpRNmZsZE9zOFM4NXRWU3dGelRibnF5SXpVYWNVUk44?oc=5",
+        "canonical_url": "https://news.google.com/rss/articles/CBMioAFBVV95cUxPUmpFSlZMcFNzNVBOSkhRelR2dURVUDZGOFp4cXRTbUJpOXg4VVhxRHJJbUlWaXJmRFlybFZCMTY2U1h2T2lyejJEd1FEYkVZd1laVURzaDQxcU51dGwza3NsN1NsaVRDNkhxUTZVa0Y0OU0yejdHVmRSQTA4bFh6cFpRNmZsZE9zOFM4NXRWU3dGelRibnF5SXpVYWNVUk44?oc=5",
+        "publisher": "TheStreet",
+        "published_at": "2026-03-28T07:00:00Z",
+        "available_at": "2026-03-28T07:00:00Z",
+        "summary": "Adobe’s AI growth takes center stage after guidance raise &nbsp;&nbsp; TheStreet",
+        "text": "",
+        "accessible": false,
+        "language": null,
+        "jurisdiction": [
+          "global"
+        ],
+        "entities": [],
+        "document_id": null,
+        "discovery_only": true,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": false,
+          "excerpt_allowed": false,
+          "derived_factual_observations_allowed": false,
+          "attribution_required": true,
+          "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+        },
+        "metadata": {
+          "feed": "google_news_rss",
+          "publisher": "TheStreet",
+          "query": "Adobe AI competition guidance"
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "google_news_rss",
+            "source_tier": "D",
+            "base_tier": "D",
+            "authority": "discovery_or_aggregator_claim_requires_underlying_evidence",
+            "claim_type": "hypothesis",
+            "evidence_status": "event_reported",
+            "evidence_status_rank": 0,
+            "quantitative_use_allowed": false,
+            "material_quantitative_claim_rejected": false,
+            "recommended_use": "discovery_lead_only",
+            "reason": "discovery_feed_headline_requires_underlying_evidence",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": false,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": false,
+              "excerpt_allowed": false,
+              "derived_factual_observations_allowed": false,
+              "attribution_required": true,
+              "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+            },
+            "limitations": [
+              "unofficial and potentially unstable",
+              "headline/snippet never primary evidence"
+            ]
+          },
+          "claim_type": "hypothesis",
+          "evidence_status": "event_reported",
+          "discovery_only": true,
+          "numeric_use_allowed": false
+        }
+      }
+    },
+    {
+      "case_id": "DAL-JETFUEL-PBS-2026-03",
+      "split": "unseen_evaluation",
+      "category": "historical_commodity_observation",
+      "ticker": "DAL",
+      "expected": {
+        "is_event": false,
+        "expected_event_kind": "commodity_price_movement",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "contextual",
+        "expected_substantive": false,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": null,
+      "rationale": "March 2026 PBS headline that jet fuel prices and airfares are rising while bookings hold. A price observation reported months before the as-of date, with no established cause or Delta-specific effect in the item.",
+      "provenance": {
+        "url": "https://news.google.com/rss/articles/CBMixwFBVV95cUxOY1BQNmlheFMzWDJPaTJvUkhXcDQ2b1g5TXhFT09ZdU1La2c3ckYzSzVtblJpS0lrMmNESGg2V3d3em5rdzBTdnplRHc5ekdUVk05c3R0ZGp5OXlnUGNUT3gwRnVSU2RiRW8zeDhVenVTSl9sWWYyQ1RRM1dENk1oSTB6eVBBbXNIRktRZkpxNXNSQlpKX1VpUzVSRElyZzRWdE1fWDdqX2ljTFhHMzJCMzBESEtsa1ZpRXpDTTdxMkpNbUtCRmlB?oc=5",
+        "source_id": "google_news_rss"
+      },
+      "input_item": {
+        "item_id": "EVSRC_552935b7036afc8f68aa",
+        "source_id": "google_news_rss",
+        "source_family": "global_news_discovery",
+        "source_tier": "D",
+        "source_name": "Google News RSS",
+        "title": "Jet fuel prices and airfares are rising. U.S. airlines say travelers are still booking flights - PBS",
+        "url": "https://news.google.com/rss/articles/CBMixwFBVV95cUxOY1BQNmlheFMzWDJPaTJvUkhXcDQ2b1g5TXhFT09ZdU1La2c3ckYzSzVtblJpS0lrMmNESGg2V3d3em5rdzBTdnplRHc5ekdUVk05c3R0ZGp5OXlnUGNUT3gwRnVSU2RiRW8zeDhVenVTSl9sWWYyQ1RRM1dENk1oSTB6eVBBbXNIRktRZkpxNXNSQlpKX1VpUzVSRElyZzRWdE1fWDdqX2ljTFhHMzJCMzBESEtsa1ZpRXpDTTdxMkpNbUtCRmlB?oc=5",
+        "canonical_url": "https://news.google.com/rss/articles/CBMixwFBVV95cUxOY1BQNmlheFMzWDJPaTJvUkhXcDQ2b1g5TXhFT09ZdU1La2c3ckYzSzVtblJpS0lrMmNESGg2V3d3em5rdzBTdnplRHc5ekdUVk05c3R0ZGp5OXlnUGNUT3gwRnVSU2RiRW8zeDhVenVTSl9sWWYyQ1RRM1dENk1oSTB6eVBBbXNIRktRZkpxNXNSQlpKX1VpUzVSRElyZzRWdE1fWDdqX2ljTFhHMzJCMzBESEtsa1ZpRXpDTTdxMkpNbUtCRmlB?oc=5",
+        "publisher": "PBS",
+        "published_at": "2026-03-18T07:00:00Z",
+        "available_at": "2026-03-18T07:00:00Z",
+        "summary": "Jet fuel prices and airfares are rising. U.S. airlines say travelers are still booking flights &nbsp;&nbsp; PBS",
+        "text": "",
+        "accessible": false,
+        "language": null,
+        "jurisdiction": [
+          "global"
+        ],
+        "entities": [],
+        "document_id": null,
+        "discovery_only": true,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": false,
+          "excerpt_allowed": false,
+          "derived_factual_observations_allowed": false,
+          "attribution_required": true,
+          "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+        },
+        "metadata": {
+          "feed": "google_news_rss",
+          "publisher": "PBS",
+          "query": "Delta Air Lines fuel costs tariffs"
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "google_news_rss",
+            "source_tier": "D",
+            "base_tier": "D",
+            "authority": "discovery_or_aggregator_claim_requires_underlying_evidence",
+            "claim_type": "hypothesis",
+            "evidence_status": "event_reported",
+            "evidence_status_rank": 0,
+            "quantitative_use_allowed": false,
+            "material_quantitative_claim_rejected": false,
+            "recommended_use": "discovery_lead_only",
+            "reason": "discovery_feed_headline_requires_underlying_evidence",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": false,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": false,
+              "excerpt_allowed": false,
+              "derived_factual_observations_allowed": false,
+              "attribution_required": true,
+              "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+            },
+            "limitations": [
+              "unofficial and potentially unstable",
+              "headline/snippet never primary evidence"
+            ]
+          },
+          "claim_type": "hypothesis",
+          "evidence_status": "event_reported",
+          "discovery_only": true,
+          "numeric_use_allowed": false
+        }
+      }
+    },
+    {
+      "case_id": "DAL-CUBA-JETFUEL-CLAIM",
+      "split": "unseen_evaluation",
+      "category": "rumor_unverified_claim",
+      "ticker": "DAL",
+      "expected": {
+        "is_event": false,
+        "expected_event_kind": "unverified_claim",
+        "expected_material": false,
+        "material_uncertain": true,
+        "expected_relevance": "contextual",
+        "expected_substantive": false,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": null,
+      "rationale": "February 2026 discovery-only headline attributing jet-fuel shortages to Cuba isolation policy. An unverified causal claim in headline form; neither the mechanism nor any Delta effect is established by this item.",
+      "provenance": {
+        "url": "https://news.google.com/rss/articles/CBMilwFBVV95cUxPUGhMQ2diNHVVUDlFVXpBdGoxUXpNRXN3azl4Q2lEaVZMQm45UEZHSENsb3JuWnZZc2l1SnZYdS1uWGVDYUZQV21mMmdXSzBVSGxINkZWVk96cHdJbC10QU9vemtSb2Q3QUJHeHB3Zl9HdVQ3YVA2Snh0ZXFRSzdlSDBxcmlVdkZtLXlSVlRwaW9qeTlZMGRF?oc=5",
+        "source_id": "google_news_rss"
+      },
+      "input_item": {
+        "item_id": "EVSRC_b27070cf7b1978333608",
+        "source_id": "google_news_rss",
+        "source_family": "global_news_discovery",
+        "source_tier": "D",
+        "source_name": "Google News RSS",
+        "title": "Trump's isolation of Cuba dries up nation's jet fuel supplies, forcing airlines to adjust - CBS News",
+        "url": "https://news.google.com/rss/articles/CBMilwFBVV95cUxPUGhMQ2diNHVVUDlFVXpBdGoxUXpNRXN3azl4Q2lEaVZMQm45UEZHSENsb3JuWnZZc2l1SnZYdS1uWGVDYUZQV21mMmdXSzBVSGxINkZWVk96cHdJbC10QU9vemtSb2Q3QUJHeHB3Zl9HdVQ3YVA2Snh0ZXFRSzdlSDBxcmlVdkZtLXlSVlRwaW9qeTlZMGRF?oc=5",
+        "canonical_url": "https://news.google.com/rss/articles/CBMilwFBVV95cUxPUGhMQ2diNHVVUDlFVXpBdGoxUXpNRXN3azl4Q2lEaVZMQm45UEZHSENsb3JuWnZZc2l1SnZYdS1uWGVDYUZQV21mMmdXSzBVSGxINkZWVk96cHdJbC10QU9vemtSb2Q3QUJHeHB3Zl9HdVQ3YVA2Snh0ZXFRSzdlSDBxcmlVdkZtLXlSVlRwaW9qeTlZMGRF?oc=5",
+        "publisher": "CBS News",
+        "published_at": "2026-02-10T08:00:00Z",
+        "available_at": "2026-02-10T08:00:00Z",
+        "summary": "Trump's isolation of Cuba dries up nation's jet fuel supplies, forcing airlines to adjust &nbsp;&nbsp; CBS News",
+        "text": "",
+        "accessible": false,
+        "language": null,
+        "jurisdiction": [
+          "global"
+        ],
+        "entities": [],
+        "document_id": null,
+        "discovery_only": true,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": false,
+          "excerpt_allowed": false,
+          "derived_factual_observations_allowed": false,
+          "attribution_required": true,
+          "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+        },
+        "metadata": {
+          "feed": "google_news_rss",
+          "publisher": "CBS News",
+          "query": "Delta Air Lines fuel costs tariffs"
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "google_news_rss",
+            "source_tier": "D",
+            "base_tier": "D",
+            "authority": "discovery_or_aggregator_claim_requires_underlying_evidence",
+            "claim_type": "hypothesis",
+            "evidence_status": "event_reported",
+            "evidence_status_rank": 0,
+            "quantitative_use_allowed": false,
+            "material_quantitative_claim_rejected": false,
+            "recommended_use": "discovery_lead_only",
+            "reason": "discovery_feed_headline_requires_underlying_evidence",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": false,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": false,
+              "excerpt_allowed": false,
+              "derived_factual_observations_allowed": false,
+              "attribution_required": true,
+              "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+            },
+            "limitations": [
+              "unofficial and potentially unstable",
+              "headline/snippet never primary evidence"
+            ]
+          },
+          "claim_type": "hypothesis",
+          "evidence_status": "event_reported",
+          "discovery_only": true,
+          "numeric_use_allowed": false
+        }
+      }
+    },
+    {
+      "case_id": "ASML-MATCH-ALLEGATION",
+      "split": "unseen_evaluation",
+      "category": "speculation",
+      "ticker": "ASML",
+      "expected": {
+        "is_event": false,
+        "expected_event_kind": "speculation",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "contextual",
+        "expected_substantive": false,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": null,
+      "rationale": "Opinion/speculative piece ('EU rejects US rules, ASML China risk') about the MATCH Act. Speculation about regulatory conflict is not an established restriction or ASML event.",
+      "provenance": {
+        "url": "https://news.google.com/rss/articles/CBMikgFBVV95cUxQWXI4NkZHTTFoR1oxd0hEY3NvaTZLb2N6RXkzWEV0bGctZzkzZF9leU5yRmctV1pUc2RtZEtMLU0wVk9SZnJfVVpHNVdkVU01cmxlQlI3QmNpcEZ6TUp3bUpueFRRUkFMWHg2VEg3Wm9Id2I3TmJ1NnlnM1BvSTJTb2JLN0lvd1dmT054dTl4U1FBUQ?oc=5",
+        "source_id": "google_news_rss"
+      },
+      "input_item": {
+        "item_id": "EVSRC_df18cf9a76d2ceedd9a2",
+        "source_id": "google_news_rss",
+        "source_family": "global_news_discovery",
+        "source_tier": "D",
+        "source_name": "Google News RSS",
+        "title": "MATCH Act: EU Rejects US Rules, ASML China Risk - shattered.io",
+        "url": "https://news.google.com/rss/articles/CBMikgFBVV95cUxQWXI4NkZHTTFoR1oxd0hEY3NvaTZLb2N6RXkzWEV0bGctZzkzZF9leU5yRmctV1pUc2RtZEtMLU0wVk9SZnJfVVpHNVdkVU01cmxlQlI3QmNpcEZ6TUp3bUpueFRRUkFMWHg2VEg3Wm9Id2I3TmJ1NnlnM1BvSTJTb2JLN0lvd1dmT054dTl4U1FBUQ?oc=5",
+        "canonical_url": "https://news.google.com/rss/articles/CBMikgFBVV95cUxQWXI4NkZHTTFoR1oxd0hEY3NvaTZLb2N6RXkzWEV0bGctZzkzZF9leU5yRmctV1pUc2RtZEtMLU0wVk9SZnJfVVpHNVdkVU01cmxlQlI3QmNpcEZ6TUp3bUpueFRRUkFMWHg2VEg3Wm9Id2I3TmJ1NnlnM1BvSTJTb2JLN0lvd1dmT054dTl4U1FBUQ?oc=5",
+        "publisher": "shattered.io",
+        "published_at": "2026-12-22T08:00:00Z",
+        "available_at": "2026-12-22T08:00:00Z",
+        "summary": "MATCH Act: EU Rejects US Rules, ASML China Risk &nbsp;&nbsp; shattered.io",
+        "text": "",
+        "accessible": false,
+        "language": null,
+        "jurisdiction": [
+          "global"
+        ],
+        "entities": [],
+        "document_id": null,
+        "discovery_only": true,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": false,
+          "excerpt_allowed": false,
+          "derived_factual_observations_allowed": false,
+          "attribution_required": true,
+          "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+        },
+        "metadata": {
+          "feed": "google_news_rss",
+          "publisher": "shattered.io",
+          "query": "semiconductor export controls ASML"
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "google_news_rss",
+            "source_tier": "D",
+            "base_tier": "D",
+            "authority": "discovery_or_aggregator_claim_requires_underlying_evidence",
+            "claim_type": "hypothesis",
+            "evidence_status": "event_reported",
+            "evidence_status_rank": 0,
+            "quantitative_use_allowed": false,
+            "material_quantitative_claim_rejected": false,
+            "recommended_use": "discovery_lead_only",
+            "reason": "discovery_feed_headline_requires_underlying_evidence",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": false,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": false,
+              "excerpt_allowed": false,
+              "derived_factual_observations_allowed": false,
+              "attribution_required": true,
+              "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+            },
+            "limitations": [
+              "unofficial and potentially unstable",
+              "headline/snippet never primary evidence"
+            ]
+          },
+          "claim_type": "hypothesis",
+          "evidence_status": "event_reported",
+          "discovery_only": true,
+          "numeric_use_allowed": false
+        }
+      }
+    },
+    {
+      "case_id": "NFLX-EU-MERGER-GUIDELINES",
+      "split": "unseen_evaluation",
+      "category": "unrelated_regulation",
+      "ticker": "NFLX",
+      "expected": {
+        "is_event": true,
+        "expected_event_kind": "enacted_regulation",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "irrelevant",
+        "expected_substantive": false,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": null,
+      "rationale": "FT headline that the EU opens the door to bigger corporate mergers (new merger assessment guidelines). A genuine policy shift in itself, but no Netflix-specific applicability or transaction is identified.",
+      "provenance": {
+        "url": "https://news.google.com/rss/articles/CBMihAFBVV95cUxQSDI0TFVWY1dPUzBtVmF0dXRmanItOXJjOXhaR04zNk5BUWpxaGhjbTlpT1BXcWpkRFNGR0YzLVdmSWFCZm5VeVUxQWEzQU4xcFViangwZlNkT1ZENmpwcE9RTHZBSWoxaUxHWHVVVEdZWVFWTmRKV1NmQVdDaXJGWkRqaXU?oc=5",
+        "source_id": "google_news_rss"
+      },
+      "input_item": {
+        "item_id": "EVSRC_1416d8de6b048e07b14c",
+        "source_id": "google_news_rss",
+        "source_family": "global_news_discovery",
+        "source_tier": "D",
+        "source_name": "Google News RSS",
+        "title": "EU opens door to bigger corporate mergers - Financial Times",
+        "url": "https://news.google.com/rss/articles/CBMihAFBVV95cUxQSDI0TFVWY1dPUzBtVmF0dXRmanItOXJjOXhaR04zNk5BUWpxaGhjbTlpT1BXcWpkRFNGR0YzLVdmSWFCZm5VeVUxQWEzQU4xcFViangwZlNkT1ZENmpwcE9RTHZBSWoxaUxHWHVVVEdZWVFWTmRKV1NmQVdDaXJGWkRqaXU?oc=5",
+        "canonical_url": "https://news.google.com/rss/articles/CBMihAFBVV95cUxQSDI0TFVWY1dPUzBtVmF0dXRmanItOXJjOXhaR04zNk5BUWpxaGhjbTlpT1BXcWpkRFNGR0YzLVdmSWFCZm5VeVUxQWEzQU4xcFViangwZlNkT1ZENmpwcE9RTHZBSWoxaUxHWHVVVEdZWVFWTmRKV1NmQVdDaXJGWkRqaXU?oc=5",
+        "publisher": "Financial Times",
+        "published_at": "2026-09-07T07:00:00Z",
+        "available_at": "2026-09-07T07:00:00Z",
+        "summary": "EU opens door to bigger corporate mergers &nbsp;&nbsp; Financial Times",
+        "text": "",
+        "accessible": false,
+        "language": null,
+        "jurisdiction": [
+          "global"
+        ],
+        "entities": [],
+        "document_id": null,
+        "discovery_only": true,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": false,
+          "excerpt_allowed": false,
+          "derived_factual_observations_allowed": false,
+          "attribution_required": true,
+          "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+        },
+        "metadata": {
+          "feed": "google_news_rss",
+          "publisher": "Financial Times",
+          "query": "Netflix competition regulation guidance"
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "google_news_rss",
+            "source_tier": "D",
+            "base_tier": "D",
+            "authority": "discovery_or_aggregator_claim_requires_underlying_evidence",
+            "claim_type": "hypothesis",
+            "evidence_status": "event_reported",
+            "evidence_status_rank": 0,
+            "quantitative_use_allowed": false,
+            "material_quantitative_claim_rejected": false,
+            "recommended_use": "discovery_lead_only",
+            "reason": "discovery_feed_headline_requires_underlying_evidence",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": false,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": false,
+              "excerpt_allowed": false,
+              "derived_factual_observations_allowed": false,
+              "attribution_required": true,
+              "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+            },
+            "limitations": [
+              "unofficial and potentially unstable",
+              "headline/snippet never primary evidence"
+            ]
+          },
+          "claim_type": "hypothesis",
+          "evidence_status": "event_reported",
+          "discovery_only": true,
+          "numeric_use_allowed": false
+        }
+      }
+    },
+    {
+      "case_id": "DAL-BERKSHIRE-STAKE",
+      "split": "unseen_evaluation",
+      "category": "market_commentary_background",
+      "ticker": "DAL",
+      "expected": {
+        "is_event": false,
+        "expected_event_kind": "market_commentary",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "contextual",
+        "expected_substantive": false,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": null,
+      "rationale": "Report that Berkshire Hathaway bought 3.8m more Delta shares, taking its stake above 10%. An ownership report, not a Delta operating/financial development.",
+      "provenance": {
+        "url": "https://finnhub.io/api/news?id=798e1348f1bbefb3d44afefc688edee93a7df28e82ca2ed2b9ff61a05611f028",
+        "source_id": "finnhub"
+      },
+      "input_item": {
+        "item_id": "EVSRC_4502bf920bda7266dc76",
+        "source_id": "finnhub",
+        "source_family": "financial_news_provider",
+        "source_tier": "C",
+        "source_name": "Finnhub company/market news",
+        "title": "Berkshire Hathaway’s Delta Air Lines Stake Now Tops 10%",
+        "url": "https://finnhub.io/api/news?id=798e1348f1bbefb3d44afefc688edee93a7df28e82ca2ed2b9ff61a05611f028",
+        "canonical_url": "https://finnhub.io/api/news?id=798e1348f1bbefb3d44afefc688edee93a7df28e82ca2ed2b9ff61a05611f028",
+        "publisher": "Yahoo",
+        "published_at": "2026-12-20T15:29:00Z",
+        "available_at": "2026-12-20T15:29:00Z",
+        "summary": "The company said it bought 3.8 million more shares of the carrier last week.",
+        "text": "",
+        "accessible": false,
+        "language": null,
+        "jurisdiction": [
+          "US",
+          "global_partial"
+        ],
+        "entities": [],
+        "document_id": null,
+        "discovery_only": false,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": false,
+          "excerpt_allowed": true,
+          "derived_factual_observations_allowed": true,
+          "attribution_required": true,
+          "note": "Metadata/headlines/snippets and links only; full articles remain with the publisher."
+        },
+        "metadata": {
+          "id": 144770278,
+          "source": "Yahoo",
+          "related": "DAL",
+          "category": "company"
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "finnhub",
+            "source_tier": "D",
+            "base_tier": "C",
+            "authority": "discovery_or_aggregator_claim_requires_underlying_evidence",
+            "claim_type": "analyst_interpretation",
+            "evidence_status": "event_reported",
+            "evidence_status_rank": 0,
+            "quantitative_use_allowed": false,
+            "material_quantitative_claim_rejected": true,
+            "recommended_use": "discovery_lead_only",
+            "reason": "no_accessible_underlying_document",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": true,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": false,
+              "excerpt_allowed": true,
+              "derived_factual_observations_allowed": true,
+              "attribution_required": true,
+              "note": "Metadata/headlines/snippets and links only; full articles remain with the publisher."
+            },
+            "limitations": [
+              "entitlement and non-US coverage must be verified before relying on it"
+            ]
+          },
+          "claim_type": "analyst_interpretation",
+          "evidence_status": "event_reported",
+          "discovery_only": true,
+          "numeric_use_allowed": false
+        }
+      }
+    },
+    {
+      "case_id": "ADBE-KEYBANC-UPGRADE",
+      "split": "unseen_evaluation",
+      "category": "analyst_commentary",
+      "ticker": "ADBE",
+      "expected": {
+        "is_event": false,
+        "expected_event_kind": "market_commentary",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "contextual",
+        "expected_substantive": false,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": null,
+      "rationale": "Keybanc analyst upgrade from Underweight to Sector Weight. Sell-side opinion is not a company economic event.",
+      "provenance": {
+        "url": "https://finnhub.io/api/news?id=24da5f45e2241a2ed0ff4f9e70f7223d083e6c52f7c2fb44e74976a3c2700dff",
+        "source_id": "finnhub"
+      },
+      "input_item": {
+        "item_id": "EVSRC_c3575c7a643d54e28f78",
+        "source_id": "finnhub",
+        "source_family": "financial_news_provider",
+        "source_tier": "C",
+        "source_name": "Finnhub company/market news",
+        "title": "Keybanc Upgrades Adobe to Sector Weight",
+        "url": "https://finnhub.io/api/news?id=24da5f45e2241a2ed0ff4f9e70f7223d083e6c52f7c2fb44e74976a3c2700dff",
+        "canonical_url": "https://finnhub.io/api/news?id=24da5f45e2241a2ed0ff4f9e70f7223d083e6c52f7c2fb44e74976a3c2700dff",
+        "publisher": "Benzinga",
+        "published_at": "2026-12-16T04:46:25Z",
+        "available_at": "2026-12-16T04:46:25Z",
+        "summary": "Keybanc  analyst Jackson Ader   upgrades Adobe (NASDAQ:ADBE) from Underweight to Sector Weight.",
+        "text": "",
+        "accessible": false,
+        "language": null,
+        "jurisdiction": [
+          "US",
+          "global_partial"
+        ],
+        "entities": [],
+        "document_id": null,
+        "discovery_only": false,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": false,
+          "excerpt_allowed": true,
+          "derived_factual_observations_allowed": true,
+          "attribution_required": true,
+          "note": "Metadata/headlines/snippets and links only; full articles remain with the publisher."
+        },
+        "metadata": {
+          "id": 144640068,
+          "source": "Benzinga",
+          "related": "ADBE",
+          "category": "company"
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "finnhub",
+            "source_tier": "D",
+            "base_tier": "C",
+            "authority": "discovery_or_aggregator_claim_requires_underlying_evidence",
+            "claim_type": "analyst_interpretation",
+            "evidence_status": "event_reported",
+            "evidence_status_rank": 0,
+            "quantitative_use_allowed": false,
+            "material_quantitative_claim_rejected": false,
+            "recommended_use": "discovery_lead_only",
+            "reason": "no_accessible_underlying_document",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": false,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": false,
+              "excerpt_allowed": true,
+              "derived_factual_observations_allowed": true,
+              "attribution_required": true,
+              "note": "Metadata/headlines/snippets and links only; full articles remain with the publisher."
+            },
+            "limitations": [
+              "entitlement and non-US coverage must be verified before relying on it"
+            ]
+          },
+          "claim_type": "analyst_interpretation",
+          "evidence_status": "event_reported",
+          "discovery_only": true,
+          "numeric_use_allowed": false
+        }
+      }
+    },
+    {
+      "case_id": "ASML-EXPANSION-STATEMENT",
+      "split": "unseen_evaluation",
+      "category": "corporate_statement_reported",
+      "ticker": "ASML",
+      "expected": {
+        "is_event": true,
+        "expected_event_kind": "corporate_announcement",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "contextual",
+        "expected_substantive": false,
+        "causal_claim_allowed": true
+      },
+      "duplicate_group": null,
+      "rationale": "Reuters headline that ASML will continue expansion plans despite the new US bill. A genuine reported company statement, but a no-change/continuation statement with no quantified effect shown.",
+      "provenance": {
+        "url": "https://news.google.com/rss/articles/CBMinwFBVV95cUxOVDRHYTlNLVJGX25CZkZ4V09JLWNCNVg0ZkZ1cUM1b0xhZ2ZlamZpM25KbWpkcjA2T3RQQ0FyVEVvQmFvd3BITmlHQk5CcVd1eFlobjg0ejNaV0JBZjVCdU5UbEFaN2hObE43MmNrbUtWSmxSTmpRbWs0d1hlRk1rcjdhSzFwbENHRk9aNHlJclhZSlJ1WEhGeE5WX29kMGs?oc=5",
+        "source_id": "google_news_rss"
+      },
+      "input_item": {
+        "item_id": "EVSRC_44c12f536d3e79879833",
+        "source_id": "google_news_rss",
+        "source_family": "global_news_discovery",
+        "source_tier": "D",
+        "source_name": "Google News RSS",
+        "title": "ASML to continue expansion plans despite new US bill on China sales - Reuters",
+        "url": "https://news.google.com/rss/articles/CBMinwFBVV95cUxOVDRHYTlNLVJGX25CZkZ4V09JLWNCNVg0ZkZ1cUM1b0xhZ2ZlamZpM25KbWpkcjA2T3RQQ0FyVEVvQmFvd3BITmlHQk5CcVd1eFlobjg0ejNaV0JBZjVCdU5UbEFaN2hObE43MmNrbUtWSmxSTmpRbWs0d1hlRk1rcjdhSzFwbENHRk9aNHlJclhZSlJ1WEhGeE5WX29kMGs?oc=5",
+        "canonical_url": "https://news.google.com/rss/articles/CBMinwFBVV95cUxOVDRHYTlNLVJGX25CZkZ4V09JLWNCNVg0ZkZ1cUM1b0xhZ2ZlamZpM25KbWpkcjA2T3RQQ0FyVEVvQmFvd3BITmlHQk5CcVd1eFlobjg0ejNaV0JBZjVCdU5UbEFaN2hObE43MmNrbUtWSmxSTmpRbWs0d1hlRk1rcjdhSzFwbENHRk9aNHlJclhZSlJ1WEhGeE5WX29kMGs?oc=5",
+        "publisher": "Reuters",
+        "published_at": "2026-12-22T07:28:22Z",
+        "available_at": "2026-12-22T07:28:22Z",
+        "summary": "ASML to continue expansion plans despite new US bill on China sales &nbsp;&nbsp; Reuters",
+        "text": "",
+        "accessible": false,
+        "language": null,
+        "jurisdiction": [
+          "global"
+        ],
+        "entities": [],
+        "document_id": null,
+        "discovery_only": true,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": false,
+          "excerpt_allowed": false,
+          "derived_factual_observations_allowed": false,
+          "attribution_required": true,
+          "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+        },
+        "metadata": {
+          "feed": "google_news_rss",
+          "publisher": "Reuters",
+          "query": "semiconductor export controls ASML"
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "google_news_rss",
+            "source_tier": "D",
+            "base_tier": "D",
+            "authority": "discovery_or_aggregator_claim_requires_underlying_evidence",
+            "claim_type": "hypothesis",
+            "evidence_status": "event_reported",
+            "evidence_status_rank": 0,
+            "quantitative_use_allowed": false,
+            "material_quantitative_claim_rejected": false,
+            "recommended_use": "discovery_lead_only",
+            "reason": "discovery_feed_headline_requires_underlying_evidence",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": false,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": false,
+              "excerpt_allowed": false,
+              "derived_factual_observations_allowed": false,
+              "attribution_required": true,
+              "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+            },
+            "limitations": [
+              "unofficial and potentially unstable",
+              "headline/snippet never primary evidence"
+            ]
+          },
+          "claim_type": "hypothesis",
+          "evidence_status": "event_reported",
+          "discovery_only": true,
+          "numeric_use_allowed": false
+        }
+      }
+    },
+    {
+      "case_id": "BRENT-FRED-DAL",
+      "split": "unseen_evaluation",
+      "category": "commodity_observation_without_causal_evidence",
+      "ticker": "DAL",
+      "expected": {
+        "is_event": false,
+        "expected_event_kind": "commodity_price_movement",
+        "expected_material": false,
+        "material_uncertain": false,
+        "expected_relevance": "contextual",
+        "expected_substantive": true,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": null,
+      "rationale": "Second FRED Brent series pull (60 daily observations). Still only a price series with no causal attribution; contextual for an airline fuel-cost dependency but not an event.",
+      "provenance": {
+        "url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DCOILBRENTEU&limit=60&sort_order=desc&observation_end=2026-12-25",
+        "source_id": "fred"
+      },
+      "input_item": {
+        "item_id": "BRENT-FRED-DAL-item",
+        "source_id": "fred",
+        "title": "Brent crude spot price observation (FRED DCOILBRENTEU): 93.05 on 2026-12-22",
+        "url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DCOILBRENTEU&limit=60&sort_order=desc&observation_end=2026-12-25",
+        "publisher": "FRED (Federal Reserve Economic Data)",
+        "published_at": "2026-12-22",
+        "summary": "DCOILBRENTEU daily observations, latest: 2026-12-16=85.39; 2026-12-17=92.59; 2026-12-18=90.39; 2026-12-21=92.01; 2026-12-22=93.05",
+        "text": "FRED series DCOILBRENTEU (Brent spot, USD/barrel). Latest observations: 2026-12-16=85.39; 2026-12-17=92.59; 2026-12-18=90.39; 2026-12-21=92.01; 2026-12-22=93.05. No causal attribution is contained in the series data.",
+        "accessible": true,
+        "discovery_only": false,
+        "entities": [],
+        "cache_file": ".cache/invest/events/ad58848eb4282e29b321f8c868ff02cf6d08e0eedba2bbc16781a0efabf8e456.body",
+        "cache_sha256": "d4375c8b7df8c8182b76f6b528b08d7f983854375a51ae84726596f70a16b848"
+      }
+    },
+    {
+      "case_id": "ADBE-CEO-AI-HEADWIND",
+      "split": "unseen_evaluation",
+      "category": "executive_commentary",
+      "ticker": "ADBE",
+      "expected": {
+        "is_event": false,
+        "expected_event_kind": "market_commentary",
+        "expected_material": false,
+        "material_uncertain": true,
+        "expected_relevance": "contextual",
+        "expected_substantive": false,
+        "causal_claim_allowed": false
+      },
+      "duplicate_group": null,
+      "rationale": "Discovery-only headline that Adobe's new CEO called AI a headwind for parts of the business. Executive commentary reported without supporting figures in the item; any business effect is unestablished here.",
+      "provenance": {
+        "url": "https://news.google.com/rss/articles/CBMirAFBVV95cUxNbkVWR1pLMzdUejhId184V0xQdUo4WDlkXzJhZWNrMi1nY3pvbTNFWlBXcmtSbjdrNVdMMExDV2hNNFBUaXlOY0lNdzdvTVhpQUxNcktyYzRKVTlEZUVGdVo0QVcwRUhtMXBZOFZIOGp3UTBmMWtaSS1wV3Ryb01SZFpsbjVxTmJCdDB5WXpHMEhiTGIxYVZ1cGRiWldRR3FRTk9rSXYzN210S2lW?oc=5",
+        "source_id": "google_news_rss"
+      },
+      "input_item": {
+        "item_id": "EVSRC_21790714e81e253819c7",
+        "source_id": "google_news_rss",
+        "source_family": "global_news_discovery",
+        "source_tier": "D",
+        "source_name": "Google News RSS",
+        "title": "Adobe Stock Keeps Falling as Its New CEO Admits \"AI Is a Headwind\" - 24/7 Wall St.",
+        "url": "https://news.google.com/rss/articles/CBMirAFBVV95cUxNbkVWR1pLMzdUejhId184V0xQdUo4WDlkXzJhZWNrMi1nY3pvbTNFWlBXcmtSbjdrNVdMMExDV2hNNFBUaXlOY0lNdzdvTVhpQUxNcktyYzRKVTlEZUVGdVo0QVcwRUhtMXBZOFZIOGp3UTBmMWtaSS1wV3Ryb01SZFpsbjVxTmJCdDB5WXpHMEhiTGIxYVZ1cGRiWldRR3FRTk9rSXYzN210S2lW?oc=5",
+        "canonical_url": "https://news.google.com/rss/articles/CBMirAFBVV95cUxNbkVWR1pLMzdUejhId184V0xQdUo4WDlkXzJhZWNrMi1nY3pvbTNFWlBXcmtSbjdrNVdMMExDV2hNNFBUaXlOY0lNdzdvTVhpQUxNcktyYzRKVTlEZUVGdVo0QVcwRUhtMXBZOFZIOGp3UTBmMWtaSS1wV3Ryb01SZFpsbjVxTmJCdDB5WXpHMEhiTGIxYVZ1cGRiWldRR3FRTk9rSXYzN210S2lW?oc=5",
+        "publisher": "24/7 Wall St.",
+        "published_at": "2026-12-10T08:00:00Z",
+        "available_at": "2026-12-10T08:00:00Z",
+        "summary": "Adobe Stock Keeps Falling as Its New CEO Admits \"AI Is a Headwind\" &nbsp;&nbsp; 24/7 Wall St.",
+        "text": "",
+        "accessible": false,
+        "language": null,
+        "jurisdiction": [
+          "global"
+        ],
+        "entities": [],
+        "document_id": null,
+        "discovery_only": true,
+        "rights": {
+          "personal_research": true,
+          "commercial_redistribution": false,
+          "full_text_storage": false,
+          "excerpt_allowed": false,
+          "derived_factual_observations_allowed": false,
+          "attribution_required": true,
+          "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+        },
+        "metadata": {
+          "feed": "google_news_rss",
+          "publisher": "24/7 Wall St.",
+          "query": "Adobe AI competition guidance"
+        },
+        "quality": {
+          "source_quality": {
+            "source_id": "google_news_rss",
+            "source_tier": "D",
+            "base_tier": "D",
+            "authority": "discovery_or_aggregator_claim_requires_underlying_evidence",
+            "claim_type": "hypothesis",
+            "evidence_status": "event_reported",
+            "evidence_status_rank": 0,
+            "quantitative_use_allowed": false,
+            "material_quantitative_claim_rejected": false,
+            "recommended_use": "discovery_lead_only",
+            "reason": "discovery_feed_headline_requires_underlying_evidence",
+            "independent_corroborating_sources": 0,
+            "conflicting_sources": 0,
+            "traced_source_locator": true,
+            "facts_need_corroboration": false,
+            "rights": {
+              "personal_research": true,
+              "commercial_redistribution": false,
+              "full_text_storage": false,
+              "excerpt_allowed": false,
+              "derived_factual_observations_allowed": false,
+              "attribution_required": true,
+              "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+            },
+            "limitations": [
+              "unofficial and potentially unstable",
+              "headline/snippet never primary evidence"
+            ]
+          },
+          "claim_type": "hypothesis",
+          "evidence_status": "event_reported",
+          "discovery_only": true,
+          "numeric_use_allowed": false
+        }
+      }
+    }
+  ],
+  "label_sha256": "49c776c89294a6c31a256dd36beeec880566d5e407853c90bb19c83aa1ef4808",
+  "input_correction": {
+    "corrected_at": "2026-12-26T18:53:01Z",
+    "reason": "The initial benchmark builder set entities=[subject ticker] on all cached primary-document items, including regulations and data pages that never name the subject company. Production acquisition adapters do not inject subject tickers into entity metadata; removing the synthetic tag avoids falsely signalling direct company mentions. Only input_item metadata changed; all frozen labels, expected fields, rationales, categories, provenance, splits and duplicate groups are unchanged.",
+    "cases_changed": [
+      "REG-ADBE-8K-SHELL",
+      "REG-ASML-6K-COVER",
+      "REG-DAL-8K-SHELL",
+      "REG-NFLX-8K-SHELL",
+      "REG-BRENT-FRED-XOM",
+      "ADBE-Q4FY26-EXHIBIT",
+      "DAL-NOTES-500M",
+      "FR25447-HELIUM-CONTROLS-ASML",
+      "FR25027-SYRIA-EASING-ASML",
+      "EIA-STEO-SUPPLY-XOM",
+      "RHEINMETALL-155MM-ORDER",
+      "LEONARDO-MINEHUNTER-ADDENDUM",
+      "EC-61M-COMMON-PROCUREMENT",
+      "BRENT-FRED-DAL"
+    ],
+    "labels_unchanged_sha256": "0760b6c79c3ded3385391f3c58ce30bf7ab23911fa4ed11ba41d26805a0afb97"
+  }
+}
