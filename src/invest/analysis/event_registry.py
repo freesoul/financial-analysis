@@ -18,6 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from .event_sources import assess_claim, get_source, sourced_locator
+from .event_understanding import NON_EVENT_KINDS, assess_substantive_evidence, classify_event_kind, strip_document_boilerplate
 
 LIFECYCLE_STATUSES = (
     "rumored",
@@ -66,6 +67,7 @@ EVENT_CATEGORIES = (
     "mergers_acquisitions",
     "divestiture",
     "exceptional_payment",
+    "reported_financial_result",
     "earnings_revision",
     "guidance_change",
     "management_change",
@@ -73,6 +75,12 @@ EVENT_CATEGORIES = (
     "debt_refinancing",
     "credit_rating_change",
     "customer_supplier_development",
+    "document_publication",
+    "economic_observation",
+    "commodity_price_movement",
+    "market_commentary",
+    "speculation",
+    "unverified_claim",
     "unclassified",
 )
 
@@ -96,18 +104,18 @@ CATEGORY_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("infrastructure_investment", ("infrastructure", "grid", "highway", "airport expansion", "data center", "power plant")),
     ("competition_ruling", ("antitrust", "competition authority", "merger review", "blocked merger", "abuse of dominance", "cartel")),
     ("litigation", ("lawsuit", "litigation", "class action", "settlement", "court ruling", "verdict", "sued", "complaint filed")),
-    ("regulatory_change", ("regulation", "regulatory", "rule", "directive", "compliance requirement", "licensing requirement", "supervisory")),
+    ("regulatory_change", ("regulation", "regulatory", "final rule", "proposed rule", "new rule", "rulemaking", "directive", "compliance requirement", "licensing requirement", "supervisory")),
     ("fiscal_policy", ("fiscal", "budget", "tax reform", "government spending", "stimulus")),
     ("divestiture", ("divest", "spin-off", "spin off", "sale of unit", "sell its")),
     ("mergers_acquisitions", ("acquisition", "merger", "acquire", "takeover", "stake acquisition", "merger agreement")),
-    ("major_contract", ("contract", "order", "award", "agreement", "supply deal")),
+    ("debt_refinancing", ("refinanc", "bond issuance", "notes due", "notes offering", "senior notes", "debt offering", "credit facility", "loan agreement")),
+    ("major_contract", ("contract", "order", "award", "agreement", "supply deal", "broadcast rights", "broadcasting rights", "streaming rights", "media rights", "sports rights")),
     ("contract_loss", ("contract loss", "order cancellation", "cancelled order", "contract terminated", "lost contract")),
     ("exceptional_payment", ("impairment", "restructuring charge", "settlement payment", "write-off", "write down", "write-down")),
     ("earnings_revision", ("earnings revision", "raises outlook", "cuts outlook", "profit warning", "earnings estimate")),
     ("guidance_change", ("guidance", "outlook", "profit warning", "raises outlook", "cuts outlook", "expects full-year", "earnings estimate")),
     ("management_change", ("chief executive", "ceo", "cfo", "resign", "stepping down", "appointed", "departure")),
     ("accounting_control_disclosure", ("material weakness", "restatement", "internal control", "auditor", "accounting error")),
-    ("debt_refinancing", ("refinanc", "bond issuance", "debt offering", "credit facility", "loan agreement")),
     ("credit_rating_change", ("credit rating", "downgrade", "upgrade", "rating outlook")),
     ("customer_supplier_development", ("customer", "supplier", "key supplier", "major customer")),
     ("product_launch", ("launch", "unveils", "launches", "introduces new")),
@@ -211,7 +219,19 @@ _RESOURCE_CONFIG = {
     "persistent_geopolitical_conditions": "persistent_geopolitical_conditions",
 }
 
-_ECONOMIC_FIELDS = ("lifecycle_status", "effective_date", "expiration_date", "covered_products", "products", "parameters", "jurisdictions", "jurisdiction", "economic_mechanism", "event_category")
+_ECONOMIC_FIELDS = (
+    "lifecycle_status",
+    "effective_date",
+    "expiration_date",
+    "covered_products",
+    "products",
+    "parameters",
+    "jurisdictions",
+    "jurisdiction",
+    "economic_mechanism",
+    "event_category",
+    "event_kind",
+)
 
 
 def _sha(value: object) -> str:
@@ -283,7 +303,7 @@ def _keyword_present(text: str, keyword: str) -> bool:
     cleaned = keyword.strip().lower()
     if not cleaned:
         return False
-    pattern = r"(?<![a-z0-9])" + re.escape(cleaned).replace(r"\ ", r"[\s\-]+") + r"(?![a-z0-9])"
+    pattern = r"(?<![a-z0-9])" + re.escape(cleaned).replace(r"\ ", r"[\s\-]+") + r"(?:s|es)?(?![a-z0-9])"
     return re.search(pattern, text) is not None
 
 
@@ -293,7 +313,10 @@ def classify_event_category(*, title: str = "", text: str = "", explicit: str | 
         cleaned = re.sub(r"[^a-z0-9_]+", "_", str(explicit).strip().lower()).strip("_")
         if cleaned and re.fullmatch(r"[a-z][a-z0-9_]{1,60}", cleaned):
             return cleaned
-    combined = f"{title} {text}".lower()
+    # Keyword classification must not match phrases inside filing cover pages or navigation
+    # boilerplate (for example "PURSUANT TO RULE 13a-16" on a Form 6-K cover page).
+    cleaned_text = strip_document_boilerplate(text)["clean_text"]
+    combined = f"{title} {cleaned_text}".lower()
     for category, keywords in CATEGORY_RULES:
         if any(_keyword_present(combined, keyword) for keyword in keywords):
             return category
@@ -306,7 +329,8 @@ def infer_lifecycle_status(*, title: str = "", text: str = "", explicit: str | N
         cleaned = str(explicit).strip().lower()
         if cleaned in LIFECYCLE_STATUSES:
             return cleaned
-    combined = f"{title} {text}".lower()
+    cleaned_text = strip_document_boilerplate(text)["clean_text"]
+    combined = f"{title} {cleaned_text}".lower()
     for status, keywords in _LIFECYCLE_RULES:
         if any(_keyword_present(combined, keyword) for keyword in keywords):
             return status
@@ -442,11 +466,62 @@ def normalise_claim(item: dict, *, as_of: str | None = None, discovered_at: str 
             excluded_reason = "available_after_as_of_cutoff"
     title = str(item.get("title") or "").strip()
     combined_text = f"{title} {item.get('summary') or ''} {item.get('text') or ''}"
+    # Structured understanding is attached to the claim so verification, relevance, materiality,
+    # duration and valuation never re-derive document type from raw keyword presence.
+    substance = assess_substantive_evidence(
+        {
+            "title": title,
+            "summary": item.get("summary") or "",
+            "text": item.get("text") or "",
+            "source_id": source_id,
+            "source_family": descriptor["family"],
+            "accessible": bool(item.get("accessible")),
+            "discovery_only": bool(item.get("discovery_only") or descriptor["rights_class"] == "discovery_only"),
+            "claim_type": claim_quality["claim_type"],
+            "metadata": item.get("metadata") if isinstance(item.get("metadata"), dict) else {},
+            "published_at": _iso(published),
+        }
+    )
+    event_kind = classify_event_kind(
+        {
+            "title": title,
+            "summary": item.get("summary") or "",
+            "text": item.get("text") or "",
+            "source_id": source_id,
+            "source_family": descriptor["family"],
+            "accessible": bool(item.get("accessible")),
+            "discovery_only": bool(item.get("discovery_only") or descriptor["rights_class"] == "discovery_only"),
+            "claim_type": claim_quality["claim_type"],
+            "metadata": item.get("metadata") if isinstance(item.get("metadata"), dict) else {},
+            "published_at": _iso(published),
+        },
+        as_of=as_of or _iso(published) or _iso(available) or _iso(discovered),
+        substance=substance,
+    )
     category = classify_event_category(title=title, text=combined_text, explicit=item.get("event_category") or item.get("category"))
+    if event_kind in NON_EVENT_KINDS:
+        category = event_kind
+    elif event_kind == "reported_financial_result":
+        category = "reported_financial_result"
     lifecycle = infer_lifecycle_status(title=title, text=combined_text, explicit=item.get("lifecycle_status"))
     if descriptor["family"] == "global_news_discovery" and lifecycle in {"enacted", "effective", "formally_adopted"}:
         lifecycle = "announced"
     if lifecycle in {"enacted", "effective", "formally_adopted"} and not item.get("lifecycle_verified") and not item.get("accessible"):
+        lifecycle = "announced"
+    if event_kind == "regulatory_proposal" and not item.get("lifecycle_status"):
+        lifecycle = "proposed"
+    if event_kind in {"document_publication", "economic_observation", "commodity_price_movement", "market_commentary", "speculation", "unverified_claim"} and lifecycle in {
+        "enacted",
+        "effective",
+        "formally_adopted",
+    }:
+        lifecycle = "announced"
+    if (
+        not substance.get("substantive")
+        and event_kind not in {"regulatory_proposal", "guidance_revision", "reported_financial_result"}
+        and lifecycle in {"effective", "enacted"}
+        and not item.get("lifecycle_verified")
+    ):
         lifecycle = "announced"
     params = _extract_parameters(item)
     metadata = item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
@@ -482,8 +557,22 @@ def normalise_claim(item: dict, *, as_of: str | None = None, discovered_at: str 
         "claim_type": claim_quality["claim_type"],
         "evidence_status": claim_quality["evidence_status"],
         "event_category": category,
+        "event_kind": event_kind,
         "event_family": classify_event_family(category, combined_text),
         "lifecycle_status": lifecycle,
+        "substantive": bool(substance.get("substantive")),
+        "supports_event_claim": bool(substance.get("supports_event_claim")),
+        "evidence_class": substance.get("evidence_class"),
+        "evidence_status_class": substance.get("evidence_status_class"),
+        "structured_event": substance.get("structured_event"),
+        "substance": {
+            "substantive_chars": substance.get("substantive_chars"),
+            "boilerplate_detected": substance.get("boilerplate_detected"),
+            "boilerplate_ratio": substance.get("boilerplate_ratio"),
+            "supports_event_claim": substance.get("supports_event_claim"),
+            "supports_publication_only": substance.get("supports_publication_only"),
+            "specific_claim_detected": substance.get("specific_claim_detected"),
+        },
         "entities": _entities_of(item),
         "jurisdictions": _jurisdictions_of(item),
         "products": _products_of(item),
@@ -728,7 +817,8 @@ def _merge_claim_into_event(event: dict, claim: dict, relationship: dict, *, dis
     facts = {
         "title": claim.get("title") if relationship["relationship"] not in _NON_VERSION_RELATIONSHIPS else previous.get("title") or claim.get("title"),
         "summary": claim.get("summary") if relationship["relationship"] not in _NON_VERSION_RELATIONSHIPS else previous.get("summary") or claim.get("summary"),
-        "event_category": previous.get("event_category") or claim.get("event_category"),
+        "event_category": claim.get("event_category") if relationship["relationship"] not in _NON_VERSION_RELATIONSHIPS else (previous.get("event_category") or claim.get("event_category")),
+        "event_kind": claim.get("event_kind") or previous.get("event_kind"),
         "event_family": previous.get("event_family") or claim.get("event_family"),
         "entities": sorted(set(previous.get("entities") or []) | set(claim.get("entities") or [])),
         "jurisdictions": sorted(set(previous.get("jurisdictions") or []) | set(claim.get("jurisdictions") or [])),
@@ -811,6 +901,7 @@ def _new_event(claim: dict, *, discovered_at: str, event_id: str | None = None) 
         "title": claim.get("title"),
         "summary": claim.get("summary") or claim.get("title"),
         "event_category": claim.get("event_category"),
+        "event_kind": claim.get("event_kind"),
         "event_family": claim.get("event_family"),
         "entities": claim.get("entities") or [],
         "jurisdictions": claim.get("jurisdictions") or [],

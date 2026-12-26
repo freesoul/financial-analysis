@@ -387,14 +387,14 @@ def _value_company_with_refusal(
         return refusal
 
 
-def _analysis_status(
+def _analysis_status(  # pylint: disable=unused-argument
     *,
     price_available: bool,
     valuation_refused: bool,
     point_estimate_justified: bool,
     research: dict,
     financial_package: dict,
-    market: dict,
+    market: dict,  # pylint: disable=unused-argument
     material_validation_failed: bool = False,
     valuation_refusal_reason: str | None = None,
 ) -> dict:
@@ -466,14 +466,14 @@ def _market_reference(http: CachedHttpClient) -> MarketReference:
 
 def _available_template_ids() -> list[str]:
     """Template ids present in the valuation registry (for AI candidate validation)."""
-    from ..valuation.library import build_template_registry
+    from ..valuation.library import build_template_registry  # pylint: disable=import-outside-toplevel
 
     return [spec["template_id"] for spec in build_template_registry().specs()]
 
 
 def _is_specialized_archetype(archetype: str) -> bool:
     """Use the SAME canonical resolver as the valuation engine (no substring drift)."""
-    from ..valuation.archetypes import is_specialized
+    from ..valuation.archetypes import is_specialized  # pylint: disable=import-outside-toplevel
 
     return is_specialized(archetype)
 
@@ -657,7 +657,7 @@ def _segment_decision(classification, profile: dict) -> dict:
     sourced, returns a disclosed consolidated decision — segments are never
     fabricated to force a SOTP.
     """
-    from ..valuation.segments import Segment, SegmentPlan, assess_segmentation, reconcile_segment_identities
+    from ..valuation.segments import Segment, SegmentPlan, assess_segmentation, reconcile_segment_identities  # pylint: disable=import-outside-toplevel
 
     hints = [hint for hint in (getattr(classification, "segment_hints", []) or []) if isinstance(hint, dict)]
     sourced = {str(key): value for key, value in (profile.get("segment_financials") or {}).items() if isinstance(value, dict)}
@@ -735,7 +735,7 @@ def _acquire_specialized_inputs(archetype: str, profile: dict, financial_package
     profile; the others are largely filing-specific and remain to be sourced by a
     targeted provider acquisition before they can be used.
     """
-    from ..valuation.archetypes import canonical_family
+    from ..valuation.archetypes import canonical_family  # pylint: disable=import-outside-toplevel
 
     family = canonical_family(archetype)
     actuals = profile.get("actuals") or {}
@@ -1185,7 +1185,7 @@ def _run_r9_research_loop(
         # A deterministic candidate cannot adjudicate a previously conflicting classification on its own.
         return {"state_updates": {"classification_candidate": candidate}, "resolved": False, "requests": 0, "cost_eur": 0.0}
 
-    def segment_extract(ev, st, _budget):
+    def segment_extract(ev, st, _budget):  # pylint: disable=unused-argument
         segmentation = st.get("segmentation") or state.get("segmentation") or {}
         resolved = bool(segmentation) and segmentation.get("reason") not in {"insufficient_segment_evidence", "insufficient_segment_data"}
         payload = {"segmentation": segmentation, "resolved": resolved, "requests": 0, "cost_eur": 0.0}
@@ -1475,6 +1475,8 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     stability_runs: int = 0,
     stability_budget_eur: float = 0.75,
     horizon: int | None = None,
+    event_scenarios: list[dict] | None = None,
+    event_cache_dir: Path | None = None,
 ) -> dict:
     """Run the unified generic research-to-valuation pipeline for one ticker."""
     load_dotenv()
@@ -1891,7 +1893,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         metadata = record.get("metadata") or {}
         form = str(metadata.get("form") or "")
         available = str(record.get("available_at") or record.get("published") or "")[:10]
-        if (
+        if (  # pylint: disable=too-many-boolean-expressions
             (record.get("kind") == "earnings_release_excerpt" or (record.get("kind") == "filing_excerpt" and form in {"8-K", "6-K"}))
             and available
             and (not annual_filing_date or available >= annual_filing_date)
@@ -1975,32 +1977,6 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             news_assessment["limitations"].append(limitation)
     if isinstance(research.get("news_and_material_developments"), dict):
         research["news_and_material_developments"]["evidence_assessment"] = news_assessment
-    # 7c. Milestone 7.5.4B deterministic canonical event intelligence summary (no extra network/AI calls).
-    try:
-        from .event_pipeline import summarize_company_event_intelligence  # pylint: disable=import-outside-toplevel
-
-        event_intelligence = summarize_company_event_intelligence(
-            {
-                "ticker": ticker,
-                "as_of": as_of.isoformat(),
-                "research_depth": depth,
-                "identity": {**identity, "company_id": company_id, "ticker": ticker},
-                "profile": profile,
-                "research": research,
-                "evidence": evidence,
-                "thesis": research.get("thesis") if isinstance(research.get("thesis"), dict) else None,
-            }
-        )
-    except Exception as exc:  # pylint: disable=broad-except
-        event_intelligence = {
-            "schema": "m7_5_4b_company_event_intelligence_summary_v1",
-            "available": False,
-            "error": f"{type(exc).__name__}: {str(exc)[:200]}",
-            "limitations": ["event intelligence summary unavailable; existing analysis results are unaffected"],
-            "ai_calls": 0,
-            "ai_eur": 0.0,
-        }
-    research["event_intelligence_summary"] = event_intelligence
     # Shared production operating intelligence: cached primary-document operating history,
     # frozen guidance-blind independent forecast and capital-allocation intelligence. The same
     # production functions are used by isolated dev stages (no dev-only parallel implementation).
@@ -2614,6 +2590,52 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
                 "generic_overlay_applied": generic_overlay,
                 "dependency_only": bool(schedule_source == "generic_m51_dependency_schedule" and not generic_overlay),
             }
+    # 16b. Production event intelligence: progressive cached standards/deep acquisition, substantive
+    # evidence, relevance/materiality, duration, dependencies and engine valuation where scenarios
+    # are supplied. Runs after valuation so it consumes the same frozen company context.
+    try:
+        from ..data.http import OfflineViolation  # pylint: disable=import-outside-toplevel
+        from .event_pipeline import summarize_company_event_intelligence  # pylint: disable=import-outside-toplevel
+
+        offline_events = str(os.environ.get("INVEST_OFFLINE", "")).strip().lower() in {"1", "true", "yes", "on"}
+        event_intelligence = summarize_company_event_intelligence(
+            {
+                "ticker": ticker,
+                "as_of": as_of.isoformat(),
+                "research_depth": depth,
+                "identity": {**identity, "company_id": company_id, "ticker": ticker},
+                "profile": profile,
+                "research": research,
+                "evidence": evidence,
+                "dependencies": dependencies,
+                "disclosed_sensitivities": disclosed_sensitivities,
+                "forecast": {
+                    "assumptions": final_base_assumptions,
+                    "assumptions_fixture": assumptions_fixture,
+                    "base_forecast": valuation.get("base_forecast"),
+                },
+                "valuation": valuation,
+                "thesis": research.get("thesis") if isinstance(research.get("thesis"), dict) else None,
+                "event_scenarios": event_scenarios if isinstance(event_scenarios, list) else None,
+            },
+            depth=depth,
+            http=http,
+            online=not offline_events,
+            event_cache_dir=event_cache_dir,
+            ai_client=ai_client,
+        )
+    except OfflineViolation:
+        raise
+    except Exception as exc:  # pylint: disable=broad-except
+        event_intelligence = {
+            "schema": "m7_5_4b_1_company_event_intelligence_summary_v2",
+            "available": False,
+            "error": f"{type(exc).__name__}: {str(exc)[:200]}",
+            "limitations": ["event intelligence summary unavailable; existing analysis results are unaffected"],
+            "ai_calls": 0,
+            "ai_eur": 0.0,
+        }
+    research["event_intelligence_summary"] = event_intelligence
     # 17. Assemble research report result.
     ai_after = ai_client.usage_summary()
     ai_usage = {

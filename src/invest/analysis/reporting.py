@@ -1,7 +1,7 @@
 """Human-readable investment research report and consolidated comparison table."""
 
 # ruff: noqa: E501
-# pylint: disable=line-too-long
+# pylint: disable=line-too-long,too-many-lines,too-many-return-statements,invalid-name,too-many-boolean-expressions
 
 from __future__ import annotations
 
@@ -255,9 +255,7 @@ def _finding_matches(finding: dict, terms) -> bool:
 def _finding_line(finding: dict) -> str:
     bits = [label for label in (finding.get("status"), finding.get("severity")) if label]
     suffix = f" [{'/'.join(str(b) for b in bits)}]" if bits else ""
-    meta = "; ".join(
-        f"{key} {finding[key]}" for key in ("confidence", "materiality") if finding.get(key) not in (None, "")
-    )
+    meta = "; ".join(f"{key} {finding[key]}" for key in ("confidence", "materiality") if finding.get(key) not in (None, ""))
     statement = _truncate(finding.get("statement") or finding.get("description") or finding.get("rule_id") or "finding", 200)
     return f"- **{finding.get('rule_id') or 'finding'}**{suffix}: {statement}" + (f" ({meta})" if meta else "")
 
@@ -410,11 +408,15 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     annual_recon = fq.get("annual_reconciliation") or {}
     if isinstance(annual_recon, dict) and annual_recon.get("rows"):
         lines.append(
-            "- Annual SEC/FMP reconciliation: " + "; ".join(f"{r.get('metric')} SEC {_fmt(r.get('sec_m'), 1)} vs FMP {_fmt(r.get('fmp_m'), 1)} [{r.get('status')}]" for r in annual_recon["rows"][:6] if isinstance(r, dict))
+            "- Annual SEC/FMP reconciliation: "
+            + "; ".join(f"{r.get('metric')} SEC {_fmt(r.get('sec_m'), 1)} vs FMP {_fmt(r.get('fmp_m'), 1)} [{r.get('status')}]" for r in annual_recon["rows"][:6] if isinstance(r, dict))
         )
     _alt_sources = fq.get("alternative_sources") if isinstance(fq.get("alternative_sources"), dict) else {}
     if _alt_sources.get("fallback_fields"):
-        lines.append("- Alternative-source claim fills: " + "; ".join(f"{row.get('field')}={_fmt(row.get('value_m'), 1)} ({row.get('source')})" for row in _alt_sources["fallback_fields"][:8] if isinstance(row, dict)))
+        lines.append(
+            "- Alternative-source claim fills: "
+            + "; ".join(f"{row.get('field')}={_fmt(row.get('value_m'), 1)} ({row.get('source')})" for row in _alt_sources["fallback_fields"][:8] if isinstance(row, dict))
+        )
     lines.append(
         f"- FX translation: {result.get('fx_translation', {}).get('label')} {result.get('fx_translation', {}).get('rate')} "
         f"({result.get('fx_translation', {}).get('source')}, observation {result.get('fx_translation', {}).get('observation_date')}); "
@@ -438,11 +440,7 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     classification_label = bm.get("classification") or profile_classification.get("classification") or _d(result.get("report_context")).get("archetype") or "unavailable"
     canonical_archetype = profile_classification.get("canonical_archetype") or bm.get("canonical_archetype") or _d(result.get("report_context")).get("archetype")
     tags_text = _readable_list(bm.get("tags") or profile_classification.get("tags"), limit=8)
-    lines.append(
-        f"- Classification: **{classification_label}**"
-        + (f"; canonical archetype: {canonical_archetype}" if canonical_archetype else "")
-        + f"; business tags: {tags_text}."
-    )
+    lines.append(f"- Classification: **{classification_label}**" + (f"; canonical archetype: {canonical_archetype}" if canonical_archetype else "") + f"; business tags: {tags_text}.")
     market_payload = _d(result.get("market"))
     if market_payload.get("classification_confidence") is not None or market_payload.get("classification_ambiguity") or market_payload.get("secondary_archetypes"):
         ambiguity = market_payload.get("classification_ambiguity")
@@ -592,7 +590,9 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
                 f"disclosed share covered={_share_pct(geo_coverage.get('disclosed_share_covered'))}, undisclosed remainder={_share_pct(geo_coverage.get('undisclosed_remainder'))} (remainder is undisclosed, not allocated and not zero exposure)."
             )
     else:
-        lines.append("- No structured geographic revenue/asset split disclosed in the result: headquarters/domicile is not treated as a geography split, and an unknown jurisdiction share is not zero.")
+        lines.append(
+            "- No structured geographic revenue/asset split disclosed in the result: headquarters/domicile is not treated as a geography split, and an unknown jurisdiction share is not zero."
+        )
         geo_coverage = _d(geo_payload.get("coverage"))
         if geo_coverage.get("revenue_geography_known") is False:
             lines.append("- Revenue geography is explicitly unknown in the structured assessment; revenue-weighted exposure is refused, not zero.")
@@ -631,7 +631,11 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
             disposition = "not applied on available evidence"
         lines.append(
             f"- Bridge: archetype {archetype_label or 'n/a'}"
-            + (f" (canonical {accounting_bridge.get('canonical_archetype')})" if accounting_bridge.get("canonical_archetype") and accounting_bridge.get("canonical_archetype") != archetype_label else "")
+            + (
+                f" (canonical {accounting_bridge.get('canonical_archetype')})"
+                if accounting_bridge.get("canonical_archetype") and accounting_bridge.get("canonical_archetype") != archetype_label
+                else ""
+            )
             + f"; disposition: {disposition}; applies_to_forecast={applies if applies is not None else 'n/a'}"
             + (f"; reconciled={accounting_bridge.get('reconciled')}" if accounting_bridge.get("reconciled") is not None else "")
             + (f"; reliability_cap={accounting_bridge.get('reliability_cap')}" if accounting_bridge.get("reliability_cap") else "")
@@ -677,7 +681,9 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         if accounting_bridge.get("limitation"):
             lines.append(f"- Limitation: {_truncate(accounting_bridge.get('limitation'), 300)}")
         elif not applies and not reverted:
-            lines.append("- Limitation: none recorded beyond the disposition above; 'no adjustment required' is distinguished from 'unavailable' by the limitation field (present = unavailable/refused, absent with a general/zero-investment bridge = no adjustment required).")
+            lines.append(
+                "- Limitation: none recorded beyond the disposition above; 'no adjustment required' is distinguished from 'unavailable' by the limitation field (present = unavailable/refused, absent with a general/zero-investment bridge = no adjustment required)."
+            )
     if accounting_findings:
         lines.append("- Accounting-related red-flag findings:")
         lines.extend(_finding_line(f) for f in accounting_findings)
@@ -754,7 +760,9 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
             lines.append("- No operating KPI driver observations recorded; absence is not evidence of zero subscribers/units/price or any other KPI.")
         validated_pairs = [row for row in pairs if row.get("reconciled") or row.get("status") == "validated"]
         if pairs:
-            lines.append(f"- Two-factor pairs (volume x price): {len(pairs)} recorded, {len(validated_pairs)} reconciled/validated; reconciled means the product matches reported segment revenue within tolerance.")
+            lines.append(
+                f"- Two-factor pairs (volume x price): {len(pairs)} recorded, {len(validated_pairs)} reconciled/validated; reconciled means the product matches reported segment revenue within tolerance."
+            )
             for row in pairs[:6]:
                 lines.append(
                     f"  - {row.get('volume_kind') or row.get('volume')} x {row.get('price_kind') or row.get('price')}: segment {row.get('segment') or 'unstated'}, period {row.get('period_end') or 'n/a'}, "
@@ -775,7 +783,11 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         if refusals_od:
             lines.append("- Driver refusals (refused/partial values are never rewritten as zero):")
             for row in refusals_od[:5]:
-                lines.append(f"  - {row.get('stage') or 'extraction'}: {_truncate(row.get('reason') or row.get('detail') or _readable_item(row), 220)}" + (f" (evidence: {_evidence_text(row.get('evidence_ids'))})" if row.get("evidence_ids") else "") + ".")
+                lines.append(
+                    f"  - {row.get('stage') or 'extraction'}: {_truncate(row.get('reason') or row.get('detail') or _readable_item(row), 220)}"
+                    + (f" (evidence: {_evidence_text(row.get('evidence_ids'))})" if row.get("evidence_ids") else "")
+                    + "."
+                )
         if operating.get("limitations"):
             lines.append("- Operating-driver limitations: " + _readable_list(operating.get("limitations"), limit=3) + ".")
     lines.append("")
@@ -793,10 +805,20 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         quality_basis = quality_basis or quality_raw.get("basis")
     elif quality_raw:
         quality_label = str(quality_raw)
-    track_record = _first_dict(top_guidance.get("management_track_record"), top_guidance.get("historical_accuracy"), guidance_block.get("historical_accuracy"), guidance_block.get("management_track_record"), _d(quality_raw).get("guidance_track_record") if isinstance(quality_raw, dict) else {})
+    track_record = _first_dict(
+        top_guidance.get("management_track_record"),
+        top_guidance.get("historical_accuracy"),
+        guidance_block.get("historical_accuracy"),
+        guidance_block.get("management_track_record"),
+        _d(quality_raw).get("guidance_track_record") if isinstance(quality_raw, dict) else {},
+    )
     governance_findings = [f for f in all_findings if _finding_matches(f, ("governance", "management", "board", "auditor", "related_part", "insider", "compensation", "executive", "directors"))][:5]
     if quality_label:
-        unknown_note = " Unknown is not healthy or positive; it means execution/governance quality could not be inferred from the available like-for-like evidence." if str(quality_label).lower() in {"unknown", "unavailable", "none"} else ""
+        unknown_note = (
+            " Unknown is not healthy or positive; it means execution/governance quality could not be inferred from the available like-for-like evidence."
+            if str(quality_label).lower() in {"unknown", "unavailable", "none"}
+            else ""
+        )
         lines.append(f"- Management quality (guidance track-record based, where recorded): **{quality_label}**." + unknown_note)
     else:
         lines.append("- Management quality: **unknown** — no recorded management-quality verdict in the result; unknown is not healthy or positive.")
@@ -809,7 +831,14 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         )
         misses_detail = [row for row in _lst(track_record.get("misses_detail")) if isinstance(row, dict)]
         if misses_detail:
-            lines.append("- Missed commitments (with actuals): " + "; ".join(f"{r.get('metric')} {r.get('period')}: guidance {_value_text(r.get('guidance_low'))}-{_value_text(r.get('guidance_high'))} vs actual {_value_text(r.get('actual'))}" for r in misses_detail[:4]) + ".")
+            lines.append(
+                "- Missed commitments (with actuals): "
+                + "; ".join(
+                    f"{r.get('metric')} {r.get('period')}: guidance {_value_text(r.get('guidance_low'))}-{_value_text(r.get('guidance_high'))} vs actual {_value_text(r.get('actual'))}"
+                    for r in misses_detail[:4]
+                )
+                + "."
+            )
     if mgmt.get("assessment"):
         lines.append(f"- Research management assessment: {_truncate(_readable_item(mgmt.get('assessment')), 220)}")
     lines.extend(_ai_claims(research, "financials_management_guidance", 5))
@@ -820,7 +849,9 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         lines.extend(_finding_line(f) for f in governance_findings)
     else:
         lines.append("- Governance/management red-flag findings: none recorded in the authoritative findings list (absence of a finding is not, by itself, proof governance is healthy).")
-    lines.append(f"- Governance/guidance evidence IDs: {_evidence_text(mgmt.get('guidance_evidence_ids') or guidance_block.get('guidance_evidence_ids') or top_guidance.get('guidance_evidence_ids'), limit=8)}")
+    lines.append(
+        f"- Governance/guidance evidence IDs: {_evidence_text(mgmt.get('guidance_evidence_ids') or guidance_block.get('guidance_evidence_ids') or top_guidance.get('guidance_evidence_ids'), limit=8)}"
+    )
     lines.append("")
 
     # Guidance history and credibility
@@ -866,15 +897,15 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         if forward_rows:
             lines.append("- Forward guidance by metric (structured commitments list absent):")
             for row in forward_rows[:6]:
-                lines.append(f"  - {row.get('metric')}: {_value_text(row.get('next_period_low', row.get('low')))}-{_value_text(row.get('next_period_high', row.get('high')))} for {row.get('period') or 'n/a'}; evidence: {_evidence_text(row.get('evidence_ids') or row.get('source_evidence_ids'))}.")
+                lines.append(
+                    f"  - {row.get('metric')}: {_value_text(row.get('next_period_low', row.get('low')))}-{_value_text(row.get('next_period_high', row.get('high')))} for {row.get('period') or 'n/a'}; evidence: {_evidence_text(row.get('evidence_ids') or row.get('source_evidence_ids'))}."
+                )
         else:
             lines.append("- No structured quantitative guidance commitments recorded; no guidance anchor or accuracy score is asserted (and credibility is not zero).")
     credibility = top_guidance.get("credibility", guidance.get("credibility"))
     hist = _first_dict(top_guidance.get("management_track_record"), top_guidance.get("historical_accuracy"), guidance.get("historical_accuracy"), track_record)
     if hist or credibility is not None:
-        credibility_text = (
-            f"{_value_text(credibility)} ({_share_pct(credibility)})" if _num_or_none(credibility) is not None else "withheld"
-        )
+        credibility_text = f"{_value_text(credibility)} ({_share_pct(credibility)})" if _num_or_none(credibility) is not None else "withheld"
         lines.append(
             f"- Credibility: {credibility_text}; evaluation counts: evaluated={hist.get('evaluated', 'n/a')}, hits={hist.get('hits', 'n/a')}, misses={hist.get('misses', 'n/a')}, "
             f"hit_rate={_share_pct(hist.get('hit_rate')) if hist.get('hit_rate') is not None else 'n/a'}, directionally_correct={hist.get('directionally_correct', 'n/a')}."
@@ -908,7 +939,9 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     # Competitive positioning and peers
     lines.append("## Competitive positioning and Peer comparisons")
     peers = _d(peers)
-    lines.append(f"- Discovery method: {_readable_item(peers.get('discovery_method')) if peers.get('discovery_method') is not None else 'unavailable'} (selection does not use observed valuation multiples as economic evidence).")
+    lines.append(
+        f"- Discovery method: {_readable_item(peers.get('discovery_method')) if peers.get('discovery_method') is not None else 'unavailable'} (selection does not use observed valuation multiples as economic evidence)."
+    )
     if peers.get("candidate_count") is not None:
         lines.append(f"- Candidates considered: {peers.get('candidate_count')}")
     lines.extend(_ai_claims(research, "segments_and_moat", 4))
@@ -933,7 +966,11 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         lines.append("- Peer baskets: none recorded; competitive positioning below rests only on per-peer metrics/similarity that are present.")
     similarity_summary = _d(peers.get("economic_similarity"))
     if _d(similarity_summary.get("counts")):
-        lines.append("- Economic-similarity verdict counts: " + _dict_scalars_text(_d(similarity_summary.get("counts")), limit=5) + " (pass required for peer-multiple use; fail excluded from both multiple and beta use).")
+        lines.append(
+            "- Economic-similarity verdict counts: "
+            + _dict_scalars_text(_d(similarity_summary.get("counts")), limit=5)
+            + " (pass required for peer-multiple use; fail excluded from both multiple and beta use)."
+        )
     peer_metrics = peers.get("peer_metrics") if isinstance(peers.get("peer_metrics"), dict) else {}
     if peer_metrics:
         for ticker_peer, row in sorted(peer_metrics.items())[:12]:
@@ -957,7 +994,8 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
                 f"  - {ticker_peer} ({row.get('name')}): period {row.get('period_end')}, {row.get('accounting_standard')}, revenue {_fmt(row.get('revenue_m'), 1)} USD_m, "
                 f"op margin {_frac_pct(row.get('operating_margin'))}, EV/EBITDA {_fmt(row.get('ev_ebitda'), 1)}x, EV/EBIT {_fmt(row.get('ev_ebit'), 1)}x, P/E {_fmt(row.get('pe'), 1)}x, "
                 f"period drift {row.get('period_compatibility_days')}d, warnings {_readable_list(row.get('comparability_warnings'), limit=3)}"
-                + sim_text + eligibility_text
+                + sim_text
+                + eligibility_text
                 + (f"; excluded/refused: {_truncate(_readable_item(refusal_text), 180)}" if refusal_text else "")
                 + "."
             )
@@ -983,7 +1021,9 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
             peer_refused = True
             lines.append(f"- Peer valuation refused: {_readable_list(m.get('refusal_reasons'), limit=4)}.")
     if peer_refused:
-        lines.append("- Competitive insight is still available above (baskets, similarity verdicts and median operating metrics) even though a peer-multiple valuation was refused; refused multiples do not erase peer comparison.")
+        lines.append(
+            "- Competitive insight is still available above (baskets, similarity verdicts and median operating metrics) even though a peer-multiple valuation was refused; refused multiples do not erase peer comparison."
+        )
     sec_cycle = _first_dict(research.get("sector_and_cycle"), result.get("conditions_context"), _d(result.get("conditions_report")).get("sector_and_cycle"))
     if not sec_cycle and isinstance(result.get("conditions_context"), dict):
         sec_cycle = result.get("conditions_context")
@@ -1010,14 +1050,30 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
 
     # Macro dependencies / geopolitical & regulatory exposure / material news
     lines.append("## Macro dependencies, geopolitical and regulatory exposure, and material news")
-    lines.append("- Macro dependencies are quantified in the recursive dependency analysis below (shared factors, scenario contributions and isolated sensitivities); the summary here covers jurisdiction/rule exposure and news quality so those inputs are not duplicated.")
+    lines.append(
+        "- Macro dependencies are quantified in the recursive dependency analysis below (shared factors, scenario contributions and isolated sensitivities); the summary here covers jurisdiction/rule exposure and news quality so those inputs are not duplicated."
+    )
     lines.append("### Geopolitical and regulatory exposure")
     geo_exposures = [row for row in _lst(geo_payload.get("exposures")) if isinstance(row, dict)]
     if geo_exposures:
         for row in geo_exposures[:8]:
             limitations_geo = _lst(row.get("limitations"))
             materiality_bits = []
-            for mat_key in ("materiality_level", "materiality", "transmission_mechanism", "transmission", "transmission_channel", "affected_financial_variables", "direction", "duration", "lifecycle_stage", "reversibility", "monitoring_indicators", "effect", "impact"):
+            for mat_key in (
+                "materiality_level",
+                "materiality",
+                "transmission_mechanism",
+                "transmission",
+                "transmission_channel",
+                "affected_financial_variables",
+                "direction",
+                "duration",
+                "lifecycle_stage",
+                "reversibility",
+                "monitoring_indicators",
+                "effect",
+                "impact",
+            ):
                 mat_value = row.get(mat_key) or (row.get("expected_duration") if mat_key == "duration" else None)
                 if mat_value:
                     materiality_bits.append(f"{mat_key} {_truncate(_readable_item(mat_value), 140)}")
@@ -1043,12 +1099,18 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     if monitoring:
         lines.append("- Monitoring triggers:")
         for row in monitoring[:4]:
-            lines.append(f"  - {row.get('issue') or 'monitoring item'} ({row.get('affected_scope') or 'scope n/a'}; source {row.get('source') or 'n/a'}): next check — {_truncate(row.get('next_check_trigger') or '', 180)}")
+            lines.append(
+                f"  - {row.get('issue') or 'monitoring item'} ({row.get('affected_scope') or 'scope n/a'}; source {row.get('source') or 'n/a'}): next check — {_truncate(row.get('next_check_trigger') or '', 180)}"
+            )
     narrative = _d(geo_payload.get("narrative_links"))
     legacy_geo = _d(research.get("geopolitical_and_regulatory_exposure"))
     risk_evidence_rows = [row for row in _lst(legacy_geo.get("risk_evidence") or narrative.get("risk_evidence")) if isinstance(row, dict)]
     if risk_evidence_rows:
-        lines.append("- Narrative risk-evidence leads (leads only; not converted exposures without a dated rule + issuer link): " + "; ".join(f"{r.get('evidence_id')}: {_truncate(r.get('text') or '', 120)}" for r in risk_evidence_rows[:3]) + ".")
+        lines.append(
+            "- Narrative risk-evidence leads (leads only; not converted exposures without a dated rule + issuer link): "
+            + "; ".join(f"{r.get('evidence_id')}: {_truncate(r.get('text') or '', 120)}" for r in risk_evidence_rows[:3])
+            + "."
+        )
     if geo_payload.get("limitations"):
         lines.append("- Geopolitical limitations: " + _readable_list(geo_payload.get("limitations"), limit=2) + ".")
     lines.append("### Material company news")
@@ -1085,16 +1147,51 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
             f"- Canonical events: {event_intel.get('canonical_event_count', 0)}; verified primary: {(event_intel.get('verification_summary') or {}).get('verified_primary', 0)}; "
             f"research agenda questions: {(event_intel.get('agenda_summary') or {}).get('questions', 0)}; event AI calls: {event_intel.get('ai_calls', 0)}."
         )
-        for row in (event_intel.get("events") or [])[:4]:
+        acquisition = event_intel.get("acquisition_summary") or {}
+        if acquisition:
             lines.append(
-                f"- [{row.get('lifecycle_status')}] {row.get('event_category')}: {_truncate(row.get('title') or '', 140)} "
-                f"(independent sources {row.get('independent_source_count', 0)}; versions {row.get('version_count', 0)})."
+                f"- Evidence condition: {((event_intel.get('production_integration') or {}).get('evidence_condition')) or 'unknown'}; "
+                f"cached verified events: {event_intel.get('cached_verified_event_count', 0)}; material events: {event_intel.get('material_event_count', 0)}; "
+                f"potential leads: {event_intel.get('potential_lead_count', 0)}; acquisition performed: {bool(acquisition.get('acquisition_performed'))}."
             )
+        for row in (event_intel.get("events") or [])[:6]:
+            materiality = row.get("materiality") or {}
+            duration = row.get("duration") or {}
+            applicability = row.get("geopolitical_applicability") or {}
+            lines.append(
+                f"- [{row.get('lifecycle_status')}] {row.get('event_kind') or row.get('event_category')} "
+                f"({row.get('event_category')}): {_truncate(row.get('title') or '', 140)} — "
+                f"verification={row.get('verified_status') or 'unknown'}; materiality={row.get('materiality_classification') or 'unclassified'}; "
+                f"relevance={row.get('relevance_level') or 'unknown'}; applicability={applicability.get('status') or 'unresolved'}; "
+                f"duration={('available' if duration.get('duration_available') else (duration.get('applicability') or 'unknown'))}"
+                f" (independent sources {row.get('independent_source_count', 0)}; versions {row.get('version_count', 0)})."
+            )
+            if materiality.get("mechanism"):
+                lines.append(f"  - Mechanism/scope: {_truncate(str(materiality.get('mechanism')), 180)}; scope: {materiality.get('exposure_scope') or 'unknown'}.")
+            if row.get("evidence_gaps"):
+                lines.append("  - Evidence gaps: " + _readable_list(row.get("evidence_gaps"), limit=4) + ".")
+        for scenario in (event_intel.get("event_scenarios") or [])[:3]:
+            activation = scenario.get("dependency_activation") or {}
+            valuation = scenario.get("valuation") or {}
+            if activation.get("activations"):
+                lines.append(
+                    f"- Event scenario '{scenario.get('scenario')}': {len(activation.get('activations') or [])} dependency channel(s) activated; "
+                    f"missing bridges: {len(activation.get('missing_bridges') or [])}."
+                )
+            if valuation.get("status") == "completed":
+                change = valuation.get("intrinsic_value_change") or {}
+                lines.append(
+                    f"  - Authoritative valuation recomputation: intrinsic value/share {valuation.get('original_intrinsic_value', {}).get('value_per_share')} -> "
+                    f"{valuation.get('adjusted_intrinsic_value', {}).get('value_per_share')} ({change.get('value_per_share')} per share); "
+                    "market-price change is not treated as intrinsic-value change."
+                )
+            elif valuation.get("status") == "refused":
+                lines.append(f"  - Valuation scenario refused: {', '.join(valuation.get('reasons') or [])}.")
         exposures = event_intel.get("geopolitical_exposure_summary") or []
-        if exposures:
+        if exposures and not event_intel.get("events"):
             lines.append("- Event applicability: " + "; ".join(f"{row.get('event_id')}: {row.get('applicability_status')}" for row in exposures[:3]) + ".")
         if event_intel.get("limitations"):
-            lines.append("- Event limitations: " + _readable_list(event_intel.get("limitations"), limit=2) + ".")
+            lines.append("- Event limitations: " + _readable_list(event_intel.get("limitations"), limit=3) + ".")
     lines.append("")
 
     # Dependencies
@@ -1102,6 +1199,7 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     deps_payload = _d(dependencies)
     summary = _first_dict(result.get("dependency_summary"), _d(deps_payload.get("coverage")))
     coverage = _d(deps_payload.get("coverage"))
+
     # Each lifecycle stage is reported separately so silent attrition between stages is visible.
     def _lifecycle_count(*keys):
         for source in (summary, coverage):
@@ -1109,6 +1207,7 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
                 if source.get(key) is not None:
                     return source.get(key)
         return "n/a"
+
     lines.append("- Lifecycle counts (each stage separately):")
     lines.append(f"  - discovered: {_lifecycle_count('discovered_edges')}")
     lines.append(f"  - validated/accepted: {_lifecycle_count('validated_edges', 'accepted_edges')}")
@@ -1184,13 +1283,19 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         if recon.get("duplicates_removed"):
             lines.append(
                 "- Dependency reconciliation: "
-                + "; ".join(f"{item.get('classification')}: dropped {_readable_item(item.get('dropped_edge_id'))} → kept {_readable_item(item.get('kept_edge_id'))}" for item in recon["duplicates_removed"][:10] if isinstance(item, dict))
+                + "; ".join(
+                    f"{item.get('classification')}: dropped {_readable_item(item.get('dropped_edge_id'))} → kept {_readable_item(item.get('kept_edge_id'))}"
+                    for item in recon["duplicates_removed"][:10]
+                    if isinstance(item, dict)
+                )
             )
         if recon.get("overlap_resolutions"):
             lines.append(
                 "- Overlapping economic effects: "
                 + "; ".join(
-                    f"{item.get('overlap_group')}: dropped {_readable_list(_lst(item.get('dropped_edge_ids')) or item.get('dropped_edge_id'), limit=3)} → kept {_readable_list(_lst(item.get('kept_edge_ids')) or item.get('kept_edge_id'), limit=3)} ({_truncate(_readable_item(item.get('reason')), 140)})" for item in recon["overlap_resolutions"][:10] if isinstance(item, dict)
+                    f"{item.get('overlap_group')}: dropped {_readable_list(_lst(item.get('dropped_edge_ids')) or item.get('dropped_edge_id'), limit=3)} → kept {_readable_list(_lst(item.get('kept_edge_ids')) or item.get('kept_edge_id'), limit=3)} ({_truncate(_readable_item(item.get('reason')), 140)})"
+                    for item in recon["overlap_resolutions"][:10]
+                    if isinstance(item, dict)
                 )
             )
     qualitative_deps = [row for row in _lst(deps_payload.get("qualitative_dependencies")) if isinstance(row, (dict, str))]
@@ -1198,7 +1303,9 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         lines.append("- Unquantified/qualitative dependencies:")
         for row in qualitative_deps[:5]:
             if isinstance(row, dict):
-                lines.append(f"  - {row.get('financial_line') or row.get('effect') or 'dependency'} ← {row.get('cause_id') or row.get('cause') or 'cause n/a'} ({row.get('scenario_id') or 'scenario n/a'}): {_truncate(row.get('mechanism') or row.get('description') or _readable_item(row), 180)}")
+                lines.append(
+                    f"  - {row.get('financial_line') or row.get('effect') or 'dependency'} ← {row.get('cause_id') or row.get('cause') or 'cause n/a'} ({row.get('scenario_id') or 'scenario n/a'}): {_truncate(row.get('mechanism') or row.get('description') or _readable_item(row), 180)}"
+                )
             else:
                 lines.append(f"  - {_truncate(row, 180)}")
     isolated_valuations = result.get("isolated_factor_valuations") if isinstance(result.get("isolated_factor_valuations"), dict) else {}
@@ -1241,7 +1348,9 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         f"- Beta: selected {_fmt(cc.get('selected_beta'), 4)} (company input {_fmt(cc.get('company_beta'), 4)}; raw company beta {_fmt(detail.get('raw_beta'), 4)}; "
         f"source {detail.get('source')}; window {detail.get('window')}; observations {detail.get('observations')}; correlation {_fmt(detail.get('correlation'), 3)}; reliability {detail.get('reliability') or (cc.get('beta_reliability') or {}).get('status')})."
     )
-    lines.append(f"- Beta selection: {_readable_item(detail.get('selection_basis') or cc.get('beta_selection_basis'))}; uncertainty range: {_readable_item(detail.get('uncertainty_range') or cc.get('beta_uncertainty_range'))}.")
+    lines.append(
+        f"- Beta selection: {_readable_item(detail.get('selection_basis') or cc.get('beta_selection_basis'))}; uncertainty range: {_readable_item(detail.get('uncertainty_range') or cc.get('beta_uncertainty_range'))}."
+    )
     lines.append(
         f"- WACC {_pct((cc.get('wacc') or 0) * 100 if cc.get('wacc') is not None else None)}; COE {_pct((cc.get('cost_of_equity') or 0) * 100 if cc.get('cost_of_equity') is not None else None)}; country CRP {_pct((cc.get('country_risk_premium_weighted') or 0) * 100 if cc.get('country_risk_premium_weighted') is not None else None)} ({cc.get('country_exposure_basis')})."
     )
@@ -1257,7 +1366,23 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     lines.append("## Forecast assumptions")
     forecast_payload = _d(result.get("forecast"))
     assumption_rows = [row for row in _lst(forecast_payload.get("assumptions") or _d(valuation).get("assumptions")) if isinstance(row, dict)]
-    _RATE_ASSUMPTION_METRICS = {"revenue_growth", "ebit_margin", "gross_margin", "operating_expense_growth", "cash_tax_rate", "dep_amort_pct_revenue", "capex_pct_revenue", "nwc_pct_incremental_revenue", "sbc_pct_revenue", "share_dilution_pct", "dividend_payout_ratio", "interest_expense_pct_debt", "terminal_growth", "terminal_roi", "terminal_margin"}
+    _RATE_ASSUMPTION_METRICS = {
+        "revenue_growth",
+        "ebit_margin",
+        "gross_margin",
+        "operating_expense_growth",
+        "cash_tax_rate",
+        "dep_amort_pct_revenue",
+        "capex_pct_revenue",
+        "nwc_pct_incremental_revenue",
+        "sbc_pct_revenue",
+        "share_dilution_pct",
+        "dividend_payout_ratio",
+        "interest_expense_pct_debt",
+        "terminal_growth",
+        "terminal_roi",
+        "terminal_margin",
+    }
     _PROVENANCE_LABELS = {
         "historical_observation": "historical anchor/observation",
         "management_guidance": "management guidance",
@@ -1354,11 +1479,7 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     lines.append("## Scenario and sensitivity analysis")
     if valuation_withheld:
         lines.append("- Diagnostic-only scenario values: authoritative scenario valuation comparisons are withheld; values below are not publishable.")
-    scenario_rows = _d(
-        model.get("scenarios")
-        or _d(valuation).get("scenarios")
-        or (_diagnostic_value(result, "scenarios") if valuation_withheld else None)
-    )
+    scenario_rows = _d(model.get("scenarios") or _d(valuation).get("scenarios") or (_diagnostic_value(result, "scenarios") if valuation_withheld else None))
     scenario_audit = _d(valuation.get("scenario_audit") or _d(model.get("scenario_audit")))
     if scenario_rows:
         for sid, row in scenario_rows.items():
@@ -1397,7 +1518,9 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
                     audit_bits.append(f"overlay channels retained {_readable_list(recon_audit.get('overlay_channels_retained'), limit=4)}")
                 lines.append(f"  - Scenario audit [{sid}]: {'; '.join(audit_bits)}.")
     else:
-        lines.append("- Scenario forecasts unavailable in the result; scenario and sensitivity analysis therefore rests on the isolated/combined dependency sensitivities above and the valuation sensitivities below.")
+        lines.append(
+            "- Scenario forecasts unavailable in the result; scenario and sensitivity analysis therefore rests on the isolated/combined dependency sensitivities above and the valuation sensitivities below."
+        )
     lines.append(
         "- Scenario interpretation: shared macro scenarios are factor-direction scenarios with consistent factor realizations across companies; their company-level economic outcome depends on company exposures and may invert relative to the macro label (for example, an airline can benefit from lower oil prices in a global contraction). "
         "They are not mechanically reordered and are distinct from isolated single-factor sensitivities in the dependency section."
@@ -1414,14 +1537,12 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         )
     else:
         lines.append("## Independent valuation ranges and methods")
-    vr = _d(
-        model.get("valuation_range")
-        or _d(valuation).get("valuation_range")
-        or (_diagnostic_value(result, "valuation_range") if valuation_withheld else None)
-    )
+    vr = _d(model.get("valuation_range") or _d(valuation).get("valuation_range") or (_diagnostic_value(result, "valuation_range") if valuation_withheld else None))
     if valuation_withheld:
         lines.append("- Diagnostic scenario/method range (not publishable as authoritative):")
-    lines.append(f"- Scenario/method range: low {_fmt(_num_or_none(vr.get('low')), 2)}, base {_fmt(_num_or_none(vr.get('base')), 2)}, high {_fmt(_num_or_none(vr.get('high')), 2)}; basis: {_truncate(_readable_item(vr.get('basis')), 220)}.")
+    lines.append(
+        f"- Scenario/method range: low {_fmt(_num_or_none(vr.get('low')), 2)}, base {_fmt(_num_or_none(vr.get('base')), 2)}, high {_fmt(_num_or_none(vr.get('high')), 2)}; basis: {_truncate(_readable_item(vr.get('basis')), 220)}."
+    )
     sens = _d(vr.get("sensitivity_range"))
     if sens.get("low") is not None:
         lines.append(
@@ -1474,7 +1595,9 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         for unknown_key, row in sorted(reverse_payload.items()):
             if not isinstance(row, dict):
                 continue
-            label = {"growth_shift": "implied revenue-growth shift", "margin_shift": "implied EBIT-margin shift", "terminal_growth": "implied terminal growth", "wacc": "implied WACC"}.get(unknown_key, f"implied {unknown_key}")
+            label = {"growth_shift": "implied revenue-growth shift", "margin_shift": "implied EBIT-margin shift", "terminal_growth": "implied terminal growth", "wacc": "implied WACC"}.get(
+                unknown_key, f"implied {unknown_key}"
+            )
             if row.get("error"):
                 lines.append(f"- **{label}**: not solved — {_truncate(row.get('error'), 180)}")
                 continue
@@ -1506,7 +1629,9 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         expectations = [row for row in _lst(implied_obj.get("expectations")) if isinstance(row, dict)]
         if expectations:
             for row in expectations[:6]:
-                lines.append(f"- **{row.get('expectation')}**: implied {_value_text(row.get('implied'))} (solved={row.get('solved')}; feasibility: {_readable_item(row.get('feasible'))}).{comparator_text}")
+                lines.append(
+                    f"- **{row.get('expectation')}**: implied {_value_text(row.get('implied'))} (solved={row.get('solved')}; feasibility: {_readable_item(row.get('feasible'))}).{comparator_text}"
+                )
             if implied_obj.get("unsolved"):
                 lines.append(f"- Unsolved market-implied expectations: {_readable_list(implied_obj.get('unsolved'), limit=5)}.")
         elif reverse_payload:
@@ -1560,6 +1685,7 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         f"- Economic validation: material departures {len(_lst(economic.get('material_departures')))}; revisions {len(_lst(economic.get('revisions')))}; peer medians ({'; '.join(peer_median_bits[:3]) if peer_median_bits else 'none recorded'}); "
         f"guidance evidence {economic.get('guidance_evidence_count')}, capacity evidence {economic.get('capacity_evidence_count')}, pricing {economic.get('pricing_evidence_count')}, competitive {economic.get('competitive_evidence_count')}."
     )
+
     def _checks_text(rows):
         items = [row for row in _lst(rows) if isinstance(row, dict)]
         if not items:
@@ -1567,6 +1693,7 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         failed = [row for row in items if row.get("passed") is False or str(row.get("status") or "").lower() in {"failed", "fail", "error"}]
         label = "; ".join(_readable_item(r.get("name") or r.get("check") or r.get("metric")) for r in (failed or items)[:4])
         return f"{len(items)} checks ({len(failed)} failed/warned: {label})" if failed else f"{len(items)} checks ({label})"
+
     lines.append(f"- Forecast checks: {_checks_text(economic.get('forecast_checks'))}; macro/sector checks: {_checks_text(economic.get('macro_sector_checks'))}")
     _redflag = _d(result.get("redflag_consequences"))
     _by_cause = _redflag.get("by_cause") if isinstance(_redflag.get("by_cause"), dict) else {}
@@ -1587,8 +1714,10 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
             )
     if all_findings:
         severity_rank = {"critical": 0, "serious": 1, "warning": 2, "high": 3, "medium": 4, "low": 5}
+
         def _sev_key(finding):
             return severity_rank.get(str(finding.get("severity") or finding.get("status") or "").lower(), 6)
+
         lines.append("- Most severe individual findings:")
         for finding in sorted(all_findings, key=_sev_key)[:6]:
             lines.append("  " + _finding_line(finding).lstrip("- "))
@@ -1663,7 +1792,9 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
             lines.append(f"- {_truncate(_readable_item(item), 260)}")
         invalidation_rendered = True
     for adj in [row for row in _lst(adversarial_payload.get("uncertainty_adjustments")) if isinstance(row, dict)][:4]:
-        lines.append(f"- Assumption uncertainty requiring reset if evidence contradicts ({adj.get('metric') or 'metric n/a'}): {_truncate(adj.get('recommendation') or adj.get('rationale') or _readable_item(adj), 220)}")
+        lines.append(
+            f"- Assumption uncertainty requiring reset if evidence contradicts ({adj.get('metric') or 'metric n/a'}): {_truncate(adj.get('recommendation') or adj.get('rationale') or _readable_item(adj), 220)}"
+        )
         invalidation_rendered = True
     for row in assumption_rows:
         uncertainty_payload = _d(row.get("uncertainty"))
@@ -1680,7 +1811,9 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         lines.append(f"- Discovery of material unrecorded claims ({_readable_list(claims_bounds.get('unresolved_items'), limit=5)}) above bounded assumptions would lower equity value.")
         invalidation_rendered = True
     if comparison_summary.get("unresolved_differences"):
-        lines.append(f"- Resolution of the {comparison_summary.get('unresolved_differences')} unresolved guidance-vs-model difference(s) against the model (or new evidence supporting the departure) is required; unresolved differ rows are listed under Guidance history.")
+        lines.append(
+            f"- Resolution of the {comparison_summary.get('unresolved_differences')} unresolved guidance-vs-model difference(s) against the model (or new evidence supporting the departure) is required; unresolved differ rows are listed under Guidance history."
+        )
         invalidation_rendered = True
     if not invalidation_rendered and not adversarial_payload.get("invalidation_conditions"):
         lines.append("- Evidence contradicting the historical/peer-anchored forecast, funding/capacity constraints, or regulatory/competitive shocks would invalidate the base case.")
@@ -1705,9 +1838,7 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
                     f"  - {_truncate(row.get('question') or row.get('gap_id') or 'question n/a', 220)}"
                     f"; reason: {row.get('reason') or row.get('refusal_reason') or row.get('status') or 'unresolved'}"
                     f"; suggested next source/route: {_truncate(_readable_item(suggested_source), 160)}"
-                    f"; decision_blocker={row.get('decision_blocker')}"
-                    + (f"; stage {row.get('stage')}" if row.get("stage") else "")
-                    + f"; evidence: {_evidence_text(row.get('evidence_ids'))}."
+                    f"; decision_blocker={row.get('decision_blocker')}" + (f"; stage {row.get('stage')}" if row.get("stage") else "") + f"; evidence: {_evidence_text(row.get('evidence_ids'))}."
                 )
             if len(remaining) > 8:
                 lines.append(f"  - (+{len(remaining) - 8} more remaining questions in the result JSON.)")
@@ -1746,7 +1877,7 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     lines.append("## Evidence, provenance, interventions and limitations")
     ev_summary = _d(result.get("evidence_summary"))
     lines.append(
-        f"- Evidence register: {ev_summary.get('total_records')} records; kinds {_dict_scalars_text(_d(ev_summary.get('by_kind')), limit=10)}; unique source URLs {ev_summary.get('unique_source_urls')}; providers { _readable_list(ev_summary.get('unique_domains_or_sources'), limit=8)}."
+        f"- Evidence register: {ev_summary.get('total_records')} records; kinds {_dict_scalars_text(_d(ev_summary.get('by_kind')), limit=10)}; unique source URLs {ev_summary.get('unique_source_urls')}; providers {_readable_list(ev_summary.get('unique_domains_or_sources'), limit=8)}."
     )
     lines.append(f"- Source URLs sample: {_readable_list(ev_summary.get('source_urls'), limit=8)}")
     lines.append(f"- Interventions/fallbacks: {_readable_list(result.get('interventions'), limit=8)}")
@@ -1794,15 +1925,11 @@ def render_comparison_table(results: list[dict]) -> str:
         cats = conf.get("category_assessment") or {}
         claims = r.get("claims") or {}
         claim_status = (
-            "diagnostic_only_not_publishable"
-            if withheld
-            else ("refused" if r.get("point_estimate_justified") is False else ("conditional" if claims.get("bridge_conditional") else "observed"))
+            "diagnostic_only_not_publishable" if withheld else ("refused" if r.get("point_estimate_justified") is False else ("conditional" if claims.get("bridge_conditional") else "observed"))
         )
         eligibility = r.get("eligibility") or {}
         base_published = r.get("base_value_per_share_published")
-        scenario_text = (
-            "withheld (diagnostic)" if withheld else f"{_fmt(bear, 2)} / {_fmt(base_published, 2)} / {_fmt(bull, 2)}"
-        )
+        scenario_text = "withheld (diagnostic)" if withheld else f"{_fmt(bear, 2)} / {_fmt(base_published, 2)} / {_fmt(bull, 2)}"
         lines.append(
             f"| {ticker} | {r.get('identity', {}).get('name')} | {_fmt(market.get('price'), 2)} {market.get('price_currency')} | "
             f"{'withheld (diagnostic)' if withheld else _fmt(base_published, 2)} | "

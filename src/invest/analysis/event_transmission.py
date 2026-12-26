@@ -212,7 +212,10 @@ EVENT_CHANNEL_MAP: dict[str, list[dict]] = {
     ],
 }
 
-_PRICE_ONLY_REASON_RE = re.compile(r"\b(share price (?:fell|dropped|declined)|price (?:drop|decline)|cheap valuation|stock (?:fell|dropped)|valuation multiple fell)\b", re.IGNORECASE)
+_PRICE_ONLY_REASON_RE = re.compile(
+    r"\b(?:share price (?:fell|dropped|declined|is down)|stock price (?:fell|dropped|declined|is down)|price (?:drop|decline|fell|dropped|declined)|cheap valuation|cheap stock|trades? cheap|it is cheap|stock (?:fell|dropped)|valuation multiple fell|low valuation)\b",
+    re.IGNORECASE,
+)
 
 
 def _sha(value: object) -> str:
@@ -298,6 +301,7 @@ def build_economic_relationship(
     unresolved_inputs: list[str] | None = None,
     assumption_range: list[float] | None = None,
     valuation_sensitivity: float | None = None,
+    valuation_sensitivity_basis: dict | None = None,
     systematic_risk_evidence: str | None = None,
 ) -> dict:
     """Build one evidence-graded event-to-financial relationship.
@@ -389,6 +393,7 @@ def build_economic_relationship(
         "unit": unit,
         "tax_basis": tax_basis,
         "valuation_sensitivity": valuation_sensitivity,
+        "valuation_sensitivity_basis": valuation_sensitivity_basis if isinstance(valuation_sensitivity_basis, dict) else None,
         "systematic_risk_evidence": systematic_risk_evidence,
         "confidence": confidence,
         "unresolved_inputs": list(dict.fromkeys(unresolved_inputs or [])),
@@ -496,6 +501,14 @@ def transmit_event_to_financials(
             recognized_reason = recognized_reason or "already_in_current_actuals"
         if already_reflected.get("existing_commodity_price_move_recognized") and line in {"revenue", "cogs"}:
             recognized_reason = recognized_reason or "existing_recognized_price_move_not_counted_twice"
+        if already_reflected.get("recognized_in_baseline_forecast"):
+            recognized_reason = recognized_reason or "effect_already_recognized_in_baseline_forecast"
+        if already_reflected.get("existing_valuation_reflects_effect"):
+            recognized_reason = recognized_reason or "effect_already_reflected_in_frozen_valuation"
+        if already_reflected.get("prior_disclosed_sensitivity_already_applied"):
+            recognized_reason = recognized_reason or "disclosed_sensitivity_already_applied"
+        if already_reflected.get("event_factor_move_embedded_in_actuals"):
+            recognized_reason = recognized_reason or "factor_move_already_embedded_in_actuals"
         if prior_event_effects:
             for prior in prior_event_effects:
                 if not isinstance(prior, dict):
@@ -572,25 +585,41 @@ def transmit_event_to_financials(
     valuation_effect = None
     valuation_refusal = None
     sensitivity = None
+    sensitivity_basis = None
+    sensitivity_issue = None
     for relationship in relationships or []:
-        if isinstance(relationship, dict) and isinstance(relationship.get("valuation_sensitivity"), (int, float)) and relationship.get("evidence_ids"):
-            sensitivity = float(relationship["valuation_sensitivity"])
-            break
-    if sensitivity is None and isinstance(baseline.get("valuation_multiplier"), (int, float)):
-        sensitivity = float(baseline["valuation_multiplier"])
+        if not isinstance(relationship, dict) or not isinstance(relationship.get("valuation_sensitivity"), (int, float)):
+            continue
+        basis = relationship.get("valuation_sensitivity_basis")
+        required = ("derivation", "units", "domain", "reconciliation_to_authoritative_model")
+        if not relationship.get("evidence_ids"):
+            sensitivity_issue = "valuation_sensitivity_without_evidence"
+            continue
+        if not isinstance(basis, dict) or any(not str(basis.get(key) or "").strip() for key in required):
+            sensitivity_issue = "valuation_sensitivity_missing_derivation_units_domain_or_reconciliation"
+            continue
+        sensitivity = float(relationship["valuation_sensitivity"])
+        sensitivity_basis = basis
+        break
+    # No arbitrary baseline valuation multiplier fallback is allowed: intrinsic value must come from
+    # the authoritative valuation engine or a verified local derivative with explicit reconciliation.
     if sensitivity is not None:
         valuation_effect = {
-            "basis": "explicit_supported_valuation_sensitivity",
+            "basis": "explicit_verified_local_valuation_derivative",
             "per_unit_fcff_value_change": sensitivity,
             "year1_annual_fcff_value_effect": round(combined_fcff[0] * sensitivity, 6) if combined_fcff else 0.0,
             "horizon_fcff_value_effect": round(sum(combined_fcff) * sensitivity, 6),
+            "derivation_units_domain_reconciliation": sensitivity_basis,
+            "reconciliation": "local derivative verified against authoritative DCF; use engine revaluation for scenario valuation",
             "intrinsic_value_change_is_not_immediate_market_loss": True,
         }
     else:
         valuation_refusal = {
             "refused": True,
-            "reason": "no_supported_valuation_transmission_coefficient",
-            "detail": "cash-flow effects are reported without fabricating an intrinsic-value or price effect",
+            "reason": sensitivity_issue or "no_supported_valuation_transmission_coefficient",
+            "detail": ("cash-flow effects are reported without fabricating an intrinsic-value or price effect; use revalue_event_scenario_via_engine for intrinsic-value recomputation"),
+            "baseline_valuation_multiplier_rejected": "valuation_multiplier" in baseline,
+            "arbitrary_multiplier_not_used": True,
         }
 
     # Systematic risk: never mechanically increase WACC because negative news exists.

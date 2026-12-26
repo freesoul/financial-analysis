@@ -10,10 +10,15 @@ they never perform network or AI calls implicitly.
 from __future__ import annotations
 
 import copy
+import json
+import os
 import tempfile
 from pathlib import Path
 
+from ..data.http import OfflineViolation
+from .event_ai_research import run_event_ai_investigation
 from .event_duration import assess_event_duration
+from .event_financial_integration import activate_company_dependencies, revalue_event_scenario_via_engine
 from .event_intelligence import (
     EventIntelligenceService,
     assess_event_geopolitical_exposure,
@@ -24,7 +29,7 @@ from .event_intelligence import (
 )
 from .event_portfolio import aggregate_portfolio_event_exposure, render_event_portfolio_briefing
 from .event_registry import EventRegistry, event_timeline, normalise_claim
-from .event_sources import route_sources
+from .event_sources import acquire_source_bundle, route_sources
 from .event_transmission import (
     assess_beneficiary_candidates,
     assess_event_thesis_change,
@@ -33,6 +38,7 @@ from .event_transmission import (
     compile_event_transmission_graph,
     transmit_event_to_financials,
 )
+from .event_understanding import assess_financial_materiality, assess_substantive_evidence, claim_substance
 
 
 def _bundle(document: dict, event_bundle: dict | None = None) -> dict:
@@ -95,9 +101,17 @@ def _items_from_document(document: dict, *, as_of: str | None = None) -> list[di
     for row in (news_block.get("items") or []) + (document.get("news_items") or []):
         if not isinstance(row, dict):
             continue
-        source_id = row.get("source_id") or ("finnhub" if row.get("provider") in {"finnhub", "provider_news"} else "public_publisher_rss")
-        if row.get("kind") in {"news_headline", "news_item"} and row.get("provider") in {"sec_edgar", "SEC EDGAR"}:
-            source_id = "sec_edgar"
+        row_kind = str(row.get("kind") or "")
+        row_provider = row.get("provider")
+        row_url = str(row.get("source_url") or row.get("url") or "")
+        source_id = row.get("source_id")
+        if not source_id:
+            if row_provider in {"sec_edgar", "SEC EDGAR"} or row_kind in {"filing_excerpt", "earnings_release_excerpt"} or "sec.gov/" in row_url:
+                source_id = "sec_edgar"
+            elif row_provider in {"finnhub", "provider_news"}:
+                source_id = "finnhub"
+            else:
+                source_id = "public_publisher_rss"
         items.append(
             {
                 "item_id": row.get("item_id") or row.get("event_id"),
@@ -144,6 +158,253 @@ def _items_from_document(document: dict, *, as_of: str | None = None) -> list[di
             }
         )
     return items
+
+
+def _shared_event_cache_dir(event_cache_dir: str | Path | None = None) -> Path:
+    if event_cache_dir:
+        return Path(event_cache_dir)
+    return Path(".cache/invest/events")
+
+
+def _load_cached_event_acquisition(cache_dir: Path, ticker: str) -> dict:
+    for name, key in ((f"{ticker.lower()}_news_acquisition.json", "acquisition"), (f"{ticker.lower()}_events.json", "events")):
+        path = cache_dir / name
+        if not path.exists():
+            continue
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(payload, dict):
+            continue
+        if key == "acquisition":
+            acquisition = payload.get("source_acquisition") if isinstance(payload.get("source_acquisition"), dict) else None
+            if isinstance(acquisition, dict):
+                return {
+                    "as_of": payload.get("as_of") or acquisition.get("as_of"),
+                    "source_acquisition": acquisition,
+                    "documents": acquisition.get("items") or [],
+                    "cache_path": str(path),
+                    "from_cache": True,
+                }
+        elif isinstance(payload.get("events"), list):
+            return {
+                "as_of": payload.get("as_of"),
+                "events": payload.get("events"),
+                "source_acquisition": payload.get("source_acquisition"),
+                "documents": payload.get("source_acquisition", {}).get("items") if isinstance(payload.get("source_acquisition"), dict) else [],
+                "cache_path": str(path),
+                "from_cache": True,
+            }
+    return {}
+
+
+def _dedupe_documents(items: list[dict]) -> list[dict]:
+    seen: set[str] = set()
+    out: list[dict] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        key = str(item.get("url") or item.get("document_id") or item.get("item_id") or f"{item.get('title')}|{item.get('published_at')}")
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(item)
+    return out
+
+
+def _production_acquisition_requests(
+    *,
+    ticker: str,
+    cik: str | None,
+    queries: list[str],
+    as_of: str,
+    depth: str,
+    context: dict,
+) -> list[dict]:
+    """Bounded acquisition plan: official primary sources first, then discovery/index routes."""
+    requests: list[dict] = []
+    if cik:
+        requests.append(
+            {
+                "source_id": "sec_edgar",
+                "cik": cik,
+                "days": 120,
+                "max_filings": 6 if depth == "deep" else 4,
+                "substantive_excerpts": True,
+                "max_excerpts": 3 if depth == "deep" else 2,
+                "max_chars": 7000,
+            }
+        )
+    query_list = [query for query in queries if query][: (2 if depth == "deep" else 1)]
+    for query in query_list:
+        requests.append({"source_id": "federal_register", "query": query, "days": 90, "per_page": 4 if depth == "deep" else 3, "fetch_full_text": True, "max_chars": 6000})
+        requests.append({"source_id": "google_news_rss", "query": query, "max_items": 8 if depth == "deep" else 5})
+    if depth == "deep" and context.get("commodities"):
+        requests.append({"source_id": "fred", "series_id": "DCOILBRENTEU", "limit": 60})
+    return requests[: (7 if depth == "deep" else 4)]
+
+
+def build_production_event_bundle(
+    document: dict,
+    *,
+    depth: str | None = None,
+    http=None,
+    as_of: str | None = None,
+    offline: bool | None = None,
+    event_cache_dir: str | Path | None = None,
+    event_bundle: dict | None = None,
+) -> dict:
+    """Progressively acquire/reuse public event evidence for the production analyze pipeline.
+
+    quick: cached verified event evidence only (no network/AI).
+    standard: bounded targeted acquisition from existing official/discovery adapters.
+    deep: standard plus bounded AI investigation and targeted follow-up retrieval.
+    """
+    document = document if isinstance(document, dict) else {}
+    if isinstance(event_bundle, dict) and (event_bundle.get("documents") or event_bundle.get("events")):
+        return dict(event_bundle)
+    depth = (depth or document.get("research_depth") or "standard").lower()
+    as_of = as_of or str(document.get("as_of") or "")
+    ticker = str(document.get("ticker") or (document.get("identity") or {}).get("ticker") or "").upper()
+    offline = bool(offline) if offline is not None else str(os.environ.get("INVEST_OFFLINE", "")).strip().lower() in {"1", "true", "yes", "on"}
+    cache_dir = _shared_event_cache_dir(event_cache_dir)
+    cached = _load_cached_event_acquisition(cache_dir, ticker) if ticker else {}
+    cached_items = list(cached.get("documents") or [])
+    base_items = _items_from_document(document)
+    documents = _dedupe_documents(cached_items + base_items)
+    acquisition_summary: dict = {
+        "mode": "cache_only",
+        "cached_event_cache_dir": str(cache_dir),
+        "cached_items": len(cached_items),
+        "document_items": len(base_items),
+        "acquired_items": 0,
+        "providers_attempted": 0,
+        "providers_operational": 0,
+        "acquisition_performed": False,
+        "source_statuses": [],
+        "queries": [],
+    }
+    acquired_payload: dict = {}
+    if depth in {"standard", "deep"} and not offline and http is not None:
+        context = company_context(document)
+        agenda = build_research_agenda(context, depth=depth, max_questions=6)
+        queries = [q["query"] for q in agenda.get("questions") or []]
+        identity = document.get("identity") if isinstance(document.get("identity"), dict) else {}
+        cik = identity.get("cik") or identity.get("canonical_cik")
+        requests = _production_acquisition_requests(ticker=ticker, cik=str(cik) if cik else None, queries=queries, as_of=as_of, depth=depth, context=context)
+        if requests:
+            try:
+                acquired_payload = acquire_source_bundle(http=http, requests=requests, as_of=as_of)
+                new_items = [item for item in (acquired_payload.get("items") or []) if isinstance(item, dict)]
+                before = len(documents)
+                documents = _dedupe_documents(documents + new_items)
+                acquisition_summary.update(
+                    {
+                        "mode": "targeted_acquisition",
+                        "acquisition_performed": True,
+                        "providers_attempted": len(acquired_payload.get("results") or []),
+                        "providers_operational": sum(1 for row in acquired_payload.get("results") or [] if row.get("status") == "operational"),
+                        "per_provider": [
+                            {
+                                "source_id": row.get("source_id"),
+                                "status": row.get("status"),
+                                "items": len(row.get("items") or []),
+                                "http_attempts": row.get("http_attempts"),
+                            }
+                            for row in (acquired_payload.get("results") or [])[:10]
+                        ],
+                        "queries": requests,
+                        "acquired_items": len(documents) - before,
+                        "http_attempts": acquired_payload.get("http_attempts", (acquired_payload.get("summary") or {}).get("http_attempts")),
+                        "http_successes": acquired_payload.get("http_successes", (acquired_payload.get("summary") or {}).get("http_successes")),
+                        "summary": acquired_payload.get("summary")
+                        or {
+                            key: acquired_payload.get(key)
+                            for key in ("providers_attempted", "providers_operational", "http_attempts", "http_successes", "unique_items")
+                            if acquired_payload.get(key) is not None
+                        },
+                    }
+                )
+            except OfflineViolation:
+                raise
+            except Exception as exc:  # pylint: disable=broad-except
+                acquisition_summary["acquisition_error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+    if near_cached := cached.get("from_cache"):
+        acquisition_summary["reused_cached_event_bundle"] = bool(near_cached)
+        acquisition_summary["cached_as_of"] = cached.get("as_of")
+    return {
+        "as_of": as_of,
+        "depth": depth,
+        "documents": documents,
+        "source_acquisition": acquired_payload or cached.get("source_acquisition") or {},
+        "acquisition_summary": acquisition_summary,
+        "cached_events": cached.get("events") or [],
+        "offline": offline,
+        "from_cache": bool(cached.get("from_cache")),
+    }
+
+
+def _evidence_items_for_ai(bundle: dict) -> list[dict]:
+    items = []
+    for item in bundle.get("documents") or []:
+        if not isinstance(item, dict):
+            continue
+        eid = item.get("item_id") or item.get("document_id") or item.get("url")
+        if not eid:
+            continue
+        substance = assess_substantive_evidence(
+            {
+                "title": item.get("title") or "",
+                "summary": item.get("summary") or "",
+                "text": item.get("text") or item.get("summary") or "",
+                "source_id": item.get("source_id") or "",
+                "accessible": bool(item.get("accessible")),
+                "discovery_only": bool(item.get("discovery_only")),
+                "metadata": item.get("metadata") if isinstance(item.get("metadata"), dict) else {},
+            }
+        )
+        items.append(
+            {
+                "evidence_id": str(eid),
+                "title": item.get("title") or "",
+                "summary": item.get("summary") or "",
+                "excerpt": str(item.get("text") or item.get("summary") or "")[:1500],
+                "source_id": item.get("source_id"),
+                "url": item.get("url"),
+                "published_at": item.get("published_at") or item.get("available_at"),
+                "publisher": item.get("publisher") or item.get("source_name"),
+                "substantive": bool(substance.get("substantive")),
+                "claim_type": (item.get("quality") or {}).get("claim_type"),
+                "discovery_only": bool(item.get("discovery_only")),
+            }
+        )
+    return items
+
+
+def _deep_ai_acquisition_callback(*, http, ticker: str, cik: str | None, as_of: str):
+    def _callback(queries: list[dict]) -> dict:
+        requests = []
+        for query in queries[:3]:
+            source_id = query.get("source_id")
+            if source_id == "sec_edgar" and cik:
+                requests.append({"source_id": "sec_edgar", "cik": cik, "days": 120, "max_filings": 4, "substantive_excerpts": True, "max_excerpts": 1, "max_chars": 6000})
+            elif source_id == "federal_register":
+                requests.append({"source_id": "federal_register", "query": query["query"], "days": 90, "per_page": 3, "fetch_full_text": True, "max_chars": 6000})
+            elif source_id in {"google_news_rss", "finnhub", "fred"}:
+                if source_id == "finnhub":
+                    continue
+                if source_id == "fred":
+                    requests.append({"source_id": "fred", "series_id": "DCOILBRENTEU", "limit": 30})
+                else:
+                    requests.append({"source_id": source_id, "query": query["query"], "max_items": min(int(query.get("max_items") or 4), 6)})
+        if not requests:
+            return {"executed": [], "evidence": []}
+        acquired = acquire_source_bundle(http=http, requests=requests, as_of=as_of)
+        evidence = _evidence_items_for_ai({"documents": acquired.get("items") or []})
+        return {"executed": queries[: len(requests)], "evidence": evidence, "source_acquisition_summary": acquired.get("summary")}
+
+    return _callback
 
 
 def news_discovery_stage(document: dict, *, event_bundle: dict | None = None, depth: str | None = None, max_questions: int = 12) -> dict:
@@ -718,48 +979,235 @@ __all__ = [
 ]
 
 
-def summarize_company_event_intelligence(document: dict) -> dict:
-    """Compact deterministic event-intelligence summary for production reports (no network/AI)."""
+def summarize_company_event_intelligence(
+    document: dict,
+    *,
+    depth: str | None = None,
+    http=None,
+    online: bool | None = None,
+    event_cache_dir: str | Path | None = None,
+    event_bundle: dict | None = None,
+    ai_client=None,
+    event_budget_eur: float | None = None,
+) -> dict:
+    """Production integration of canonical event intelligence into company analysis.
+
+    quick: cached verified events and evidence gaps without network/AI.
+    standard: bounded targeted acquisition from official/discovery routes.
+    deep: standard plus bounded, validated AI investigation and primary follow-up retrieval.
+    """
     document = document if isinstance(document, dict) else {}
     ticker = str(document.get("ticker") or (document.get("identity") or {}).get("ticker") or "").upper()
-    stage_document = {**document, "ticker": ticker or document.get("ticker")}
+    depth = (depth or document.get("research_depth") or "standard").lower()
+    offline = (str(os.environ.get("INVEST_OFFLINE", "")).strip().lower() in {"1", "true", "yes", "on"}) if online is None else (not bool(online))
+    as_of = str(document.get("as_of") or "")
+    stage_document = {**document, "ticker": ticker or document.get("ticker"), "research_depth": depth}
     context = company_context(stage_document)
-    agenda = build_research_agenda(context, depth=document.get("research_depth") or "standard", max_questions=6)
-    extraction = event_extraction_stage(stage_document)
-    dedup = event_deduplication_stage(stage_document)
-    events = dedup["outputs"]["events"]
-    enriched_document = {**stage_document, "event_bundle": {"as_of": document.get("as_of"), "events": events}}
+    agenda = build_research_agenda(context, depth=depth, max_questions=6)
+    bundle = build_production_event_bundle(
+        stage_document,
+        depth=depth,
+        http=http,
+        as_of=as_of,
+        offline=offline,
+        event_cache_dir=event_cache_dir,
+        event_bundle=event_bundle,
+    )
+    extraction = event_extraction_stage(stage_document, event_bundle=bundle)
+    if bundle.get("cached_events"):
+        dedup_events = copy.deepcopy(bundle["cached_events"])
+    else:
+        dedup = event_deduplication_stage(stage_document, event_bundle=bundle)
+        dedup_events = dedup["outputs"]["events"]
+    events = dedup_events
+    enriched_document = {**stage_document, "event_bundle": {**bundle, "events": events}}
     verification = event_verification_stage(enriched_document)
     timeline = event_timeline_stage(enriched_document)
     duration = event_duration_stage(enriched_document)
     geography = geopolitical_exposure_stage(enriched_document)
     relevance = news_relevance_stage(enriched_document)
+    transmission = economic_transmission_stage(enriched_document)
+    verification_by_event = {row.get("event_id"): row for row in verification["outputs"].get("verifications") or []}
+    duration_by_event = {row.get("event_id"): row for row in duration["outputs"].get("duration_assessments") or []}
+    geography_by_event = {row.get("event_id"): row for row in geography["outputs"].get("exposures") or []}
+    relevance_by_event = {row.get("item_id"): row.get("relevance") or {} for row in relevance["outputs"].get("relevance") or []}
+
+    # Deep bounded AI investigation: public company/evidence only, validated outputs, no private data.
+    ai_investigation = {"status": "skipped_depth", "ai_calls": 0, "cost_eur": 0.0}
+    if depth == "deep" and events:
+        if offline:
+            ai_investigation = {"status": "skipped_offline", "ai_calls": 0, "cost_eur": 0.0}
+        elif ai_client is None:
+            ai_investigation = {"status": "skipped_no_ai_client", "ai_calls": 0, "cost_eur": 0.0}
+        else:
+            ranked_ids = sorted(
+                events,
+                key=lambda event: (
+                    (relevance_by_event.get(event.get("canonical_event_id")) or {}).get("level") == "material",
+                    len(event.get("claims") or []),
+                ),
+                reverse=True,
+            )
+            target_event = ranked_ids[0]
+            identity = document.get("identity") if isinstance(document.get("identity"), dict) else {}
+            cik = identity.get("cik") or identity.get("canonical_cik")
+            evidence_items = _evidence_items_for_ai({**bundle, "documents": _dedupe_documents((bundle.get("documents") or []) + _items_from_document(document))})
+            acquisition_callback = _deep_ai_acquisition_callback(http=http, ticker=ticker, cik=str(cik) if cik else None, as_of=as_of) if (http is not None and not offline) else None
+            ai_investigation = run_event_ai_investigation(
+                target_event,
+                context,
+                evidence_items,
+                ai_client=ai_client,
+                acquisition_callback=acquisition_callback,
+                allowed_tickers=[ticker] if ticker else None,
+                max_queries=2 if acquisition_callback is not None else 0,
+                budget_cap_eur=event_budget_eur,
+                offline=offline,
+            )
+            ai_investigation["event_id"] = target_event.get("canonical_event_id")
+            if ai_investigation.get("evidence"):
+                # The AI-discovered evidence is retained in the result for audit; the deterministic
+                # stages above remain the authoritative production classification.
+                ai_investigation["evidence_ids"] = [str(item.get("evidence_id")) for item in ai_investigation["evidence"][:20] if isinstance(item, dict)]
+
+    # Optional event-scenario dependency activation and engine valuation (supplied by caller/test).
+    scenario_inputs = document.get("event_scenarios") or []
+    scenario_outputs = []
+    for scenario in scenario_inputs if isinstance(scenario_inputs, list) else []:
+        if not isinstance(scenario, dict):
+            continue
+        target_event = next((event for event in events if event.get("canonical_event_id") == scenario.get("event_id")), events[0] if events else None)
+        if not target_event:
+            continue
+        activation = activate_company_dependencies(target_event, document, shock=scenario.get("shock") or {})
+        valuation_result = None
+        if scenario.get("revalue_with_validation_engine", True) and isinstance(document.get("valuation"), dict) and activation.get("adjustments_by_line"):
+            valuation_result = revalue_event_scenario_via_engine(
+                document,
+                event_id=target_event.get("canonical_event_id"),
+                scenario_name=str(scenario.get("name") or "event_scenario"),
+                adjustments_by_line=activation["adjustments_by_line"],
+                timing=scenario.get("timing"),
+                duration=scenario.get("duration"),
+                tax_treatment=scenario.get("tax_treatment"),
+            )
+        scenario_outputs.append(
+            {
+                "scenario": scenario.get("name") or "event_scenario",
+                "event_id": target_event.get("canonical_event_id"),
+                "dependency_activation": activation,
+                "valuation": valuation_result,
+            }
+        )
+
+    event_summaries = []
+    for event in events:
+        eid = event.get("canonical_event_id")
+        claims = event.get("claims") or []
+        primary_claim = max(claims, key=lambda claim: (bool(claim.get("accessible")), not bool(claim.get("discovery_only")))) if claims else {}
+        primary_substance = claim_substance(primary_claim) if primary_claim else assess_substantive_evidence({})
+        verification_row = verification_by_event.get(eid) or {}
+        relevance_row = relevance_by_event.get(eid) or assess_event_relevance(event, context)
+        materiality = relevance_row.get("materiality_assessment") or assess_financial_materiality(
+            event, context, verification=verification_row, geopolitical=geography_by_event.get(eid), evidence=primary_substance
+        )
+        exposure = geography_by_event.get(eid) or {}
+        duration_row = duration_by_event.get(eid) or {}
+        missing = []
+        for item in (materiality.get("missing_for_materiality") or []) + ((primary_substance.get("structured_event") or {}).get("missing_elements") or []):
+            if item not in missing:
+                missing.append(item)
+        if not duration_row.get("duration_available") and duration_row.get("status_assessment", {}).get("duration_applicability") in {"unknown", None}:
+            missing.append("quantitative_duration_unsupported")
+        if verification_row.get("requires_additional_corroboration"):
+            missing.append("additional_corroboration")
+        duration_model = duration_row.get("duration_model") or {}
+        version_changes = [version.get("changed_fields") for version in event.get("versions") or [] if version.get("changed_fields")]
+        event_summaries.append(
+            {
+                "event_id": eid,
+                "title": primary_claim.get("title") or event.get("title"),
+                "event_category": event.get("event_category"),
+                "event_kind": event.get("event_kind") or primary_claim.get("event_kind"),
+                "lifecycle_status": event.get("lifecycle_status"),
+                "verified_status": verification_row.get("verification_status"),
+                "verification_supports_material_claim": verification_row.get("supports_material_event_claim"),
+                "independent_source_count": event.get("independent_source_count"),
+                "claim_count": len(claims),
+                "version_count": len(event.get("versions") or []),
+                "recent_material_changes": [fields for fields in version_changes if fields],
+                "discovery_only": all(claim.get("discovery_only") for claim in claims) if claims else True,
+                "substantive_source": bool(primary_substance.get("substantive")) if primary_claim else False,
+                "relevance_level": relevance_row.get("level"),
+                "materiality_classification": materiality.get("classification"),
+                "materiality": {
+                    "classification": materiality.get("classification"),
+                    "event_kind": materiality.get("event_kind"),
+                    "affected_business_or_dependency": materiality.get("affected_business_or_dependency"),
+                    "mechanism": materiality.get("mechanism"),
+                    "exposure_scope": materiality.get("exposure_scope"),
+                    "timing": materiality.get("timing"),
+                    "magnitude_rationale": materiality.get("magnitude_rationale"),
+                    "counterarguments_or_mitigating_factors": materiality.get("counterarguments_or_mitigating_factors"),
+                    "missing_for_materiality": materiality.get("missing_for_materiality"),
+                },
+                "geopolitical_applicability": {
+                    "status": exposure.get("applicability_status"),
+                    "distinctions": exposure.get("distinctions"),
+                    "matched_products": exposure.get("matched_products"),
+                    "reasons": exposure.get("reasons"),
+                },
+                "duration": {
+                    "duration_available": duration_row.get("duration_available"),
+                    "applicability": (duration_row.get("status_assessment") or {}).get("duration_applicability"),
+                    "median_remaining_months": duration_model.get("median_duration_months"),
+                    "probability_basis": (duration_row.get("probability_basis") or {}).get("type"),
+                    "evidence_hierarchy": (duration_row.get("probability_basis") or {}).get("evidence_hierarchy_used"),
+                    "persistence_conditions": duration_row.get("persistence_conditions"),
+                    "reversal_conditions": duration_row.get("reversal_conditions"),
+                    "observable_indicators": (duration_row.get("observable_indicators") or [])[:6],
+                    "upcoming_decisions": duration_row.get("upcoming_decisions"),
+                    "scenario_paths_are_conditional": True,
+                },
+                "evidence_gaps": missing,
+                "follow_up_sources": verification_row.get("follow_up_sources"),
+                "explanation": _event_production_explanation(primary_claim.get("title") or event.get("title"), materiality, exposure, verification_row),
+            }
+        )
+    material_events = [row for row in event_summaries if row.get("materiality_classification") == "verified_material_event"]
+    leads = [row for row in event_summaries if row.get("materiality_classification") == "potential_important_lead"]
+    verified_primary_count = verification["outputs"].get("verified_primary", 0)
+    acquisition_summary = bundle.get("acquisition_summary") or {}
+    ai_calls = int((ai_investigation.get("metrics") or {}).get("ai_calls", 0)) if isinstance(ai_investigation, dict) else 0
+    ai_eur = float((ai_investigation.get("metrics") or {}).get("cost_eur", 0.0)) if isinstance(ai_investigation, dict) else 0.0
     return {
-        "schema": "m7_5_4b_company_event_intelligence_summary_v1",
+        "schema": "m7_5_4b_1_company_event_intelligence_summary_v2",
         "ticker": ticker or None,
         "as_of": document.get("as_of"),
+        "research_depth": depth,
         "available": bool(events),
         "agenda_summary": {"questions": len(agenda.get("questions") or []), "dimensions": agenda.get("dimensions_covered"), "depth": agenda.get("depth")},
+        "acquisition_summary": acquisition_summary,
         "canonical_event_count": len(events),
+        "cached_verified_event_count": sum(
+            1
+            for row in event_summaries
+            if row.get("substantive_source") and row.get("verified_status") in {"verified_primary", "verified_primary_and_corroborated", "corroborated_independent_reporting"}
+        ),
+        "material_event_count": len(material_events),
+        "potential_lead_count": len(leads),
         "extracted_claims": extraction["outputs"].get("extracted_claims"),
-        "events": [
-            {
-                "event_id": event.get("canonical_event_id"),
-                "event_category": event.get("event_category"),
-                "lifecycle_status": event.get("lifecycle_status"),
-                "title": (event.get("claims") or [{}])[0].get("title"),
-                "independent_source_count": event.get("independent_source_count"),
-                "version_count": len(event.get("versions") or []),
-                "discovery_only": all(claim.get("discovery_only") for claim in event.get("claims") or []) if event.get("claims") else True,
-            }
-            for event in events[:12]
-        ],
-        "verification_summary": {"verified_primary": verification["outputs"].get("verified_primary"), "events": len(verification["outputs"].get("verifications") or [])},
+        "events": event_summaries[:20],
+        "material_events": material_events[:10],
+        "potential_leads": leads[:10],
+        "material_changes": [{"event_id": row.get("event_id"), "changes": row.get("recent_material_changes")} for row in event_summaries if row.get("recent_material_changes")],
+        "verification_summary": {"verified_primary": verified_primary_count, "events": len(verification["outputs"].get("verifications") or [])},
         "timeline_summary": {"events": len(timeline["outputs"].get("timelines") or [])},
         "duration_summary": [
             {
                 "event_id": row.get("event_id"),
                 "lifecycle_status": row.get("lifecycle_status"),
+                "duration_available": row.get("duration_available"),
                 "median_remaining_months": (row.get("duration_model") or {}).get("median_duration_months"),
                 "probability_basis": (row.get("probability_basis") or {}).get("type"),
             }
@@ -770,12 +1218,41 @@ def summarize_company_event_intelligence(document: dict) -> dict:
             for row in (geography["outputs"].get("exposures") or [])[:12]
         ],
         "relevance_counts": relevance["outputs"].get("counts"),
-        "ai_calls": 0,
-        "ai_eur": 0.0,
+        "economic_transmission_summary": {
+            "relationship_count": len(transmission["outputs"].get("relationships") or []),
+            "refused_count": len(transmission["outputs"].get("refused_relationships") or []),
+            "qualified_quantitative_relationships": sum(1 for row in transmission["outputs"].get("relationships") or [] if row.get("quantitative_allowed")),
+        },
+        "event_scenarios": scenario_outputs,
+        "ai_investigation": {k: v for k, v in ai_investigation.items() if k != "evidence"} if isinstance(ai_investigation, dict) else ai_investigation,
+        "production_integration": {
+            "depth": depth,
+            "reused_cached_events": bool(bundle.get("from_cache") or bundle.get("cached_events")),
+            "acquisition_performed": bool(acquisition_summary.get("acquisition_performed")),
+            "primary_retrieval": bool(acquisition_summary.get("acquisition_performed")),
+            "ai_investigation_used": ai_calls > 0,
+            "evidence_condition": "acquired_or_cached_public_evidence" if events else "no_public_event_items_available",
+            "reporting_populated": True,
+        },
+        "ai_calls": ai_calls,
+        "ai_eur": round(ai_eur, 6),
         "limitations": [
-            "event intelligence is derived from acquired/cached evidence only",
+            "event intelligence is derived from acquired/cached public evidence only",
             "discovery-only headlines remain leads and cannot establish material quantitative claims",
-            "duration scenario paths are unweighted unless explicitly supported",
+            "filing cover pages do not establish material regulatory or financial changes",
+            "statistical/commodity observations are not causal events",
+            "duration is unknown where unsupported; conditional scenario paths are unweighted and not empirical medians",
             "absence of acquired news is not evidence of absence of risk",
         ],
     }
+
+
+def _event_production_explanation(title: object, materiality: dict, exposure: dict, verification: dict) -> str:
+    classification = materiality.get("classification") or "unclassified"
+    kind = materiality.get("event_kind_label") or materiality.get("event_kind") or "event"
+    relevance = "material" if classification == "verified_material_event" else ("lead" if classification == "potential_important_lead" else classification)
+    applicability = exposure.get("applicability_status") or "unresolved_applicability"
+    verified = verification.get("verification_status") or "unverified"
+    return (
+        f"{str(title or 'Event')[:180]} — classified as {kind}; {relevance}; verification={verified}; applicability={applicability}. Materiality: {materiality.get('explanation') or classification}."
+    )

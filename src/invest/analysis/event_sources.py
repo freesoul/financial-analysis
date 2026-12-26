@@ -27,6 +27,7 @@ from ..config import env, sec_user_agent
 from ..data.fred import FredClient
 from ..data.http import OfflineViolation
 from ..data.sec import SecCompanySnapshot, SecEdgarClient, padded_cik, submissions_url
+from .event_understanding import compose_substantive_excerpt
 
 # Claim classes -------------------------------------------------------------------------------
 
@@ -150,6 +151,20 @@ SOURCE_CATALOG: dict[str, dict] = {
         "freshness_hours": 12,
         "limitations": ["domain must be verified from issuer identity, never guessed from ticker"],
     },
+    "issuer_press_release": {
+        "name": "Official issuer press release (alias of issuer_ir)",
+        "family": "official_corporate",
+        "routes": ["manual_or_verified_discovery"],
+        "tier": "B",
+        "authoritative_for": ["what_the_issuer_announced", "earnings_release_content"],
+        "not_authoritative_for": ["independent_assessment_of_the_issuer_competitive_position"],
+        "access": "public_web",
+        "provider": "default",
+        "rights_class": "issuer_release",
+        "regions": ["global"],
+        "freshness_hours": 12,
+        "limitations": ["domain must be verified from issuer identity, never guessed from ticker"],
+    },
     "edinet": {
         "name": "Japan EDINET",
         "family": "official_corporate",
@@ -258,6 +273,21 @@ SOURCE_CATALOG: dict[str, dict] = {
     },
     "eu_commission_press": {
         "name": "European Commission press corner",
+        "family": "official_government",
+        "routes": ["press_page", "rss"],
+        "tier": "B",
+        "authoritative_for": ["commission_statements", "proposal_announcements"],
+        "not_authoritative_for": ["enacted_legal_effect"],
+        "access": "public_web",
+        "provider": "default",
+        "rights_class": "official_public_domain",
+        "regions": ["EU"],
+        "freshness_hours": 24,
+        "endpoint": "https://ec.europa.eu/commission/presscorner/home/en",
+        "limitations": ["statement may be legislative proposal, not operative law"],
+    },
+    "european_commission": {
+        "name": "European Commission press corner (alias of eu_commission_press)",
         "family": "official_government",
         "routes": ["press_page", "rss"],
         "tier": "B",
@@ -650,6 +680,17 @@ _FAMILY_PRIORITY = {
 _RUMOR_RE = re.compile(r"\b(rumou?r|reportedly|sources say|unconfirmed|speculat\w*)\b", re.IGNORECASE)
 _ALLEGATION_RE = re.compile(r"\b(alleged|allegedly|accused)\b", re.IGNORECASE)
 _MANAGEMENT_RE = re.compile(r"\b(expects?|guidance|outlook|forecast|plans? to|targets?|intends?)\b", re.IGNORECASE)
+_CONCRETE_CORPORATE_ACTION_RE = re.compile(
+    r"\b(?:completed|closed|entered into|signed|agreed to|issued|priced|awarded|received|repurchased|acquired|divested|launched)\b",
+    re.IGNORECASE,
+)
+_REPORTED_RESULT_RE = re.compile(
+    r"\b(?:reported (?:revenue|net income|net sales|financial results|earnings|operating income)|"
+    r"reports? (?:fourth|first|second|third)[- ]quarter|reports? (?:fiscal|full[- ]year|annual|quarterly) results|"
+    r"announces? (?:fourth|first|second|third)[- ]quarter|announced (?:fourth|first|second|third)[- ]quarter|"
+    r"net income was|diluted earnings per share was|revenue of \$?[0-9]|revenue was \$?[0-9]|total revenue of \$?[0-9])\b",
+    re.IGNORECASE,
+)
 _OFFICIAL_RE = re.compile(r"\b(announced|signed|issued|enacted|effective|ruling|decision|order|final rule|proposed rule|statement)\b", re.IGNORECASE)
 _ANALYST_RE = re.compile(r"\b(analyst|estimates?|price target|initiates? coverage|upgrade|downgrade)\b", re.IGNORECASE)
 
@@ -844,14 +885,27 @@ def classify_claim(source_id: str, *, text: str = "", claim: dict | None = None)
         return "reported_allegation" if source["tier"] in {"A", "B"} else "rumor"
     if source["family"] == "global_news_discovery":
         return "hypothesis"
+    # Official government/monetary documents (including long final rules) often contain words
+    # such as "guidance" in a technical sense or "projection"/"forecast" in appendices. Their
+    # document nature, not incidental keyword presence, determines the claim class.
+    if source["family"] in {"official_government", "monetary_macro", "commodities_energy"}:
+        return "verified_fact" if _OFFICIAL_RE.search(combined) or claim.get("official_document") else "official_statement"
+    if source["family"] == "official_corporate":
+        # Issuer filings and releases contain forward-looking-statement boilerplate and risk
+        # factors that mention analysts, estimates and guidance. Classify from the filing's
+        # explicit reported-result language first, then from the title/lead for guidance.
+        if _REPORTED_RESULT_RE.search(combined):
+            return "official_statement"
+        head = f"{claim.get('title') or ''} {str(text or '')[:1200]}"
+        if (claim.get("management_expected") or _MANAGEMENT_RE.search(head)) and not _CONCRETE_CORPORATE_ACTION_RE.search(head):
+            return "management_expectation"
+        return "official_statement"
     if _ANALYST_RE.search(combined):
         return "analyst_interpretation"
+    if source["tier"] in {"A", "B"} and _REPORTED_RESULT_RE.search(combined):
+        return "official_statement"
     if claim.get("management_expected") or _MANAGEMENT_RE.search(combined):
         return "management_expectation"
-    if source["family"] == "official_corporate":
-        return "official_statement"
-    if source["family"] in {"official_government", "monetary_macro"}:
-        return "verified_fact" if _OFFICIAL_RE.search(combined) or claim.get("official_document") else "official_statement"
     if source["tier"] in {"A", "B"} and claim.get("verified_document"):
         return "verified_fact"
     if source["tier"] == "C":
@@ -1385,7 +1439,9 @@ def acquire_finnhub_company_news(*, http, symbol: str, from_date: str, to_date: 
     return result
 
 
-def acquire_federal_register_documents(*, http, query: str, days: int = 90, per_page: int = 20, document_types: list[str] | None = None, as_of: str | None = None) -> dict:
+def acquire_federal_register_documents(
+    *, http, query: str, days: int = 90, per_page: int = 20, document_types: list[str] | None = None, as_of: str | None = None, fetch_full_text: bool = False, max_chars: int = 12000
+) -> dict:
     """Acquire Federal Register document metadata (and optional full text URL) as primary evidence."""
     params: list[tuple[str, str]] = [("conditions[term]", query), ("order", "newest"), ("per_page", str(max(1, min(int(per_page or 20), 100))))]
     if days:
@@ -1434,6 +1490,39 @@ def acquire_federal_register_documents(*, http, query: str, days: int = 90, per_
                 else None
             )
             raw_text_url = row.get("raw_text_url") or fallback_raw_text_url or row.get("body_html_url")
+            text = row.get("abstract") or ""
+            metadata = {
+                "document_number": row.get("document_number"),
+                "type": doc_type,
+                "lifecycle_stage": stage,
+                "agencies": agencies,
+                "effective_on": row.get("effective_on"),
+                "publication_date": row.get("publication_date"),
+                "signing_date": row.get("signing_date"),
+                "raw_text_url": raw_text_url,
+                "citation": row.get("citation"),
+                "docket_ids": row.get("docket_ids"),
+                "substantive_sections_acquired": False,
+            }
+            if fetch_full_text and raw_text_url:
+                full = _fetch_substantive_document(http=http, url=raw_text_url, provider="federalregister", max_chars=max_chars)
+                if full.get("substantive"):
+                    text = full["excerpt"]
+                    metadata.update(
+                        {
+                            "substantive_sections_acquired": True,
+                            "substantive": True,
+                            "substantive_chars": full["substantive_chars"],
+                            "boilerplate_ratio": full["boilerplate_ratio"],
+                            "effective_dates": full.get("effective_dates") or ([row.get("effective_on")] if row.get("effective_on") else []),
+                            "substantive_section_count": len(full.get("sections") or []),
+                            "full_text_url": raw_text_url,
+                        }
+                    )
+                    result["http_attempts"] = max(result.get("http_attempts", 0), 0) + int(full.get("http_attempts") or 0)
+                    result["http_successes"] = result.get("http_successes", 0) + int(full.get("http_successes") or 0)
+                else:
+                    metadata["substantive_acquisition_status"] = full.get("status")
             result["items"].append(
                 _make_item(
                     source_id="federal_register",
@@ -1442,23 +1531,12 @@ def acquire_federal_register_documents(*, http, query: str, days: int = 90, per_
                     published=row.get("publication_date"),
                     available=row.get("publication_date"),
                     publisher="US Federal Register",
-                    summary=row.get("abstract") or "",
-                    text=row.get("abstract") or "",
-                    accessible=bool(row.get("html_url") or raw_text_url),
+                    summary=row.get("abstract") or (text[:600] if text else ""),
+                    text=text,
+                    accessible=bool(raw_text_url or row.get("html_url")) if fetch_full_text and metadata.get("substantive_sections_acquired") else bool(row.get("html_url") or raw_text_url),
                     jurisdiction=["US"],
                     document_id=row.get("document_number"),
-                    metadata={
-                        "document_number": row.get("document_number"),
-                        "type": doc_type,
-                        "lifecycle_stage": stage,
-                        "agencies": agencies,
-                        "effective_on": row.get("effective_on"),
-                        "publication_date": row.get("publication_date"),
-                        "signing_date": row.get("signing_date"),
-                        "raw_text_url": raw_text_url,
-                        "citation": row.get("citation"),
-                        "docket_ids": row.get("docket_ids"),
-                    },
+                    metadata=metadata,
                 )
             )
     except OfflineViolation:
@@ -1469,7 +1547,18 @@ def acquire_federal_register_documents(*, http, query: str, days: int = 90, per_
     return result
 
 
-def acquire_sec_company_events(*, http, cik: str | int, forms: list[str] | None = None, days: int = 90, as_of: str | None = None, max_filings: int = 20) -> dict:
+def acquire_sec_company_events(
+    *,
+    http,
+    cik: str | int,
+    forms: list[str] | None = None,
+    days: int = 90,
+    as_of: str | None = None,
+    max_filings: int = 20,
+    substantive_excerpts: bool = False,
+    max_excerpts: int = 5,
+    max_chars: int = 8000,
+) -> dict:
     """Acquire recent SEC filing metadata (8-K/6-K/10-Q/10-K etc.) using the existing SEC client."""
     forms = [str(form).upper() for form in (forms or ["8-K", "6-K", "10-Q", "10-K", "20-F", "40-F"])]
     result = {
@@ -1493,8 +1582,52 @@ def acquire_sec_company_events(*, http, cik: str | int, forms: list[str] | None 
         filings = sorted(filings, key=lambda filing: (filing.filing_date, filing.accession), reverse=True)[: max(1, int(max_filings or 20))]
         result["status"] = "operational" if filings else "insufficient_coverage"
         result["company_name"] = payload.get("name")
+        excerpt_budget = max(0, int(max_excerpts or 0))
         for filing in filings:
             item = filing.to_dict()
+            metadata = {
+                "cik": padded_cik(cik),
+                "accession": filing.accession,
+                "form": filing.form,
+                "filing_date": filing.filing_date.isoformat(),
+                "report_date": filing.report_date.isoformat() if filing.report_date else None,
+                "items": filing.items,
+                "primary_document": filing.primary_document,
+                "is_xbrl": filing.is_xbrl,
+                "contains_boilerplate_only": False,
+                "metadata_only": True,
+            }
+            accessible = False
+            text = ""
+            summary = f"Form {filing.form} filing with items {filing.items or 'n/a'}"
+            if substantive_excerpts and excerpt_budget > 0 and filing.form in {"8-K", "6-K"}:
+                excerpt_budget -= 1
+                substance = acquire_sec_filing_substance(
+                    http=http,
+                    cik=cik,
+                    accession=filing.accession,
+                    primary_document=filing.primary_document,
+                    forms=filing.form,
+                    max_chars=max_chars,
+                )
+                if substance.get("substantive"):
+                    accessible = True
+                    text = substance["substantive_excerpt"]
+                    summary = text[:600]
+                    metadata.update(
+                        {
+                            "metadata_only": False,
+                            "substantive": True,
+                            "substantive_sections_acquired": True,
+                            "exhibits_found": substance.get("exhibits_found") or [],
+                            "effective_dates": substance.get("effective_dates") or [],
+                            "documents_fetched": substance.get("documents_fetched") or [],
+                            "substantive_chars": len(text),
+                            "boilerplate_ratio": substance.get("boilerplate_ratio"),
+                        }
+                    )
+                else:
+                    metadata["substantive_acquisition_status"] = substance.get("status")
             result["items"].append(
                 _make_item(
                     source_id="sec_edgar",
@@ -1503,22 +1636,12 @@ def acquire_sec_company_events(*, http, cik: str | int, forms: list[str] | None 
                     published=filing.accepted_at,
                     available=filing.accepted_at,
                     publisher="SEC EDGAR",
-                    summary=f"Form {filing.form} filing with items {filing.items or 'n/a'}",
-                    accessible=False,
+                    summary=summary,
+                    text=text,
+                    accessible=accessible,
                     jurisdiction=["US"],
                     document_id=filing.accession,
-                    metadata={
-                        "cik": padded_cik(cik),
-                        "accession": filing.accession,
-                        "form": filing.form,
-                        "filing_date": filing.filing_date.isoformat(),
-                        "report_date": filing.report_date.isoformat() if filing.report_date else None,
-                        "items": filing.items,
-                        "primary_document": filing.primary_document,
-                        "is_xbrl": filing.is_xbrl,
-                        "contains_boilerplate_only": False,
-                        "metadata_only": True,
-                    },
+                    metadata=metadata,
                 )
             )
     except OfflineViolation:
@@ -1527,6 +1650,191 @@ def acquire_sec_company_events(*, http, cik: str | int, forms: list[str] | None 
         status_hint = str(exc).lower()
         result["status"] = "missing_entitlement" if "user-agent" in status_hint else ("temporary_provider_failure" if "timeout" in status_hint or "connection" in status_hint else result["status"])
         result["error"] = redact_secrets_in_text(f"{type(exc).__name__}: {str(exc)[:160]}")
+    return result
+
+
+def _fetch_substantive_document(*, http, url: str, provider: str = "default", max_chars: int = 12000) -> dict:
+    """Fetch a public document and extract substantive prose rather than a cover page."""
+    result = {
+        "url": url,
+        "status": "temporary_provider_failure",
+        "excerpt": "",
+        "substantive": False,
+        "substantive_chars": 0,
+        "boilerplate_ratio": 1.0,
+        "sections": [],
+        "effective_dates": [],
+        "http_attempts": 1,
+        "http_successes": 0,
+    }
+    try:
+        response = http.get(url, provider=provider)
+        result["http_status"] = response.status
+        if response.status != 200:
+            result["status"] = _classify_http_status(response.status, provider=provider)
+            return result
+        result["http_successes"] = 1
+        raw = response.body.decode("utf-8", errors="replace") if isinstance(response.body, (bytes, bytearray)) else str(response.body or "")
+        plain = raw if "<" in raw else re.sub(r"[ \t]+", " ", raw)
+        composed = compose_substantive_excerpt(plain, max_chars=max_chars)
+        result.update(
+            {
+                "status": "operational" if composed["substantive"] else "insufficient_coverage",
+                "excerpt": composed["excerpt"],
+                "substantive": composed["substantive"],
+                "substantive_chars": composed["substantive_chars"],
+                "boilerplate_ratio": composed["boilerplate_ratio"],
+                "sections": composed["sections"],
+                "effective_dates": composed["effective_dates"],
+            }
+        )
+        return result
+    except OfflineViolation:
+        raise
+    except Exception as exc:  # pylint: disable=broad-except
+        result["error"] = redact_secrets_in_text(f"{type(exc).__name__}: {str(exc)[:160]}")
+        return result
+
+
+def _sec_filing_base_url(cik: str | int, accession: str) -> str:
+    cik_digits = str(int(padded_cik(cik)))
+    accession_clean = str(accession or "").replace("-", "")
+    return f"https://www.sec.gov/Archives/edgar/data/{cik_digits}/{accession_clean}"
+
+
+def acquire_sec_filing_substance(
+    *,
+    http,
+    cik: str | int,
+    accession: str,
+    primary_document: str | None = None,
+    forms: str | None = None,
+    max_chars: int = 12000,
+    max_documents: int = 2,
+) -> dict:
+    """Acquire substantially complete SEC filing content, preferring exhibits such as EX-99.1.
+
+    A cover page establishes only that a form was filed. This routine inspects the filing index,
+    selects exhibits (earnings releases, material agreements, press releases) before the cover-page
+    primary document, strips boilerplate and returns substantive sections with provenance.
+    """
+    accession = str(accession or "").strip()
+    base_url = _sec_filing_base_url(cik, accession)
+    index_url = f"{base_url}/index.json"
+    result = {
+        "schema": "m7_5_4b_1_sec_filing_substance_v1",
+        "source_id": "sec_edgar",
+        "cik": padded_cik(cik),
+        "accession": accession,
+        "forms": forms,
+        "filing_index_url": index_url,
+        "filing_url": base_url,
+        "status": "temporary_provider_failure",
+        "http_attempts": 1,
+        "http_successes": 0,
+        "documents_fetched": [],
+        "exhibits_found": [],
+        "substantive": False,
+        "substantive_excerpt": "",
+        "substantive_sections": [],
+        "effective_dates": [],
+        "boilerplate_ratio": 1.0,
+        "provenance": {"source_id": "sec_edgar", "accession": accession, "index_url": index_url},
+    }
+    if not accession:
+        result["status"] = "unsupported_query"
+        result["error"] = "missing_accession"
+        return result
+    entries: list[dict] = []
+    try:
+        index_response = http.get(index_url, provider="sec")
+        result["index_http_status"] = index_response.status
+        if index_response.status == 200:
+            result["http_successes"] += 1
+            payload = index_response.json() if hasattr(index_response, "json") else json.loads(index_response.body)
+            directory = payload.get("directory") if isinstance(payload, dict) else {}
+            raw_entries = directory.get("item") if isinstance(directory, dict) else []
+            entries = [entry for entry in (raw_entries or []) if isinstance(entry, dict) and entry.get("name")]
+        else:
+            # SEC's archival index.json endpoint can return 403 for valid filings; parse the human
+            # filing index page instead so exhibits (e.g. EX-99.1 earnings releases) are still found.
+            index_html_url = f"{base_url}/{accession}-index.htm"
+            html_response = http.get(index_html_url, provider="sec")
+            result["index_html_http_status"] = html_response.status
+            if html_response.status == 200:
+                result["http_successes"] += 1
+                html_text = html_response.text() if hasattr(html_response, "text") else html_response.body.decode("utf-8", errors="replace")
+                result["index_html_url"] = index_html_url
+                names = []
+                for href in re.findall(r'href="([^"]+\.(?:htm|html|txt))"', html_text, flags=re.IGNORECASE):
+                    name = href.split("?doc=")[-1].rstrip("/").split("/")[-1]
+                    if name and name not in names and not name.lower().startswith("index"):
+                        names.append(name)
+                entries = [{"name": name, "type": "filing_document"} for name in names]
+    except OfflineViolation:
+        raise
+    except Exception as exc:  # pylint: disable=broad-except
+        result["index_error"] = redact_secrets_in_text(f"{type(exc).__name__}: {str(exc)[:120]}")
+    if not entries and primary_document:
+        entries = [{"name": primary_document, "type": "primary"}]
+    human_entries = [entry for entry in entries if str(entry.get("name") or "").lower().endswith((".htm", ".html", ".txt"))]
+    for entry in human_entries:
+        name = str(entry.get("name"))
+        lowered = name.lower()
+        if any(token in lowered for token in ("ex-99", "ex99", "exhibit99", "ex_99")):
+            result["exhibits_found"].append(name)
+
+    def _rank(entry: dict) -> tuple[int, int, str]:
+        name = str(entry.get("name") or "")
+        lowered = name.lower()
+        if "ex-99.1" in lowered or "ex99-1" in lowered or "ex991" in lowered or "ex-99_1" in lowered:
+            return (0, 0, name)
+        if any(token in lowered for token in ("ex-99", "ex99", "exhibit99", "ex_99")):
+            return (1, 0, name)
+        if primary_document and lowered == primary_document.lower():
+            return (2, 0, name)
+        if lowered.endswith((".htm", ".html")):
+            return (3, len(name), name)
+        return (4, len(name), name)
+
+    selected = sorted(human_entries, key=_rank)[: max(1, min(int(max_documents or 2), 4))]
+    if primary_document and not any(str(entry.get("name")).lower() == primary_document.lower() for entry in selected):
+        selected.append({"name": primary_document, "type": "primary"})
+    combined_sections: list[str] = []
+    fetched = []
+    effective_dates: set[str] = set()
+    best_ratio = 1.0
+    for entry in selected:
+        name = str(entry.get("name"))
+        url = f"{base_url}/{name}"
+        fetched_result = _fetch_substantive_document(http=http, url=url, provider="sec", max_chars=max_chars)
+        result["http_successes"] += int(fetched_result.get("http_successes") or 0)
+        result["http_attempts"] = max(result.get("http_attempts", 0), 0) + (1 if fetched_result.get("http_attempts") else 0)
+        fetched.append(
+            {
+                "name": name,
+                "url": url,
+                "role": "exhibit" if name in result["exhibits_found"] else ("primary_document" if primary_document and name.lower() == primary_document.lower() else "filing_document"),
+                "status": fetched_result.get("status"),
+                "substantive": bool(fetched_result.get("substantive")),
+                "substantive_chars": fetched_result.get("substantive_chars") or 0,
+                "boilerplate_ratio": fetched_result.get("boilerplate_ratio"),
+            }
+        )
+        if fetched_result.get("substantive"):
+            for section in fetched_result.get("sections") or []:
+                label = f"[{name}] {section}"
+                combined_sections.append(label)
+            effective_dates.update(fetched_result.get("effective_dates") or [])
+            best_ratio = min(best_ratio, float(fetched_result.get("boilerplate_ratio") or 1.0))
+    result["documents_fetched"] = fetched
+    result["substantive_sections"] = combined_sections[:80]
+    excerpt = "\n".join(combined_sections)
+    result["substantive_excerpt"] = excerpt[:max_chars]
+    result["substantive"] = len(result["substantive_excerpt"]) >= 100
+    result["effective_dates"] = sorted(effective_dates)
+    result["boilerplate_ratio"] = round(best_ratio, 4)
+    result["status"] = "operational" if result["substantive"] else ("insufficient_coverage" if any(row.get("status") == "operational" for row in fetched) else "temporary_provider_failure")
     return result
 
 
@@ -1784,6 +2092,26 @@ def acquire_document_excerpt(
         "worldbank.org",
         "oecd.org",
         "wto.org",
+        "nato.int",
+        "bundesregierung.de",
+        "bmvg.de",
+        "bundeswehr.de",
+        "defense.gouv.fr",
+        "gouvernement.fr",
+        "parliament.uk",
+        "rheinmetall.com",
+        "leonardo.com",
+        "baesystems.com",
+        "airbus.com",
+        "thalesgroup.com",
+        "saab.com",
+        "asml.com",
+        "adobe.com",
+        "delta.com",
+        "netflix.com",
+        "government.se",
+        "government.no",
+        "valtioneuvosto.fi",
     )
     if not any(parsed_host == suffix or parsed_host.endswith("." + suffix) for suffix in allowed_public_suffixes):
         result["status"] = "access_restricted"
@@ -1798,13 +2126,20 @@ def acquire_document_excerpt(
             return result
         result["http_successes"] = 1
         raw = response.body.decode("utf-8", errors="replace") if isinstance(response.body, (bytes, bytearray)) else str(response.body or "")
-        plain = _strip_markup(raw)
+        plain = raw
+        composed = compose_substantive_excerpt(plain, max_chars=max(200, min(int(max_chars or 4000), 20000)))
         result["chars_total"] = len(plain)
-        result["accessible"] = len(plain) > 100
-        result["status"] = "operational" if result["accessible"] else "insufficient_coverage"
-        result["text_excerpt"] = plain[: max(200, min(int(max_chars or 4000), 20000))]
+        result["accessible"] = composed["substantive"]
+        result["status"] = "operational" if composed["substantive"] else "insufficient_coverage"
+        result["text_excerpt"] = composed["excerpt"]
         result["excerpt_chars"] = len(result["text_excerpt"])
+        result["substantive"] = composed["substantive"]
+        result["substantive_chars"] = composed["substantive_chars"]
+        result["boilerplate_ratio"] = composed["boilerplate_ratio"]
+        result["substantive_sections"] = composed["sections"]
+        result["effective_dates"] = composed["effective_dates"]
         result["excerpt_is_derived_factual_observation"] = True
+        result["boilerplate_removed"] = True
         return result
     except OfflineViolation:
         raise

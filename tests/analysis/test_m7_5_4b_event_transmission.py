@@ -210,7 +210,19 @@ class FinancialTransmissionTests(unittest.TestCase):
         refused = transmit_event_to_financials(EVENT, [relationship], baseline={"revenue": 1000.0}, tax_rate=0.2)
         self.assertIsNone(refused["valuation_impact"])
         self.assertTrue(refused["valuation_refusal"]["refused"])
-        supported = build_economic_relationship(**_rel(affected_share=1.0, magnitude=0.1, valuation_sensitivity=30.0))
+        supported = build_economic_relationship(
+            **_rel(
+                affected_share=1.0,
+                magnitude=0.1,
+                valuation_sensitivity=30.0,
+                valuation_sensitivity_basis={
+                    "derivation": "dV/dFCFF from authoritative consolidated DCF at frozen assumptions",
+                    "units": "equity_value_per_share_per_annual_fcff_million",
+                    "domain": "near-current assumptions around frozen base case",
+                    "reconciliation_to_authoritative_model": "reproduces engine base value when applied to base FCFF",
+                },
+            )
+        )
         supported_result = transmit_event_to_financials(EVENT, [supported], baseline={"revenue": 1000.0}, tax_rate=0.2)
         self.assertIsNotNone(supported_result["valuation_impact"])
         self.assertAlmostEqual(supported_result["valuation_impact"]["year1_annual_fcff_value_effect"], 80.0 * 30.0)
