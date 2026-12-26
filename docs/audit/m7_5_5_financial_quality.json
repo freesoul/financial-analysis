@@ -1,0 +1,362 @@
+{
+  "schema": "m7_5_5_financial_quality_v1",
+  "milestone": "7.5.5",
+  "generated_at": "2026-12-26",
+  "title": "Milestone 7.5.5 financial data-quality audit",
+  "privacy": {
+    "private_amounts_included": false,
+    "basis": "Issuer counts and aggregate percentages of research-eligible NAV only; no holdings, weights, balances, quantities, account identifiers, or private NAV amounts.",
+    "company_names": "Public correction case studies (ExxonMobil, Adobe, Netflix benchmark leads) plus ASML and NVD as the two classification examples named in the session brief; the two further classification-error issuers recorded in the file are not named here."
+  },
+  "corrections": [
+    {
+      "id": "WP1.1",
+      "title": "ExxonMobil sensitivity period consistency",
+      "status": "corrected_and_test_pinned",
+      "before": {
+        "disclosed_sensitivity": "$700m annual after-tax effect per $1/bbl Brent move for 2026 (Upstream consolidated plus equity company scope, excluding derivatives; approximate filing language)",
+        "stored_edge_sensitivity": 175,
+        "stored_edge_unit": "USD_m per USD_per_bbl (quarterly model-period representation)",
+        "audit_period_basis": "Free-text prose note only; no machine-readable period_basis, no source_period_basis, no recorded annual-to-quarterly conversion on the edge.",
+        "bug": "Native-edge annualisation in event_financial_integration.py applied a magnitude heuristic: annual effect = delta * per_period_sensitivity * 4.0 only if per_period_sensitivity < abs(high) * 2 and factor_unit in {USD_per_bbl, USD_per_gallon} and basis_label != disclosed, else delta * per_period_sensitivity. The x4/x1 decision depended on the sensitivity's own low/high width, not on any period basis. DependencyEdge carried no period_basis fields."
+      },
+      "after": {
+        "period_basis_required": true,
+        "canonical_bases": ["annual", "quarterly", "semi-annual", "monthly"],
+        "annualization": "delta * sensitivity * PERIOD_BASIS_PERIODS_PER_YEAR[explicit period_basis] (annual x1, quarterly x4, semi-annual x2, monthly x12); magnitude heuristic removed",
+        "unsupported_basis": "Explicit unsupported period_basis raises ValidationError at estimation/model load and is refused (not guessed) at activation.",
+        "legacy_payloads": "Edges without an explicit basis default to the recorded quarterly model-period schema default; legacy prose audit notes are ignored as basis evidence.",
+        "provenance_preserved": "Source period basis, conversion factor (0.25), supported duration (12 months), tax basis, scope, financial metric and filing year are stored on proposals, edges and activations.",
+        "extrapolation": "Applications beyond the supported 12-month disclosed period are classified extrapolation_beyond_supported_period, never presented as disclosed permanent validity.",
+        "double_counting": "Disclosed Brent sensitivity takes priority and suppresses the native Brent edge for the same mechanism; exactly one activation is counted."
+      },
+      "numbers_usd_m": {
+        "shock": "$5/bbl sustained",
+        "disclosed_annual_sensitivity_per_1_usd_per_bbl": 700,
+        "quarterly_edge_sensitivity_per_1_usd_per_bbl": 175,
+        "duration_3_months_total": 875,
+        "duration_6_months_total": 1750,
+        "duration_12_months_total": 3500,
+        "duration_24_months_per_year": 3500,
+        "duration_24_months_total": 7000,
+        "duration_36_months_per_year": 3500,
+        "duration_36_months_total": 10500,
+        "extrapolation_flagged_beyond_months": 12,
+        "wrong_outcome_quarterly_mistaken_for_annual_12m": 875,
+        "wrong_outcome_annual_mistaken_for_quarterly_12m": 14000,
+        "disclosed_and_native_paths_identical": true,
+        "lag_example_6m_lag_12m_duration_path_years_1_2": [1750, 1750]
+      },
+      "evidence": [
+        "docs/audit/wp_a_dependency_results_v2.json XOM result: disclosed amount_m=700, period_type=annual, period_year=2026, tax_basis=after_tax, scope=Upstream consolidated plus equity company; graph edge sensitivity base=175 (historical pre-fix file, values used as source inputs)",
+        "docs/audit/m7_5_4b_1_case_studies.json Case A (XOM oil-supply context, same cached analysis)",
+        "git diff: src/invest/dependencies/model.py, src/invest/dependencies/estimation.py, src/invest/analysis/disclosed_sensitivities.py, src/invest/analysis/event_financial_integration.py, src/invest/analysis/dependencies.py",
+        "tests/analysis/test_m7_5_5_sensitivity_period.py (24 tests)"
+      ],
+      "tests": [
+        "test_estimator_produces_quarterly_edge_175_from_annual_700",
+        "test_disclosed_annual_700_gives_3500_for_5_usd_12_months",
+        "test_native_annual_edge_700_is_never_multiplied_by_four",
+        "test_24_months_gives_3500_in_each_of_two_years_and_flags_extrapolation",
+        "test_disclosed_priority_suppresses_native_edge_no_double_counting"
+      ],
+      "unresolved": "Downstream valuation delta from regenerating any stored XOM analysis under the fixed code was not re-run in this audit; the historical evidence file is unchanged by design."
+    },
+    {
+      "id": "WP1.2",
+      "title": "Adobe fiscal calendar: 53-week year is FY2027, not FY2026",
+      "status": "corrected_and_test_pinned",
+      "before": {
+        "misattribution": "docs/audit/m7_5_3_2_acceptance.md (Milestone 7.5.3.2) attributed the additional week (approx. $520m) to FY2026.",
+        "treatment": "No generic 52/53-week fiscal-calendar extraction or reported-vs-comparable growth separation in the production guidance/financials path."
+      },
+      "after": {
+        "correct_attribution": "FY2027 is a 53-week fiscal year; additional week in Q1; contributes approximately $520m to Q1 and full-year revenue vs a typical 52-week year (cached SEC Exhibit 99.1).",
+        "implementation": "New generic src/invest/analysis/fiscal_calendar.py (no issuer/ticker/amount hardcoding, verified by inspection); guidance.py attaches fiscal_calendar/fiscal_calendars/fiscal_calendar_growth and per-commitment reported and comparable growth; financials.py attaches calendar metadata separately without mutating history or reported metrics; reporting.py renders reported vs comparable growth as separate lines.",
+        "reported_preserved": true,
+        "comparable_fabrication_rule": "Comparable 52-week growth is None (not fabricated) when no calendar, no extra-week amount, or a currency mismatch is present.",
+        "credibility_unchanged": true,
+        "forecast_classification_basis": "Reported basis unchanged by calendar attachment (test-pinned)."
+      },
+      "numbers_usd_m": {
+        "fy2026_base_revenue": 26642,
+        "fy2027_guidance_low": 27900,
+        "fy2027_guidance_high": 28100,
+        "fy2027_guidance_midpoint": 28000,
+        "extra_week_revenue_approximate": 520,
+        "reported_growth_at_midpoint": 0.050972,
+        "reported_growth_pct_at_midpoint": 5.0972,
+        "comparable_52_week_growth_at_midpoint": 0.031454,
+        "comparable_52_week_growth_pct_at_midpoint": 3.1454,
+        "extra_week_contribution_pp": 1.9518,
+        "comparable_growth_pct_at_low": 2.77,
+        "comparable_growth_pct_at_high": 3.52,
+        "note": "Comparable figures use the disclosed approximate $520m and are shown alongside reported growth; reported guidance is not rewritten."
+      },
+      "evidence": [
+        ".cache/invest/events/53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d.body (path as recorded; SEC Exhibit 99.1, adbeex991q426.htm): FY2027 53-week, additional week in Q1, approx. $520m to Q1 and full-year revenue; FY2027 revenue guidance $27.90bn-$28.10bn",
+        "docs/audit/m7_5_3_2_acceptance.md: FY2026 additional-week misattribution (superseded)",
+        "docs/audit/m7_5_4b_1_case_studies.json Case C evidence register (EV_ADBE_EX99_53dc0cdf, FY2027 attribution)",
+        "src/invest/analysis/fiscal_calendar.py; git diffs of guidance.py, financials.py, reporting.py",
+        "tests/analysis/test_m7_5_5_fiscal_calendar.py (18 tests)"
+      ],
+      "tests": [
+        "test_cached_adobe_exhibit_yields_fy2027_not_fy2026",
+        "test_adobe_numbers_reported_510_comparable_315",
+        "test_guidance_attaches_calendar_and_keeps_reported_separate",
+        "test_calendar_does_not_change_credibility",
+        "test_guidance_preserves_history_metadata_without_relabelling"
+      ]
+    },
+    {
+      "id": "WP1.3",
+      "title": "Bounded follow-up for material discovery-only headline leads",
+      "status": "implemented_offline_reevaluation",
+      "before": {
+        "benchmark": "Verified-material recall 37.5% in the prior benchmark; five material leads identified but lacking substantive verification."
+      },
+      "after": {
+        "implementation": "follow_up_material_lead and reevaluate_material_leads in src/invest/analysis/news.py; acquire_primary_evidence_candidates in src/invest/analysis/event_sources.py (SEC 8-K/6-K substantive excerpts, then one caller-verified issuer-IR document; offline cache misses recorded per route, never retried live).",
+        "outcome_ladder": ["lead_identified", "verification_attempted", "primary_evidence_retrieved", "independent_corroboration_obtained", "material_development_confirmed", "claim_contradicted", "access_restricted", "insufficient_evidence"],
+        "auto_promotion": false,
+        "promotion_rule": "Validated accessible primary evidence, correct entity, published no later than the evaluation date; input lead not mutated; executor bounded to one call.",
+        "benchmark_labels_unchanged": true
+      },
+      "five_lead_reevaluation": {
+        "benchmark": "docs/audit/m7_5_4b_1_event_quality_benchmark.json (cases asserted deep-equal before/after in tests)",
+        "evaluation": "Offline, cached evidence pool only (accessible_evidence_pool_from_cases)",
+        "summary_by_outcome": {"material_development_confirmed": 2, "insufficient_evidence": 3},
+        "cases": [
+          {"case_id": "ADBE-WEAK-GUIDANCE-RPT-3", "duplicate_group": "adbe-weak-guidance-2027", "outcome_status": "material_development_confirmed", "evidence_ids": ["ADBE-Q4FY26-EXHIBIT-item"], "basis": "Cached SEC Exhibit 99.1 primary evidence"},
+          {"case_id": "ADBE-WEAK-GUIDANCE-RPT-5", "duplicate_group": "adbe-weak-guidance-2027", "outcome_status": "material_development_confirmed", "evidence_ids": ["ADBE-Q4FY26-EXHIBIT-item"], "basis": "Cached SEC Exhibit 99.1 primary evidence"},
+          {"case_id": "NFLX-WORLDCUP-RPT-72", "duplicate_group": "nflx-worldcup-rights", "outcome_status": "insufficient_evidence", "evidence_ids": [], "failure_reasons": ["accessible_but_not_acquired", "missing_source_routing", "entity_or_relevance_classification_failure"], "primary_failure_reason": "accessible_but_not_acquired"},
+          {"case_id": "NFLX-WORLDCUP-RPT-89", "duplicate_group": "nflx-worldcup-rights", "outcome_status": "insufficient_evidence", "evidence_ids": [], "failure_reasons": ["accessible_but_not_acquired", "missing_source_routing", "entity_or_relevance_classification_failure"], "primary_failure_reason": "accessible_but_not_acquired"},
+          {"case_id": "NFLX-WORLDCUP-RPT-90", "duplicate_group": "nflx-worldcup-rights", "outcome_status": "insufficient_evidence", "evidence_ids": [], "failure_reasons": ["accessible_but_not_acquired", "missing_source_routing", "entity_or_relevance_classification_failure"], "primary_failure_reason": "accessible_but_not_acquired"}
+        ],
+        "fabricated_confirmations": 0
+      },
+      "evidence": [
+        "tests/analysis/test_m7_5_5_news_followup.py::BenchmarkReevaluationTests",
+        "Targeted offline re-evaluation run for this audit reproducing summary_by_outcome {material_development_confirmed: 2, insufficient_evidence: 3} and benchmark_labels_unchanged=true"
+      ],
+      "tests": [
+        "test_outcome_ladder_distinguishes_every_status",
+        "test_headline_is_never_auto_promoted_and_primary_requires_validation",
+        "test_five_leads_reevaluated_without_label_changes"
+      ],
+      "unresolved": "Whether Netflix primary evidence is retrievable online was not attempted; the re-evaluation is offline/bounded by design."
+    },
+    {
+      "id": "WP1.4",
+      "title": "Residual event-quality fixes",
+      "status": "corrected_and_test_pinned",
+      "fixes": [
+        {
+          "issue": "Materiality token fragments",
+          "file": "src/invest/analysis/event_understanding.py",
+          "after": "Only distinctive alphabetic non-generic tokens count toward relevance; numeric fragments (years, guidance amounts) never count; affected_business_or_dependency is matched at structured-phrase level with an explicit unresolved-empty fallback."
+        },
+        {
+          "issue": "First-version timeline noise",
+          "file": "src/invest/analysis/event_registry.py",
+          "after": "Version 1 is an initial definition (changed_fields=[], is_initial_version=true, change_kind=initial_version, is_material_change=false, empty newly_known); identical re-ingestion creates no new version."
+        },
+        {
+          "issue": "Generic customer factor-ID labelling (ASML-type)",
+          "file": "src/invest/analysis/event_intelligence.py",
+          "after": "Customer/supplier labelling requires an explicit relationship field or named customer; canonical factor IDs are never customers; financial-line revenue no longer implies a customer relationship."
+        },
+        {
+          "issue": "Unsupported generic duration descriptions",
+          "file": "src/invest/analysis/event_duration.py",
+          "after": "No invented formal-adoption/implementation/appeal milestone; upcoming decisions only when explicitly supplied; reported results/non-events receive no conditional duration paths; unknown duration stays unsupported_unknown_duration with indicative months None."
+        }
+      ],
+      "evidence": [
+        "git diffs of the four files above",
+        "tests/analysis/test_m7_5_5_news_followup.py::ResidualQualityTests (5 tests)"
+      ]
+    }
+  ],
+  "aggregate_metrics": {
+    "denominator": {
+      "research_eligible_operating_issuers": 47,
+      "note": "All portfolio shares below use research-eligible issuers / research-eligible NAV as recorded in Checkpoint A/B summaries."
+    },
+    "checkpoint_A_baseline": {
+      "schema": "m7_5_5_checkpoint_summary_v1",
+      "analytical_cutoff_utc": "2026-12-26T19:20:00Z",
+      "incremental_ai_eur": 0,
+      "documents": {"full_research": 10, "statements_only": 34, "missing": 3},
+      "coverage": {
+        "financial_statements_usable": {"issuers": 41, "share_of_eligible_issuers": 0.8723, "nav_share_of_research_eligible": 0.8857},
+        "interim_ttm_usable": {"issuers": 34, "share_of_eligible_issuers": 0.7234, "nav_share_of_research_eligible": 0.8281},
+        "full_research_documents": {"issuers": 10, "share_of_eligible_issuers": 0.2128, "nav_share_of_research_eligible": 0.4626},
+        "guidance_evidence": {"issuers": 5, "share_of_eligible_issuers": 0.1064, "nav_share_of_research_eligible": 0.1264},
+        "independent_forecast_present": {"issuers": 10, "share_of_eligible_issuers": 0.2128},
+        "independent_valuation_present": {"issuers": 10, "share_of_eligible_issuers": 0.2128},
+        "operating_kpis_present": {"issuers": 2, "share_of_eligible_issuers": 0.0426},
+        "management_governance_evidence": {"issuers": 10, "share_of_eligible_issuers": 0.2128, "nav_share_of_research_eligible": 0.4626},
+        "quantified_dependencies": {"issuers": 10, "share_of_eligible_issuers": 0.2128, "nav_share_of_research_eligible": 0.4626},
+        "publishable_valuation": {"issuers": 5, "share_of_eligible_issuers": 0.1064, "nav_share_of_research_eligible": 0.2310},
+        "allocation_eligibility": {"issuers": 0, "share_of_eligible_issuers": 0.0, "nav_share_of_research_eligible": 0.0}
+      },
+      "primary_root_cause_counts": {
+        "insufficient_management_evidence": 34,
+        "unresolved_claims": 5,
+        "unsupported_specialized_methodology": 4,
+        "missing_company_research": 3,
+        "unavailable_external_provider": 1
+      }
+    },
+    "checkpoint_B_free_acquisition": {
+      "incremental_ai_eur": 0,
+      "guidance_evidence_after": {"issuers": 11, "share_of_eligible_issuers": 0.2340, "nav_share_of_research_eligible": 0.3045},
+      "guidance_acquisition": {
+        "issuers_attempted_with_disclosures": 6,
+        "guidance_disclosures": 24,
+        "structured_guidance_commitments": 41,
+        "new_primary_documents": 49,
+        "verified_observations_generated": 41
+      },
+      "financial_acquisition_missing_issuers": {
+        "attempted": 3,
+        "succeeded": 0,
+        "failure_classes": ["unresolved_issuer_identity (fuzzy SEC name collision)", "source_unavailable_or_unsupported_format (ESEF directory unavailable)", "sec_entity_without_financial_statement_facts (exempt F-6/12G3-2B-style filer)"]
+      },
+      "publishable_valuations_after": 5,
+      "allocation_eligible_after": 0,
+      "note": "Guidance deepening alone does not confer publishable valuation or allocation permission (acquisition summary caveat, confirmed by unchanged counts)."
+    },
+    "balance_sheet_reconciliation": {
+      "eligible_issuers": 47,
+      "reconciliation_grade_counts": {"D": 38, "E": 1, "none_recorded": 8},
+      "statement_reconciled_counts": {"true": 4, "false": 40, "none": 3},
+      "full_research_10": {"grade_D": 10, "statement_reconciled_false": 10},
+      "interpretation": "Statement presence (41/47 usable) substantially overstates reconciliation (4/47 flagged reconciled); grade rubric itself not re-derived in this audit."
+    },
+    "capital_claim_status_eligible_47_recorded_strings": {
+      "share_count": {"verified": 44, "basis_reported_shares_outstanding": 39, "basis_derived_eps_profit": 5, "none": 3},
+      "debt_evidence": {"verified": 34, "verified_20f_text_fallback": 1, "verified_zero": 1, "missing_unresolved": 6, "none": 5},
+      "cash_evidence": {"verified": 40, "verified_20f_text_fallback": 1, "missing_unresolved": 1, "none": 5},
+      "minority_interest_evidence": {"verified": 13, "verified_fmp_alternative_zero": 3, "verified_zero": 1, "missing_unresolved": 25, "assumed_zero": 2, "none": 3},
+      "preferred_stock_evidence": {"verified": 2, "verified_zero": 17, "verified_fmp_alternative_zero": 2, "missing_unresolved": 21, "assumed_zero": 2, "none": 3},
+      "lease_treatment": {"verified": 25, "present": 10, "missing_unresolved": 7, "none": 5},
+      "full_research_10_subset": {
+        "debt_verified": 10,
+        "cash_verified": 10,
+        "share_count_verified": 10,
+        "minority_missing_unresolved": 7,
+        "minority_verified_fmp_alternative_zero": 3,
+        "preferred_verified_zero": 5,
+        "preferred_verified_fmp_alternative_zero": 2,
+        "preferred_missing_unresolved": 3
+      },
+      "findings": [
+        "Minority interest (25/47 missing/unresolved) and preferred equity (21/47 missing/unresolved) are the weakest capital claims; missing/unresolved is not treated as zero.",
+        "Two assumed_zero minority and two assumed_zero preferred records in the eligible set are explicit assumptions, flagged as findings.",
+        "Lease-treatment vocabulary differs by document mode (present vs verified); semantics unresolved (see limitations)."
+      ]
+    },
+    "valuation_eligibility": {
+      "intrinsic_valuation_present": 10,
+      "publishable": 5,
+      "diagnostic_only_withheld": 5,
+      "allocation_eligible": 0,
+      "valuation_status_eligible_47": {"conditional_on_unresolved_claims": 8, "complete_claims_observed": 2, "none": 37},
+      "publishable_5_blockers": {
+        "manual_review_required": 5,
+        "adversarial_high_challenges_level3": 5,
+        "high_model_uncertainty": 2,
+        "redflag_coverage_insufficient": 2,
+        "inadequate_peer_sample": 1,
+        "all_5_conditional_on_unresolved_claims": true
+      },
+      "diagnostic_5_flags": ["claim_bounds_validation_incomplete", "conditional_claim_bridge", "point_estimate_refused_unbounded_claims"],
+      "annotated_10_value_vs_price_gap": {"median_abs_gap_pct": 34.0, "issuers_with_abs_gap_ge_40pct": 2},
+      "valuation_currency_mismatch_count": 0
+    },
+    "classification_errors": {
+      "verified_issue_count_in_file": 4,
+      "wrong_label": "automotive manufacturer",
+      "all_in_full_research_documents": true,
+      "all_statement_usable_grade_D": true,
+      "examples_named_in_session_brief": ["ASML", "NVD"],
+      "further_issuers_in_file_not_named_here": 2,
+      "discrepancy": "Session brief described 2 such documents; analysis_A.json readiness.summary.classification_issues and readiness rows record 4. The verified count of 4 is reported."
+    }
+  },
+  "test_evidence": [
+    {
+      "scope": "WP1 targeted tests",
+      "command": "scripts/run-tests.sh uv run python -m unittest tests.analysis.test_m7_5_5_sensitivity_period tests.analysis.test_m7_5_5_fiscal_calendar tests.analysis.test_m7_5_5_news_followup",
+      "tests_run": 53,
+      "breakdown": {"WP1.1_sensitivity_period": 24, "WP1.2_fiscal_calendar": 18, "WP1.3_WP1.4_news_followup": 11},
+      "result": "OK",
+      "runtime_seconds_reported_by_runner": 0.084,
+      "run_by": "This audit (targeted rerun, offline)"
+    },
+    {
+      "scope": "Five-lead offline re-evaluation",
+      "command": "Targeted offline Python via scripts/run-tests.sh calling accessible_evidence_pool_from_cases + reevaluate_material_leads on docs/audit/m7_5_4b_1_event_quality_benchmark.json cases",
+      "result": "material_development_confirmed=2, insufficient_evidence=3, benchmark_labels_unchanged=true",
+      "run_by": "This audit (offline, cached pool only)"
+    },
+    {
+      "scope": "Full offline regression suite",
+      "command": "scripts/run-tests.sh -j 8",
+      "modules": 186,
+      "result": "OK",
+      "run_by": "Main session record quoted in the brief; NOT rerun by this audit. Included as second-hand evidence only and labelled as such wherever cited."
+    }
+  ],
+  "limitations": [
+    {"id": "L1", "status": "unresolved", "item": "Prior report publishable count of 10 (vs current 5) and attribution to a stricter claim-bounds gate: not verified in the checkpoint files inspected. Current verified facts are 5 publishable (all conditional_on_unresolved_claims, manual-review/adversarial blocked) plus 5 diagnostic valuations carrying claim_bounds_validation_incomplete / point_estimate_refused_unbounded_claims flags."},
+    {"id": "L2", "status": "resolved_against_file", "item": "Classification-error count: brief said 2 automotive-manufacturer-labelled full-research documents; analysis_A.json records 4. Downstream methodology-selection impact for those issuers was not traced in this audit."},
+    {"id": "L3", "status": "unresolved", "item": "Lease_treatment vocabulary differs by document mode (present=10 full-research vs verified=25 statements-only); whether the underlying status semantics are identical was not established from the summaries."},
+    {"id": "L4", "status": "unresolved", "item": "Reconciliation grade rubric (D/E) not re-derived; grades and statement_reconciled flags are reported as recorded."},
+    {"id": "L5", "status": "unresolved", "item": "Per-issuer guidance credibility / historical-accuracy distributions are not present in the checkpoint summaries inspected; only evidence counts are reported. No distribution is estimated."},
+    {"id": "L6", "status": "definition_difference_flagged", "item": "Interim/TTM usable counts 34 by the checkpoint metric, while the readiness ttm_ready flag counts 33. The checkpoint metric is used throughout."},
+    {"id": "L7", "status": "unresolved", "item": "XOM downstream valuation impact of regenerating stored analyses under the fixed code was not executed; corrected cash-flow paths are test-pinned and historical evidence files are unchanged by design."},
+    {"id": "L8", "status": "approximate_by_construction", "item": "Adobe comparable 52-week growth uses the disclosed approximate $520m extra week and the guidance midpoint (range sensitivity 2.77%-3.52% given); reported growth is exact arithmetic on reported figures."},
+    {"id": "L9", "status": "unresolved", "item": "Netflix World Cup primary evidence online retrievability was not attempted; offline re-evaluation correctly refuses confirmation."},
+    {"id": "L10", "status": "scope_exclusion", "item": "Progressive AI checkpoints C-F, marginal value per euro (WP19/WP20), and the WP24/WP25 usefulness verdicts are outside the Checkpoint A/B + WP1 evidence supplied to this deliverable and are not assessed here."}
+  ],
+  "discrepancies_found": [
+    {
+      "item": "Classification issues count",
+      "brief_value": 2,
+      "verified_value": 4,
+      "source": "analysis_A.json readiness.summary.classification_issues (4 entries, all automotive manufacturer, all unified_generic_analysis)"
+    },
+    {
+      "item": "Adobe additional-week fiscal year",
+      "prior_value": "FY2026 (m7_5_3_2_acceptance.md)",
+      "verified_value": "FY2027 (cached SEC Exhibit 99.1)",
+      "source": ".cache/invest/events/53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d.body; test_cached_adobe_exhibit_yields_fy2027_not_fy2026"
+    },
+    {
+      "item": "Interim/TTM count definitions",
+      "values": {"checkpoint_metric_interim_ttm_usable": 34, "readiness_flag_ttm_ready": 33},
+      "source": "Checkpoint A/B summary metrics vs analysis_A.json readiness.summary field_presence"
+    }
+  ],
+  "verification_status": {
+    "this_audit_modified_production_code": false,
+    "this_audit_modified_tests": false,
+    "this_audit_modified_prior_artifacts": false,
+    "files_written_by_this_audit": [
+      "docs/audit/m7_5_5_financial_quality.md",
+      "docs/audit/m7_5_5_financial_quality.json"
+    ],
+    "wp1_1_heuristic_removed_verified_by_diff": true,
+    "wp1_2_fy2027_attribution_verified_against_cached_exhibit": true,
+    "wp1_3_labels_unchanged_verified": true,
+    "wp1_4_fixes_verified_by_diff_and_tests": true,
+    "targeted_tests_rerun_by_this_audit": {"tests": 53, "result": "OK"},
+    "full_suite_rerun_by_this_audit": false,
+    "full_suite_evidence_source": "Main session record (186 modules OK), quoted and labelled as second-hand",
+    "json_validated_with_python_m_json_tool": true,
+    "behavioral_verification": "Pending independent code-validator run for any code-change acceptance; this deliverable is an audit record, not a validator verdict."
+  }
+}
