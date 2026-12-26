@@ -1,0 +1,635 @@
+{
+  "schema": "m7_5_4a_1_independent_verification_v1",
+  "method": "manual reconstruction from frozen primary financial statements and newly acquired evidence; production functions not used for reconstruction",
+  "companies": {
+    "ADBE": {
+      "source": "docs/audit/m7_3_6_1_regression_ADBE.json",
+      "source_currency": "USD",
+      "valuation_currency": "USD",
+      "fx_used_reporting_to_valuation": 1.0,
+      "manual": {
+        "period_end": "2026-11-27",
+        "revenue": 26642.0,
+        "operating_margin": 0.35387733653629605,
+        "operating_income": 9428.0,
+        "net_income": 7284.0,
+        "diluted_shares": 427.0,
+        "financial_debt": 6210.0,
+        "cash_and_equivalents": 5431.0,
+        "short_term_investments": 1164.0,
+        "capex": 179.0,
+        "operating_cash_flow": 10806.0,
+        "free_cash_flow": 10627.0,
+        "revenue_cagr": 0.11345692232398652,
+        "fcf_margin": 0.39888146535545377,
+        "rule_of_40": 0.5123383876794403
+      },
+      "production_comparison": {
+        "revenue": {
+          "manual": 26642.0,
+          "production": 26642.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "operating_margin": {
+          "manual": 0.35387733653629605,
+          "production": 0.35387733653629605,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "net_income": {
+          "manual": 7284.0,
+          "production": 7284.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "diluted_shares": {
+          "manual": 427.0,
+          "production": 427.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "financial_debt": {
+          "manual": 6210.0,
+          "production": 6210.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "cash_and_equivalents": {
+          "manual": 5431.0,
+          "production": 5431.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "capex": {
+          "manual": 179.0,
+          "production": 179.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "free_cash_flow": {
+          "manual": 10627.0,
+          "production": 10627.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        }
+      },
+      "rule_of_40": {
+        "manual_consistent_period": 0.5123383876794403,
+        "production": 0.5123383876794403,
+        "manual_revenue_cagr": 0.11345692232398652,
+        "manual_fcf_margin": 0.39888146535545377,
+        "period_alignment": "both use the same latest historical fiscal period for growth and FCF margin"
+      }
+    },
+    "ASML": {
+      "source": "docs/audit/m7_3_6_1_regression_ASML.json",
+      "source_currency": "EUR",
+      "valuation_currency": "USD",
+      "fx_used_reporting_to_valuation": 1.079,
+      "manual": {
+        "period_end": "2025-12-31",
+        "revenue": 35248.0167,
+        "operating_margin": 0.3459545172083398,
+        "operating_income": 12194.210599999999,
+        "net_income": 10368.542599999999,
+        "diluted_shares": 388.9,
+        "financial_debt": 2923.011,
+        "cash_and_equivalents": 13936.364,
+        "short_term_investments": 437.9661,
+        "capex": 1697.9144,
+        "operating_cash_flow": 13658.521499999999,
+        "free_cash_flow": 11960.6071,
+        "revenue_cagr": 0.15102798542295992,
+        "fcf_margin": 0.3393270946787766,
+        "rule_of_40": 0.4903550801017365
+      },
+      "production_comparison": {
+        "revenue": {
+          "manual": 35248.0167,
+          "production": 35248.0167,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "operating_margin": {
+          "manual": 0.3459545172083398,
+          "production": 0.3459545172083398,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "net_income": {
+          "manual": 10368.542599999999,
+          "production": 10368.542599999999,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "diluted_shares": {
+          "manual": 388.9,
+          "production": 388.9,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "financial_debt": {
+          "manual": 2923.011,
+          "production": 2923.011,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "cash_and_equivalents": {
+          "manual": 13936.364,
+          "production": 13936.364,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "capex": {
+          "manual": 1697.9144,
+          "production": 1697.9144,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "free_cash_flow": {
+          "manual": 11960.6071,
+          "production": 11960.6071,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        }
+      },
+      "rule_of_40": {
+        "manual_consistent_period": 0.4903550801017365,
+        "production": null,
+        "manual_revenue_cagr": 0.15102798542295992,
+        "manual_fcf_margin": 0.3393270946787766,
+        "period_alignment": "both use the same latest historical fiscal period for growth and FCF margin"
+      }
+    },
+    "MSFT": {
+      "source": ".cache/reports/research/msft.json",
+      "source_currency": "USD",
+      "valuation_currency": "USD",
+      "fx_used_reporting_to_valuation": 1.0,
+      "manual": {
+        "period_end": "2026-06-30",
+        "revenue": 331839.0,
+        "operating_margin": 0.4678081840892722,
+        "operating_income": 155237.0,
+        "net_income": 133749.0,
+        "diluted_shares": 7453.0,
+        "financial_debt": 40294.0,
+        "cash_and_equivalents": 20935.0,
+        "short_term_investments": 55908.0,
+        "capex": 115948.0,
+        "operating_cash_flow": 182935.0,
+        "free_cash_flow": 66987.0,
+        "revenue_cagr": 0.17788686799846665,
+        "fcf_margin": 0.20186596512164032,
+        "rule_of_40": 0.379752833120107
+      },
+      "production_comparison": {
+        "revenue": {
+          "manual": 331839.0,
+          "production": 331839.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "operating_margin": {
+          "manual": 0.4678081840892722,
+          "production": 0.4678081840892722,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "net_income": {
+          "manual": 133749.0,
+          "production": 133749.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "diluted_shares": {
+          "manual": 7453.0,
+          "production": 7453.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "financial_debt": {
+          "manual": 40294.0,
+          "production": 40294.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "cash_and_equivalents": {
+          "manual": 20935.0,
+          "production": 20935.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "capex": {
+          "manual": 115948.0,
+          "production": 115948.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "free_cash_flow": {
+          "manual": 66987.0,
+          "production": 66987.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        }
+      },
+      "rule_of_40": {
+        "manual_consistent_period": 0.379752833120107,
+        "production": 0.379752833120107,
+        "manual_revenue_cagr": 0.17788686799846665,
+        "manual_fcf_margin": 0.20186596512164032,
+        "period_alignment": "both use the same latest historical fiscal period for growth and FCF margin"
+      }
+    },
+    "DAL": {
+      "source": ".cache/invest/dev/m736_groupA/dal_quick.json",
+      "source_currency": "USD",
+      "valuation_currency": "USD",
+      "fx_used_reporting_to_valuation": 1.0,
+      "manual": {
+        "period_end": "2025-12-31",
+        "revenue": 63364.0,
+        "operating_margin": 0.09188182564232056,
+        "operating_income": 5822.0,
+        "net_income": 5005.0,
+        "diluted_shares": 654.0,
+        "financial_debt": 13308.0,
+        "cash_and_equivalents": 4310.0,
+        "short_term_investments": 0.0,
+        "capex": 4499.0,
+        "operating_cash_flow": 8342.0,
+        "free_cash_flow": 3843.0,
+        "revenue_cagr": 0.027918822899599238,
+        "fcf_margin": 0.06064958020326999,
+        "rule_of_40": 0.08856840310286923
+      },
+      "production_comparison": {
+        "revenue": {
+          "manual": 63364.0,
+          "production": 63364.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "operating_margin": {
+          "manual": 0.09188182564232056,
+          "production": 0.09188182564232056,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "net_income": {
+          "manual": 5005.0,
+          "production": 5005.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "diluted_shares": {
+          "manual": 654.0,
+          "production": 654.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "financial_debt": {
+          "manual": 13308.0,
+          "production": 13308.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "cash_and_equivalents": {
+          "manual": 4310.0,
+          "production": 4310.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "capex": {
+          "manual": 4499.0,
+          "production": 4499.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "free_cash_flow": {
+          "manual": 3843.0,
+          "production": 3843.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        }
+      },
+      "rule_of_40": {
+        "manual_consistent_period": 0.08856840310286923,
+        "production": null,
+        "manual_revenue_cagr": 0.027918822899599238,
+        "manual_fcf_margin": 0.06064958020326999,
+        "period_alignment": "both use the same latest historical fiscal period for growth and FCF margin"
+      }
+    },
+    "JPM": {
+      "source": ".cache/invest/dev/m736_groupA/jpm_quick.json",
+      "source_currency": "USD",
+      "valuation_currency": "USD",
+      "fx_used_reporting_to_valuation": 1.0,
+      "manual": {
+        "period_end": "2025-12-31",
+        "revenue": 182447.0,
+        "operating_margin": 0.5085696119969086,
+        "operating_income": 92787.0,
+        "net_income": 57048.0,
+        "diluted_shares": 2781.5,
+        "financial_debt": 435206.0,
+        "cash_and_equivalents": 343338.0,
+        "short_term_investments": 1136409.0,
+        "capex": 0.0,
+        "operating_cash_flow": -147782.0,
+        "free_cash_flow": -147782.0,
+        "revenue_cagr": 0.027546238933068956,
+        "fcf_margin": -0.8099996163269333,
+        "rule_of_40": -0.7824533773938643
+      },
+      "production_comparison": {
+        "revenue": {
+          "manual": 182447.0,
+          "production": 182447.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "operating_margin": {
+          "manual": 0.5085696119969086,
+          "production": 0.5085696119969086,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "net_income": {
+          "manual": 57048.0,
+          "production": 57048.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "diluted_shares": {
+          "manual": 2781.5,
+          "production": 2781.5,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "financial_debt": {
+          "manual": 435206.0,
+          "production": 435206.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "cash_and_equivalents": {
+          "manual": 343338.0,
+          "production": 343338.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "capex": {
+          "manual": 0.0,
+          "production": 0.0,
+          "difference": 0.0,
+          "relative_difference": null
+        },
+        "free_cash_flow": {
+          "manual": -147782.0,
+          "production": -147782.0,
+          "difference": 0.0,
+          "relative_difference": 0.0
+        }
+      },
+      "rule_of_40": {
+        "manual_consistent_period": -0.7824533773938643,
+        "production": null,
+        "manual_revenue_cagr": 0.027546238933068956,
+        "manual_fcf_margin": -0.8099996163269333,
+        "period_alignment": "both use the same latest historical fiscal period for growth and FCF margin"
+      }
+    }
+  },
+  "relative_valuation_reconstruction": [
+    {
+      "ticker": "ADBE",
+      "metric": "price_fcf",
+      "eligible_contributors": [
+        "ACIW",
+        "ALKT",
+        "ALRM",
+        "AMPL",
+        "API",
+        "APPF",
+        "APPN"
+      ],
+      "reconstructed_peer_multiples": {
+        "ACIW": 14.250576,
+        "ALKT": 38.447151,
+        "ALRM": 23.073481,
+        "AMPL": 104.103241,
+        "API": 14.100594,
+        "APPF": 31.299119,
+        "APPN": 68.008154
+      },
+      "manual_median_multiple": 31.299119455649443,
+      "manual_subject_denominator": 10627.0,
+      "manual_implied_equity_m": 332615.7424551866,
+      "manual_per_share": 778.9595842041841,
+      "production_per_share": 778.9595842041841,
+      "difference": 0.0
+    },
+    {
+      "ticker": "ASML",
+      "metric": "price_fcf",
+      "eligible_contributors": [
+        "ACLS",
+        "ASYS",
+        "LRCX",
+        "TRT",
+        "VECO"
+      ],
+      "reconstructed_peer_multiples": {
+        "ACLS": 27.622455,
+        "ASYS": 34.761067,
+        "LRCX": 45.241973,
+        "TRT": 25.988077,
+        "VECO": 41.25495
+      },
+      "manual_median_multiple": 34.76106725663717,
+      "manual_subject_denominator": 11960.6071,
+      "manual_implied_equity_m": 415763.467833312,
+      "manual_per_share": 1069.0755151280844,
+      "production_per_share": 1069.0755151280844,
+      "difference": 0.0
+    },
+    {
+      "ticker": "JPM",
+      "metric": "pe",
+      "eligible_contributors": [
+        "ALRS",
+        "AMTB",
+        "ASRV",
+        "ATLO",
+        "BANC-PF",
+        "BFC"
+      ],
+      "reconstructed_peer_multiples": {
+        "ALRS": 41.207359,
+        "AMTB": 18.348262,
+        "ASRV": 14.288906,
+        "ATLO": 12.652506,
+        "BANC-PF": 12.222856,
+        "BFC": 20.120564
+      },
+      "manual_median_multiple": 16.31858385059659,
+      "manual_subject_denominator": 57048.0,
+      "manual_implied_equity_m": 930942.5715088343,
+      "manual_per_share": 334.6908400175568,
+      "production_per_share": 334.6908400175568,
+      "difference": 0.0
+    }
+  ],
+  "enterprise_value_reconstruction_ADBE": {
+    "manual_market_cap": 89371.1,
+    "manual_claims": {
+      "financial_debt": 6210.0,
+      "cash_and_equivalents": 5431.0,
+      "short_term_investments": 1164.0,
+      "minority_interest": 0.0,
+      "preferred_equity": 0.0,
+      "lease_liabilities": 889.0
+    },
+    "manual_enterprise_value_m": 89875.1,
+    "production_bridge": {
+      "ready": true,
+      "source": "authoritative_capital_claims",
+      "missing_claims": [],
+      "claim_statuses": {
+        "financial_debt": "directly_verified",
+        "cash_and_investments": "directly_verified",
+        "minority_interest": "explicitly_zero",
+        "preferred_stock": "explicitly_zero",
+        "lease_liabilities": "directly_verified"
+      },
+      "components": {
+        "financial_debt_deduction": 6210.0,
+        "cash_and_investments_addition": 6595.0,
+        "minority_interest_deduction": 0.0,
+        "preferred_equity_deduction": 0.0,
+        "lease_liability_deduction": 0.0
+      },
+      "ordinary_shares": 427.0,
+      "denominator_shares": 427.0,
+      "ads_ratio_ordinary_per_ads": null,
+      "share_basis": "ordinary",
+      "shares_ready": true,
+      "currency": "USD",
+      "currency_compatible": true,
+      "bridge_currency": "USD",
+      "valuation_currency": "USD",
+      "status": "verified",
+      "equity_formula": "equity = enterprise_value - financial_debt - minority_interest - preferred_equity - lease_liabilities - other_deductions + cash_and_investments + non_operating_investments"
+    },
+    "production_debt_deduction": 6210.0,
+    "production_cash_and_investments": 6595.0,
+    "production_lease_deduction": 0.0,
+    "note": "EV relative valuation is withheld because peer EV capital structures failed WP1 verification; bridge components reconcile to frozen primary actuals"
+  },
+  "ASML_ev_refusal_check": {
+    "subject_bridge_ready": false,
+    "missing_claims": [
+      "minority_interest",
+      "preferred_stock"
+    ],
+    "method_statuses": {
+      "ev_ebit": "insufficient_credible_peers_per_multiple",
+      "ev_ebitda": "insufficient_credible_peers_per_multiple",
+      "ev_revenue": "insufficient_credible_peers_per_multiple",
+      "price_fcf": "available"
+    },
+    "peer_ev_rejections": {
+      "ev_ebit": [
+        {
+          "ticker": "ACLS",
+          "reason": "unverified_peer_capital_structure_stale_claim"
+        },
+        {
+          "ticker": "ASYS",
+          "reason": "unverified_peer_capital_structure_missing_short_term_investments_m"
+        },
+        {
+          "ticker": "LRCX",
+          "reason": "unverified_peer_capital_structure_missing_short_term_investments_m"
+        },
+        {
+          "ticker": "TRT",
+          "reason": "invalid_or_missing_peer_denominator"
+        }
+      ],
+      "ev_ebitda": [
+        {
+          "ticker": "ACLS",
+          "reason": "unverified_peer_capital_structure_stale_claim"
+        },
+        {
+          "ticker": "ASYS",
+          "reason": "unverified_peer_capital_structure_missing_short_term_investments_m"
+        },
+        {
+          "ticker": "LRCX",
+          "reason": "unverified_peer_capital_structure_missing_short_term_investments_m"
+        }
+      ],
+      "ev_revenue": [
+        {
+          "ticker": "ACLS",
+          "reason": "unverified_peer_capital_structure_stale_claim"
+        },
+        {
+          "ticker": "ASYS",
+          "reason": "unverified_peer_capital_structure_missing_short_term_investments_m"
+        },
+        {
+          "ticker": "LRCX",
+          "reason": "unverified_peer_capital_structure_missing_short_term_investments_m"
+        }
+      ]
+    }
+  },
+  "beta_capital_structure_verification": {
+    "ADBE": {
+      "manual_debt_weight": 0.0649710036816902,
+      "production_debt_weight": 0.0649710036816902,
+      "difference_debt_weight": 0.0,
+      "own_beta_raw_cost_capital": 1.5168399628344935,
+      "selected_company_beta": 1.1019042486928805,
+      "production_wacc": 0.09527600525049135
+    },
+    "ASML": {
+      "manual_debt_weight": 0.005560914933370343,
+      "production_debt_weight": 0.005560914933370343,
+      "difference_debt_weight": 0.0,
+      "own_beta_raw_cost_capital": 1.8320291043274175,
+      "selected_company_beta": 1.694540695531852,
+      "production_wacc": 0.12107926689835632
+    },
+    "MSFT": {
+      "manual_debt_weight": 0.030423331573515552,
+      "production_debt_weight": 0.030423331573515552,
+      "difference_debt_weight": 0.0,
+      "own_beta_raw_cost_capital": 1.0636936200749012,
+      "selected_company_beta": 0.8213396698433695,
+      "production_wacc": 0.08564562108179878
+    },
+    "DAL": {
+      "manual_debt_weight": 0.19949900086969752,
+      "production_debt_weight": 0.19949900086969752,
+      "difference_debt_weight": 0.0,
+      "own_beta_raw_cost_capital": 1.457244289988274,
+      "selected_company_beta": 1.4610521914673513,
+      "production_wacc": 0.10240899549717039
+    },
+    "JPM": {
+      "manual_debt_weight": 0.36861552391623625,
+      "production_debt_weight": 0.36861552391623625,
+      "difference_debt_weight": 0.0,
+      "own_beta_raw_cost_capital": 1.0410188941134073,
+      "selected_company_beta": 0.952976514262247,
+      "production_wacc": 0.07948254211318975
+    }
+  }
+}

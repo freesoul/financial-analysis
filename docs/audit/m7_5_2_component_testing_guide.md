@@ -217,3 +217,25 @@ Acceptance artifacts: `docs/audit/m7_5_4a_acceptance.md`, `m7_5_4a_acceptance.js
 `m7_5_4a_relative_valuation.md`, `m7_5_4a_component_testing.md`, `m7_5_4a_independent_verification.json`,
 `m7_5_4a_portfolio_coverage.json`, and Phase A `m7_5_4a_phase_a_valuation_comparison.json`.
 
+## Milestone 7.5.4A.1 peer correctness and acquisition additions
+
+- `peer_relative_valuation` now consumes authoritative capital claims; EV methods report peer-multiple,
+  subject-denominator, EV-estimate, bridge, per-share, publication and investment-eligibility fields
+  separately. Missing claims never become zero; peer EV capital structures are validated/rejected with
+  reasons. Equity methods (P/E, P/AFFO, P/FFO, P/FCF) do not require an industrial EV bridge.
+- `peer_beta` admits only verified cost-of-capital contributors with regression/observation/correlation/
+  benchmark/currency/corporate-action evidence and no leverage defaults; insufficient peers/leverage remain
+  diagnostic and do not alter adopted production beta/WACC. `peer_baskets`/`peer_operating_comparison`/
+  `peer_forecast_challenge` receive purpose-specific eligible universes and report contributors and
+  sample-size reconciliation.
+- Production `analyze_ticker` now honors offline/online mode and research depth for peer acquisition.
+  `acquire-peers --live` runs real public acquisition (FMP profile/search-symbol + SEC/issuer financial
+  acquisition), persists reusable profile library and canonical-issuer packages, and never launches company
+  research/AI. Offline stages consume acquired evidence with 0 external/AI calls. Depth limits: quick 2
+  descriptions / cache financials; standard 4/4; deep 8/6 with optional AI discovery.
+- Mandatory tests: `tests/analysis/test_m7_5_4a_1_correctness.py` (24), expanded
+  `tests/analysis/test_m7_5_4a_peer_intelligence.py` (27), and
+  `tests/analysis/test_m7_5_4a_phase_a.py` (7, including online-vs-offline production acquisition).
+  Acceptance artifacts: `docs/audit/m7_5_4a_1_*.md/.json`; verification/correction reports include actual
+  HTTP/AI counts and expenditure.
+
