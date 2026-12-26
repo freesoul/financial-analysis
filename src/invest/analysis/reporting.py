@@ -301,7 +301,8 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     research = result.get("research") or {}
     dependencies = result.get("dependencies") or {}
     peers = result.get("peers") or {}
-    confidence = result.get("confidence") or result.get("valuation_model", {}).get("uncertainty_confidence") or {}
+    _raw_conf = result.get("confidence") or result.get("valuation_model", {}).get("uncertainty_confidence")
+    confidence = _raw_conf if isinstance(_raw_conf, dict) else ({"confidence_label": _raw_conf} if isinstance(_raw_conf, str) and _raw_conf.strip() else {})
     claims_bounds = result.get("claim_bounds") or {}
     adversarial = (result.get("forecast") or {}).get("adversarial_review") or {}
     economic = (result.get("forecast") or {}).get("economic_validation") or {}
@@ -422,10 +423,19 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         f"({result.get('fx_translation', {}).get('source')}, observation {result.get('fx_translation', {}).get('observation_date')}); "
         f"ADS/listing ratio estimate {result.get('ads_ratio_estimate', {}).get('ratio')} ({result.get('ads_ratio_estimate', {}).get('status')})."
     )
-    lines.append(
-        f"- Claim bridge: base assumes unresolved items zero, marked conditional; bounded equity range {_fmt(claims_bounds.get('low_value_per_share'), 2)}-{_fmt(claims_bounds.get('high_value_per_share'), 2)} per share "
-        f"(claim upper bound {_fmt(claims_bounds.get('total_claim_bound'), 1)} {result.get('profile', {}).get('valuation_currency')}_m; omitted-asset bound {_fmt(claims_bounds.get('total_asset_bound'), 1)})."
-    )
+    _valuation_payload = _d(result.get("valuation"))
+    _claim_bridge_conditional = bool(_valuation_payload.get("claim_bridge_conditional")) or bool(claims_bounds.get("bridge_conditional"))
+    _unresolved_claim_items = claims_bounds.get("unresolved_items") or []
+    if _claim_bridge_conditional or _unresolved_claim_items:
+        lines.append(
+            f"- Claim bridge: base assumes unresolved items zero, marked conditional; bounded equity range {_fmt(claims_bounds.get('low_value_per_share'), 2)}-{_fmt(claims_bounds.get('high_value_per_share'), 2)} per share "
+            f"(claim upper bound {_fmt(claims_bounds.get('total_claim_bound'), 1)} {result.get('profile', {}).get('valuation_currency')}_m; omitted-asset bound {_fmt(claims_bounds.get('total_asset_bound'), 1)})."
+        )
+    else:
+        lines.append(
+            f"- Claim bridge: observed claims resolved with no unresolved claim-bridge items; bounded equity range {_fmt(claims_bounds.get('low_value_per_share'), 2)}-{_fmt(claims_bounds.get('high_value_per_share'), 2)} per share "
+            f"(claim upper bound {_fmt(claims_bounds.get('total_claim_bound'), 1)} {result.get('profile', {}).get('valuation_currency')}_m; omitted-asset bound {_fmt(claims_bounds.get('total_asset_bound'), 1)})."
+        )
     if claims_bounds.get("unresolved_items"):
         lines.append(f"- Unresolved/bounded claim items: {_readable_list(claims_bounds.get('unresolved_items'), limit=6)}. Method: {_readable_item(claims_bounds.get('method'))}")
         for row in (*claims_bounds.get("claim_bounds", []), *claims_bounds.get("asset_bounds", []), *claims_bounds.get("unbounded_items", [])):
@@ -1935,7 +1945,8 @@ def render_comparison_table(results: list[dict]) -> str:
         ext_pct = None if withheld else ext.get("internal_vs_external_pct")
         peers = r.get("peers") or {}
         adequate = [name for name, basket in (peers.get("baskets") or {}).items() if basket.get("adequate")]
-        conf = r.get("confidence") or {}
+        _raw_conf = r.get("confidence")
+        conf = _raw_conf if isinstance(_raw_conf, dict) else ({"confidence_label": _raw_conf} if isinstance(_raw_conf, str) and _raw_conf.strip() else {})
         cats = conf.get("category_assessment") or {}
         claims = r.get("claims") or {}
         claim_status = (

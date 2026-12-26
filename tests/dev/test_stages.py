@@ -91,7 +91,7 @@ class ComponentStageTests(unittest.TestCase):
         # peer zero percentiles. Peer estimates are conditional sensitivity only and cannot make
         # the document publishable without issuer-specific corroboration.
         self.assertFalse(output["claim_bounds_validation"]["valid"])
-        self.assertTrue(any("unbounded_claims_present" == item for item in output["claim_bounds_validation"]["blockers"]))
+        self.assertTrue(any(item == "unbounded_claims_present" for item in output["claim_bounds_validation"]["blockers"]))
         self.assertFalse(output["eligibility"]["point_estimate_publishable"])
         self.assertFalse(output["eligibility"]["eligible_for_valuation_driven_allocation"])
         self.assertTrue(output["eligibility"]["manual_review_required"])
@@ -126,7 +126,10 @@ class ComponentStageTests(unittest.TestCase):
         nflx = stage_expected_return(recovered)
         self.assertTrue(nflx["outputs"]["company_specific_return_calculable"])
         self.assertTrue(nflx["outputs"]["bounded_expected_return"]["available"])
-        self.assertEqual(nflx["outputs"]["canonical_return_basis"], "price_only_return")
+        # Milestone 7.5.6 WP4: NFLX is a verified non-payer (complete recent statements with no
+        # dividend policy/tag), so an available zero distribution is distinguished from a
+        # price-only return driven by missing distribution evidence.
+        self.assertEqual(nflx["outputs"]["canonical_return_basis"], "verified_total_return")
         self.assertNotIn("low_confidence_fx_ads_translation", nflx["outputs"]["publication_blockers"])
 
     def test_portfolio_coverage_recalculation_independently(self):

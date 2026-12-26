@@ -133,7 +133,6 @@ def _merge_fx_rates_impl(portfolio: dict, payload: dict | list | None) -> None:
             target[currency_up] = {"rate": rate, "as_of": parse_date_value(as_of), "source": source}
 
 
-
 def merge_fx_rates(portfolio: dict, payload: dict | list | None) -> None:
     """Merge direct or dated FX rates while preserving point-in-time history.
 
@@ -145,6 +144,7 @@ def merge_fx_rates(portfolio: dict, payload: dict | list | None) -> None:
     history = portfolio.get("fx_rate_history")
     if history:
         history.sort(key=lambda row: (row.get("currency") or "", row.get("as_of") or ""))
+
 
 def _is_pending_order_active(order: dict) -> bool:
     return str(order.get("status") or "pending").lower() not in _TERMINAL_ORDER_STATUSES
@@ -747,7 +747,8 @@ def load_analysis_results(paths: list[Path] | None) -> dict:
                 "eligible_for_portfolio_risk_analysis": eligibility.get("eligible_for_portfolio_risk_analysis"),
                 "eligible_for_valuation_driven_allocation": eligibility.get("eligible_for_valuation_driven_allocation"),
                 "manual_review_required": eligibility.get("manual_review_required"),
-                "confidence": (item.get("confidence") or {}).get("confidence_label"),
+                "confidence": (item.get("confidence") if isinstance(item.get("confidence"), dict) else {}).get("confidence_label")
+                or (item.get("confidence") if isinstance(item.get("confidence"), str) else None),
                 "point_estimate_justified": item.get("point_estimate_justified"),
                 "base_value_per_share_published": item.get("base_value_per_share_published"),
                 "valuation_reliability": item.get("valuation_reliability") or valuation.get("valuation_reliability"),
@@ -1176,9 +1177,7 @@ def compute_portfolio(
             order_reserved[key] = order_reserved.get(key, 0.0) + float(order.get("reserved_cash") or 0.0)
     cash_by_key = {}
     for cash in cash_positions:
-        recovered_currency, recovery_source, currency_verified = _recover_cash_currency(
-            cash, portfolio.get("accounts") or {}, base_currency
-        )
+        recovered_currency, recovery_source, currency_verified = _recover_cash_currency(cash, portfolio.get("accounts") or {}, base_currency)
         key = (cash.get("account_id"), recovered_currency or "__unknown__")
         cash_by_key[key] = (cash, recovered_currency, recovery_source, currency_verified)
     for key, (cash, currency, recovery_source, currency_verified) in cash_by_key.items():
@@ -1195,10 +1194,7 @@ def compute_portfolio(
                         "message": f"Cash row on account {key[0]} had no currency; recovered {currency} from {recovery_source}.",
                     }
                 )
-            elif any(
-                abs(float(cash.get(field) or 0.0)) > 0
-                for field in ("settled_amount", "unsettled_amount", "unclassified_amount", "reserved_amount", "locked_amount")
-            ):
+            elif any(abs(float(cash.get(field) or 0.0)) > 0 for field in ("settled_amount", "unsettled_amount", "unclassified_amount", "reserved_amount", "locked_amount")):
                 issues.append(
                     {
                         "severity": "warning",

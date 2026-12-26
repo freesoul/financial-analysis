@@ -197,7 +197,11 @@ class ProductionIntegrationTests(unittest.TestCase):
         # Absence-based preferred evidence must not be counted as a verified zero/economically inapplicable.
         preferred = (completeness.get("capital_claims") or {}).get("preferred_stock") or {}
         self.assertNotIn(preferred.get("status"), {"explicitly_zero", "economically_inapplicable"})
-        self.assertFalse(completeness.get("conventional_fcff_valuation_ready"))
+        # Milestone 7.5.6 WP2: MSFT preferred stock appears only in fair-value/investment
+        # methodology outside the balance-sheet equity section, so it is now scoped
+        # independently_corroborated_absence (still not a numeric zero) and the bridge is ready.
+        self.assertEqual(preferred.get("status"), "independently_corroborated_absence")
+        self.assertTrue(completeness.get("conventional_fcff_valuation_ready"))
 
     def test_acquire_financials_offline_uses_shared_preparation(self):
         cache = ROOT / ".cache/invest/analyze/asml"

@@ -313,8 +313,21 @@ def _expected_return_summary(assessments: list[dict], provenance: dict | None) -
                 "return_basis": bounded.get("return_basis"),
                 "canonical_return_basis": bounded.get("canonical_return_basis") or full.get("canonical_return_basis"),
                 "total_return_conditional": bounded.get("total_return_conditional"),
-                "distribution_available": full.get("distribution_available"),
-                "distribution_basis": full.get("distribution_basis"),
+                "distribution_available": full.get("distribution_available", bounded.get("distribution_available")),
+                "distribution_basis": full.get("distribution_basis") or bounded.get("distribution_basis"),
+                "distribution_state": full.get("distribution_state") or bounded.get("distribution_state"),
+                "distribution_classification": full.get("distribution_classification") or full.get("distribution_state") or bounded.get("distribution_state"),
+                "refusal_reason": bounded.get("reason") or full.get("refusal_reason"),
+                "expected_return_capped": bounded.get("capped"),
+                "expected_return_uncapped": bounded.get("uncapped", full.get("expected_return_annual")),
+                "expected_return_cap": bounded.get("cap"),
+                "expected_return_floor": bounded.get("floor"),
+                "downside_uncapped": bounded.get("downside_uncapped"),
+                "upside_uncapped": bounded.get("upside_uncapped"),
+                "bounds_semantics": bounded.get("bounds_semantics") or full.get("bounds_semantics"),
+                "bounds_inconsistent": bounded.get("bounds_inconsistent", full.get("bounds_inconsistent")),
+                "return_reconciliation_note": full.get("return_reconciliation_note"),
+                "return_limitations": full.get("return_limitations") or [],
                 "company_specific": bounded.get("company_specific"),
                 "company_specific_observation": bounded.get("company_specific_observation"),
                 "point_estimate_publishable": full.get("point_estimate_publishable"),
@@ -339,7 +352,6 @@ def _expected_return_summary(assessments: list[dict], provenance: dict | None) -
     }
 
 
-
 def _build_risk_decision_audit(report: dict, assessments: list[dict], construction: dict, counterfactuals: dict, optimizer: dict, computed: dict | None = None) -> dict:
     """Machine-readable per-security risk/decision auditability block (Milestone 7.5 WP3).
 
@@ -351,26 +363,16 @@ def _build_risk_decision_audit(report: dict, assessments: list[dict], constructi
     base_summary = construction.get("base_summary") or {}
     base_weights = {str(k): float(v or 0.0) for k, v in (base_summary.get("current_weights") or {}).items()}
     metadata = base_summary.get("metadata") or {}
-    excluded_reasons = {
-        str(row.get("asset_id")): list(row.get("reasons") or [])
-        for row in (base_summary.get("excluded_holdings") or [])
-        if isinstance(row, dict) and row.get("asset_id")
-    }
+    excluded_reasons = {str(row.get("asset_id")): list(row.get("reasons") or []) for row in (base_summary.get("excluded_holdings") or []) if isinstance(row, dict) and row.get("asset_id")}
     targets_rows = (report.get("rebalance") or {}).get("targets") or []
     implementable = {str(row.get("asset_id")): float(row.get("target_weight") or 0.0) for row in targets_rows if isinstance(row, dict) and row.get("asset_id")}
-    target_labels = {
-        str(row.get("asset_id")): {"symbol": row.get("symbol"), "name": row.get("name")}
-        for row in targets_rows
-        if isinstance(row, dict) and row.get("asset_id")
-    }
+    target_labels = {str(row.get("asset_id")): {"symbol": row.get("symbol"), "name": row.get("name")} for row in targets_rows if isinstance(row, dict) and row.get("asset_id")}
     selection = (counterfactuals.get("recommendation") or {}).get("selection")
     selected_alt = (counterfactuals.get("alternatives") or {}).get(selection or "") or {}
     alternative_weights = {str(k): float(v or 0.0) for k, v in (selected_alt.get("target_weights") or selected_alt.get("weights") or {}).items()}
     methods = optimizer.get("methods") or {}
     recommended_method_raw = optimizer.get("recommended_method")
-    recommended_method = (
-        recommended_method_raw.get("method") if isinstance(recommended_method_raw, dict) else recommended_method_raw
-    )
+    recommended_method = recommended_method_raw.get("method") if isinstance(recommended_method_raw, dict) else recommended_method_raw
     method_result = methods.get(recommended_method) or methods.get("current") or {}
     optimizer_weights = {str(k): float(v or 0.0) for k, v in (method_result.get("nav_weights") or method_result.get("weights") or {}).items()}
     risk_contrib = {str(k): float(v or 0.0) for k, v in (method_result.get("risk_contributions") or {}).items()}
@@ -454,6 +456,13 @@ def _build_risk_decision_audit(report: dict, assessments: list[dict], constructi
                     "canonical_return_basis": expected_row.get("canonical_return_basis") or bounded.get("canonical_return_basis"),
                     "expected_return": expected_row.get("expected_return", bounded.get("expected_return")),
                     "observed_expected_return": expected_row.get("observed_expected_return"),
+                    "refusal_reason": bounded.get("reason") or expected_row.get("refusal_reason"),
+                    "capped": bounded.get("capped"),
+                    "uncapped": bounded.get("uncapped"),
+                    "bounds_semantics": bounded.get("bounds_semantics") or expected_row.get("bounds_semantics"),
+                    "bounds_inconsistent": bounded.get("bounds_inconsistent", expected_row.get("bounds_inconsistent")),
+                    "distribution_state": bounded.get("distribution_state") or expected_row.get("distribution_state"),
+                    "distribution_basis": bounded.get("distribution_basis") or expected_row.get("distribution_basis"),
                     "publishable": bool(evidence.get("publishable")) if isinstance(evidence, dict) else False,
                     "publication_status": evidence.get("status") if isinstance(evidence, dict) else None,
                     "diagnostic_only_present": diagnostic is not None,
@@ -533,10 +542,7 @@ def _build_risk_decision_audit(report: dict, assessments: list[dict], constructi
                 "total_accounted_weight_nav": _round(total_accounted, 6),
                 "reconciles": abs(total_accounted - 1.0) <= 1e-4,
             },
-            "note": (
-            "Holdings excluded from the security-level covariance remain visible with their NAV weight "
-            "and exclusion reasons; they are never silently dropped from risk disclosure."
-        ),
+            "note": ("Holdings excluded from the security-level covariance remain visible with their NAV weight and exclusion reasons; they are never silently dropped from risk disclosure."),
         },
         "risk_contributions": {
             "method": recommended_method,
@@ -590,6 +596,7 @@ def _evidence_from_eligibility(assessment: dict) -> dict:
     if isinstance(evidence, dict):
         return evidence
     return {"publishable": eligibility.get("point_estimate_publishable") is True, "status": "derived_from_eligibility_flag"}
+
 
 def _input_provenance(portfolio: dict, computed: dict, report: dict, execution: dict, plan: dict) -> dict:
     accounts = []
@@ -1419,8 +1426,17 @@ def render_integrated_markdown(report: dict) -> str:
             ]
             lines += _table(
                 [
-                    "Asset", "Current %", "Optimizer %", "Implementable %", "Risk contrib", "% vol",
-                    "Covariance", "ER basis", "Company-specific", "Publishable", "Allocation eligible",
+                    "Asset",
+                    "Current %",
+                    "Optimizer %",
+                    "Implementable %",
+                    "Risk contrib",
+                    "% vol",
+                    "Covariance",
+                    "ER basis",
+                    "Company-specific",
+                    "Publishable",
+                    "Allocation eligible",
                     "Diagnostic only",
                 ],
                 [

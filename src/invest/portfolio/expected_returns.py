@@ -1,4 +1,4 @@
-# pylint: disable=cell-var-from-loop,consider-using-enumerate,expression-not-assigned,import-outside-toplevel,line-too-long,missing-function-docstring,redefined-outer-name,too-many-arguments,too-many-branches,too-many-locals,too-many-return-statements,too-many-statements,unused-argument,use-maxsplit-arg
+# pylint: disable=broad-exception-caught,cell-var-from-loop,consider-using-enumerate,expression-not-assigned,import-outside-toplevel,line-too-long,missing-function-docstring,redefined-outer-name,too-many-arguments,too-many-branches,too-many-lines,too-many-locals,too-many-return-statements,too-many-statements,unused-argument,use-maxsplit-arg
 """Milestone 7.3A-2 — forward-looking investment-return scenarios (conditional).
 
 Translates an independent DCF valuation into conditional investment-return scenarios over
@@ -110,7 +110,7 @@ def canonical_return_basis(row: dict | None) -> str:
         return RETURN_BASIS_MISSING
     # Explicit canonical names pass through unchanged.
     for canonical in CANONICAL_RETURN_BASES:
-        if basis == canonical or return_basis == canonical:
+        if canonical in (basis, return_basis):
             return canonical
     if "strategic" in combined or "asset_class_baseline" in combined or row.get("provenance") == "asset_class_assumptions":
         return RETURN_BASIS_STRATEGIC
@@ -123,6 +123,16 @@ def canonical_return_basis(row: dict | None) -> str:
     ):
         return RETURN_BASIS_GENERIC
     distribution_basis = str(row.get("distribution_basis") or "")
+    distribution_available_early = row.get("distribution_available", row.get("distributions_available"))
+    # Milestone 7.5.6 WP4 distribution-evidence bases.
+    # Verified zero dividends: total return == price return with distributions
+    # verified at zero, so this is a verified total (never a claim of dividends).
+    if "verified_non_payer" in distribution_basis:
+        return RETURN_BASIS_VERIFIED_TOTAL if distribution_available_early is not False else RETURN_BASIS_PRICE_ONLY
+    # Evidenced conditional dividend policy (hold-current-DPS): distributions are
+    # included, but the future dividend itself is conditional (board/policy dependent).
+    if "evidenced_conditional_dividend_policy" in distribution_basis or "evidenced_dividend_policy" in distribution_basis:
+        return RETURN_BASIS_CONDITIONAL_TOTAL if distribution_available_early is not False else RETURN_BASIS_PRICE_ONLY
     if "conditional_implied_payout" in distribution_basis:
         return RETURN_BASIS_CONDITIONAL_TOTAL
     if "price_return_only" in combined or "price_only" in combined:
@@ -171,12 +181,7 @@ def valuation_publication(analysis: dict | None) -> dict:
     publication = analysis.get("publication") or {}
     elig_flag = eligibility.get("point_estimate_publishable")
     pub_flag = publication.get("point_estimate_publishable")
-    withholding_flag = (
-        elig_flag is False
-        or pub_flag is False
-        or publication.get("authoritative_valuation_fields_withheld") is True
-        or analysis.get("point_estimate_justified") is False
-    )
+    withholding_flag = elig_flag is False or pub_flag is False or publication.get("authoritative_valuation_fields_withheld") is True or analysis.get("point_estimate_justified") is False
     # A conditional claim bridge whose unresolved optional claims are explicitly bounded and
     # immaterial is publishable with disclosure (WP5 7.5); eligibility.bounded_claim_uncertainty
     # records that resolution while legacy/conditional eligibility still blocks publication.
@@ -185,10 +190,7 @@ def valuation_publication(analysis: dict | None) -> dict:
         eligibility.get("conditional_valuation")
         or (
             not bounded_claim_uncertainty
-            and (
-                str(valuation.get("valuation_status") or "").lower().startswith("conditional")
-                or str(publication.get("valuation_status") or "").lower().startswith("conditional")
-            )
+            and (str(valuation.get("valuation_status") or "").lower().startswith("conditional") or str(publication.get("valuation_status") or "").lower().startswith("conditional"))
         )
     )
     affirmative: list[str] = []
@@ -331,13 +333,16 @@ def _share_count_audit(analysis: dict, profile: dict, denominator_shares, denomi
     }
 
 
-def extract_valuation_inputs(analysis: dict | None, *, allow_diagnostic: bool = False) -> dict:
+def extract_valuation_inputs(analysis: dict | None, *, allow_diagnostic: bool = False, cache_root=".cache/invest/analyze") -> dict:
     """Pull the deterministic valuation primitives needed for expected returns.
 
     Returns explicit availability flags rather than silently substituting zero.  Missing inputs
     are listed so downstream code can refuse a credible return rather than fabricate one.
     ``allow_diagnostic`` is used only by research diagnostics: it lets a withheld/conditional
     point estimate be computed with ``diagnostic_only=True`` and is never the authoritative path.
+    ``cache_root`` locates the offline SEC companyfacts cache used for WP4
+    distribution evidence; an explicit ``analysis["dividend_yield"]`` always
+    takes precedence over evidence-derived yields.
     """
     analysis = analysis or {}
     valuation = analysis.get("valuation") or {}
@@ -417,12 +422,19 @@ def extract_valuation_inputs(analysis: dict | None, *, allow_diagnostic: bool = 
     base_forecast_rows = (valuation.get("forecast") or valuation.get("base_forecast") or {}).get("rows") or []
     revenue_growth = _forecast_growth_stats(base_forecast_rows)["explicit_cagr"]
 
-    confidence = analysis.get("confidence") or {}
+    confidence = analysis.get("confidence")
+    confidence = confidence if isinstance(confidence, dict) else ({"confidence_label": confidence} if isinstance(confidence, str) and confidence.strip() else {})
+    valuation_confidence = valuation.get("confidence")
+    valuation_confidence = (
+        valuation_confidence
+        if isinstance(valuation_confidence, dict)
+        else ({"confidence_label": valuation_confidence} if isinstance(valuation_confidence, str) and valuation_confidence.strip() else {})
+    )
     eligibility = analysis.get("eligibility") or {}
     uncertainty = {
-        "confidence_label": confidence.get("confidence_label") or (valuation.get("confidence") or {}).get("confidence_label"),
+        "confidence_label": confidence.get("confidence_label") or valuation_confidence.get("confidence_label"),
         "confidence_score": _num(confidence.get("overall_score_0_100")),
-        "valuation_confidence": _num((valuation.get("confidence") or {}).get("confidence_score")),
+        "valuation_confidence": _num(valuation_confidence.get("confidence_score")),
         "manual_review_required": eligibility.get("manual_review_required"),
         "conditional_valuation": eligibility.get("conditional_valuation"),
         "valuation_available": eligibility.get("valuation_available"),
@@ -436,6 +448,81 @@ def extract_valuation_inputs(analysis: dict | None, *, allow_diagnostic: bool = 
     availability["dcf_model"] = bool(model.get("available"))
     value_growth_factors = _value_growth_factors(model, {"terminal_growth": terminal_growth}) if model.get("available") else None
     share_count_audit = _share_count_audit(analysis, profile, shares, shares_source, shares_growth)
+    # --- Milestone 7.5.6 WP4: evidenced shareholder distributions -------------
+    # Deterministic/offline.  An explicit analysis["dividend_yield"] override is
+    # always retained; otherwise a verified zero exposes an available 0.0 yield
+    # (basis verified_non_payer) and an evidenced payer exposes a conditional
+    # hold-current-DPS yield (basis evidenced_conditional_dividend_policy,
+    # explicit=False).  Insufficient/missing evidence stays price-only.  No
+    # implied (WACC/COE-minus-growth) payout is enabled here automatically:
+    # that remains an explicit opt-in handled in _distribution_yield.
+    try:
+        from invest.analysis.distributions import extract_distribution_evidence  # pylint: disable=import-outside-toplevel
+
+        distribution_evidence_full = extract_distribution_evidence(analysis or {}, cache_root=cache_root)
+    except Exception as exc:  # production-safe: evidence failure degrades to price-only, never crashes sizing
+        distribution_evidence_full = {
+            "state": "missing_evidence",
+            "classification_basis": "missing_distribution_evidence",
+            "classification_reason": f"distribution evidence extraction failed: {exc!r}",
+            "forecast": None,
+            "buybacks_and_shares": {"note": "distribution evidence unavailable; buybacks not added as yield", "represented_in_dcf_share_forecast": shares_growth is not None},
+            "sources": {},
+            "dividends": {},
+            "summary": "Distribution evidence unavailable (extraction error); price-only.",
+        }
+    distribution_state = str(distribution_evidence_full.get("state") or "missing_evidence")
+    distribution_forecast = distribution_evidence_full.get("forecast") if distribution_state == "payer_with_forecast_evidence" else None
+    explicit_yield_override = _num(analysis.get("dividend_yield")) if isinstance(analysis, dict) else None
+    forecast_yield = _num(distribution_forecast.get("annual_yield_on_initial_price")) if isinstance(distribution_forecast, dict) else None
+    if explicit_yield_override is not None:
+        effective_yield = max(0.0, explicit_yield_override)
+        effective_basis = "reported_distribution"
+        effective_explicit = True
+    elif distribution_state == "payer_with_forecast_evidence" and forecast_yield is not None:
+        effective_yield = max(0.0, forecast_yield)
+        effective_basis = "evidenced_conditional_dividend_policy"
+        effective_explicit = False
+    elif distribution_state == "verified_non_payer":
+        effective_yield = 0.0
+        effective_basis = "verified_non_payer"
+        effective_explicit = True
+    else:
+        effective_yield = None
+        effective_basis = "unavailable_no_reported_distribution"
+        effective_explicit = False
+    _bb = distribution_evidence_full.get("buybacks_and_shares") or {}
+    buybacks_represented = _bb.get("represented_in_dcf_share_forecast")
+    if buybacks_represented is None:
+        buybacks_represented = shares_growth is not None
+    buyback_note = str(_bb.get("note") or "Buybacks are not added as a dividend yield; any forecast buyback effect flows only through the DCF share-count factor.")
+    if shares_growth is not None and "share-count factor" not in buyback_note:
+        buyback_note += f" Forecast shares_growth_annual={shares_growth} is applied via the share-count factor."
+    _div_ev = distribution_evidence_full.get("dividends") or {}
+    distribution_evidence_summary = {
+        "state": distribution_state,
+        "classification_basis": distribution_evidence_full.get("classification_basis"),
+        "classification_reason": distribution_evidence_full.get("classification_reason"),
+        "summary": distribution_evidence_full.get("summary"),
+        "sources": distribution_evidence_full.get("sources") or {},
+        "policy_text": distribution_evidence_full.get("policy_text") or {},
+        "latest_annual_ordinary_total": _div_ev.get("latest_annual_ordinary_total"),
+        "latest_annual_ordinary_dps": _div_ev.get("latest_annual_ordinary_dps"),
+        "positive_annual_periods": _div_ev.get("positive_annual_periods") or [],
+        "explicit_zero_annual_periods": _div_ev.get("explicit_zero_annual_periods") or [],
+        "forecast_yield": forecast_yield,
+        "yield_override_applied": explicit_yield_override is not None,
+        "buybacks_represented_in_dcf_share_forecast": buybacks_represented,
+        "buyback_tracking_note": buyback_note,
+        "current_evidence": distribution_evidence_full.get("current_evidence") or {},
+        "interim_continuity": _div_ev.get("interim_continuity") or {},
+        "counts": {
+            "annual_ordinary_totals": len(_div_ev.get("annual_ordinary_totals") or []),
+            "annual_ordinary_dps_reported": len(_div_ev.get("annual_ordinary_dps_reported") or []),
+            "special_dividend_records": len(_div_ev.get("special_dividend_records") or []),
+            "buyback_records": len(_bb.get("buyback_records") or []),
+        },
+    }
     return {
         "base_value_per_share": base_value,
         "market_price": price,
@@ -453,7 +540,20 @@ def extract_valuation_inputs(analysis: dict | None, *, allow_diagnostic: bool = 
         "per_share_fcf": per_share_fcf,
         "dcf_model": model,
         "_value_growth_factors": value_growth_factors,
-        "dividend_yield": _num(analysis.get("dividend_yield")) if isinstance(analysis, dict) else None,
+        "dividend_yield": effective_yield,
+        "dividend_yield_override": explicit_yield_override,
+        "distribution_yield": effective_yield,
+        "distribution_yield_used": effective_yield,
+        "distribution_basis": effective_basis,
+        "distribution_explicit": effective_explicit,
+        "distribution_available": effective_yield is not None,
+        "distribution_state": distribution_state,
+        "distribution_classification": distribution_state,
+        "distribution_evidence": distribution_evidence_summary,
+        "distribution_evidence_full": distribution_evidence_full,
+        "distribution_forecast": distribution_forecast,
+        "buyback_tracking_note": buyback_note,
+        "buybacks_represented_in_dcf_share_forecast": buybacks_represented,
         "cost_of_equity": _num((analysis.get("cost_of_equity") if isinstance(analysis, dict) else None) or ((valuation.get("cost_of_capital") or {}).get("cost_of_equity"))),
         "allow_implied_payout": bool(analysis.get("allow_implied_payout")) if isinstance(analysis, dict) else False,
         "buyback_price_to_value": _num(analysis.get("buyback_price_to_value")) if isinstance(analysis, dict) else None,
@@ -838,7 +938,9 @@ def _distribution_yield(inputs: dict, price: float, horizon: int) -> dict:
     """
     explicit = _num(inputs.get("dividend_yield"))
     if explicit is not None:
-        return {"annual_yield": max(0.0, explicit), "basis": "reported_distribution", "explicit": True, "available": True}
+        basis = str(inputs.get("distribution_basis") or "reported_distribution")
+        explicit_flag = bool(inputs.get("distribution_explicit")) if "distribution_explicit" in inputs else basis in {"reported_distribution", "verified_non_payer"}
+        return {"annual_yield": max(0.0, explicit), "basis": basis, "explicit": explicit_flag, "available": True}
     if not inputs.get("allow_implied_payout"):
         return {"annual_yield": None, "basis": "unavailable_no_reported_distribution", "explicit": False, "available": False}
     coe = _num(inputs.get("cost_of_equity"))
@@ -870,6 +972,11 @@ def scenario_return(inputs: dict, horizon: int, convergence_fraction: float) -> 
     * Valuation convergence closes a fraction ``c`` of the current *multiplicative* mispricing
       ``r0 = P0 / V0`` toward 1, symmetrically for discounts and premiums:
       ``r_h = r0 + c * cap * (1 - r0)`` and ``P_h = V_h * r_h``.
+    * Bear/central/bull vary only the present-value multiplier ``1 +/- band`` at the
+      SAME convergence fraction and cap (WP3).  For ``c >= 0`` they are ordered
+      bounds and any violation is refused (``inconsistent_scenario_bounds``); for
+      ``c < 0`` (contraction) they are independent value shocks, labelled via
+      ``bounds_semantics`` and exposed raw as value-impaired/value-improved.
     * Total return = ``P_h / P0 - 1``; CAGR = ``(1 + total) ** (1/h) - 1``.
 
     With no growth (V_h == V0) and no buyback this reduces exactly to the hand-solvable cases:
@@ -881,6 +988,17 @@ def scenario_return(inputs: dict, horizon: int, convergence_fraction: float) -> 
     model = inputs.get("dcf_model") or {}
     if not base_value or not price or base_value <= 0 or price <= 0 or not model.get("available"):
         return {"horizon_years": years, "available": False, "convergence_fraction": convergence_fraction}
+    _price_ccy = inputs.get("price_currency")
+    _valuation_ccy = inputs.get("valuation_currency")
+    if _price_ccy and _valuation_ccy and str(_price_ccy).upper() != str(_valuation_ccy).upper():
+        # The scenario initial price must be the price in the valuation currency;
+        # a mismatched price series cannot be divided into a valuation-currency value.
+        return {
+            "horizon_years": years,
+            "available": False,
+            "reason": "price_currency_mismatch_with_valuation_currency",
+            "convergence_fraction": convergence_fraction,
+        }
     band = _uncertainty_band(inputs)
     cap = _convergence_cap(years, inputs)
     dist_info = _distribution_yield(inputs, price, years)
@@ -927,29 +1045,92 @@ def scenario_return(inputs: dict, horizon: int, convergence_fraction: float) -> 
         }
         return total, detail
 
-    central_total, central_detail = total_return(1.0, convergence_fraction)
-    bear_total, _ = total_return(1.0 - band, convergence_fraction - 1.0)
-    if bear_total > central_total:
-        # Bear construction artifact: when the impaired price-to-value ratio exceeds 1
-        # (overvalued/at-value assets), negative convergence widens the premium enough
-        # to invert the downside case above central.  Fall back to the value-impaired
-        # bear case at central convergence; the downside case must remain the downside.
-        bear_total, _ = total_return(1.0 - band, convergence_fraction)
-    if bear_total > central_total:
-        bear_total = central_total
-    bull_total, _ = total_return(1.0 + band, 1.0)
-    if not math.isfinite(central_total):
-        return {"horizon_years": years, "available": False, "reason": "noise_or_missing_inputs", "convergence_fraction": convergence_fraction}
-
     def _annual(total: float) -> float:
         base = 1.0 + total
-        if base <= -1.0:
+        if base <= 0.0:
             return -1.0
         return base ** (1.0 / years) - 1.0
 
+    # Milestone 7.5.6 WP3: bear/central/bull vary ONLY the present-value
+    # multiplier (1 +/- band) on a single uncertainty axis, with the SAME
+    # convergence treatment (same convergence_fraction and same cap) for all
+    # three.  Mixing convergence assumptions (old bear at convergence-1, old
+    # bull at full convergence) inverted the triple for overvalued stocks
+    # under partial convergence (central > bull).  No sorting/clipping/expanding
+    # is applied to disguise a violation; see the invariant check below.
+    central_total, central_detail = total_return(1.0, convergence_fraction)
+    value_impaired_total, impaired_detail = total_return(1.0 - band, convergence_fraction)
+    value_improved_total, improved_detail = total_return(1.0 + band, convergence_fraction)
+    if not (math.isfinite(central_total) and math.isfinite(value_impaired_total) and math.isfinite(value_improved_total)):
+        return {"horizon_years": years, "available": False, "reason": "noise_or_missing_inputs", "convergence_fraction": convergence_fraction}
+    if convergence_fraction >= 0:
+        bounds_semantics = "ordered_value_uncertainty_bounds_same_convergence"
+        # Tolerance only for floating-point equality in degenerate cases
+        # (e.g. k=0, where all three legs are algebraically equal); reported
+        # values themselves are never adjusted/clipped.
+        _tol = 1e-9
+        ordered = (
+            value_impaired_total <= central_total + _tol
+            and central_total <= value_improved_total + _tol
+            and _annual(value_impaired_total) <= _annual(central_total) + _tol
+            and _annual(central_total) <= _annual(value_improved_total) + _tol
+        )
+        if not ordered:
+            # Explicit refusal (production-safe): never present an inconsistent
+            # triple as ordered bounds and never mechanically swap/clip values.
+            return {
+                "horizon_years": years,
+                "available": False,
+                "reason": "inconsistent_scenario_bounds",
+                "bounds_inconsistent": True,
+                "bounds_semantics": bounds_semantics,
+                "convergence_fraction": convergence_fraction,
+                "convergence_cap": cap,
+                "uncertainty_band": round(band, 6),
+                "cagr_value_impaired": round(_annual(value_impaired_total), 6),
+                "cagr_central": round(_annual(central_total), 6),
+                "cagr_value_improved": round(_annual(value_improved_total), 6),
+                "total_return_value_impaired": round(value_impaired_total, 6),
+                "total_return_central": round(central_total, 6),
+                "total_return_value_improved": round(value_improved_total, 6),
+                "note": ("Same-convergence value-uncertainty triple violates downside <= central <= upside; refused explicitly rather than sorted/clipped/swapped."),
+            }
+        bear_total = value_impaired_total
+        bull_total = value_improved_total
+    else:
+        # Negative convergence (contraction): the value-uncertainty mapping is
+        # not ordered (a higher present value can map to a lower price return
+        # when the discount is assumed to widen).  These are independent
+        # economic shocks at the same convergence treatment, NOT ordered
+        # downside/upside bounds: bear/bull bound fields are therefore None
+        # and the raw shocks are exposed as value_impaired/value_improved.
+        bounds_semantics = "independent_economic_shocks_same_convergence_not_ordered_bounds"
+        # A contraction path that implies a negative terminal share price is
+        # refused explicitly (never expose a negative price as a forecast).
+        _end_prices = [detail.get("end_price") for detail in (central_detail, impaired_detail, improved_detail) if isinstance(detail, dict)]
+        if any(price is not None and price < 0 for price in _end_prices):
+            return {
+                "horizon_years": years,
+                "available": False,
+                "reason": "negative_terminal_share_price",
+                "bounds_semantics": bounds_semantics,
+                "bounds_inconsistent": False,
+                "negative_terminal_price": True,
+                "convergence_fraction": convergence_fraction,
+                "convergence_cap": cap,
+                "uncertainty_band": round(band, 6),
+                "note": "Contraction path implies a negative terminal share price; refused explicitly rather than exposing a negative price.",
+            }
+        bear_total = None
+        bull_total = None
+
     # Fundamental-only return: growth + buyback with NO convergence (ratio held at today's).
     fundamental_path_total, _ = total_return(1.0, 0.0)
-    if dist_info.get("explicit"):
+    if dist_info.get("basis") == "verified_non_payer":
+        row_return_basis = "price_return_plus_verified_zero_distributions"
+    elif dist_info.get("basis") == "evidenced_conditional_dividend_policy":
+        row_return_basis = "conditional_total_return_evidenced_dividend_policy"
+    elif dist_info.get("explicit"):
         row_return_basis = "price_return_plus_reported_dividends"
     elif dist_info.get("available"):
         row_return_basis = "conditional_total_return_implied_payout"
@@ -965,24 +1146,62 @@ def scenario_return(inputs: dict, horizon: int, convergence_fraction: float) -> 
             "total_return_conditional": bool(central_detail.get("total_is_conditional")) if central_detail else True,
         }
     )
+    # Explicit approximation labelling (Milestone 7.5.6 WP4/WP3 review): where no
+    # timed cash/share-count bridge exists, simple addition of non-reinvested
+    # distributions to the price return is an approximation, not a timed IRR.
+    # Buyback yield stays excluded from dividends (share-count factor only), and
+    # the fixed-net-claims NOI fallback must not imply an unmodelled payout.
+    rollforward_basis = "genuine_dcf_ev_rollforward" if model.get("ev_rebuild_available") else "noi_ratio_approximation_fallback"
+    share_bridge_available = inputs.get("shares_growth_annual") is not None
+    return_limitations: list[str] = []
+    if dist_info.get("available") and dist_yield:
+        return_limitations.append(
+            "Distributions are added as a simple non-reinvested cash yield times years on the initial price; "
+            "this approximation is not a timed IRR and assumes no reinvestment, taxation or withholding."
+        )
+    if rollforward_basis == "noi_ratio_approximation_fallback":
+        return_limitations.append(
+            "No genuine DCF cash/share-count bridge (remaining-FCFF roll-forward) is available; the NOI-ratio "
+            "approximation fallback is used with net claims per share held fixed, which does not imply any "
+            "unmodelled debt-paydown or payout waterfall."
+        )
+    if not share_bridge_available:
+        return_limitations.append("No forecast share-count bridge is available; buyback/dilution effects beyond the DCF intrinsic path are not modelled, and buyback yield is excluded from dividends.")
+    if (_num(model.get("claim_drag_per_share")) or 0.0) != 0.0:
+        return_limitations.append("Net claims per share are held constant over the horizon (no debt repayment or net-cash payout is modelled).")
+    return_reconciliation_note = (
+        "Return reconciliation: price return from the DCF roll-forward plus convergence; distribution return = "
+        "annual cash yield x years (simple addition, not a timed IRR) when distributions are available; buybacks "
+        "affect only the share-count factor (funded-repurchase arithmetic in _cumulative_buyback), never added as "
+        f"a dividend yield. Roll-forward basis: {rollforward_basis}; share-count bridge available: {share_bridge_available}."
+    )
     return {
         "horizon_years": years,
         "available": True,
         "convergence_fraction": convergence_fraction,
         "convergence_cap": cap,
-        "cagr_bear": round(_annual(bear_total), 6),
+        "bounds_semantics": bounds_semantics,
+        "bounds_inconsistent": False,
+        "uncertainty_axis": "present_value_multiplier_same_convergence",
+        "convergence_treatment": "same_convergence_fraction_and_cap_for_bear_central_bull",
+        "cagr_bear": round(_annual(bear_total), 6) if bear_total is not None else None,
         "cagr_central": round(_annual(central_total), 6),
-        "cagr_bull": round(_annual(bull_total), 6),
+        "cagr_bull": round(_annual(bull_total), 6) if bull_total is not None else None,
+        "cagr_value_impaired": round(_annual(value_impaired_total), 6),
+        "cagr_value_improved": round(_annual(value_improved_total), 6),
         "cagr_fundamental_only": round(_annual(fundamental_path_total), 6),
         "cagr_convergence_component": round(_annual(central_total) - _annual(fundamental_path_total), 6),
         "total_return_central": round(central_total, 6),
-        "total_return_bear": round(bear_total, 6),
-        "total_return_bull": round(bull_total, 6),
+        "total_return_bear": round(bear_total, 6) if bear_total is not None else None,
+        "total_return_bull": round(bull_total, 6) if bull_total is not None else None,
+        "total_return_value_impaired": round(value_impaired_total, 6),
+        "total_return_value_improved": round(value_improved_total, 6),
         "end_price_central": round(central_detail.get("end_price", float("nan")), 6) if central_detail else None,
         "future_intrinsic_value": round(central_detail.get("future_intrinsic", float("nan")), 6) if central_detail else None,
         "price_to_value_ratio_now": round(central_detail.get("ratio_now", float("nan")), 6) if central_detail else None,
         "price_to_value_ratio_future": round(central_detail.get("ratio_future", float("nan")), 6) if central_detail else None,
-        "permanent_loss_if_bear": round(max(0.0, -(1.0 + bear_total) + 1.0), 6),
+        "permanent_loss_if_bear": round(max(0.0, -(1.0 + bear_total) + 1.0), 6) if bear_total is not None else None,
+        "permanent_loss_if_value_impaired": round(max(0.0, -(1.0 + value_impaired_total) + 1.0), 6),
         "undiscounted_gap_pct": round((base_value / price - 1.0), 6),
         "distribution_yield_annual": round(dist_yield, 6) if dist_yield is not None else None,
         "distribution_basis": dist_info["basis"],
@@ -992,21 +1211,37 @@ def scenario_return(inputs: dict, horizon: int, convergence_fraction: float) -> 
         "distribution_return_central": round(central_detail.get("distribution_total", 0.0), 6) if central_detail else None,
         # WP7 horizons: annualized and cumulative forms are both exposed, with the
         # downside/central/upside triple, uncertainty and source provenance.
-        "annualized_return_bear": round(_annual(bear_total), 6),
+        "annualized_return_bear": round(_annual(bear_total), 6) if bear_total is not None else None,
         "annualized_return_central": round(_annual(central_total), 6),
-        "annualized_return_bull": round(_annual(bull_total), 6),
-        "cumulative_return_bear": round(bear_total, 6),
+        "annualized_return_bull": round(_annual(bull_total), 6) if bull_total is not None else None,
+        "annualized_return_value_impaired": round(_annual(value_impaired_total), 6),
+        "annualized_return_value_improved": round(_annual(value_improved_total), 6),
+        "cumulative_return_bear": round(bear_total, 6) if bear_total is not None else None,
         "cumulative_return_central": round(central_total, 6),
-        "cumulative_return_bull": round(bull_total, 6),
+        "cumulative_return_bull": round(bull_total, 6) if bull_total is not None else None,
+        "cumulative_return_value_impaired": round(value_impaired_total, 6),
+        "cumulative_return_value_improved": round(value_improved_total, 6),
         "cumulative_price_return_central": round(central_detail.get("price_total", float("nan")), 6) if central_detail else None,
         "uncertainty_band": round(band, 6),
         "return_basis": row_return_basis,
         "canonical_return_basis": row_canonical_basis,
+        "distribution_state": inputs.get("distribution_state"),
+        "valuation_rollforward_basis": rollforward_basis,
+        "share_count_bridge_available": share_bridge_available,
+        "distribution_timing_assumption": ("simple_addition_non_reinvested_cash_yield_not_timed_irr" if dist_info.get("available") else "no_distributions_modelled_price_return_only"),
+        "fixed_net_claims_treatment": "net_claims_per_share_held_constant_no_debt_paydown_or_payout_modelled",
+        "return_reconciliation_note": return_reconciliation_note,
+        "return_limitations": return_limitations,
+        "capped": False,
+        "uncapped_central_cagr": round(_annual(central_total), 6),
         "source_provenance": {
             "distribution_basis": dist_info["basis"],
+            "distribution_state": inputs.get("distribution_state"),
             "dcf_model_basis": model.get("basis"),
+            "valuation_rollforward_basis": rollforward_basis,
             "confidence_label": _confidence_label(inputs),
             "convergence_fraction": convergence_fraction,
+            "bounds_semantics": bounds_semantics,
         },
     }
 
@@ -1018,6 +1253,7 @@ def investment_return_scenarios(
     convergence_cases: dict | None = None,
     primary_case: str = "partial",
     allow_diagnostic: bool = False,
+    cache_root=".cache/invest/analyze",
 ) -> dict:
     """Build conditional investment-return scenarios for 1/3/5/10 years.
 
@@ -1027,7 +1263,7 @@ def investment_return_scenarios(
     permits computing a clearly-labelled diagnostic scenario from a non-publishable valuation;
     the default authoritative path refuses it.
     """
-    inputs = extract_valuation_inputs(analysis, allow_diagnostic=allow_diagnostic)
+    inputs = extract_valuation_inputs(analysis, allow_diagnostic=allow_diagnostic, cache_root=cache_root)
     availability = inputs["availability"]
     cases = convergence_cases or CONVERGENCE_CASES
     result = {
@@ -1045,9 +1281,16 @@ def investment_return_scenarios(
         "inflation": inflation,
         "primary_case": primary_case,
         "convergence_cases": cases,
-        "distributions_available": inputs.get("dividend_yield") is not None,
-        "distribution_available": inputs.get("dividend_yield") is not None,
-        "dividend_yield_used": _num(inputs.get("dividend_yield")),
+        "distributions_available": bool(inputs.get("distribution_available")) if "distribution_available" in inputs else inputs.get("dividend_yield") is not None,
+        "distribution_available": bool(inputs.get("distribution_available")) if "distribution_available" in inputs else inputs.get("dividend_yield") is not None,
+        "distribution_state": inputs.get("distribution_state"),
+        "distribution_classification": inputs.get("distribution_classification"),
+        "distribution_evidence": inputs.get("distribution_evidence"),
+        "distribution_forecast": inputs.get("distribution_forecast"),
+        "distribution_yield_used": _num(inputs.get("distribution_yield_used")) if inputs.get("distribution_yield_used") is not None else _num(inputs.get("dividend_yield")),
+        "dividend_yield_used": _num(inputs.get("distribution_yield_used")) if inputs.get("distribution_yield_used") is not None else _num(inputs.get("dividend_yield")),
+        "buyback_tracking_note": inputs.get("buyback_tracking_note"),
+        "buybacks_represented_in_dcf_share_forecast": inputs.get("buybacks_represented_in_dcf_share_forecast"),
         "buybacks_available": inputs.get("shares_growth_annual") is not None,
         "buyback_applied": bool(inputs.get("shares_growth_annual")),
         "dcf_model": inputs.get("dcf_model"),
@@ -1059,14 +1302,26 @@ def investment_return_scenarios(
         "eligible_for_valuation_driven_allocation": inputs.get("eligible_for_valuation_driven_allocation"),
         "horizons_supported": list(HORIZONS),
         "canonical_return_basis": RETURN_BASIS_MISSING,
-        "return_basis": "price_return_plus_reported_dividends" if inputs.get("dividend_yield") is not None else "price_return_only_distributions_unavailable",
+        "return_basis": (
+            "price_return_plus_verified_zero_distributions"
+            if inputs.get("distribution_basis") == "verified_non_payer"
+            else "conditional_total_return_evidenced_dividend_policy"
+            if inputs.get("distribution_basis") == "evidenced_conditional_dividend_policy"
+            else "price_return_plus_reported_dividends"
+            if inputs.get("dividend_yield") is not None
+            else "price_return_only_distributions_unavailable"
+        ),
         "distributions_gap_note": (
             "Price return is the DCF roll-forward of retained operating cash flow (reinvestment, capex, working capital and "
             "taxes embedded) plus valuation convergence; retained cash is counted exactly once via value growth. Reported cash "
             "dividends are added when available (simple additivity: (P_h + dividends)/P_0 - 1). Per-share buybacks affect "
-            "price via the share-count factor and are not added again. When no dividend is reported, total return is NOT "
-            "claimed (price-return only, flagged conditional); distributions are never manufactured. A conditional implied "
-            "payout (cost of equity - growth) is produced only if explicitly opted in."
+            "price via the share-count factor and are not added again (buybacks are evidence only, never a dividend yield). "
+            "Evidenced distributions (WP4): an explicit override is retained; a verified non-payer exposes an available "
+            "zero yield (basis verified_non_payer); an evidenced payer exposes a conditional hold-current-DPS yield "
+            "(basis evidenced_conditional_dividend_policy, no growth extrapolated, special dividends excluded). When "
+            "distribution evidence is insufficient/missing, total return is NOT claimed (price-return only, flagged "
+            "conditional); distributions are never manufactured. A conditional implied payout (cost of equity - growth) "
+            "is produced only if explicitly opted in."
         ),
         "results": {},
         "horizons": {},
@@ -1120,11 +1375,23 @@ def investment_return_scenarios(
         if headline.get("return_basis"):
             result["return_basis"] = headline["return_basis"]
         result["distribution_basis"] = headline.get("distribution_basis")
+        result["bounds_semantics"] = headline.get("bounds_semantics")
+        result["bounds_inconsistent"] = bool(headline.get("bounds_inconsistent"))
+        result["distribution_state"] = headline.get("distribution_state") or result.get("distribution_state")
+        result["return_reconciliation_note"] = headline.get("return_reconciliation_note")
+        result["return_limitations"] = headline.get("return_limitations") or []
+        result["valuation_rollforward_basis"] = headline.get("valuation_rollforward_basis")
+        result["distribution_timing_assumption"] = headline.get("distribution_timing_assumption")
+        # Contraction headlines carry no ordered downside/upside (None by design);
+        # positive-convergence headlines always satisfy downside <= central <= upside
+        # because scenario_return refuses any violating triple.
         result["sensitivity"] = _sensitivity(result["results"], headline)
     else:
         result["status"] = "insufficient_evidence"
-        result["refusal_reason"] = "no_defensible_scenario"
+        result["refusal_reason"] = (headline or {}).get("reason") or "no_defensible_scenario"
         result["missing_inputs"] = []
+        result["bounds_semantics"] = (headline or {}).get("bounds_semantics")
+        result["bounds_inconsistent"] = bool((headline or {}).get("bounds_inconsistent")) or result["refusal_reason"] == "inconsistent_scenario_bounds"
     return result
 
 
@@ -1179,9 +1446,70 @@ def bounded_expected_return(scenarios: dict, *, max_return: float = DEFAULT_MAX_
             "canonical_return_basis": RETURN_BASIS_MISSING,
             "total_return_conditional": False,
             "distribution_available": False,
+            "bounds_inconsistent": bool(scenarios.get("bounds_inconsistent")) or scenarios.get("refusal_reason") == "inconsistent_scenario_bounds",
+            "bounds_semantics": scenarios.get("bounds_semantics"),
+            "downside": None,
+            "upside": None,
         }
-    capped = max(min_return, min(max_return, float(annual)))
     headline_row = (scenarios.get("horizons") or {}).get(str(scenarios.get("headline_horizon_years"))) or {}
+    # WP3 bound invariant (bounded layer): ordered downside/upside bounds must
+    # bracket the uncapped central estimate.  If they do not, refuse explicitly
+    # (available=False, reason/bounds_inconsistent) instead of exposing an
+    # inconsistent triple downstream; raw values are kept only in clearly
+    # labelled *_uncapped diagnostic fields.  Missing bounds (contraction /
+    # independent-shock headlines, or legacy dicts) are not an inconsistency.
+    downside_raw = _num(scenarios.get("downside_return_annual"))
+    if downside_raw is None and headline_row.get("cagr_bear") is not None:
+        downside_raw = _num(headline_row.get("cagr_bear"))
+    upside_raw = _num(scenarios.get("upside_return_annual"))
+    if upside_raw is None and headline_row.get("cagr_bull") is not None:
+        upside_raw = _num(headline_row.get("cagr_bull"))
+    bounds_semantics = scenarios.get("bounds_semantics") or headline_row.get("bounds_semantics")
+    annual_value = float(annual)
+    bounds_inconsistent = bool(
+        scenarios.get("bounds_inconsistent")
+        or scenarios.get("refusal_reason") == "inconsistent_scenario_bounds"
+        or (scenarios.get("status") == "insufficient_evidence" and scenarios.get("refusal_reason") == "inconsistent_scenario_bounds")
+    )
+    if downside_raw is not None and downside_raw > annual_value:
+        bounds_inconsistent = True
+    if upside_raw is not None and upside_raw < annual_value:
+        bounds_inconsistent = True
+    if downside_raw is not None and upside_raw is not None and downside_raw > upside_raw:
+        bounds_inconsistent = True
+    if bounds_inconsistent and (downside_raw is not None or upside_raw is not None or scenarios.get("bounds_inconsistent")):
+        return {
+            "available": False,
+            "reason": "inconsistent_scenario_bounds",
+            "bounds_inconsistent": True,
+            "bounds_semantics": bounds_semantics,
+            "expected_return": None,
+            "uncapped": round(annual_value, 6),
+            "capped": False,
+            "cap": max_return,
+            "floor": min_return,
+            "confidence": scenarios.get("confidence"),
+            "downside": None,
+            "upside": None,
+            "downside_uncapped": round(downside_raw, 6) if downside_raw is not None else None,
+            "upside_uncapped": round(upside_raw, 6) if upside_raw is not None else None,
+            "company_specific": bool(scenarios.get("expected_return_annual") is not None),
+            "basis": "refused",
+            "return_basis": RETURN_BASIS_MISSING,
+            "canonical_return_basis": RETURN_BASIS_MISSING,
+            "total_return_conditional": _headline_conditional(scenarios),
+            "distribution_available": scenarios.get("distribution_available", scenarios.get("distributions_available")),
+            "distribution_basis": headline_row.get("distribution_basis") or scenarios.get("distribution_basis"),
+            "distribution_state": scenarios.get("distribution_state") or headline_row.get("distribution_state"),
+            "horizon_years": scenarios.get("headline_horizon_years"),
+            "note": "Downside/upside bounds do not bracket the central expected return; refused explicitly rather than sorted/clipped/swapped.",
+        }
+    capped = max(min_return, min(max_return, annual_value))
+    # Cap bounds consistently with the same floor/cap (monotonic clamp), so a
+    # capped central can never fall outside uncapped-looking bounds without
+    # explanation; original bounds remain visible as *_uncapped.
+    downside_capped = max(min_return, min(max_return, downside_raw)) if downside_raw is not None else None
+    upside_capped = max(min_return, min(max_return, upside_raw)) if upside_raw is not None else None
     canonical = scenarios.get("canonical_return_basis") or canonical_return_basis(
         {
             "expected_return": float(annual),
@@ -1200,8 +1528,13 @@ def bounded_expected_return(scenarios: dict, *, max_return: float = DEFAULT_MAX_
         "cap": max_return,
         "floor": min_return,
         "confidence": scenarios.get("confidence"),
-        "downside": scenarios.get("downside_return_annual"),
-        "upside": scenarios.get("upside_return_annual"),
+        "downside": round(downside_capped, 6) if downside_capped is not None else None,
+        "upside": round(upside_capped, 6) if upside_capped is not None else None,
+        "downside_uncapped": round(downside_raw, 6) if downside_raw is not None else None,
+        "upside_uncapped": round(upside_raw, 6) if upside_raw is not None else None,
+        "bounds_inconsistent": False,
+        "bounds_semantics": bounds_semantics,
+        "distribution_state": scenarios.get("distribution_state") or headline_row.get("distribution_state"),
         "fundamental_component": scenarios.get("fundamental_component"),
         "convergence_component": scenarios.get("convergence_component"),
         "company_specific": True,

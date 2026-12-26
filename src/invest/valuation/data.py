@@ -471,10 +471,17 @@ def _eligible_record(  # pylint: disable=too-many-return-statements
 def _to_millions(record: dict, local_unit: str, _kind: str) -> float:
     scaled = float(record["val"])
     unit = str(record.get("unit") or "")
-    # Scale any monetary unit (a 3-letter ISO code) or share count, not just a
-    # hard-coded USD/EUR/TWD set. Non-monetary units (percent, ratios) pass
-    # through unchanged.
-    is_monetary = (len(unit) == 3 and unit.isalpha()) or unit == "shares" or unit == local_unit
+    # Share-count facts are normally raw share counts (hundreds of millions) but some
+    # filers/facts report weighted-average share counts already in millions (e.g. 716.4).
+    # Normalise by magnitude only for the share unit so a second division by 1e6 cannot
+    # shrink a valid 716.4 million count into 0.0007164.
+    if unit == "shares":
+        if abs(scaled) < 10_000.0:
+            return scaled
+        return scaled / 1_000_000.0
+    # Scale any monetary unit (a 3-letter ISO code), not just a hard-coded USD/EUR/TWD set.
+    # Non-monetary units (percent, ratios) pass through unchanged.
+    is_monetary = (len(unit) == 3 and unit.isalpha()) or unit == local_unit
     if is_monetary:
         return scaled / 1_000_000.0
     return scaled

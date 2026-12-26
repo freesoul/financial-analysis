@@ -601,6 +601,9 @@ def _revalidated_cached_analysis(analysis: dict, cache_root: str | Path | None =
                         "cutoff",
                         "cutoff_source",
                         "sec_facts_recovered",
+                        "sec_companyfacts_zero_evidence",
+                        "sec_companyfacts_rejected_zero_evidence",
+                        "sec_companyfacts_applied",
                         "filing_text_claim_evidence",
                         "filing_text_numeric_observations",
                         "conflicts",
@@ -614,6 +617,40 @@ def _revalidated_cached_analysis(analysis: dict, cache_root: str | Path | None =
         corrected = analysis
         recovery = {}
         completeness = {}
+    # Reconcile stored (possibly legacy) business-model labels against scoped own-business evidence
+    # and canonical archetype. Incompatible labels are replaced with the canonical-derived label or
+    # explicitly marked unclassified; the legacy label is preserved only as stored_classification.
+    try:
+        from ..analysis.classification import reconcile_business_model_classification  # pylint: disable=import-outside-toplevel
+
+        research = corrected.get("research") if isinstance(corrected.get("research"), dict) else None
+        business_model = research.get("business_model") if isinstance(research, dict) else None
+        if isinstance(business_model, dict):
+            reconciled = reconcile_business_model_classification(
+                corrected.get("evidence") if isinstance(corrected.get("evidence"), list) else [],
+                business_model,
+                corrected.get("profile") if isinstance(corrected.get("profile"), dict) else None,
+            )
+            business_model["stored_classification"] = reconciled.get("stored_classification")
+            business_model["classification"] = reconciled.get("classification")
+            business_model["stored_tags"] = reconciled.get("stored_tags") or business_model.get("tags")
+            business_model["tags"] = reconciled.get("tags") or []
+            if reconciled.get("evidence_ids"):
+                business_model["classification_evidence_ids"] = reconciled.get("evidence_ids")
+            business_model["canonical_archetype"] = reconciled.get("canonical_archetype")
+            business_model["canonical_evidence"] = reconciled.get("canonical_evidence")
+            business_model["canonical_conflicts"] = reconciled.get("canonical_conflicts")
+            business_model["classification_reconciliation"] = {
+                "changed": reconciled.get("changed"),
+                "stored_classification": reconciled.get("stored_classification"),
+                "effective_classification": reconciled.get("effective_classification"),
+                "canonical_archetype": reconciled.get("canonical_archetype"),
+                "supporting_evidence": reconciled.get("supporting_evidence"),
+                "conflict_count": len(reconciled.get("conflicts") or []),
+                "source": reconciled.get("source"),
+            }
+    except (KeyError, TypeError, ValueError, AttributeError):
+        pass
     if not (isinstance(corrected.get("profile"), dict) and isinstance(corrected.get("valuation"), dict) and isinstance(corrected.get("peers"), dict)):
         return corrected
     claims_rows = (completeness or {}).get("capital_claims") if isinstance(completeness, dict) else {}
@@ -622,6 +659,7 @@ def _revalidated_cached_analysis(analysis: dict, cache_root: str | Path | None =
             "directly_verified",
             "independently_derived",
             "explicitly_zero",
+            "verified_zero",
             "economically_inapplicable",
             "already_included_elsewhere",
             "evidence_bounded_immaterial",
@@ -662,18 +700,40 @@ def _revalidated_cached_analysis(analysis: dict, cache_root: str | Path | None =
         priority_claims = {"minority_interest", "preferred_stock", "lease_liabilities", "short_term_investments"}
 
         def _apply_claim(item: str) -> None:
-            row = claims_rows.get(claim_aliases.get(item, item))
+            canonical = claim_aliases.get(item, item)
+            row = claims_rows.get(canonical)
             if isinstance(row, dict) and row.get("status") in resolved_statuses:
                 value = row.get("value_m")
                 if value is not None:
                     claims[item] = value
                 statuses[item] = row.get("status")
+                # Preserve issuer-specific evidence provenance (filing snippet / SEC tag) in the
+                # profile so claim-bound revalidation can corroborate from profile evidence.
+                evidence_record = None
+                package_inputs = ((corrected.get("financial_package") or {}).get("company_inputs") or {}) if isinstance(corrected.get("financial_package"), dict) else {}
+                for source_key in ("reconciliation_actuals", "actuals"):
+                    source_actuals = package_inputs.get(source_key) if isinstance(package_inputs, dict) else None
+                    source_evidence = source_actuals.get("claim_evidence") if isinstance(source_actuals, dict) else None
+                    candidate = source_evidence.get(canonical) if isinstance(source_evidence, dict) else None
+                    if isinstance(candidate, dict):
+                        evidence_record = {
+                            **candidate,
+                            "status": row.get("status"),
+                            "value_m": candidate.get("value_m") if candidate.get("value_m") is not None else value,
+                        }
+                        break
+                if evidence_record is not None:
+                    if not isinstance(claims.get("claim_evidence"), dict):
+                        claims["claim_evidence"] = {}
+                    claims["claim_evidence"][item] = evidence_record
                 recovered_claims[item] = {
                     "status": row.get("status"),
                     "value_m": value,
+                    "canonical_claim": row.get("canonical_claim"),
                     "economic_treatment": row.get("economic_treatment"),
                     "evidence_basis": row.get("evidence_basis"),
                     "overlap_assessment": row.get("overlap_assessment"),
+                    "source": evidence_record.get("source") if evidence_record else row.get("source"),
                 }
             else:
                 if isinstance(row, dict) and row.get("status"):
@@ -688,10 +748,19 @@ def _revalidated_cached_analysis(analysis: dict, cache_root: str | Path | None =
         # silently retain an earlier assumption.
         for claim_key in priority_claims:
             row = claims_rows.get(claim_key)
-            if not isinstance(row, dict) or row.get("status") not in unresolved_statuses:
+            if not isinstance(row, dict) or not row.get("status"):
                 continue
             profile_item = profile_name_for_claim.get(claim_key, claim_key)
             if profile_item in remaining or profile_item in recovered_claims:
+                continue
+            if row.get("status") in resolved_statuses:
+                # Senior claims resolved by issuer filing/SEC evidence must replace weak legacy
+                # statuses (e.g. verified_fmp_alternative_zero) even when the frozen profile did
+                # not list them as unresolved; otherwise revalidation cannot see the provenance.
+                if claim_key in {"minority_interest", "preferred_stock"}:
+                    _apply_claim(profile_item)
+                continue
+            if row.get("status") not in unresolved_statuses:
                 continue
             # Prefer an existing legacy alias already present in profile unresolved list.
             if profile_item not in original_unresolved:
@@ -739,24 +808,72 @@ def _revalidated_cached_analysis(analysis: dict, cache_root: str | Path | None =
                         valuation_unresolved.append(item)
                 valuation["unresolved_claims"] = valuation_unresolved
                 if isinstance(valuation.get("claims"), dict):
+                    valuation_claims = valuation["claims"]
                     for item, record in recovered_claims.items():
                         if record.get("value_m") is not None:
-                            valuation["claims"][item] = record["value_m"]
+                            valuation_claims[item] = record["value_m"]
+                    valuation_claim_statuses = valuation_claims.get("claim_statuses")
+                    if isinstance(valuation_claim_statuses, dict):
+                        for item, record in recovered_claims.items():
+                            if record.get("status"):
+                                valuation_claim_statuses[item] = record.get("status")
+                    valuation_claims["unresolved_claims"] = list(valuation_unresolved)
+                    valuation_claims["bridge_conditional"] = bool(valuation_unresolved)
+                    if not valuation_unresolved:
+                        valuation_claims["valuation_status"] = "complete_claims_observed"
+                        valuation_claims["warnings"] = [str(warning) for warning in (valuation_claims.get("warnings") or []) if not any(item in str(warning) for item in recovered_claims)]
                 valuation["claim_bridge_conditional"] = bool(valuation_unresolved)
                 if not valuation_unresolved:
                     valuation["valuation_status"] = "complete_claims_observed"
             if recovered_claims:
-                base_equity = float((corrected.get("valuation") or {}).get("base_equity_value") or 0.0)
+                # Revalue-before-unlock (Milestone 7.5.6 WP2 review): rebuild the
+                # enterprise-to-equity bridge with the recovered claims through the
+                # production bridge before any complete-claims status takes effect.
+                # Enterprise values/forecast discounting are preserved; only
+                # claim-bridge deltas move the equity value.  A blocked
+                # recomputation keeps the bridge conditional (no forced unlock).
+                base_equity_before = float((corrected.get("valuation") or {}).get("base_equity_value") or 0.0)
+                bridge_recomputation: dict = {"executed": False, "blocked_reason": "recomputation_not_attempted"}
+                valuation_for_bridge = corrected.get("valuation") if isinstance(corrected.get("valuation"), dict) else None
+                if isinstance(valuation_for_bridge, dict):
+                    try:
+                        from ..analysis.financial_reconciliation import recompute_equity_bridge_after_claim_recovery  # pylint: disable=import-outside-toplevel
+
+                        bridge_recomputation = recompute_equity_bridge_after_claim_recovery(
+                            valuation_for_bridge,
+                            recovered_claims,
+                            reporting_to_valuation_rate=_num(profile.get("reporting_to_valuation_rate")),
+                            reporting_currency=_text(profile.get("reporting_currency")) or None,
+                            valuation_currency=_text(profile.get("valuation_currency")) or _text(valuation_for_bridge.get("valuation_currency")) or None,
+                        )
+                    except (KeyError, TypeError, ValueError):
+                        bridge_recomputation = {"executed": False, "blocked_reason": "recomputation_failed"}
+                    valuation_for_bridge["claim_bridge_recomputation"] = bridge_recomputation
+                    if not bridge_recomputation.get("executed"):
+                        # Do not force publication on a bridge we could not rebuild.
+                        valuation_for_bridge["claim_bridge_conditional"] = True
+                        valuation_for_bridge["valuation_status"] = "conditional_on_unresolved_claims"
+                        if isinstance(valuation_for_bridge.get("claims"), dict):
+                            valuation_for_bridge["claims"]["bridge_conditional"] = True
+                            valuation_for_bridge["claims"]["valuation_status"] = "conditional_on_unresolved_claims"
+                        profile_claims_block = profile.get("claims") if isinstance(profile.get("claims"), dict) else {}
+                        profile_claims_block["bridge_conditional"] = True
                 max_claim = max((abs(float(record.get("value_m") or 0.0)) for record in recovered_claims.values()), default=0.0)
                 corrected.setdefault("financial_evidence_recovery", {})["claim_recovery_assessment"] = {
                     "recovered_claims": recovered_claims,
                     "remaining_unresolved_claims": remaining,
                     "max_recovered_claim_m": max_claim,
-                    "max_recovered_claim_pct_of_base_equity": round(100.0 * max_claim / abs(base_equity), 4) if base_equity else None,
+                    "max_recovered_claim_pct_of_base_equity": round(100.0 * max_claim / abs(base_equity_before), 4) if base_equity_before else None,
                     "materiality_threshold": 0.15,
-                    "material_by_legacy_threshold": bool(base_equity and max_claim > 0.15 * abs(base_equity)),
-                    "valuation_recomputed": False,
-                    "note": "Recovered claim values update eligibility/bridge disclosure; forecast-based valuation values are not recalculated.",
+                    "material_by_legacy_threshold": bool(base_equity_before and max_claim > 0.15 * abs(base_equity_before)),
+                    "valuation_recomputed": bool(bridge_recomputation.get("executed")),
+                    "claim_bridge_recomputation": bridge_recomputation,
+                    "note": (
+                        "Equity bridge rebuilt with recovered claims via the production _equity_bridge "
+                        "(enterprise values/forecasts preserved; claim deltas only). Before/after components "
+                        "and per-share values are in claim_bridge_recomputation; unchanged values are explained "
+                        "there per claim (already included / corroborated absence / non-EV operating claim)."
+                    ),
                 }
     try:
         from ..analysis.revalidation import revalidate_components  # pylint: disable=import-outside-toplevel
@@ -1162,7 +1279,8 @@ class _AnalysisLibrary:
         compatible = [item for item in ordered if item[0]["schema_status"] == "compatible"]
         if compatible:
             if as_of_dt is not None:
-                current = [item for item in compatible if item[0]["as_of_dt"] is None or item[0]["as_of_dt"] <= as_of_dt]
+                _date_only_cutoff = as_of_dt.hour == 0 and as_of_dt.minute == 0 and as_of_dt.second == 0 and as_of_dt.microsecond == 0
+                current = [item for item in compatible if item[0]["as_of_dt"] is None or (item[0]["as_of_dt"].date() <= as_of_dt.date() if _date_only_cutoff else item[0]["as_of_dt"] <= as_of_dt)]
                 if current:
                     entry, basis, score = current[0]
                     return entry, {"reason_code": None, "basis": basis, "fuzzy_score": score, "matched": True, "detail": ""}
@@ -1339,6 +1457,10 @@ def _analysis_is_current(analysis: dict, as_of_dt: datetime | None) -> bool:
     analysis_as_of = _analysis_as_of_dt(analysis)
     if analysis_as_of is None:
         return True
+    if as_of_dt.hour == 0 and as_of_dt.minute == 0 and as_of_dt.second == 0 and as_of_dt.microsecond == 0:
+        # Portfolio research cutoffs are calendar dates; a date-only cutoff includes analyses
+        # performed on that calendar date (their evidence still honours the timestamped cutoff).
+        return analysis_as_of.date() <= as_of_dt.date()
     return analysis_as_of <= as_of_dt
 
 

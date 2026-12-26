@@ -468,7 +468,8 @@ def build_security_assessment(
     valuation = analysis.get("valuation") or {}
     market = analysis.get("market") or {}
     eligibility = analysis.get("eligibility") or {}
-    confidence = analysis.get("confidence") or {}
+    _raw_confidence = analysis.get("confidence")
+    confidence = _raw_confidence if isinstance(_raw_confidence, dict) else ({"confidence_label": _raw_confidence} if isinstance(_raw_confidence, str) and _raw_confidence.strip() else {})
     listing_positions = positions or []
     publication = valuation_publication(analysis)
     if analysis:
@@ -536,7 +537,7 @@ def build_security_assessment(
             AVAILABLE if valuation else UNAVAILABLE,
             confidence_label=confidence.get("confidence_label"),
             confidence_score=confidence.get("overall_score_0_100"),
-            method_dispersion=(valuation.get("confidence") or {}).get("method_dispersion_pct"),
+            method_dispersion=(valuation.get("confidence") if isinstance(valuation.get("confidence"), dict) else {}).get("method_dispersion_pct"),
             uncertainty_band=scenarios.get("uncertainty_band"),
             cost_of_capital_gap=cost_of_capital_gap({"wacc": (valuation.get("cost_of_capital") or {}).get("wacc"), "terminal_growth": (valuation.get("cost_of_capital") or {}).get("terminal_growth")}),
         ),
@@ -651,8 +652,15 @@ def build_security_assessment(
             "eligible_for_valuation_driven_allocation": eligibility.get("eligible_for_valuation_driven_allocation"),
             "manual_review_required": eligibility.get("manual_review_required"),
             "flags": eligibility.get("flags"),
+            "blocker_explanations": eligibility.get("blocker_explanations") or [],
+            "decision_dimensions": eligibility.get("decision_dimensions") or {},
+            "minimum_additional_evidence": eligibility.get("minimum_additional_evidence") or [],
+            "adversarial_validation_summary": (eligibility.get("basis") or {}).get("adversarial_validation_summary") if isinstance(eligibility.get("basis"), dict) else None,
             "publication_evidence": publication,
         },
+        "blocker_explanations": eligibility.get("blocker_explanations") or [],
+        "decision_dimensions": eligibility.get("decision_dimensions") or {},
+        "minimum_additional_evidence": eligibility.get("minimum_additional_evidence") or [],
         "return_lifecycle": {
             "research_observations_available": bool(analysis),
             "diagnostic_valuation_available": bool(publication["has_valuation_calculation"]),
@@ -697,7 +705,41 @@ def market_baseline_assessment(issuer: dict, positions: list[dict] | None, *, ba
             "point_estimate_publishable": False,
             "manual_review_required": True,
             "flags": ["no_company_analysis"],
+            "blocker_explanations": [
+                {
+                    "code": "no_company_analysis",
+                    "category": "evidence_gap",
+                    "summary": "No company analysis is available for this issuer.",
+                    "why_it_blocks": "Without a company analysis there is no publishable valuation, expected return or allocation basis; the holding keeps its current weight.",
+                    "minimum_additional_evidence": [f"completed company analysis (research, reconciled financials and independent valuation); current reason: {reason}"],
+                    "affected_decisions": ["publication", "expected_return", "allocation", "manual_review", "risk_analysis"],
+                }
+            ],
+            "decision_dimensions": {
+                "publication_decision": {"status": "withheld", "point_estimate_publishable": False, "reasons": ["no_company_analysis"]},
+                "risk_and_manual_review": {"manual_review_required": True, "reasons": ["no_company_analysis"]},
+                "expected_return_availability": {"status": "unavailable", "valuation_available": False, "point_estimate_publishable": False, "limits": ["no_company_analysis"]},
+                "allocation_eligibility": {"eligible_for_valuation_driven_allocation": False, "blocking_codes": ["no_company_analysis"]},
+            },
+            "minimum_additional_evidence": [f"completed company analysis (research, reconciled financials and independent valuation); current reason: {reason}"],
         },
+        "blocker_explanations": [
+            {
+                "code": "no_company_analysis",
+                "category": "evidence_gap",
+                "summary": "No company analysis is available for this issuer.",
+                "why_it_blocks": "Without a company analysis there is no publishable valuation, expected return or allocation basis; the holding keeps its current weight.",
+                "minimum_additional_evidence": [f"completed company analysis (research, reconciled financials and independent valuation); current reason: {reason}"],
+                "affected_decisions": ["publication", "expected_return", "allocation", "manual_review", "risk_analysis"],
+            }
+        ],
+        "decision_dimensions": {
+            "publication_decision": {"status": "withheld", "point_estimate_publishable": False, "reasons": ["no_company_analysis"]},
+            "risk_and_manual_review": {"manual_review_required": True, "reasons": ["no_company_analysis"]},
+            "expected_return_availability": {"status": "unavailable", "valuation_available": False, "point_estimate_publishable": False, "limits": ["no_company_analysis"]},
+            "allocation_eligibility": {"eligible_for_valuation_driven_allocation": False, "blocking_codes": ["no_company_analysis"]},
+        },
+        "minimum_additional_evidence": [f"completed company analysis (research, reconciled financials and independent valuation); current reason: {reason}"],
         "return_lifecycle": {
             "research_observations_available": False,
             "diagnostic_valuation_available": False,

@@ -150,7 +150,8 @@ def export_valuation_workbook(report: dict, path: Path) -> None:
                 (company.get("scenario_summary") or {}).get("valuation_range", [None, None])[1],
                 diff.get("external_target_consensus"),
                 company.get("frozen_valuation", {}).get("fingerprint"),
-                (company.get("confidence") or {}).get("confidence_label"),
+                (company.get("confidence") if isinstance(company.get("confidence"), dict) else {}).get("confidence_label")
+                or (company.get("confidence") if isinstance(company.get("confidence"), str) else None),
             ]
         )
         cost_rows.append(
