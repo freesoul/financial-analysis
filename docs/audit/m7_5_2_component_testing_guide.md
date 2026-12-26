@@ -162,3 +162,29 @@ Acceptance audit runners (offline, 0 AI): `m7_5_3_1_valuation_decomposition.py`,
 `m7_5_3_1_component_testing.py`, `m7_5_3_1_production_integration.py`,
 `m7_5_3_1_acceptance.py`. The acceptance script asserts consistency between Markdown claims and
 authoritative JSON.
+
+
+## Milestone 7.5.3.2 additions (forecast mathematical integrity)
+
+No new stage names were required; the existing `independent_operating_forecast`,
+`forecast_comparison`, `valuation_attribution` and `production_integration_check` stages now use the
+corrected production forecast/reconciliation logic. Offline invocation (same as 7.5.3.1, 0 external
+requests/AI):
+
+```bash
+INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage independent_operating_forecast --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline
+INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage forecast_comparison --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline
+INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage valuation_attribution --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline
+INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage production_integration_check --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline
+```
+
+New integrity behavior: every output exposes `forecast_classification`,
+`is_independent_operating_forecast`, `factor_freshness` (individual + joint comparable period),
+`effective_forecast_evidence_freshness`, `rejected_forecast_candidates`, `unresolved_differences` and
+`historical_reconciliation`; guidance rows expose management/independent evidence assessments and
+`adoption_status`. `compute_independent_operating_forecast` is guidance-blind; derived ARPU is
+classified/rejected, not promoted; guidance reconciliation never auto-adopts and never averages.
+
+New mandatory tests: `tests/analysis/test_m7_5_3_2_forecast_integrity.py` (22 tests). Acceptance
+artifacts: `docs/audit/m7_5_3_2_forecast_integrity.md`, `m7_5_3_2_acceptance.md`,
+`m7_5_3_2_acceptance.json`. Frozen 7.5.3.1 artifacts were preserved and used as before evidence.
