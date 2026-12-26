@@ -47,7 +47,7 @@ validation checks; `recompute` executes production calculations, never merely re
 
 ## Validation summary (final)
 
-- New peer production modules Pylint: **10.00/10**.
+- New peer modules Pylint: **10.00/10**.
 - Ruff: **All checks passed** on changed modules/tests.
 - Targeted peer/Phase A/integrity tests: **55 tests OK**.
 - Full offline regression suite: **174 modules OK** in 81.7s with 8 workers (run once at final boundary).

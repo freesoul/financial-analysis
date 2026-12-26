@@ -48,10 +48,11 @@ Artifact: `docs/audit/m7_5_4a_phase_a_valuation_comparison.json`.
 - **ADBE** independent valuation unchanged (~$329.10); comparable FY2027 guidance-only valuation (guidance y1
   then independent) ~$310.75; legacy mechanical extrapolation ~$270.57. Disagreement is unresolved/manual review.
 - **TSM** independent refused; baseline valuation only (~$117.59); no guidance-comparable valuation.
-- **DAL/MSFT** previous 7.5.3.1 independent valuations recomputed from prior driver paths (~$61.15 / ~$294.69);
-  corrected ~$67.47 / ~$315.43; final adopted equals corrected (no comparable target-year guidance / MSFT
+- **DAL/MSFT** previous 7.5.3.1 independent valuations recomputed from prior driver paths (~$61.15 / ~$366.60);
+  corrected ~$63.49 / ~$366.60; final adopted equals corrected (no comparable target-year guidance / MSFT
   guidance unavailable); publication/allocation status explicitly reported in the JSON.
-- **MSFT** final 7.5.3.2 independent ~$315.43; historical baseline ~$294.14; confidence medium due base alignment.
+- **MSFT** final 7.5.3.2 independent ~$366.60; historical baseline ~$373.39; confidence medium due base alignment
+  and later TTM actuals versus annual component history.
 
 ## 2. Peer discovery and financial coverage (before → after)
 
