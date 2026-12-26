@@ -60,6 +60,8 @@ Test dependency: `tests/test_portfolio_risk.py` loads
 - Trace uncertain contracts instead of guessing.
 - Keep changes cohesive and proportional to the problem.
 - Preserve unrelated user modifications.
+- Keep the data separated from the code as much as possible.
+- Prioritize dynamic and OpenAI use over hard-coded values.
 
 # Architecture
 
