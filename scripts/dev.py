@@ -417,6 +417,48 @@ def cmd_acquire_guidance(args) -> int:
     return 0
 
 
+def cmd_acquire_operating_documents(args) -> int:
+    """Targeted public primary-document acquisition into the existing permitted HTTP cache only."""
+    from invest.config import load_dotenv, sec_user_agent
+    from invest.dev.offline import offline_http
+
+    ticker = str(args.ticker or "").lower()
+    cache_dir = Path(args.cache_dir or (ROOT / ".cache" / "invest" / "analyze" / ticker))
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    if args.live:
+        load_dotenv()
+        from invest.data.http import CachedHttpClient
+
+        http = CachedHttpClient(cache_dir=cache_dir, user_agent=sec_user_agent(), min_interval_seconds=0.2)
+    else:
+        http = offline_http(cache_dir)
+    results = []
+    for url in args.url or []:
+        try:
+            response = http.get(url)
+            status = int(getattr(response, "status", 0) or 0)
+            body = getattr(response, "body", b"") or b""
+            results.append({"url": url, "status": status, "bytes": len(body), "ok": status == 200, "error": None})
+        except Exception as exc:  # pylint: disable=broad-except
+            results.append({"url": url, "status": None, "bytes": 0, "ok": False, "error": type(exc).__name__})
+    summary = {
+        "ticker": ticker or None,
+        "mode": "ACQUIRE_LIVE" if args.live else "ACQUIRE_CACHE_ONLY",
+        "cache_dir": str(cache_dir.relative_to(ROOT)) if cache_dir.is_relative_to(ROOT) else str(cache_dir),
+        "requested_documents": len(args.url or []),
+        "acquired_documents": sum(1 for row in results if row["ok"]),
+        "results": results,
+        "ai_calls": 0,
+        "ai_cost_eur": 0.0,
+        "note": "operating documents are acquired into the existing HTTP cache only; no research, classification, valuation, forecasting or AI is executed",
+    }
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(summary, indent=2))
+    return 0
+
+
 def cmd_run_stage(args) -> int:
     """Execute one production research component independently on frozen evidence (offline)."""
     from invest.dev.stages import run_stage
@@ -526,6 +568,15 @@ def main(argv=None) -> int:
     p_stage.add_argument("--offline", action="store_true", help="Offline-only mode (default; external calls are refused)")
     p_stage.add_argument("--out", default=None, help="Write the full JSON result to this path")
     p_stage.set_defaults(func=cmd_run_stage)
+
+    p_oper = sub.add_parser("acquire-operating-documents", help="Targeted public operating-document acquisition into the existing HTTP cache (no research/AI).")
+    p_oper.add_argument("--ticker", required=True)
+    p_oper.add_argument("--cache-dir", default=None)
+    p_oper.add_argument("--url", action="append", default=[], help="Public primary document URL (repeatable)")
+    p_oper.add_argument("--offline", action="store_true", help="Cache-only replay (default)")
+    p_oper.add_argument("--live", action="store_true", help="Explicitly permit live public HTTP acquisition into the permitted cache")
+    p_oper.add_argument("--out", default=None)
+    p_oper.set_defaults(func=cmd_acquire_operating_documents)
 
     p_guide = sub.add_parser("acquire-guidance", help="Acquire lightweight point-in-time management guidance documents without full research or AI.")
     p_guide.add_argument("--ticker", required=True)

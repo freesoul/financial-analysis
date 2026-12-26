@@ -1,0 +1,189 @@
+"""Shared production services for historical operating evidence, independent forecasts and reconciliation.
+
+Both the isolated dev component runner and ordinary analysis orchestration call these functions so
+there is one production implementation rather than parallel dev-only logic.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from .capital_allocation import analyze_capital_allocation
+from .cutoffs import resolve_analytical_cutoff
+from .independent_forecast import (
+    compute_independent_operating_forecast,
+    reconcile_independent_with_guidance,
+)
+from .operating_history import acquire_operating_history, comparable_series_summary
+
+
+def build_operating_history_for_document(
+    document: dict,
+    *,
+    cache_dir: str | Path,
+    as_of: str | None = None,
+    ticker: str | None = None,
+    max_documents: int = 400,
+) -> dict:
+    return acquire_operating_history(document, cache_dir=cache_dir, as_of=as_of, ticker=ticker, max_documents=max_documents)
+
+
+def build_independent_forecast_for_document(
+    document: dict,
+    *,
+    history_data: dict,
+    horizon: int = 5,
+) -> dict:
+    return compute_independent_operating_forecast(document, history_data=history_data, horizon=horizon)
+
+
+def build_independent_forecast_from_cache(
+    document: dict,
+    *,
+    cache_dir: str | Path,
+    as_of: str | None = None,
+    ticker: str | None = None,
+    horizon: int = 5,
+    history_data: dict | None = None,
+) -> tuple[dict, dict]:
+    if history_data is None:
+        history_data = build_operating_history_for_document(document, cache_dir=cache_dir, as_of=as_of, ticker=ticker)
+    forecast = build_independent_forecast_for_document(document, history_data=history_data, horizon=horizon)
+    return forecast, history_data
+
+
+def build_operating_intelligence(
+    document: dict,
+    *,
+    cache_dir: str | Path,
+    as_of: str | None = None,
+    ticker: str | None = None,
+    horizon: int = 5,
+    structured_guidance: dict | None = None,
+    history_data: dict | None = None,
+    include_capital: bool = True,
+) -> dict:
+    """Single production bundle used by stage execution and ordinary analysis."""
+    resolution = resolve_analytical_cutoff(document if as_of is None else None, as_of=as_of)
+    if history_data is None and resolution.ok:
+        history_data = build_operating_history_for_document(
+            document,
+            cache_dir=cache_dir,
+            as_of=resolution.cutoff_date.isoformat(),
+            ticker=ticker,
+        )
+    history_data = history_data or {
+        "available": False,
+        "cutoff_resolution": resolution.as_dict(),
+        "refusal": resolution.refusal,
+        "observations": [],
+        "series": [],
+        "conflicts": [],
+        "documents": [],
+        "limitations": [f"operating history refused: {resolution.status}"],
+    }
+    independent = (
+        build_independent_forecast_for_document(document, history_data=history_data, horizon=horizon)
+        if resolution.ok
+        else {
+            "available": False,
+            "schema": "independent_operating_forecast_v1",
+            "guidance_blind": True,
+            "cutoff_resolution": resolution.as_dict(),
+            "refusal": resolution.refusal,
+            "limitations": [f"independent forecast refused: {resolution.status}"],
+        }
+    )
+    reconciliation = reconcile_independent_with_guidance(independent, structured_guidance) if structured_guidance is not None else None
+    capital = analyze_capital_allocation(document.get("financial_package") or {}) if include_capital else None
+    return {
+        "schema": "operating_intelligence_v1",
+        "cutoff_resolution": resolution.as_dict(),
+        "operating_history": history_data,
+        "history_coverage": comparable_series_summary(history_data),
+        "independent_forecast": independent,
+        "guidance_reconciliation": reconciliation,
+        "capital_allocation": capital,
+        "guidance_used_in_independent_forecast": False,
+    }
+
+
+def independent_forecast_as_driver(independent: dict | None) -> dict:
+    """Convert an independent forecast to the existing apply_driver_forecast input shape."""
+    if not isinstance(independent, dict):
+        return {"available": False}
+    return {
+        "available": bool(independent.get("available") and independent.get("revenue_growth")),
+        "basis_kind": independent.get("basis_kind"),
+        "revenue_growth": independent.get("revenue_growth"),
+        "operating_margin": independent.get("operating_margin") or None,
+        "margin_basis_kind": independent.get("margin_basis_kind"),
+        "confidence": independent.get("confidence"),
+        "evidence_ids": independent.get("evidence_ids") or [],
+        "margin_evidence_ids": independent.get("evidence_ids") or [],
+        "source_kind": "independent_operating_forecast",
+        "explained_share_history": independent.get("explained_share_history"),
+        "unexplained_residual_share": independent.get("unexplained_residual_share"),
+        "margin_confidence": independent.get("confidence"),
+    }
+
+
+def select_final_forecast_driver(
+    independent: dict | None,
+    reconciliation: dict | None,
+    guidance_driver: dict | None = None,
+) -> tuple[dict | None, dict]:
+    """Shared final-adoption policy used by ordinary analysis and attribution stages.
+
+    Independent forecast remains the default. Management guidance is only adopted for a comparable
+    assumption when reconciliation explicitly marks it ``guidance_more_credible``; otherwise any
+    disagreement is retained, uncertainty is widened by scenario ranges, and guidance is never
+    mechanically averaged into the independent view.
+    """
+    independent = independent if isinstance(independent, dict) else {}
+    reconciliation = reconciliation if isinstance(reconciliation, dict) else {}
+    if independent.get("available"):
+        driver = independent_forecast_as_driver(independent)
+        rows = {row.get("assumption"): row for row in reconciliation.get("rows") or []}
+        adopted_revenue = False
+        adopted_margin = False
+        if rows.get("revenue_growth_year1", {}).get("outcome") == "guidance_more_credible":
+            driver["revenue_growth"] = list(driver.get("revenue_growth") or [])
+            if driver["revenue_growth"]:
+                driver["revenue_growth"][0] = float(rows["revenue_growth_year1"]["management_guidance"])
+            adopted_revenue = True
+        if rows.get("operating_margin_year1", {}).get("outcome") == "guidance_more_credible":
+            driver["operating_margin"] = list(driver.get("operating_margin") or [])
+            if driver["operating_margin"]:
+                driver["operating_margin"][0] = float(rows["operating_margin_year1"]["management_guidance"])
+            adopted_margin = True
+        driver["basis_kind"] = "independent_operating_forecast_reconciled"
+        driver["source_kind"] = "evidence_reconciled_final"
+        meta = {
+            "adopted_variant": "evidence_reconciled_final",
+            "independent_used": True,
+            "guidance_adopted_for_revenue": adopted_revenue,
+            "guidance_adopted_for_margin": adopted_margin,
+            "reconciliation_outcomes": reconciliation.get("outcomes"),
+            "material_unresolved_disagreement": bool(reconciliation.get("material_unresolved_disagreement")),
+            "policy": "independent forecast remains default; management guidance never automatically replaces it; mechanical averaging forbidden",
+            "reason": (
+                "material independent-vs-guidance disagreement retained with independent forecast as base assumption; uncertainty widened by scenario ranges"
+                if reconciliation.get("material_unresolved_disagreement")
+                else "independent forecast retained; guidance corroborates, is incompatible/stale, or is insufficient rather than overriding the independent view"
+            ),
+        }
+        return driver, meta
+    if isinstance(guidance_driver, dict) and guidance_driver.get("available"):
+        return guidance_driver, {
+            "adopted_variant": "guidance_extrapolated_fallback",
+            "independent_used": False,
+            "policy": "independent forecast unavailable; existing guidance path retained with explicit limitations",
+            "reason": "no independent operating forecast was available",
+        }
+    return None, {
+        "adopted_variant": "historical_baseline",
+        "independent_used": False,
+        "policy": "neither independent forecast nor applicable guidance path available",
+        "reason": "no independent forecast or guidance path could be applied",
+    }

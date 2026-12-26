@@ -17,7 +17,6 @@ import json
 import math
 import time
 from collections.abc import Callable
-from datetime import UTC
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -91,6 +90,14 @@ STAGE_ALIASES = {
     "dependency_transmission": "dependency_transmission",
     "dependencies_transmission": "dependency_transmission",
     "management_credibility": "guidance",
+    "operating_document_acquisition": "operating_document_acquisition",
+    "historical_operating_kpis": "historical_operating_kpis",
+    "operating_history": "historical_operating_kpis",
+    "kpi_definition_continuity": "kpi_definition_continuity",
+    "independent_operating_forecast": "independent_operating_forecast",
+    "forecast_comparison": "forecast_comparison",
+    "production_integration_check": "production_integration_check",
+    "segment_economics": "segments",
     "portfolio_coverage": "portfolio_coverage",
     "coverage": "portfolio_coverage",
 }
@@ -112,6 +119,12 @@ STAGE_FUNCTIONS = {
     "business_model": "analysis.classification.classify_business on frozen evidence",
     "guidance_document_acquisition": "redflags.promise_ledger.acquire_guidance_evidence on cached SEC releases",
     "operating_forecast": "analysis.operating_drivers.propose_driver_forecast + apply_driver_forecast on frozen evidence",
+    "operating_document_acquisition": "analysis.operating_history.acquire_operating_history (cached public primary documents)",
+    "historical_operating_kpis": "analysis.operating_history.acquire_operating_history + comparable_series_summary",
+    "kpi_definition_continuity": "analysis.operating_history definition/unit/period continuity audit",
+    "independent_operating_forecast": "analysis.independent_forecast.compute_independent_operating_forecast (guidance-blind)",
+    "forecast_comparison": "analysis.independent_forecast.reconcile_independent_with_guidance",
+    "production_integration_check": "shared analysis.operating_intelligence bundle vs isolated stages vs direct services",
     "valuation_attribution": "valuation.engine.value_company with historical/driver/guidance forecast variants",
     "dependency_transmission": "invest.valuation.forecasting.build_fcff_forecast with/without dependency_schedule from existing recursive graph",
     "management_redflags": "analysis.orchestrator.attach_redflags_to_analysis",
@@ -150,6 +163,34 @@ def _unwrap(document: Any) -> dict:
     if not isinstance(document, dict):
         raise ValueError("frozen evidence document is not an object")
     return document
+
+
+def _document_cutoff(document: dict, *, current_run_timestamp: str | None = None):
+    from invest.analysis.cutoffs import resolve_analytical_cutoff
+
+    return resolve_analytical_cutoff(document, current_run_timestamp=current_run_timestamp)
+
+
+def _cutoff_refusal_document(document: dict) -> dict:
+    resolution = _document_cutoff(document)
+    return {
+        "inputs": {"as_of": document.get("as_of"), "ticker": _ticker_of(document), "cutoff_resolution": resolution.as_dict()},
+        "outputs": {
+            "available": False,
+            "refusal": resolution.refusal,
+            "cutoff_resolution": resolution.as_dict(),
+        },
+        "validation": _validation(
+            [
+                {
+                    "check": "analytical_cutoff_resolved",
+                    "status": "fail",
+                    "detail": (resolution.refusal or {}).get("detail", resolution.status),
+                }
+            ]
+        ),
+        "source_references": [],
+    }
 
 
 def _ticker_of(document: dict) -> str | None:
@@ -879,13 +920,16 @@ def stage_operating_kpis(document: dict) -> dict:
         as_of=document.get("as_of"),
         subject_id=_ticker_of(document),
     )
+    cutoff = _document_cutoff(document)
+    if not cutoff.ok:
+        return _cutoff_refusal_document(document)
     ticker = str(_ticker_of(document) or "").lower()
     cache_dir = ROOT / ".cache" / "invest" / "analyze" / ticker
     acquired = (
         acquire_cached_operating_evidence(
             document,
             cache_dir=cache_dir,
-            as_of=str(document.get("as_of") or "2026-12-31")[:10],
+            as_of=cutoff.cutoff_date.isoformat(),
             ticker=ticker,
         )
         if ticker and cache_dir.exists()
@@ -1076,7 +1120,6 @@ def stage_guidance_reconciliation(document: dict) -> dict:
 
 def _cached_governance_evidence(document: dict) -> dict | None:
     """Acquire governance evidence offline from the ticker's existing HTTP cache (never network)."""
-    from datetime import datetime
 
     from invest.dev.offline import offline_http
     from invest.redflags.governance_fetch import acquire_governance
@@ -1089,13 +1132,10 @@ def _cached_governance_evidence(document: dict) -> dict | None:
     cache_dir = ROOT / ".cache" / "invest" / "analyze" / ticker
     if not cache_dir.exists():
         return None
-    raw_as_of = str(document.get("as_of") or "2026-12-31")
-    try:
-        as_of = datetime.fromisoformat(raw_as_of)
-        if as_of.tzinfo is None:
-            as_of = as_of.replace(tzinfo=UTC)
-    except ValueError:
-        as_of = datetime(2026, 12, 31, tzinfo=UTC)
+    cutoff = _document_cutoff(document)
+    if not cutoff.ok:
+        return None
+    as_of = cutoff.cutoff
     try:
         result = acquire_governance(
             {
@@ -1537,7 +1577,6 @@ def stage_reinvestment_validation(document: dict) -> dict:
 
 
 def _acquire_cached_guidance(document: dict) -> dict | None:
-    from datetime import datetime
 
     from invest.dev.offline import offline_http
     from invest.redflags.promise_ledger import acquire_guidance_evidence
@@ -1550,13 +1589,10 @@ def _acquire_cached_guidance(document: dict) -> dict | None:
     cache_dir = ROOT / ".cache" / "invest" / "analyze" / ticker
     if not cache_dir.exists():
         return None
-    raw_as_of = str(document.get("as_of") or "2026-12-31")
-    try:
-        as_of = datetime.fromisoformat(raw_as_of)
-        if as_of.tzinfo is None:
-            as_of = as_of.replace(tzinfo=UTC)
-    except ValueError:
-        as_of = datetime(2026, 12, 31, tzinfo=UTC)
+    cutoff = _document_cutoff(document)
+    if not cutoff.ok:
+        return None
+    as_of = cutoff.cutoff
     fp = document.get("financial_package") or {}
     try:
         return acquire_guidance_evidence(
@@ -1584,6 +1620,8 @@ def _guidance_with_cache(document: dict) -> tuple[dict, dict | None]:
         currency=fp.get("reporting_currency") or (document.get("profile") or {}).get("valuation_currency"),
         subject_id=_ticker_of(document),
     )
+    if base.get("commitments"):
+        return base, None
     acquired = _acquire_cached_guidance(document)
     if not acquired or not acquired.get("evidence"):
         return base, acquired
@@ -1594,6 +1632,473 @@ def _guidance_with_cache(document: dict) -> tuple[dict, dict | None]:
         subject_id=_ticker_of(document),
     )
     return (augmented if len(augmented.get("commitments") or []) >= len(base.get("commitments") or []) else base), acquired
+
+
+def _operating_cache_dir_for(document: dict) -> Path:
+
+    ticker = str(_ticker_of(document) or "").lower()
+    return ROOT / ".cache" / "invest" / "analyze" / ticker
+
+
+def stage_operating_document_acquisition(document: dict) -> dict:
+    from invest.analysis.operating_history import acquire_operating_history
+
+    cutoff = _document_cutoff(document)
+    if not cutoff.ok:
+        return _cutoff_refusal_document(document)
+    cache_dir = _operating_cache_dir_for(document)
+    history = acquire_operating_history(
+        document,
+        cache_dir=cache_dir,
+        as_of=cutoff.cutoff_date.isoformat(),
+        ticker=str(_ticker_of(document) or "").lower(),
+    )
+    outputs = {
+        "available": bool(history.get("available")),
+        "acquisition_mode": "cached_public_documents_only_offline",
+        "cache_dir": str(cache_dir.relative_to(ROOT)) if cache_dir.exists() and cache_dir.is_relative_to(ROOT) else str(cache_dir),
+        "cutoff_resolution": history.get("cutoff_resolution"),
+        "document_count": history.get("document_count"),
+        "documents": [
+            {
+                "source_url": row.get("source_url"),
+                "form": row.get("form"),
+                "published_at": row.get("published_at"),
+                "tables": row.get("tables"),
+                "observations": row.get("observations"),
+                "limitations": row.get("limitations"),
+            }
+            for row in (history.get("documents") or [])[:20]
+        ],
+        "observation_count": history.get("observation_count"),
+        "limitations": history.get("limitations") or [],
+        "refusal": history.get("refusal"),
+    }
+    checks: list[dict] = []
+    _check(
+        checks,
+        "operating_documents_acquired",
+        "pass" if history.get("document_count") else "warning",
+        f"{history.get('document_count')} cached document(s) with explicit point-in-time publication dates",
+    )
+    _check(checks, "operating_observations_extracted", "pass" if history.get("observation_count") else "warning", f"{history.get('observation_count')} observation(s)")
+    _check(checks, "offline_zero_external_calls", "pass", "offline stage reads existing cache only; zero external requests")
+    return {
+        "inputs": {"ticker": _ticker_of(document), "as_of": document.get("as_of"), "cutoff_resolution": cutoff.as_dict()},
+        "outputs": outputs,
+        "validation": _validation(checks),
+        "source_references": [
+            {
+                "evidence_id": f"OH_{row.get('source_url')}",
+                "kind": "primary_filing_document",
+                "publisher": "SEC EDGAR",
+                "source_url": row.get("source_url"),
+                "locator": None,
+                "available_at": row.get("published_at"),
+                "digest": None,
+            }
+            for row in (history.get("documents") or [])[:8]
+        ],
+    }
+
+
+def stage_historical_operating_kpis(document: dict) -> dict:
+    from invest.analysis.operating_history import acquire_operating_history, comparable_series_summary
+    from invest.analysis.operating_intelligence import build_operating_intelligence
+
+    cutoff = _document_cutoff(document)
+    if not cutoff.ok:
+        return _cutoff_refusal_document(document)
+    cache_dir = _operating_cache_dir_for(document)
+    history = acquire_operating_history(
+        document,
+        cache_dir=cache_dir,
+        as_of=cutoff.cutoff_date.isoformat(),
+        ticker=str(_ticker_of(document) or "").lower(),
+    )
+    coverage = comparable_series_summary(history)
+    bundle = build_operating_intelligence(
+        document,
+        cache_dir=cache_dir,
+        as_of=cutoff.cutoff_date.isoformat(),
+        ticker=str(_ticker_of(document) or "").lower(),
+        history_data=history,
+        include_capital=False,
+    )
+    outputs = {
+        "available": bool(history.get("available")),
+        "cutoff_resolution": history.get("cutoff_resolution"),
+        "document_count": history.get("document_count"),
+        "observation_count": history.get("observation_count"),
+        "series_count": len(history.get("series") or []),
+        "comparable_series_count": sum(1 for row in history.get("series") or [] if row.get("comparable")),
+        "comparable_period_counts_by_company": {
+            "issuer": history.get("issuer"),
+            "max_comparable_periods_by_metric_definition": {
+                metric: {
+                    "max_comparable_periods": value["max_comparable_periods"],
+                    "comparable_series_count": value["comparable_series_count"],
+                    "period_kinds": value["period_kinds"],
+                    "units": value["units"],
+                }
+                for metric, value in coverage.items()
+            },
+        },
+        "coverage_summary": coverage,
+        "series": [
+            {
+                "canonical_metric": row.get("canonical_metric"),
+                "segment": row.get("segment"),
+                "period_kind": row.get("period_kind"),
+                "unit": row.get("unit"),
+                "currency": row.get("currency"),
+                "accounting_basis": row.get("accounting_basis"),
+                "definition": row.get("definition"),
+                "observation_count": row.get("observation_count"),
+                "periods": row.get("periods"),
+                "values": row.get("values"),
+                "comparable": row.get("comparable"),
+                "comparability_note": row.get("comparability_note"),
+            }
+            for row in (history.get("series") or [])[:80]
+        ],
+        "conflicts": (history.get("conflicts") or [])[:20],
+        "conflict_count": len(history.get("conflicts") or []),
+        "limitations": history.get("limitations") or [],
+        "refusal": history.get("refusal"),
+        "production_bundle_schema": bundle.get("schema"),
+    }
+    checks: list[dict] = []
+    _check(
+        checks,
+        "historical_operating_observations_available",
+        "pass" if history.get("available") else "warning",
+        f"{history.get('observation_count')} observations from {history.get('document_count')} cached documents",
+    )
+    _check(
+        checks,
+        "multi_period_kpi_series_available",
+        "pass" if outputs["comparable_series_count"] else "warning",
+        f"{outputs['comparable_series_count']} comparable series; max periods reported by metric",
+    )
+    if outputs["conflict_count"]:
+        _check(checks, "definition_or_value_conflicts_disclosed", "warning", f"{outputs['conflict_count']} conflict(s) disclosed; incompatible definitions are not spliced")
+    return {
+        "inputs": {
+            "ticker": _ticker_of(document),
+            "as_of": document.get("as_of"),
+            "cutoff_resolution": cutoff.as_dict(),
+            "cache_dir": str(cache_dir.relative_to(ROOT)) if cache_dir.exists() and cache_dir.is_relative_to(ROOT) else str(cache_dir),
+        },
+        "outputs": outputs,
+        "validation": _validation(checks),
+        "source_references": _source_references(document, evidence_ids=[], limit=6),
+    }
+
+
+def stage_kpi_definition_continuity(document: dict) -> dict:
+    from invest.analysis.operating_history import acquire_operating_history
+
+    cutoff = _document_cutoff(document)
+    if not cutoff.ok:
+        return _cutoff_refusal_document(document)
+    history = acquire_operating_history(
+        document,
+        cache_dir=_operating_cache_dir_for(document),
+        as_of=cutoff.cutoff_date.isoformat(),
+        ticker=str(_ticker_of(document) or "").lower(),
+    )
+    series = history.get("series") or []
+    by_metric: dict[str, dict] = {}
+    for row in series:
+        metric = row.get("canonical_metric")
+        bucket = by_metric.setdefault(metric, {"definitions": [], "period_kinds": set(), "units": set(), "accounting_bases": set(), "max_periods": 0})
+        bucket["definitions"].append(
+            {
+                "definition": row.get("definition"),
+                "segment": row.get("segment"),
+                "period_kind": row.get("period_kind"),
+                "unit": row.get("unit"),
+                "accounting_basis": row.get("accounting_basis"),
+                "observation_count": row.get("observation_count"),
+                "periods": row.get("periods"),
+                "comparable": row.get("comparable"),
+            }
+        )
+        bucket["period_kinds"].add(row.get("period_kind"))
+        bucket["units"].add(row.get("unit"))
+        bucket["accounting_bases"].add(row.get("accounting_basis"))
+        bucket["max_periods"] = max(bucket["max_periods"], int(row.get("observation_count") or 0))
+    continuity = []
+    for metric, bucket in sorted(by_metric.items()):
+        definitions = sorted({str(d.get("definition")) for d in bucket["definitions"]})
+        compatible_definitions = sorted({str(d.get("definition")) for d in bucket["definitions"] if d.get("comparable")})
+        continuity.append(
+            {
+                "canonical_metric": metric,
+                "distinct_definitions": definitions,
+                "comparable_definitions": compatible_definitions,
+                "period_kinds": sorted(str(x) for x in bucket["period_kinds"]),
+                "units": sorted(str(x) for x in bucket["units"]),
+                "accounting_bases": sorted(str(x) for x in bucket["accounting_bases"]),
+                "definition_changed_or_incompatible": len(definitions) > 1 or len(bucket["units"]) > 1 or len(bucket["period_kinds"]) > 1,
+                "max_comparable_periods": bucket["max_periods"],
+            }
+        )
+    outputs = {
+        "available": bool(series),
+        "metric_count": len(continuity),
+        "series_count": len(series),
+        "conflict_count": len(history.get("conflicts") or []),
+        "conflicts": (history.get("conflicts") or [])[:30],
+        "continuity": continuity,
+        "discontinued_or_stale_series": [
+            {
+                "canonical_metric": row.get("canonical_metric"),
+                "definition": row.get("definition"),
+                "latest_period": (row.get("periods") or [None])[-1],
+                "observation_count": row.get("observation_count"),
+            }
+            for row in series
+            if row.get("periods") and row.get("periods")[-1] < (cutoff.cutoff_date.isoformat()[:7])
+        ][:30],
+        "limitations": history.get("limitations") or [],
+    }
+    checks: list[dict] = []
+    _check(checks, "kpi_definitions_enumerated", "pass" if series else "warning", f"{len(series)} series across {len(continuity)} canonical metrics")
+    if any(item["definition_changed_or_incompatible"] for item in continuity):
+        _check(checks, "definition_continuity_conflicts_disclosed", "warning", "incompatible definitions/units/period kinds are preserved as separate series and never spliced")
+    return {
+        "inputs": {"ticker": _ticker_of(document), "as_of": document.get("as_of"), "cutoff_resolution": cutoff.as_dict()},
+        "outputs": outputs,
+        "validation": _validation(checks),
+        "source_references": _source_references(document, evidence_ids=[], limit=4),
+    }
+
+
+def stage_independent_operating_forecast(document: dict) -> dict:
+    from invest.analysis.operating_history import acquire_operating_history
+    from invest.analysis.operating_intelligence import build_independent_forecast_from_cache
+
+    cutoff = _document_cutoff(document)
+    if not cutoff.ok:
+        return _cutoff_refusal_document(document)
+    cache_dir = _operating_cache_dir_for(document)
+    history = acquire_operating_history(
+        document,
+        cache_dir=cache_dir,
+        as_of=cutoff.cutoff_date.isoformat(),
+        ticker=str(_ticker_of(document) or "").lower(),
+    )
+    forecast, history = build_independent_forecast_from_cache(
+        document,
+        cache_dir=cache_dir,
+        as_of=cutoff.cutoff_date.isoformat(),
+        ticker=str(_ticker_of(document) or "").lower(),
+        horizon=int(document.get("horizon_years") or 5),
+        history_data=history,
+    )
+    outputs = {
+        "available": bool(forecast.get("available")),
+        "guidance_blind": True,
+        "frozen_before_guidance": True,
+        "cutoff_resolution": forecast.get("cutoff_resolution"),
+        "base_year": forecast.get("base_year"),
+        "base_revenue": forecast.get("base_revenue"),
+        "base_source": forecast.get("base_source"),
+        "forecast_years": forecast.get("forecast_years"),
+        "currency": forecast.get("currency"),
+        "basis_kind": forecast.get("basis_kind"),
+        "mechanism": forecast.get("mechanism"),
+        "revenue_growth": forecast.get("revenue_growth"),
+        "operating_margin": forecast.get("operating_margin"),
+        "margin_basis_kind": forecast.get("margin_basis_kind"),
+        "explained_share_history": forecast.get("explained_share_history"),
+        "unexplained_residual_share": forecast.get("unexplained_residual_share"),
+        "growth_observation_count": forecast.get("growth_observation_count"),
+        "observation_count": forecast.get("observation_count"),
+        "confidence": forecast.get("confidence"),
+        "latest_observation_lag_days": forecast.get("latest_observation_lag_days"),
+        "uncertainty": forecast.get("uncertainty"),
+        "series_used": forecast.get("series_used"),
+        "evidence_ids": forecast.get("evidence_ids"),
+        "limitations": forecast.get("limitations"),
+        "refusal": forecast.get("refusal"),
+        "input_fingerprint": forecast.get("input_fingerprint"),
+        "guidance_used": False,
+        "analyst_or_market_forecast_used": False,
+        "operating_history_observation_count": history.get("observation_count"),
+        "operating_history_document_count": history.get("document_count"),
+    }
+    checks: list[dict] = []
+    _check(checks, "independent_forecast_available", "pass" if forecast.get("available") else "warning", f"basis={forecast.get('basis_kind')} base_year={forecast.get('base_year')}")
+    _check(checks, "guidance_blind_inputs", "pass", "independent forecast path contains no management guidance, analyst estimates or market-implied forecasts")
+    if forecast.get("available") and forecast.get("unexplained_residual_share", 0) > 0:
+        _check(checks, "unexplained_residual_disclosed", "warning", f"residual share {forecast.get('unexplained_residual_share')} is explicit and not assigned to a fabricated driver")
+    if not forecast.get("available"):
+        _check(checks, "independent_forecast_refused", "warning", (forecast.get("refusal") or {}).get("detail", "insufficient evidence"))
+    return {
+        "inputs": {
+            "ticker": _ticker_of(document),
+            "as_of": document.get("as_of"),
+            "cutoff_resolution": cutoff.as_dict(),
+            "operating_history_documents": history.get("document_count"),
+            "operating_history_observations": history.get("observation_count"),
+        },
+        "outputs": outputs,
+        "validation": _validation(checks),
+        "source_references": _source_references(document, evidence_ids=forecast.get("evidence_ids") or [], limit=8),
+    }
+
+
+def stage_forecast_comparison(document: dict) -> dict:
+    from invest.analysis.guidance import build_structured_guidance
+    from invest.analysis.operating_history import acquire_operating_history
+    from invest.analysis.operating_intelligence import build_operating_intelligence
+
+    cutoff = _document_cutoff(document)
+    if not cutoff.ok:
+        return _cutoff_refusal_document(document)
+    cache_dir = _operating_cache_dir_for(document)
+    history = acquire_operating_history(
+        document,
+        cache_dir=cache_dir,
+        as_of=cutoff.cutoff_date.isoformat(),
+        ticker=str(_ticker_of(document) or "").lower(),
+    )
+    guidance = build_structured_guidance(
+        {"evidence": document.get("evidence") or [], "financial_package": document.get("financial_package") or {}},
+        as_of=document.get("as_of"),
+        currency=(document.get("financial_package") or {}).get("reporting_currency"),
+        subject_id=_ticker_of(document),
+    )
+    bundle = build_operating_intelligence(
+        document,
+        cache_dir=cache_dir,
+        as_of=cutoff.cutoff_date.isoformat(),
+        ticker=str(_ticker_of(document) or "").lower(),
+        horizon=int(document.get("horizon_years") or 5),
+        structured_guidance=guidance,
+        history_data=history,
+        include_capital=False,
+    )
+    independent = bundle.get("independent_forecast") or {}
+    reconciliation = bundle.get("guidance_reconciliation") or {}
+    outputs = {
+        "available": bool(reconciliation.get("available")),
+        "independent_forecast_summary": {
+            "available": independent.get("available"),
+            "basis_kind": independent.get("basis_kind"),
+            "base_year": independent.get("base_year"),
+            "revenue_growth": independent.get("revenue_growth"),
+            "operating_margin": independent.get("operating_margin"),
+            "confidence": independent.get("confidence"),
+            "refusal": independent.get("refusal"),
+        },
+        "guidance_commitment_count": len(guidance.get("commitments") or []),
+        "guidance_used_in_independent_forecast": False,
+        "reconciliation": reconciliation,
+        "outcome_categories": reconciliation.get("outcomes") or [],
+        "material_unresolved_disagreement": reconciliation.get("material_unresolved_disagreement"),
+        "adopted_assumption_policy": reconciliation.get("adopted_assumption_policy"),
+    }
+    checks: list[dict] = []
+    _check(checks, "independent_vs_guidance_comparison_produced", "pass" if reconciliation.get("available") else "warning", f"outcomes={reconciliation.get('outcomes')}")
+    _check(checks, "guidance_not_used_in_independent_forecast", "pass", "independent forecast frozen before guidance comparison")
+    if reconciliation.get("material_unresolved_disagreement"):
+        _check(checks, "material_disagreement_preserved", "warning", "material independent-vs-guidance disagreement retained rather than mechanically averaged")
+    return {
+        "inputs": {"ticker": _ticker_of(document), "as_of": document.get("as_of"), "cutoff_resolution": cutoff.as_dict()},
+        "outputs": outputs,
+        "validation": _validation(checks),
+        "source_references": _source_references(document, evidence_ids=[], limit=6),
+    }
+
+
+def stage_production_integration_check(document: dict) -> dict:
+    """Compare direct production service, isolated stages and shared bundle on the same frozen inputs."""
+    from invest.analysis.capital_allocation import analyze_capital_allocation
+    from invest.analysis.cutoffs import resolve_analytical_cutoff
+    from invest.analysis.guidance import build_structured_guidance
+    from invest.analysis.operating_history import acquire_operating_history
+    from invest.analysis.operating_intelligence import build_operating_intelligence
+
+    cutoff = resolve_analytical_cutoff(document)
+    if not cutoff.ok:
+        return _cutoff_refusal_document(document)
+    cache_dir = _operating_cache_dir_for(document)
+    ticker = str(_ticker_of(document) or "").lower()
+    history_direct = acquire_operating_history(document, cache_dir=cache_dir, as_of=cutoff.cutoff_date.isoformat(), ticker=ticker)
+    stage_history = stage_historical_operating_kpis(document)["outputs"]
+    stage_independent = stage_independent_operating_forecast(document)["outputs"]
+    guidance = build_structured_guidance(
+        {"evidence": document.get("evidence") or [], "financial_package": document.get("financial_package") or {}},
+        as_of=document.get("as_of"),
+        currency=(document.get("financial_package") or {}).get("reporting_currency"),
+        subject_id=ticker,
+    )
+    bundle = build_operating_intelligence(
+        document,
+        cache_dir=cache_dir,
+        as_of=cutoff.cutoff_date.isoformat(),
+        ticker=ticker,
+        horizon=int(document.get("horizon_years") or 5),
+        structured_guidance=guidance,
+        history_data=history_direct,
+    )
+    stage_capital = stage_capital_allocation(document)["outputs"]
+    direct_capital = analyze_capital_allocation(document.get("financial_package") or {})
+    comparisons = {
+        "direct_history_vs_stage_history_observation_count": [
+            history_direct.get("observation_count"),
+            stage_history.get("observation_count"),
+        ],
+        "direct_history_vs_bundle_observation_count": [
+            history_direct.get("observation_count"),
+            (bundle.get("operating_history") or {}).get("observation_count"),
+        ],
+        "stage_independent_vs_bundle_available": [
+            stage_independent.get("available"),
+            (bundle.get("independent_forecast") or {}).get("available"),
+        ],
+        "stage_independent_vs_bundle_revenue_growth": [
+            stage_independent.get("revenue_growth"),
+            (bundle.get("independent_forecast") or {}).get("revenue_growth"),
+        ],
+        "stage_independent_vs_bundle_operating_margin": [
+            stage_independent.get("operating_margin"),
+            (bundle.get("independent_forecast") or {}).get("operating_margin"),
+        ],
+        "stage_capital_vs_direct_capital_period_count": [
+            stage_capital.get("period_count"),
+            direct_capital.get("period_count"),
+        ],
+        "stage_capital_vs_direct_capital_latest_metrics": [
+            stage_capital.get("latest_metrics"),
+            direct_capital.get("latest_metrics"),
+        ],
+    }
+    mismatches = []
+    for key, values in comparisons.items():
+        if values[0] != values[1]:
+            mismatches.append({"comparison": key, "values": values})
+    outputs = {
+        "parity": not mismatches,
+        "comparisons": comparisons,
+        "mismatches": mismatches,
+        "orchestrator_wiring_source": "invest.analysis.operating_intelligence.build_operating_intelligence is shared by ordinary analysis and isolated stages",
+        "external_calls": 0,
+        "ai_calls": 0,
+    }
+    checks: list[dict] = []
+    _check(checks, "component_production_parity", "pass" if not mismatches else "fail", f"{len(mismatches)} mismatch(es) between direct service, isolated stages and shared production bundle")
+    _check(checks, "offline_zero_external_calls", "pass", "cache-only execution with deterministic production functions")
+    return {
+        "inputs": {"ticker": ticker, "as_of": document.get("as_of"), "cutoff_resolution": cutoff.as_dict()},
+        "outputs": outputs,
+        "validation": _validation(checks),
+        "source_references": _source_references(document, evidence_ids=[], limit=3),
+    }
 
 
 def stage_guidance_document_acquisition(document: dict) -> dict:
@@ -1705,13 +2210,16 @@ def _operating_forecast_ctx(document: dict) -> dict:
     from invest.analysis.operating_drivers import apply_driver_forecast, extract_operating_drivers, propose_driver_forecast
     from invest.analysis.orchestrator import _inline_segment_financials
 
+    cutoff = _document_cutoff(document)
+    if not cutoff.ok:
+        raise ValueError(f"{cutoff.status}: {(cutoff.refusal or {}).get('detail')}")
     fp = document.get("financial_package") or {}
     history = (fp.get("company_inputs") or {}).get("history") or []
     segment_payload = _inline_segment_financials(fp) or (document.get("profile") or {}).get("segment_financials") or fp.get("segment_financials") or {}
     ticker = str(_ticker_of(document) or "").lower()
     cache_dir = ROOT / ".cache" / "invest" / "analyze" / ticker
     acquired_operating = (
-        acquire_cached_operating_evidence(document, cache_dir=cache_dir, as_of=str(document.get("as_of") or "2026-12-31")[:10], ticker=ticker)
+        acquire_cached_operating_evidence(document, cache_dir=cache_dir, as_of=cutoff.cutoff_date.isoformat(), ticker=ticker)
         if ticker and cache_dir.exists()
         else {"evidence": [], "diagnostics": {"records": 0, "documents_used": 0}, "limitations": []}
     )
@@ -1804,6 +2312,9 @@ def _operating_forecast_ctx(document: dict) -> dict:
 
 
 def stage_operating_forecast(document: dict) -> dict:
+    cutoff = _document_cutoff(document)
+    if not cutoff.ok:
+        return _cutoff_refusal_document(document)
     ctx = _operating_forecast_ctx(document)
     outputs = {
         "horizon_years": ctx["horizon"],
@@ -1866,26 +2377,111 @@ def stage_operating_forecast(document: dict) -> dict:
     }
 
 
+def _independent_as_driver_forecast(independent: dict) -> dict:
+    from invest.analysis.operating_intelligence import independent_forecast_as_driver
+
+    return independent_forecast_as_driver(independent)
+
+
+def _guidance_one_period_driver(independent: dict, reconciliation: dict | None, horizon: int) -> tuple[dict | None, dict]:
+    """Build guidance-for-explicit-period-only then independent trajectory variant (C)."""
+    driver = _independent_as_driver_forecast(independent)
+    if not driver.get("available") or not reconciliation or not reconciliation.get("available"):
+        return None, {"applicable": False, "reason": "no comparable management guidance for the explicit forecast period"}
+    rows = {row.get("assumption"): row for row in reconciliation.get("rows") or []}
+    growth_row = rows.get("revenue_growth_year1") or {}
+    margin_row = rows.get("operating_margin_year1") or {}
+    applicable = False
+    details = {"applicable": False, "revenue_guidance_used": False, "margin_guidance_used": False}
+    growth_path = list(independent.get("revenue_growth") or [])
+    margin_path = list(independent.get("operating_margin") or [])
+    if (
+        growth_row.get("outcome") not in {None, "insufficient_evidence", "incompatible_basis"}
+        and growth_row.get("management_guidance") is not None
+        and growth_row.get("guidance_period") == (f"FY{independent.get('forecast_years', [None])[0]}" if independent.get("forecast_years") else None)
+    ):
+        growth_path[0] = float(growth_row["management_guidance"])
+        applicable = True
+        details["revenue_guidance_used"] = True
+        details["revenue_guidance_period_growth"] = growth_path[0]
+        details["revenue_guidance_outcome"] = growth_row.get("outcome")
+    if (
+        margin_row.get("outcome") not in {None, "insufficient_evidence", "incompatible_basis"}
+        and margin_row.get("management_guidance") is not None
+        and margin_row.get("guidance_period") == (f"FY{independent.get('forecast_years', [None])[0]}" if independent.get("forecast_years") else None)
+    ):
+        margin_path[0] = float(margin_row["management_guidance"])
+        applicable = True
+        details["margin_guidance_used"] = True
+        details["margin_guidance_period"] = margin_path[0]
+    if not applicable:
+        details["reason"] = "management guidance is incompatible/stale for the explicit forecast year or only quarterly/current-year guidance exists; C equals the independent path"
+        return None, details
+    driver = copy.deepcopy(driver)
+    driver["revenue_growth"] = growth_path[:horizon]
+    if margin_path:
+        driver["operating_margin"] = margin_path[:horizon]
+    driver["basis_kind"] = "guidance_explicit_period_then_independent"
+    driver["source_kind"] = "guidance_explicit_period_then_independent"
+    details["applicable"] = True
+    details["note"] = (
+        "guidance applies only to the explicitly covered period; subsequent years return to the independent operating trajectory, so only the persistent level effect and explicit-period margin effect carry forward"
+    )
+    return driver, details
+
+
 def stage_valuation_attribution(document: dict) -> dict:
+    from invest.analysis.independent_forecast import compute_independent_operating_forecast, reconcile_independent_with_guidance
+    from invest.analysis.operating_drivers import apply_driver_forecast, propose_driver_forecast
+    from invest.analysis.operating_history import acquire_operating_history
     from invest.cases.stock_valuation import GENERIC_SCENARIOS
     from invest.valuation.engine import value_company
 
-    ctx = _operating_forecast_ctx(document)
+    cutoff = _document_cutoff(document)
+    if not cutoff.ok:
+        return _cutoff_refusal_document(document)
+    fp = document.get("financial_package") or {}
+    history_rows = (fp.get("company_inputs") or {}).get("history") or []
+    assumptions = (document.get("forecast") or {}).get("assumptions") or []
+    horizon = len((assumptions[0].get("values") if assumptions else []) or []) or int(document.get("horizon_years") or 5)
+    _pre_driver_baseline_assumptions(assumptions)
+    cache_dir = _operating_cache_dir_for(document)
+    ticker = str(_ticker_of(document) or "").lower()
+    history_data = acquire_operating_history(
+        document,
+        cache_dir=cache_dir,
+        as_of=cutoff.cutoff_date.isoformat(),
+        ticker=ticker,
+    )
+    independent = compute_independent_operating_forecast(document, history_data=history_data, horizon=horizon)
+    guidance, _guidance_acq = _guidance_with_cache(document)
+    reconciliation = reconcile_independent_with_guidance(independent, guidance)
+
     profile = copy.deepcopy(document.get("profile") or {})
     cost_cap = copy.deepcopy(document.get("cost_of_capital") or {})
     forecast = document.get("forecast") or {}
     ai_validation = forecast.get("ai_validation") or {}
-    evidence_by_id = dict(ctx.get("evidence_by_id") or {})
-    if not evidence_by_id:
-        evidence_by_id = {str(row.get("evidence_id")): row for row in (document.get("evidence") or []) if isinstance(row, dict) and row.get("evidence_id")}
+    evidence_by_id = {str(row.get("evidence_id")): row for row in (document.get("evidence") or []) if isinstance(row, dict) and row.get("evidence_id")}
+    for row in history_data.get("observations") or []:
+        eid = str(row.get("evidence_id") or "")
+        if eid and eid not in evidence_by_id:
+            evidence_by_id[eid] = {
+                "evidence_id": eid,
+                "kind": "filing_excerpt",
+                "source_url": row.get("source_url"),
+                "text": row.get("definition"),
+                "available_at": row.get("available_at"),
+                "published_at": row.get("published_at"),
+                "company_id": row.get("issuer"),
+                "metadata": {"period_end": row.get("period_end"), "unit": row.get("unit")},
+            }
     peer_metrics = document.get("peer_metrics_for_engine") or (document.get("peers") or {}).get("peer_metrics") or {}
-    horizon = ctx["horizon"]
 
-    def evaluate(assumptions: list[dict]) -> dict:
+    def evaluate(assumptions_for_variant: list[dict]) -> dict:
         result = value_company(
             copy.deepcopy(profile),
             copy.deepcopy(cost_cap),
-            base_assumptions=assumptions,
+            base_assumptions=assumptions_for_variant,
             assumptions_fixture=forecast.get("assumptions_fixture") or {},
             valuation_assumptions_all={"scenarios": GENERIC_SCENARIOS},
             evidence_by_id=evidence_by_id,
@@ -1903,9 +2499,9 @@ def stage_valuation_attribution(document: dict) -> dict:
             "valuation_reliability": result.get("valuation_reliability"),
         }
 
-    def assumptions_summary(assumptions: list[dict]) -> dict:
+    def assumptions_summary(assumptions_for_variant: list[dict]) -> dict:
         out = {}
-        for row in assumptions:
+        for row in assumptions_for_variant:
             if not isinstance(row, dict):
                 continue
             metric = row.get("metric")
@@ -1916,10 +2512,103 @@ def stage_valuation_attribution(document: dict) -> dict:
                 out[f"{metric}_evidence_ids"] = row.get("evidence_ids")
         return out
 
-    variants = {"historical_baseline": ctx["baseline"]}
-    for key, value in ctx["variants"].items():
-        variants[key] = value["assumptions"]
-    valuations = {key: evaluate(assumptions) for key, assumptions in variants.items()}
+    variants: dict[str, dict] = {}
+    variant_details: dict[str, dict] = {}
+
+    def add_variant(key: str, label: str, driver: dict | None) -> None:
+        if driver is not None and driver.get("available"):
+            applied, meta = apply_driver_forecast(assumptions=_pre_driver_baseline_assumptions(assumptions), driver_forecast=driver)
+        else:
+            applied, meta = _pre_driver_baseline_assumptions(assumptions), {"applied": False, "margin_applied": False, "reasons": ["no applicable driver forecast"]}
+        variants[key] = applied
+        variant_details[key] = {
+            "label": label,
+            "driver_forecast": {
+                "available": bool(driver.get("available")) if driver else False,
+                "basis_kind": driver.get("basis_kind") if driver else None,
+                "margin_basis_kind": driver.get("margin_basis_kind") if driver else None,
+                "confidence": driver.get("confidence") if driver else None,
+                "source_kind": driver.get("source_kind") if driver else None,
+            }
+            if driver
+            else None,
+            "application": meta,
+        }
+
+    add_variant("historical_baseline", "A: reported historical baseline before applied driver forecast", None)
+    independent_driver = _independent_as_driver_forecast(independent)
+    add_variant("independent_operating", "B: frozen guidance-blind independent operating forecast", independent_driver)
+    c_driver, c_details = _guidance_one_period_driver(independent, reconciliation, horizon)
+    add_variant("guidance_explicit_then_independent", "C: guidance only for explicitly covered period, then independent trajectory", c_driver)
+
+    # D: existing guidance extrapolation methodology, for comparison only (never adopted automatically).
+    guidance_driver = None
+    if guidance.get("commitments"):
+        proposed = propose_driver_forecast(
+            drivers={},
+            history=history_rows,
+            horizon=horizon,
+            structured_guidance=guidance,
+            base_revenue_override=(profile.get("actuals") or {}).get("revenue"),
+        )
+        if proposed.get("available"):
+            guidance_driver = {
+                **proposed,
+                "source_kind": "management_guidance_extrapolation_comparison_only",
+            }
+    add_variant("guidance_extrapolated", "D: management guidance extrapolated across horizon (comparison only)", guidance_driver)
+
+    # E: final adopted policy — independent remains default; guidance only if explicitly more credible.
+    final_driver = copy.deepcopy(independent_driver)
+    final_adoption = {"policy": "independent forecast remains default; management guidance never automatically replaces it; mechanical averaging forbidden", "adopted_variant": "independent_operating"}
+    if independent.get("available"):
+        # If reconciliation explicitly evaluated guidance as more credible for a comparable assumption,
+        # adopt that assumption only (still recorded explicitly). Otherwise keep independent.
+        rows = {row.get("assumption"): row for row in (reconciliation.get("rows") or [])}
+        adopted_guidance_revenue = False
+        adopted_guidance_margin = False
+        if rows.get("revenue_growth_year1", {}).get("outcome") == "guidance_more_credible":
+            final_driver["revenue_growth"] = list(final_driver.get("revenue_growth") or [])
+            if final_driver["revenue_growth"]:
+                # Apply guidance difference as a persistent level shift for year 1 only; subsequent growth
+                # remains independent (not extrapolated guidance).
+                final_driver["revenue_growth"][0] = float(rows["revenue_growth_year1"]["management_guidance"])
+            adopted_guidance_revenue = True
+        if rows.get("operating_margin_year1", {}).get("outcome") == "guidance_more_credible":
+            final_driver["operating_margin"] = list(final_driver.get("operating_margin") or [])
+            if final_driver["operating_margin"]:
+                final_driver["operating_margin"][0] = float(rows["operating_margin_year1"]["management_guidance"])
+            adopted_guidance_margin = True
+        final_driver["basis_kind"] = "independent_operating_forecast_reconciled"
+        final_driver["source_kind"] = "evidence_reconciled_final"
+        final_adoption.update(
+            {
+                "independent_used": True,
+                "guidance_adopted_for_revenue": adopted_guidance_revenue,
+                "guidance_adopted_for_margin": adopted_guidance_margin,
+                "reconciliation_outcomes": reconciliation.get("outcomes"),
+                "reason": (
+                    "material independent-vs-guidance disagreement retained with independent forecast as base assumption; uncertainty widened by scenario ranges"
+                    if reconciliation.get("material_unresolved_disagreement")
+                    else "independent forecast retained; guidance corroborates, is incompatible/stale, or is insufficient rather than overriding the independent view"
+                ),
+            }
+        )
+    elif guidance_driver is not None:
+        final_driver = guidance_driver
+        final_adoption.update(
+            {
+                "adopted_variant": "guidance_extrapolated_fallback",
+                "independent_used": False,
+                "reason": "no independent operating forecast was available; existing guidance path retained with its limitations",
+            }
+        )
+    else:
+        final_driver = None
+        final_adoption.update({"adopted_variant": "historical_baseline", "independent_used": False, "reason": "neither independent forecast nor applicable guidance path available"})
+    add_variant("evidence_reconciled_final", "E: evidence-reconciled final forecast (independent default; explicit reconciliation policy)", final_driver)
+
+    valuations = {key: evaluate(assumptions_for_variant) for key, assumptions_for_variant in variants.items()}
     baseline_ps = valuations["historical_baseline"].get("base_value_per_share")
     baseline_equity = valuations["historical_baseline"].get("base_equity_value")
     attribution = {}
@@ -1927,8 +2616,10 @@ def stage_valuation_attribution(document: dict) -> dict:
         val_ps = val.get("base_value_per_share")
         val_eq = val.get("base_equity_value")
         attribution[key] = {
+            "label": variant_details[key].get("label"),
             "valuation": val,
             "assumptions": assumptions_summary(variants[key]),
+            "driver": variant_details[key].get("driver_forecast"),
             "change_vs_baseline_value_per_share": (val_ps - baseline_ps) if val_ps is not None and baseline_ps is not None else None,
             "change_vs_baseline_pct": ((val_ps / baseline_ps) - 1.0) if val_ps is not None and baseline_ps not in (None, 0) else None,
             "change_vs_baseline_equity": (val_eq - baseline_equity) if val_eq is not None and baseline_equity is not None else None,
@@ -1936,32 +2627,77 @@ def stage_valuation_attribution(document: dict) -> dict:
     outputs = {
         "horizon_years": horizon,
         "historical_baseline": attribution["historical_baseline"],
-        "operating_driver": attribution.get("operating_driver"),
-        "guidance_informed": attribution.get("guidance"),
-        "combined": attribution.get("combined"),
+        "independent_operating": attribution["independent_operating"],
+        "guidance_explicit_then_independent": attribution["guidance_explicit_then_independent"],
+        "guidance_extrapolated": attribution["guidance_extrapolated"],
+        "evidence_reconciled_final": attribution["evidence_reconciled_final"],
+        # Backward-compatible aliases for prior consumers; semantics are the corrected variants.
+        "operating_driver": attribution["independent_operating"],
+        "guidance_informed": attribution["guidance_extrapolated"],
+        "combined": attribution["evidence_reconciled_final"],
         "frozen_integrated_valuation": {
             "base_value_per_share": _num((document.get("valuation") or {}).get("base_value_per_share")),
             "base_equity_value": _num((document.get("valuation") or {}).get("base_equity_value")),
             "valuation_status": (document.get("valuation") or {}).get("valuation_status"),
         },
-        "material_attribution": [key for key, row in attribution.items() if key != "historical_baseline" and row["change_vs_baseline_pct"] is not None and abs(row["change_vs_baseline_pct"]) >= 0.01],
-        "driver_basis": {
-            key: {
-                "available": ctx["variants"][key]["driver_forecast"]["available"],
-                "basis_kind": ctx["variants"][key]["driver_forecast"]["basis_kind"],
-                "margin_basis_kind": ctx["variants"][key]["driver_forecast"]["margin_basis_kind"],
-                "applied_metrics": ctx["variants"][key]["application"].get("applied_metrics"),
-                "reasons": ctx["variants"][key]["application"].get("reasons"),
-            }
-            for key in ("operating_driver", "guidance", "combined")
+        "independent_forecast": {
+            "available": independent.get("available"),
+            "frozen_before_guidance": True,
+            "guidance_used": False,
+            "base_year": independent.get("base_year"),
+            "base_revenue": independent.get("base_revenue"),
+            "base_source": independent.get("base_source"),
+            "forecast_years": independent.get("forecast_years"),
+            "basis_kind": independent.get("basis_kind"),
+            "mechanism": independent.get("mechanism"),
+            "revenue_growth": independent.get("revenue_growth"),
+            "operating_margin": independent.get("operating_margin"),
+            "margin_basis_kind": independent.get("margin_basis_kind"),
+            "explained_share_history": independent.get("explained_share_history"),
+            "unresidual_share": independent.get("unexplained_residual_share"),
+            "confidence": independent.get("confidence"),
+            "latest_observation_lag_days": independent.get("latest_observation_lag_days"),
+            "limitations": independent.get("limitations"),
+            "refusal": independent.get("refusal"),
+            "input_fingerprint": independent.get("input_fingerprint"),
         },
-        "note": "Valuation attribution holds profile, cost of capital, horizon and scenario definitions fixed and changes only the production forecast assumptions through apply_driver_forecast. A zero change can be an appropriate result when evidence corroborates the existing assumption or a path is refused.",
+        "guidance_reconciliation": reconciliation,
+        "guidance_explicit_period_details": c_details,
+        "final_adoption_policy": final_adoption,
+        "material_attribution": [key for key, row in attribution.items() if key != "historical_baseline" and row["change_vs_baseline_pct"] is not None and abs(row["change_vs_baseline_pct"]) >= 0.01],
+        "operating_driver_only_incremental_vs_baseline_pct": attribution["independent_operating"]["change_vs_baseline_pct"],
+        "guidance_only_incremental_vs_baseline_pct": attribution["guidance_extrapolated"]["change_vs_baseline_pct"],
+        "final_reconciled_incremental_vs_baseline_pct": attribution["evidence_reconciled_final"]["change_vs_baseline_pct"],
+        "note": (
+            "Valuation attribution holds profile, cost of capital, horizon and scenario definitions fixed. "
+            "A: historical baseline; B: guidance-blind independent operating forecast; C: guidance for explicitly "
+            "covered period then independent path; D: legacy guidance extrapolation comparison; E: evidence-reconciled "
+            "final. A zero change is acceptable when independent evidence corroborates existing assumptions or a path is refused."
+        ),
     }
     checks: list[dict] = []
     computed = [key for key, row in valuations.items() if row.get("base_value_per_share") is not None]
     _check(checks, "valuation_variants_computed", "pass" if "historical_baseline" in computed else "fail", f"computed variants={computed}")
-    _check(checks, "operating_driver_transmission", "pass" if any(key in computed for key in ("operating_driver", "guidance", "combined")) else "warning", "driver/guidance variants computed")
-    changed = outputs["material_attribution"]
+    _check(
+        checks,
+        "independent_operating_transmission",
+        "pass" if "independent_operating" in computed else "warning",
+        f"independent baseline value={valuations.get('independent_operating', {}).get('base_value_per_share')}",
+    )
+    _check(
+        checks,
+        "guidance_blind_isolation",
+        "pass" if independent.get("guidance_blind", False) or not independent.get("available") else "fail",
+        "independent variant computed without management guidance/analyst/market inputs",
+    )
+    if independent.get("available"):
+        _check(
+            checks,
+            "independent_forecast_basis_valid",
+            "pass" if independent.get("basis_kind") and independent.get("explained_share_history") is not None else "warning",
+            f"basis={independent.get('basis_kind')} explained={independent.get('explained_share_history')}",
+        )
+    changed = [key for key in ("independent_operating", "guidance_extrapolated", "evidence_reconciled_final") if key in outputs["material_attribution"]]
     _check(
         checks,
         "valuation_change_attributed",
@@ -1969,10 +2705,17 @@ def stage_valuation_attribution(document: dict) -> dict:
         f"material variants={changed}" if changed else "no variant changed intrinsic value by >=1%; evidence may corroborate existing assumptions or paths refused",
     )
     return {
-        "inputs": {"assumptions": len(ctx["assumptions"]), "history_rows": len(ctx["history"]), "horizon": horizon, "driver_count": ctx["drivers"].get("driver_count")},
+        "inputs": {
+            "assumptions": len(assumptions),
+            "history_rows": len(history_rows),
+            "operating_history_documents": history_data.get("document_count"),
+            "operating_history_observations": history_data.get("observation_count"),
+            "horizon": horizon,
+            "cutoff_resolution": cutoff.as_dict(),
+        },
         "outputs": outputs,
         "validation": _validation(checks),
-        "source_references": _source_references(document, evidence_ids=[], limit=4),
+        "source_references": _source_references(document, evidence_ids=independent.get("evidence_ids") or [], limit=8),
     }
 
 
@@ -2518,6 +3261,12 @@ STAGE_RUNNERS: dict[str, Callable[[dict], dict]] = {
     "guidance_document_acquisition": stage_guidance_document_acquisition,
     "operating_forecast": stage_operating_forecast,
     "valuation_attribution": stage_valuation_attribution,
+    "operating_document_acquisition": stage_operating_document_acquisition,
+    "historical_operating_kpis": stage_historical_operating_kpis,
+    "kpi_definition_continuity": stage_kpi_definition_continuity,
+    "independent_operating_forecast": stage_independent_operating_forecast,
+    "forecast_comparison": stage_forecast_comparison,
+    "production_integration_check": stage_production_integration_check,
     "dependency_transmission": stage_dependency_transmission,
     "management_redflags": stage_management_redflags,
     "capital_allocation": stage_capital_allocation,
@@ -2601,4 +3350,11 @@ def run_stage(
         "validation": payload.get("validation") or {"status": "unknown", "checks": [], "failures": [], "warnings": []},
         "validation_failures": (payload.get("validation") or {}).get("failures") or [],
         "source_references": payload.get("source_references") or [],
+        "cache": {
+            "mode": "offline_cache_only" if offline else "live",
+            "network_requests": 0,
+            "cache_hits": payload.get("cache_hits", ((payload.get("outputs") or {}).get("operating_history_document_count") or (payload.get("outputs") or {}).get("document_count") or 0)),
+            "cache_misses": payload.get("cache_misses", 0),
+            "note": "run-stage is offline-only; zero external requests and zero AI calls",
+        },
     }

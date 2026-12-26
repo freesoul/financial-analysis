@@ -1974,10 +1974,45 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             news_assessment["limitations"].append(limitation)
     if isinstance(research.get("news_and_material_developments"), dict):
         research["news_and_material_developments"]["evidence_assessment"] = news_assessment
+    # Shared production operating intelligence: cached primary-document operating history,
+    # frozen guidance-blind independent forecast and capital-allocation intelligence. The same
+    # production functions are used by isolated dev stages (no dev-only parallel implementation).
+    from .operating_acquisition import acquire_cached_operating_evidence  # pylint: disable=import-outside-toplevel
+    from .operating_intelligence import (  # pylint: disable=import-outside-toplevel
+        build_operating_intelligence,
+        reconcile_independent_with_guidance,
+        select_final_forecast_driver,
+    )
+
+    _operating_document = {
+        "financial_package": financial_package,
+        "profile": profile,
+        "identity": {**identity, "ticker": ticker, "reporting_currency": financial_package.get("reporting_currency")},
+        "ticker": ticker,
+        "as_of": as_of.isoformat(),
+    }
+    operating_intelligence = build_operating_intelligence(
+        _operating_document,
+        cache_dir=cache_root,
+        as_of=as_of.isoformat(),
+        ticker=company_id,
+        horizon=horizon,
+        structured_guidance=None,
+        include_capital=True,
+    )
+    independent_operating_forecast = operating_intelligence.get("independent_forecast") or {}
+    operating_history = operating_intelligence.get("operating_history") or {}
+    cached_driver_evidence = acquire_cached_operating_evidence(
+        _operating_document,
+        cache_dir=cache_root,
+        as_of=as_of.date().isoformat(),
+        ticker=company_id,
+    )
+    driver_evidence = list(evidence) + list(cached_driver_evidence.get("evidence") or [])
     operating_drivers = extract_operating_drivers(
         classification=classification.to_dict(),
         segment_financials=profile.get("segment_financials") or {},
-        evidence=evidence,
+        evidence=driver_evidence,
         as_of=as_of,
         subject_id=company_id,
     )
@@ -2100,6 +2135,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "note": guidance_hints.get("note"),
     }
     management_quality = management_quality_from_ledger(structured_guidance)
+    guidance_reconciliation = reconcile_independent_with_guidance(independent_operating_forecast, structured_guidance)
     # Fallback anchors based on profile actuals in valuation currency and history ratios are currency invariant.
     prompt_profile = {
         "company_id": company_id,
@@ -2164,7 +2200,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     reporting_actual_revenue = (
         float(profile_actual_revenue) * reporting_to_valuation_rate if isinstance(profile_actual_revenue, (int, float)) and profile_actual_revenue > 0 and reporting_to_valuation_rate > 0 else None
     )
-    driver_forecast = propose_driver_forecast(
+    guidance_driver_proposal = propose_driver_forecast(
         drivers=operating_drivers,
         history=history_rows,
         horizon=horizon,
@@ -2172,12 +2208,54 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         base_revenue_override=reporting_actual_revenue,
         subsequent_growth=prior_growth_path or None,
     )
-    base_assumptions, driver_apply_meta = apply_driver_forecast(assumptions=base_assumptions, driver_forecast=driver_forecast)
+    final_driver_forecast, final_adoption = select_final_forecast_driver(
+        independent_operating_forecast,
+        guidance_reconciliation,
+        guidance_driver_proposal,
+    )
+    if final_driver_forecast and final_driver_forecast.get("available"):
+        base_assumptions, driver_apply_meta = apply_driver_forecast(assumptions=base_assumptions, driver_forecast=final_driver_forecast)
+    else:
+        driver_apply_meta = {
+            "applied": False,
+            "margin_applied": False,
+            "reasons": ["no independent operating forecast or applicable guidance path was available"],
+        }
+    driver_forecast = final_driver_forecast or guidance_driver_proposal
     ai_validation["operating_driver_forecast"] = {
         **driver_apply_meta,
         "extraction": {key: operating_drivers.get(key) for key in ("available", "coverage", "refusals", "limitations")},
-        "refusals": driver_forecast.get("refusals") or [],
+        "refusals": (driver_forecast or {}).get("refusals") or [],
+        "final_adoption_policy": final_adoption,
+        "guidance_proposal_available": bool(guidance_driver_proposal.get("available")),
+        "guidance_proposal_basis_kind": guidance_driver_proposal.get("basis_kind"),
     }
+    ai_validation["independent_operating_forecast"] = {
+        key: independent_operating_forecast.get(key)
+        for key in (
+            "available",
+            "guidance_blind",
+            "frozen_before_guidance",
+            "base_year",
+            "base_revenue",
+            "base_source",
+            "forecast_years",
+            "basis_kind",
+            "mechanism",
+            "revenue_growth",
+            "operating_margin",
+            "margin_basis_kind",
+            "explained_share_history",
+            "unexplained_residual_share",
+            "confidence",
+            "latest_observation_lag_days",
+            "uncertainty",
+            "limitations",
+            "refusal",
+            "input_fingerprint",
+        )
+    }
+    ai_validation["guidance_reconciliation"] = guidance_reconciliation
     # Terminal assumptions proposed by AI (optional; fallback used if absent/rejected).
     saved_terminal = {}
     for row in ai_validation.get("accepted", []):
@@ -2522,6 +2600,23 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         material_validation_failed=bool(economic_validation.get("material_validation_failures")),
         valuation_refusal_reason=valuation.get("refusal_reason") if valuation.get("refused") else None,
     )
+    governance_acquisition = None
+    governance_limitations: list[str] = []
+    try:
+        from ..redflags.governance_fetch import acquire_governance  # pylint: disable=import-outside-toplevel
+
+        governance_acquisition = acquire_governance(
+            {
+                "ticker": ticker,
+                "cik": identity.get("cik"),
+                "name": identity.get("name"),
+                "is_foreign": bool(identity.get("is_foreign")),
+            },
+            http=http,
+            as_of=as_of,
+        )
+    except Exception as exc:  # pylint: disable=broad-except
+        governance_limitations.append(f"governance_acquisition_unavailable:{type(exc).__name__}")
     result = {
         "milestone": "Generic Research Integration and Valuation Reliability",
         "mode": "unified_generic_analysis",
@@ -2568,6 +2663,34 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "geopolitical_exposure": geopolitical_exposure,
         "news_evidence_assessment": news_assessment,
         "operating_drivers": profile.get("operating_drivers"),
+        "operating_history_summary": {
+            "schema": operating_history.get("schema"),
+            "available": operating_history.get("available"),
+            "document_count": operating_history.get("document_count"),
+            "observation_count": operating_history.get("observation_count"),
+            "series_count": len(operating_history.get("series") or []),
+            "comparable_series_count": sum(1 for row in operating_history.get("series") or [] if row.get("comparable")),
+            "conflict_count": len(operating_history.get("conflicts") or []),
+            "cutoff_resolution": operating_history.get("cutoff_resolution"),
+            "limitations": operating_history.get("limitations"),
+            "refusal": operating_history.get("refusal"),
+            "cached_excerpt_acquisition": cached_driver_evidence.get("diagnostics"),
+        },
+        "independent_operating_forecast": independent_operating_forecast,
+        "guidance_reconciliation": guidance_reconciliation,
+        "capital_allocation": operating_intelligence.get("capital_allocation"),
+        "governance": (governance_acquisition or {}).get("governance"),
+        "governance_evidence_summary": {
+            "available": bool((governance_acquisition or {}).get("governance")),
+            "evidence_records": len((governance_acquisition or {}).get("evidence") or {}),
+            "limitations": [*((governance_acquisition or {}).get("limitations") or []), *governance_limitations],
+        },
+        "production_integration": {
+            "shared_operating_intelligence_schema": operating_intelligence.get("schema"),
+            "independent_forecast_frozen_before_guidance": bool(independent_operating_forecast.get("frozen_before_guidance")),
+            "final_adoption_policy": final_adoption,
+            "guidance_proposal_available": bool(guidance_driver_proposal.get("available")),
+        },
         "accounting_bridge": accounting_bridge,
         "accounting_bridge_verification": accounting_bridge_verification,
         "management_guidance": {
@@ -2604,6 +2727,22 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             "base_forecast": valuation.get("base_forecast"),
             "operating_driver_forecast": driver_forecast,
             "operating_driver_application": driver_apply_meta,
+            "guidance_driver_proposal": {
+                "available": bool(guidance_driver_proposal.get("available")),
+                "basis_kind": guidance_driver_proposal.get("basis_kind"),
+                "limitations": guidance_driver_proposal.get("limitations"),
+                "refusals": guidance_driver_proposal.get("refusals"),
+            },
+            "independent_forecast": {
+                "available": independent_operating_forecast.get("available"),
+                "basis_kind": independent_operating_forecast.get("basis_kind"),
+                "base_year": independent_operating_forecast.get("base_year"),
+                "revenue_growth": independent_operating_forecast.get("revenue_growth"),
+                "operating_margin": independent_operating_forecast.get("operating_margin"),
+                "confidence": independent_operating_forecast.get("confidence"),
+            },
+            "guidance_reconciliation": guidance_reconciliation,
+            "final_adoption_policy": final_adoption,
         },
         "valuation": valuation,
         "valuation_model": {
