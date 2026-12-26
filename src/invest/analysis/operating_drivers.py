@@ -1633,7 +1633,7 @@ def _candidates_from_record(evidence_id: str, record: dict, cutoff: date, segmen
     record_currency = _normalise_currency(record.get("currency") or metadata.get("currency"))
     record_scale = _scale_from_record(record, metadata)
     record_period, record_period_start = _record_period(record, metadata)
-    segment = _segment_for_record(text, record, metadata, segment_names)
+    segment, consolidated_explicit = _segment_scope_for_record(text, record, metadata, segment_names)
     # Collect facts first so a specific kind (streaming revenue, installed base,
     # maintenance capex, ...) can suppress the generic capture of the same figure.
     collected: list[tuple[str, _RawFact]] = []
@@ -1665,6 +1665,7 @@ def _candidates_from_record(evidence_id: str, record: dict, cutoff: date, segmen
                 record_period=record_period,
                 record_period_start=record_period_start,
                 cutoff=cutoff,
+                consolidated_explicit=consolidated_explicit,
             )
         )
     return candidates
@@ -1891,6 +1892,7 @@ def _validate_fact(  # pylint: disable=too-many-arguments
     record_period: date | None,
     record_period_start: str | None,
     cutoff: date,
+    consolidated_explicit: bool = False,
 ) -> _Candidate:
     period = record_period or _nearest_period(text, fact.start)
     period_explicit = period is not None
@@ -1923,7 +1925,12 @@ def _validate_fact(  # pylint: disable=too-many-arguments
     if fact.kind in _STOCK_COUNT_KINDS and basis == "unstated":
         limitations.append("count basis (average vs ending) is not stated; the count cannot be validated for a two-factor path")
         status = _downgrade(status, _incomplete_status(fact.kind))
-    if segment is None and len(segment_names) > 1:
+    if segment is None and len(segment_names) > 1 and consolidated_explicit:
+        # Explicitly company-total observations are validated at consolidated scope; they
+        # are not downgraded merely because the issuer reports multiple segments. Segment
+        # attribution is simply not claimed.
+        limitations.append("driver scope is explicitly consolidated/company-total; no segment attribution is claimed")
+    elif segment is None and len(segment_names) > 1:
         limitations.append("driver scope is consolidated/unknown for a multi-segment issuer; segment reconciliation is not possible")
         status = _downgrade(status, _incomplete_status(fact.kind))
 
@@ -2174,36 +2181,59 @@ def _num(value) -> float | None:
     return number if math.isfinite(number) else None
 
 
-def _segment_for_record(text: str, record: dict, metadata: dict, segment_names: list[str]) -> str | None:
+_CONSOLIDATED_SCOPES = frozenset({"consolidated", "total", "group", "company", "all", "companywide", "company wide", "company-wide", "enterprise"})
+
+
+def _segment_scope_for_record(text: str, record: dict, metadata: dict, segment_names: list[str]) -> tuple[str | None, bool]:
+    """Return (segment, explicitly_consolidated) for one evidence record.
+
+    ``explicitly_consolidated`` is True only when the record's own segment field states
+    a company-total scope; an absent/unknown scope returns (None, False) so validation
+    can keep its conservative downgrade for unattributed multi-segment observations.
+    """
     explicit = record.get("segment") if record.get("segment") is not None else metadata.get("segment")
     if explicit is not None:
         name = str(explicit).strip()
-        if name.lower() in {"consolidated", "total", "group", "company", "all"}:
-            return segment_names[0] if len(segment_names) == 1 else None
+        if _segment_key(name) in {_segment_key(scope) for scope in _CONSOLIDATED_SCOPES} or name.lower() in _CONSOLIDATED_SCOPES:
+            return (segment_names[0] if len(segment_names) == 1 else None), len(segment_names) != 1
         for candidate in segment_names:
-            if candidate.lower() == name.lower():
-                return candidate
-        return name
+            if _same_segment(candidate, name):
+                return candidate, False
+        return name, False
     if not segment_names:
-        return None
+        return None, False
     mentioned = [name for name in segment_names if _mentioned(text, name)]
     if mentioned:
         mentioned.sort(key=lambda name: (-len(name), name.lower()))
         longest = mentioned[0]
         tied = [name for name in mentioned if len(name) == len(longest)]
-        return tied[0] if len(tied) == 1 else None
-    return segment_names[0] if len(segment_names) == 1 else None
+        return (tied[0] if len(tied) == 1 else None), False
+    return (segment_names[0] if len(segment_names) == 1 else None), False
+
+
+def _segment_for_record(text: str, record: dict, metadata: dict, segment_names: list[str]) -> str | None:
+    return _segment_scope_for_record(text, record, metadata, segment_names)[0]
 
 
 def _mentioned(text: str, name: str) -> bool:
-    pattern = rf"(?<![A-Za-z0-9]){re.escape(name)}(?![A-Za-z0-9])"
-    return bool(re.search(pattern, text, _I))
+    key = _segment_key(name)
+    if not key:
+        return False
+    # Punctuation-insensitive mention of the normalised segment name (also matches the
+    # name without a trailing generic "Segment" suffix, which evidence text often omits).
+    token_pattern = r"[^A-Za-z0-9]+".join(re.escape(token) for token in key.split())
+    if re.search(rf"(?<![A-Za-z0-9]){token_pattern}(?![A-Za-z0-9])", text, _I):
+        return True
+    # Unambiguous geography abbreviations for the canonical key.
+    abbreviation = {"europe middle east africa": r"EMEA", "asia pacific": r"(?:APAC|A\.?\s*Pacific)", "united states": r"U\.?S\.?A?\.?"}.get(key)
+    return bool(abbreviation and re.search(rf"(?<![A-Za-z0-9]){abbreviation}(?![A-Za-z0-9])", text, _I))
 
 
 def _same_segment(left: str | None, right: str | None) -> bool:
     if left is None or right is None:
         return left is None and right is None
-    return str(left).strip().lower() == str(right).strip().lower()
+    left_key, right_key = _segment_key(left), _segment_key(right)
+    return bool(left_key) and left_key == right_key
 
 
 # --- finalisation, conflicts and coverage ----------------------------------------------------
@@ -2702,6 +2732,8 @@ def _coverage(segment_rows: list[dict], pairs: list[dict], consolidated_revenue:
     complete = bool(with_revenue) and len(with_revenue) == len(segment_rows) and all(entry["has_validated_pair"] for entry in per_segment if entry["revenue"] is not None and entry["revenue"] > 0)
     remainder = None
     overlapping = False
+    consolidated_pair_ids: list[str] = []
+    segment_complete = bool(complete)
     if consolidated_revenue is not None and segment_rows:
         if total_revenue > consolidated_revenue * (1.0 + RECONCILIATION_TOLERANCE):
             overlapping = True
@@ -2710,15 +2742,30 @@ def _coverage(segment_rows: list[dict], pairs: list[dict], consolidated_revenue:
             remainder = max(0.0, consolidated_revenue - total_revenue)
             if multi and consolidated_revenue > 0 and remainder / consolidated_revenue > RECONCILIATION_TOLERANCE:
                 complete = False
+        # A reconciled consolidated pair (already reconciled to the consolidated total in
+        # _reconcile_pair) covers the company at consolidated scope even when segment
+        # pairs are absent; coverage must not read 0% merely because the pair is unscoped
+        # by segment. Segment coverage takes precedence when it is complete.
+        segment_complete = bool(complete)
+        consolidated_pairs = [pair for pair in validated_pairs if pair["segment"] is None]
+        consolidated_pair_ids = sorted(pair["pair_id"] for pair in consolidated_pairs)
+        if consolidated_pairs and not complete and not overlapping:
+            complete = True
+            covered_revenue = consolidated_revenue
+            fraction = 1.0
     if not segment_rows:
         consolidated_pairs = [pair for pair in validated_pairs if pair["segment"] is None]
         complete = bool(consolidated_pairs)
         covered_revenue = sum(pair["reported_revenue_absolute"] for pair in consolidated_pairs)
         total_revenue = consolidated_revenue
         fraction = 1.0 if consolidated_pairs else None
+    scope = "segment" if segment_rows else ("consolidated" if validated_pairs else "unavailable")
+    if segment_rows and not segment_complete and consolidated_pair_ids and complete:
+        scope = "consolidated"
     return {
         "multi_segment": multi,
-        "scope": "segment" if segment_rows else ("consolidated" if validated_pairs else "unavailable"),
+        "scope": scope,
+        "consolidated_pair_ids": consolidated_pair_ids,
         "segments": per_segment,
         "total_revenue": total_revenue if segment_rows else consolidated_revenue,
         "covered_revenue": covered_revenue,
@@ -2726,7 +2773,7 @@ def _coverage(segment_rows: list[dict], pairs: list[dict], consolidated_revenue:
         "complete": bool(complete),
         "remainder_revenue": remainder,
         "overlapping_revenue": overlapping,
-        "basis": "Coverage is measured on reported segment revenue; a segment is covered only by a reconciled two-factor pair. Company-level forecasts require every revenue-bearing segment to be covered with no unexplained remainder.",
+        "basis": "Coverage is measured on reported segment revenue; a segment is covered only by a reconciled two-factor pair. A reconciled consolidated pair covers the company at consolidated scope. Company-level forecasts require every revenue-bearing segment to be covered with no unexplained remainder, or a reconciled consolidated pair.",
     }
 
 
@@ -2745,21 +2792,36 @@ def _select_pairs(drivers: dict) -> tuple[list[dict], dict | None]:
                 f"multi-segment revenue coverage is incomplete ({_format_fraction(coverage.get('coverage_fraction'))}); a company-level quantitative path is refused",
                 stage="coverage",
             )
+        # Consolidated-scope coverage: a single reconciled pair at company-total scope
+        # (coverage.scope == "consolidated") is a valid company-level path on its own.
+        if coverage.get("scope") == "consolidated":
+            consolidated = [pair for pair in pairs if pair.get("segment") is None]
+            if len(consolidated) == 1:
+                return consolidated, None
+            if len(consolidated) > 1:
+                return [], _refusal(
+                    "multiple_reconciled_pairs_ambiguous",
+                    "multiple reconciled consolidated pairs exist; a single company-level path cannot be selected without double counting",
+                    stage="coverage",
+                )
         required = sorted(entry["segment"] for entry in coverage.get("segments") or [] if entry.get("revenue") is not None and entry.get("revenue") > 0)
-        by_segment: dict[str, list[dict]] = {}
+        required_by_key = {_segment_key(name): name for name in required}
+        by_key: dict[str, list[dict]] = {}
         for pair in pairs:
             segment = pair.get("segment")
             if segment is None:
-                return [], _refusal("unscoped_pair_in_multi_segment", "a reconciled pair has no segment scope but the issuer has multiple segments", stage="coverage")
-            by_segment.setdefault(str(segment), []).append(pair)
-        if sorted(by_segment) != required:
-            missing = sorted(set(required) - set(by_segment))
-            extra = sorted(set(by_segment) - set(required))
+                # An unscoped consolidated alternative is ignored when segment pairs cover
+                # every required segment below; it is not double-counted with them.
+                continue
+            by_key.setdefault(_segment_key(str(segment)), []).append(pair)
+        if sorted(by_key) != sorted(required_by_key):
+            missing = sorted(required_by_key[key] for key in set(required_by_key) - set(by_key))
+            extra = sorted({str(pair.get("segment")) for key in set(by_key) - set(required_by_key) for pair in by_key[key]})
             return [], _refusal("incomplete_segment_coverage", f"reconciled pairs do not cover every revenue-bearing segment; missing={missing} unexpected={extra}", stage="coverage")
-        ambiguous = sorted(segment for segment, entries in by_segment.items() if len(entries) > 1)
+        ambiguous = sorted({str(pair.get("segment")) for entries in by_key.values() if len(entries) > 1 for pair in entries})
         if ambiguous:
             return [], _refusal("ambiguous_segment_pair", f"multiple reconciled two-factor pairs exist for segment(s) {ambiguous}", stage="coverage")
-        selected = [by_segment[segment][0] for segment in required]
+        selected = [by_key[_segment_key(name)][0] for name in required]
         if len({pair["period_end"] for pair in selected}) > 1:
             return [], _refusal("segment_pair_period_mismatch", "reconciled segment pairs do not share the same period end", stage="coverage")
         return selected, None
@@ -2829,6 +2891,35 @@ def _combined_forward_guidance(*sources) -> dict | None:
 
 def _slug_key(value) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", str(value or "").lower())).strip()
+
+
+_SEGMENT_ALIASES = {
+    "emea": "europe middle east africa",
+    "europe middle east africa": "europe middle east africa",
+    "apac": "asia pacific",
+    "a pacific": "asia pacific",
+    "asia pacific": "asia pacific",
+    "us": "united states",
+    "u s": "united states",
+    "usa": "united states",
+    "united states": "united states",
+}
+
+
+def _segment_key(value) -> str:
+    """Canonical segment/geography identity for matching evidence labels to segment financials.
+
+    Normalises case/punctuation, drops a trailing generic "segment(s)" suffix and a
+    leading "the", and resolves only unambiguous geography abbreviations (EMEA, APAC,
+    A. Pacific, U.S.). Distinct segments are never merged by fuzzy similarity.
+    """
+    tokens = _slug_key(value).split()
+    if tokens and tokens[0] == "the":
+        tokens = tokens[1:]
+    if tokens and tokens[-1] in {"segment", "segments"}:
+        tokens = tokens[:-1]
+    key = " ".join(tokens)
+    return _SEGMENT_ALIASES.get(key, key)
 
 
 def _normalise_accounting_basis_value(value) -> str | None:
@@ -3418,7 +3509,7 @@ def _segment_entry_matches(entry: dict, segment: str | None, segment_count: int)
 def _names_match(left, right) -> bool:
     if left is None or right is None:
         return left is None and right is None
-    return _slug_key(left) == _slug_key(right)
+    return _same_segment(str(left), str(right))
 
 
 def _resolve_forward_path(  # pylint: disable=too-many-arguments
@@ -4079,7 +4170,7 @@ def _segment_weights(drivers: dict) -> dict[str, tuple[str, float]]:
         revenue = _num(row.get("revenue"))
         name = str(row.get("segment") or row.get("name") or "").strip()
         if revenue is not None and revenue > 0 and name:
-            weights[_slug_key(name)] = (name, float(revenue))
+            weights[_segment_key(name)] = (name, float(revenue))
             total += float(revenue)
     if total <= 0:
         return {}
@@ -4143,7 +4234,7 @@ def _segment_guidance_forecast(
         )
     by_slug: dict[str, dict] = {}
     for entry in seg_entries:
-        slug = _slug_key(entry.get("segment"))
+        slug = _segment_key(entry.get("segment"))
         if slug in by_slug:
             return None, _refusal(
                 "ambiguous_forward_path",
@@ -4224,8 +4315,8 @@ def _kpi_growth_guidance_forecast(
     if volume_entries:
         by_segment: dict[str, tuple[dict, dict]] = {}
         for volume_entry in volume_entries:
-            slug = _slug_key(volume_entry.get("segment"))
-            matching_price = next((entry for entry in price_entries if _slug_key(entry.get("segment")) == slug), None)
+            slug = _segment_key(volume_entry.get("segment"))
+            matching_price = next((entry for entry in price_entries if _segment_key(entry.get("segment")) == slug), None)
             if matching_price is None and slug == "":
                 matching_price = next((entry for entry in price_entries if not entry.get("segment")), None)
             if matching_price is not None:

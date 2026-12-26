@@ -22,7 +22,7 @@ from ..data.http import CachedHttpClient
 from ..data.policies import get_policy
 from ..errors import ProviderError
 from .macro import build_regional_macro
-from .sectors import build_sector_conditions
+from .sectors import SECTOR_OPERATING_SERIES, build_sector_conditions
 
 # Core macro/rates/credit/FX series used by the regional panels and dependency research.
 _CORE_FRED_SERIES = (
@@ -45,11 +45,51 @@ _CORE_FRED_SERIES = (
     "DEXCHUS",
     "MORTGAGE30US",
 )
+# Sector operating indicators mapped to FRED series (see conditions.sectors).
+_SECTOR_FRED_SERIES = tuple(dict.fromkeys(series_id for rows in SECTOR_OPERATING_SERIES.values() for series_id, *_rest in rows))
+# All production FRED series fetched for one analytical cutoff (macro + sector operating indicators).
+_PRODUCTION_FRED_SERIES = tuple(dict.fromkeys((*_CORE_FRED_SERIES, *_SECTOR_FRED_SERIES)))
 # Sector proxy ETFs (SPDR + regional), fetched live for the sector price view.
 _SECTOR_ETFS = ("SPY", "XLB", "XLC", "XLE", "XLF", "XLI", "XLK", "XLP", "XLRE", "XLU", "XLV", "XLY", "EZU", "EWJ", "MCHI", "EWT")
 
 
-def _freshness_status(latest_observation_date: str | None, as_of: datetime) -> str:
+def _infer_interval_days(dates: list[str] | None) -> float | None:
+    """Infer the observation cadence (days) from dated observations for freshness semantics."""
+    parsed: list[datetime] = []
+    for value in (dates or [])[-24:]:
+        try:
+            parsed.append(datetime.fromisoformat(str(value)[:10]).replace(tzinfo=UTC))
+        except ValueError:
+            continue
+    if len(parsed) < 2:
+        return None
+    gaps = sorted((parsed[index] - parsed[index - 1]).days for index in range(1, len(parsed)) if (parsed[index] - parsed[index - 1]).days > 0)
+    if not gaps:
+        return None
+    return float(gaps[len(gaps) // 2])
+
+
+def _frequency_from_dates(dates: list[str] | None) -> str:
+    interval = _infer_interval_days(dates)
+    if interval is None:
+        return "unknown"
+    if interval <= 2:
+        return "daily"
+    if interval <= 10:
+        return "weekly"
+    if interval <= 45:
+        return "monthly"
+    return "quarterly"
+
+
+def _freshness_status(latest_observation_date: str | None, as_of: datetime, *, interval_days: float | None = None) -> str:
+    """Frequency-aware freshness relative to the analytical cutoff.
+
+    Monthly observations carry first-of-month dates and publication lags, so a blanket 45-day
+    threshold mislabels the latest available monthly print as stale. Daily/weekly series keep the
+    original 45/120-day thresholds; lower-frequency series receive thresholds proportional to
+    their cadence (monthly: fresh <= 75 days, stale <= 150 days).
+    """
     if not latest_observation_date:
         return "unavailable"
     try:
@@ -57,9 +97,12 @@ def _freshness_status(latest_observation_date: str | None, as_of: datetime) -> s
     except ValueError:
         return "unknown"
     age_days = (as_of - latest).days
-    if age_days <= 45:
+    cadence = float(interval_days) if isinstance(interval_days, (int, float)) and interval_days > 0 else 1.0
+    fresh_limit = max(45.0, 2.0 * cadence + 15.0)
+    stale_limit = max(120.0, 4.0 * cadence + 30.0)
+    if age_days <= fresh_limit:
         return "fresh"
-    if age_days <= 120:
+    if age_days <= stale_limit:
         return "stale"
     return "very_stale"
 
@@ -71,9 +114,10 @@ def build_live_fred_doc(http: CachedHttpClient, as_of: datetime, api_key: str | 
     missing: list[str] = []
     start = (as_of - timedelta(days=365 * 3)).date().isoformat()
     end = as_of.date().isoformat()
-    for series_id in series_ids or _CORE_FRED_SERIES:
+    for series_id in series_ids or _PRODUCTION_FRED_SERIES:
         try:
-            payload, _meta = client.observations(series_id, observation_start=start, observation_end=end)
+            # ALFRED point-in-time vintage: restrict observations to what was knowable at the cutoff.
+            payload, _meta = client.observations(series_id, observation_start=start, observation_end=end, realtime_start=start, realtime_end=end)
         except ProviderError:
             missing.append(series_id)
             continue
@@ -81,13 +125,26 @@ def build_live_fred_doc(http: CachedHttpClient, as_of: datetime, api_key: str | 
         if not rows:
             missing.append(series_id)
             continue
+        dates = [row["date"] for row in rows]
         series[series_id] = {
             "series_id": series_id,
-            "dates": [row["date"] for row in rows],
+            "dates": dates,
             "values": [row["value"] for row in rows],
-            "last_updated": rows[-1]["date"],
+            "frequency": _frequency_from_dates(dates),
+            "last_updated": dates[-1],
+            "vintage_end": end,
         }
-    return {"snapshot_version": "production-live", "provider_metadata": {"source": "FRED", "retrieved_at": as_of.isoformat()}, "series": series, "missing_series": missing}
+    return {
+        "snapshot_version": "production-live",
+        "provider_metadata": {
+            "source": "FRED/ALFRED",
+            "retrieved_at": as_of.isoformat(),
+            "vintage_end": end,
+            "series_requested": list(series_ids or _PRODUCTION_FRED_SERIES),
+        },
+        "series": series,
+        "missing_series": missing,
+    }
 
 
 def build_live_sector_fixture(http: CachedHttpClient, as_of: datetime) -> dict:
@@ -137,11 +194,14 @@ def build_production_conditions(
             "missing_series": fred_doc.get("missing_series", []),
             "note": "Macro/sector conditions are unavailable rather than neutral; dependency and valuation analysis must treat them as unknown, not zero.",
         }
-    # Freshness per series (latest observation vs as_of).
+    # Frequency-aware freshness per series (latest observation vs as_of).
     freshness = {}
+    series_intervals = {}
     for series_id, doc in series.items():
         dates = doc.get("dates") or []
-        freshness[series_id] = _freshness_status(dates[-1] if dates else None, as_of)
+        interval = _infer_interval_days(dates)
+        series_intervals[series_id] = interval
+        freshness[series_id] = _freshness_status(dates[-1] if dates else None, as_of, interval_days=interval)
     macro = _safe_regional_macro(fred_doc, as_of)
     # Sector view built from live ETF prices; M3 demo filings (TSMC MOPS / Ferrari ESEF) intentionally omitted.
     try:
@@ -170,11 +230,19 @@ def build_production_conditions(
         "regional_conditions": regional_conditions,
         "sector_conditions": sectors,
         "series_freshness": freshness,
+        "series_cadence_days": series_intervals,
+        "freshness_policy": {
+            "basis": "observation_date_vs_as_of",
+            "daily_weekly": {"fresh_max_days": 45, "stale_max_days": 120},
+            "monthly": {"fresh_max_days": 75, "stale_max_days": 150},
+            "rule": "max(45, 2*cadence+15) fresh; max(120, 4*cadence+30) stale",
+            "vintage_end": fred_doc.get("provider_metadata", {}).get("vintage_end"),
+        },
         "stale_series": stale,
         "missing_series": fred_doc.get("missing_series", []),
         "event_duration": {},
         "structured_inputs": {"condition_ids": {series_id: series_id for series_id in series}},
-        "note": "Live dated FRED/ETF observations; demonstration filing proxies (TSMC/Ferrari) excluded from production.",
+        "note": "Live dated ALFRED/FRED and ETF observations at one cutoff; sector operating indicators from mapped FRED series; demonstration filing proxies (TSMC/Ferrari) excluded from production.",
     }
 
 
@@ -237,7 +305,7 @@ def _minimal_regional_macro(fred_doc: dict, as_of: datetime) -> dict:
     return {"as_of": as_of.date().isoformat(), "us": us, "europe": {}, "asia": {}, "global": global_macro, "builder": "fred_only_fallback"}
 
 
-def _minimal_sector_view(sector_fixture: dict, as_of: datetime) -> dict:
+def _minimal_sector_view(sector_fixture: dict, as_of: datetime) -> dict:  # pragma: no cover - fallback
     """Live sector price summary when the full sector builder lacks required inputs."""
     from .model import trailing_return
 

@@ -35,3 +35,11 @@ Live verification is explicit only: `python docs/audit/m7_5_4b_1_run_live_ai.py 
 - Targeted milestone tests: 32 tests in the two new test modules; all pass.
 - Full offline regression suite: 183 modules, OK in ~82 s with 8 workers.
 - Offline builds: benchmark, case studies, portfolio briefing and live-AI dry run all pass with zero network/AI calls.
+
+## Milestone 7.5.6 component testing update
+
+The latest component-testing evidence for the subsequent milestone is in
+`docs/audit/m7_5_6_component_testing.md` (five work-package groups, frozen adversarial
+benchmark, independent numerical verification, offline portfolio rebuild and full L4 = 201
+modules OK), with machine-readable results under
+`.cache/rebuild/portfolio/m7_5_6/component_testing_results.json`.

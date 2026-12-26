@@ -476,10 +476,33 @@ def _definition_changed_for(history_data: dict, metric: str, series: dict) -> bo
         value = observation_values.get(period)
         if value is None:
             continue
-        # A conflict only invalidates this series when one of the conflicting values belongs to
-        # it. The acquisition layer also emits cross-definition/segment conflicts for the same
-        # canonical metric; those do not restate an unrelated total or consolidated series.
-        conflict_values = [conflict.get("existing_value"), conflict.get("restated_value")]
+        # A conflict only invalidates this series when the surviving value belongs to the
+        # superseded side (or is genuinely ambiguous). The acquisition layer records resolved
+        # conflicts where the earlier observation was superseded by a later/authoritative value;
+        # the series carrying the restated value remains a valid, comparable series.
+        existing = conflict.get("existing_value")
+        restated = conflict.get("restated_value")
+        resolution = str(conflict.get("resolution") or "").lower()
+        retained = conflict.get("retained_value")
+        if isinstance(retained, (int, float)) and math.isclose(float(retained), value, rel_tol=1e-6, abs_tol=0.01):  # noqa: SIM102
+            # The acquisition layer explicitly retained this series' value for the period
+            # (later publication, or primary statement within the same filing); the
+            # conflicting observation was superseded and does not restate this series.
+            if not (
+                isinstance(existing, (int, float))
+                and isinstance(restated, (int, float))
+                and math.isclose(float(existing), float(retained), rel_tol=1e-6, abs_tol=0.01)
+                and math.isclose(float(restated), float(retained), rel_tol=1e-6, abs_tol=0.01)
+                and not math.isclose(float(existing), float(restated), rel_tol=1e-6, abs_tol=0.01)
+            ):
+                continue
+        if isinstance(existing, (int, float)) and isinstance(restated, (int, float)):
+            if math.isclose(float(existing), float(restated), rel_tol=1e-6, abs_tol=0.01):
+                continue
+            resolved_to_restated = "superseded" in resolution
+            if resolved_to_restated and math.isclose(float(restated), value, rel_tol=1e-6, abs_tol=0.01):
+                continue
+        conflict_values = [existing, restated]
         if any(isinstance(item, (int, float)) and math.isclose(float(item), value, rel_tol=1e-6, abs_tol=0.01) for item in conflict_values):
             return True
     return any(str(obs.get("supersession_status") or "") in {"superseded_by_later_filing", "restated"} for obs in series.get("observations") or [])
@@ -1022,6 +1045,8 @@ def _candidate_units_price(  # pylint: disable=too-many-locals
             )
         revenues = _series_for(history_data, "revenue", period_kind=kind, unit="m", exclude_definition="adjusted")
         service_revenues = _series_for(history_data, "service_revenue", period_kind=kind, unit="m", exclude_definition="adjusted")
+        if not units_series:
+            continue
         if not service_revenues:
             diagnostics.append(
                 "units x realized price identity not used: installed-base/service revenue perimeter unavailable; "
@@ -1591,6 +1616,16 @@ def _candidate_historical_revenue_trend(
 ) -> dict | None:
     for kind, _minimum in (("quarter", 6), ("annual", 2)):
         revenues = _series_for(history_data, "revenue", period_kind=kind, unit="m", exclude_definition="adjusted")
+        # A consolidated trend must not silently use a segment/geography revenue series
+        # when a company-total series exists; segment series remain last-resort candidates
+        # only when no consolidated series is comparable (labelled by their definition).
+        revenues.sort(
+            key=lambda row: (
+                row.get("segment") is not None,
+                not any(token in str(row.get("definition") or "").lower() for token in ("total", "consolidated")),
+                str(row.get("definition") or "").lower(),
+            )
+        )
         for revenue in revenues:
             growths = _growth_observations(revenue)
             if len(growths) < 1:
@@ -1641,16 +1676,30 @@ def _candidate_historical_revenue_trend(
 def _margin_history(history_data: dict, cutoff_date: date) -> tuple[list[float], list[str], dict | None, list[str], dict | None]:
     """Reported operating-margin history and source freshness; non-GAAP/adjusted never merged."""
     limitations: list[str] = []
+
+    def _consolidated_first(row: dict) -> tuple:
+        definition = str(row.get("definition") or "").lower()
+        return (
+            row.get("segment") is not None,
+            not any(token in definition for token in ("total", "consolidated")),
+            -int(row.get("observation_count") or 0),
+        )
+
     for kind, minimum in (("annual", 2), ("quarter", 4)):
         incomes = _series_for(history_data, "operating_income", period_kind=kind, unit="m", accounting_basis="reported", exclude_definition="non-operating")
         revenues = _series_for(history_data, "revenue", period_kind=kind, unit="m", accounting_basis="reported", exclude_definition="adjusted")
+        # Consolidated income must pair with consolidated revenue: a segment-level
+        # "total" revenue series paired with consolidated income yields impossible
+        # margins (>100%) and must not win selection merely for its definition label.
+        incomes.sort(key=_consolidated_first)
+        revenues.sort(key=_consolidated_first)
         for income in incomes:
             for revenue in revenues:
                 aligned = _align_level_series(income, revenue)
                 if len(aligned) < minimum:
                     continue
                 values = [inc / rev for _period, inc, rev in aligned if rev > 0 and -1.5 < inc / rev < 1.5]
-                if len(values) >= minimum and statistics.median(values) > 0.02:
+                if len(values) >= minimum and 0.02 < statistics.median(values) <= 1.0:
                     if kind == "quarter":
                         limitations.append("operating margin derived from quarterly reported operating income/revenue; last four-quarter average used as anchor")
                     income_fresh = _series_freshness(

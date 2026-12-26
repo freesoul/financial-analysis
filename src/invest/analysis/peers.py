@@ -1056,9 +1056,9 @@ def discover_peers(  # pylint: disable=too-many-arguments,too-many-locals,too-ma
                 "debt_to_ebitda": _median([peer.get("debt_to_ebitda") for peer in multiple_eligible]),
                 "reinvestment_pct_revenue": _median([peer.get("reinvestment_pct_revenue") for peer in multiple_eligible]),
                 "capex_pct_revenue": _median([peer.get("capex_pct_revenue") for peer in multiple_eligible]),
-                "leases_to_revenue": _median([peer.get("leases_m", 0.0) / peer["revenue_m"] if peer.get("revenue_m") else None for peer in multiple_eligible]),
-                "minority_to_revenue": _median([peer.get("minority_m", 0.0) / peer["revenue_m"] if peer.get("revenue_m") else None for peer in multiple_eligible]),
-                "preferred_to_revenue": _median([peer.get("preferred_m", 0.0) / peer["revenue_m"] if peer.get("revenue_m") else None for peer in multiple_eligible]),
+                "leases_to_revenue": _median([(peer.get("leases_m") or 0.0) / peer["revenue_m"] if peer.get("revenue_m") else None for peer in multiple_eligible]),
+                "minority_to_revenue": _median([(peer.get("minority_m") or 0.0) / peer["revenue_m"] if peer.get("revenue_m") else None for peer in multiple_eligible]),
+                "preferred_to_revenue": _median([(peer.get("preferred_m") or 0.0) / peer["revenue_m"] if peer.get("revenue_m") else None for peer in multiple_eligible]),
                 "short_term_investments_to_revenue": _median(
                     [
                         peer.get("short_term_investments_m", 0.0) / peer["revenue_m"] if peer.get("revenue_m") and peer.get("short_term_investments_m") is not None else None

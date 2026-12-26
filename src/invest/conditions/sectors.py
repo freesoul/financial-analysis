@@ -311,7 +311,9 @@ def _outlook(
     opportunity = []
     risks = []
     if classification in ("expansion", "recovery"):
-        opportunity.append(f"{sector} operating indicators are {classification}; average momentum score {operating['momentum_score']:.2f} with {operating['improving_count']} deteriorating signal(s).")
+        opportunity.append(
+            f"{sector} operating indicators are {classification}; average momentum score {operating['momentum_score']:.2f} with {operating['improving_count']} deteriorating signal(s). This is a watchlist signal, not a sector-rotation conclusion without valuation-cycle evidence."  # noqa: E501
+        )
     if lead == "weak_price_with_improving_activity":
         opportunity.append("Market price performance is weak while operating activity is improving; research lead for recovery if independent indicators stay positive.")
     if classification == "contraction":
@@ -408,6 +410,13 @@ def _build_sector_entry(
         "valuation_view": {
             "status": "insufficient_evidence",
             "note": ("Sector valuation percentiles require historical sector P/E or EV/EBITDA; not integrated and not replaced by price return."),
+            "missing_evidence": ["sector_fundamental_valuation_history"],
+        },
+        "rotation_readiness": {
+            "sector_rotation_ready": False,
+            "present_evidence": (["operating_cycle_evidence"] if len(valid_scores) >= 2 else []) + ["market_price_performance"],
+            "missing_evidence": (([] if len(valid_scores) >= 2 else ["operating_cycle_evidence"]) + ["sector_valuation_cycle_evidence"]),
+            "conclusion_scope": "watchlist_only_no_sector_rotation_call",
         },
         "opportunities": outlook["opportunities"],
         "risks": outlook["risks"],
@@ -528,6 +537,16 @@ def build_sector_conditions(
             "operating_proxy_missing_share": operating_missing / len(sectors) if sectors else 0.0,
             "operating_indicator_context": ("FRED activity indicators plus real filing proxies; fallback/missing levels noted per sector"),
             "sample_quality": ("11 liquid US sector ETF proxies; price history ~1 year, operating history 2000+ where FRED available"),
+        },
+        "sector_rotation_conclusion": {
+            "status": (
+                "supported"
+                if sectors and all(item.get("rotation_readiness", {}).get("sector_rotation_ready") for item in sectors if item.get("status") != "missing_price")
+                else "not_supported_missing_valuation_cycle_evidence"
+            ),
+            "ready_sector_count": sum(1 for item in sectors if item.get("rotation_readiness", {}).get("sector_rotation_ready")),
+            "sector_count": len(sectors),
+            "note": "Operating-cycle and price evidence are separated from fundamental valuation-cycle evidence; sector-rotation conclusions require all three.",
         },
         "sources": {
             "prices": sector_fixture.get("provider_metadata", {}),

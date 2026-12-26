@@ -1,4 +1,3 @@
-# ruff: noqa: E501
 """Multi-period historical operating KPI acquisition from cached primary documents.
 
 Parses HTML financial/operating tables (with colspan-aware header alignment) and targeted narrative
@@ -82,8 +81,16 @@ _METRIC_RULES: tuple[tuple[str, str, str], ...] = (
     (r"fuel\s+consumption|gallons?\s+of\s+fuel", "fuel_consumption", "count"),
     (r"occupancy", "occupancy", "fraction"),
     (r"same[- ]store\s+rent\s+growth|same[- ]store\s+noi\s+growth", "same_store_growth", "fraction"),
-    (r"funds\s+from\s+operations?\s+per\s+(?:diluted\s+)?share|\bffo\s+per\s+(?:diluted\s+)?share", "ffo_per_share", "currency_per_share"),
-    (r"adjusted\s+funds\s+from\s+operations?\s+per\s+(?:diluted\s+)?share|\baffo\s+per\s+(?:diluted\s+)?share", "affo_per_share", "currency_per_share"),
+    (
+        r"funds\s+from\s+operations?(?:\s+available\s+to\s+common\s+stockholders?)?\s+per\s+(?:diluted\s+|common\s+|basic\s+and\s+diluted\s+)?shares?|\bffo\s+per\s+(?:diluted\s+|common\s+|basic\s+and\s+diluted\s+)?shares?",
+        "ffo_per_share",
+        "currency_per_share",
+    ),
+    (
+        r"adjusted\s+funds\s+from\s+operations?(?:\s+available\s+to\s+common\s+stockholders?)?\s+per\s+(?:diluted\s+|common\s+|basic\s+and\s+diluted\s+)?shares?|\baffo\s+per\s+(?:diluted\s+|common\s+|basic\s+and\s+diluted\s+)?shares?",
+        "affo_per_share",
+        "currency_per_share",
+    ),
     (r"adjusted\s+funds\s+from\s+operations?|\baffo\b", "affo", "currency"),
     (r"funds\s+from\s+operations?|\bffo\b", "ffo", "currency"),
     (r"net\s+income\s+available\s+to\s+common\s+stockholders?|net\s+income", "net_income", "currency"),
@@ -109,7 +116,17 @@ _METRIC_RULES: tuple[tuple[str, str, str], ...] = (
     (r"accounts?\s+receivable", "accounts_receivable", "currency"),
     (r"inventor(?:y|ies)", "inventory", "currency"),
     (
-        r"^(?:total\s+)?(?:net\s+)?(?:sales|revenues?)(?:\s+and\s+revenues?)?(?:,?\s*(?:adjusted|non[- ]gaap|gaap))?$|^total\s+(?:net\s+)?sales(?:\s+and\s+revenues?)?$|^net\s+sales$|^total\s+revenues?$|^revenues?$",
+        (
+            r"^(?:total\s+)?(?:net\s+)?(?:sales|revenues?)(?:\s+and\s+revenues?)?(?:,?\s*(?:adjusted|non[- ]gaap|gaap))?$"
+            r"|^total\s+(?:net\s+)?sales(?:\s+and\s+revenues?)?$"
+            r"|^(?:(?:total|consolidated|net)\s+)*operating\s+revenues?$"
+            r"|^total\s+net\s+revenues?$"
+            r"|^net\s+sales$|^total\s+revenues?$|^revenues?$"
+            r"|^total\s+revenues?\s+from\s+\w.*$"
+            r"|^revenues?\s+from\s+contracts?\s+with\s+customers?$"
+            r"|^(?:consolidated\s+|total\s+|net\s+)*revenues?\s+and\s+financial\s+income$"
+            r"|^total\s+(?:net\s+)?(?:operating\s+)?(?:sales|revenues?)$"
+        ),
         "revenue",
         "currency",
     ),
@@ -293,19 +310,45 @@ def _period_from_token(token: str) -> tuple[date | None, str | None, int | None]
     ymatch = re.fullmatch(r"(?:19|20)\d{2}", clean)
     if ymatch:
         return date(int(clean), 12, 31), "annual_year_only", None
+    mmatch = re.fullmatch(r"([A-Za-z]{3,9})\.?\s+((?:19|20)\d{2})", clean)
+    if mmatch and mmatch.group(1).lower() in _MONTHS:
+        year, month = int(mmatch.group(2)), _MONTHS[mmatch.group(1).lower()]
+        return _quarter_end(year, (month - 1) // 3 + 1) if month in (3, 6, 9, 12) else date(year, month + 1, 1) - timedelta(days=1), "month", None
     return None, None, None
 
 
 def _kind_from_group(text: str) -> str | None:
     low = text.lower()
-    if "three months" in low or "quarter ended" in low or low.strip() == "quarter":
+    if re.search(r"(?:three\s+months?|quarters?)\s+ended", low) or low.strip() in {"quarter", "quarters"}:
         return "quarter"
-    if "six months" in low or "nine months" in low or "year to date" in low or "ytd" in low:
+    if re.search(r"(?:six|nine)\s+months?\s+ended", low) or "year to date" in low or "ytd" in low:
         return "ytd"
     if "year ended" in low or "twelve months" in low or "fiscal year" in low or "annual" in low:
         return "annual"
-    if "month ended" in low:
+    if "month ended" in low or "months ended" in low:
         return "month"
+    return None
+
+
+_CHANGE_BLOCK_RE = re.compile(
+    r"increase|decrease|change\s+from|variance|translation\s+benefit|excluding\s+currency|currency\s+translation\s+benefit|bridge|\d{4}\s+vs\.?\s+\d{4}",
+    re.IGNORECASE,
+)
+
+
+def _month_day_fragment(cell: str) -> tuple[int, int] | None:
+    """Month/day (without year) or full date in a header cell, as (month, day)."""
+    text = re.sub(r"\s+", " ", str(cell or "").strip())
+    match = re.fullmatch(r"([A-Za-z]{3,9})\.?\s+(\d{1,2}),?", text)
+    if match and match.group(1).lower() in _MONTHS:
+        return _MONTHS[match.group(1).lower()], int(match.group(2))
+    full = _date_from_any(text)
+    if full and len(text) <= 32:
+        return full.month, full.day
+    # Group headers ending in a month/day without a year ("For the Three Months Ended June 30").
+    tail = re.search(r"\b([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s*$", text)
+    if tail and tail.group(1).lower() in _MONTHS and not re.search(r"\b(?:19|20)\d{2}\b", text):
+        return _MONTHS[tail.group(1).lower()], int(tail.group(2))
     return None
 
 
@@ -342,7 +385,35 @@ def _header_columns(rows: list[list[str]]) -> tuple[list[dict], int] | None:
         if cell and _kind_from_group(cell):
             group_positions.append((col_index, cell.strip()))
     group_positions.sort()
+    # Block labels above the period row (e.g. "Reported amount" / "Increase/(decrease)",
+    # "Amount" / "Increase/(decrease) excluding currency translation"). The nearest label
+    # at or before the column (preferring rows closest to the period row) names its block;
+    # change/bridge blocks are not period levels and their columns are dropped below.
+    block_candidates: list[tuple[int, int, str]] = []  # (position, row_index, text)
+    for row_index in range(best_row):
+        for col_index, cell in enumerate(header_rows[row_index]):
+            if cell and cell.strip() and len(cell.strip()) <= 80 and _period_from_token(cell.strip())[0] is None:
+                block_candidates.append((col_index, row_index, cell.strip()))
+    # Month/day fragments stacked above bare-year tokens (e.g. "September 30," over
+    # "2026", "For the Three Months Ended June 30" over the 2026/2025 column pair).
+    # A fragment at or before the column position applies to that column.
+    fragment_positions: list[tuple[int, int, tuple[int, int]]] = []  # (position, row, fragment)
+    for row_index in range(best_row):
+        for col_index, cell in enumerate(header_rows[row_index]):
+            if not cell:
+                continue
+            fragment = _month_day_fragment(cell)
+            if fragment:
+                fragment_positions.append((col_index, row_index, fragment))
+
+    def _fragment_for(position: int) -> tuple[int, int] | None:
+        eligible = [item for item in fragment_positions if item[0] <= position]
+        if not eligible:
+            return fragment_positions[0][2] if fragment_positions else None
+        return max(eligible, key=lambda item: (item[0], item[1]))[2]
+
     columns: list[dict] = []
+    seen_periods: set[tuple[date, str]] = set()
     for position, token in best_tokens:
         parsed, kind_token, quarter = _period_from_token(token)
         group_text = None
@@ -351,23 +422,42 @@ def _header_columns(rows: list[list[str]]) -> tuple[list[dict], int] | None:
                 group_text = text
             else:
                 break
+        block_text = None
+        eligible_blocks = [item for item in block_candidates if item[0] <= position]
+        if eligible_blocks:
+            block_text = max(eligible_blocks, key=lambda item: (item[0], item[1]))[2]
+        elif block_candidates:
+            # First block label may be centred over its columns and start after the first one.
+            block_text = min(block_candidates, key=lambda item: (item[0], -item[1]))[2]
+        if block_text and _CHANGE_BLOCK_RE.search(block_text):
+            continue
         kind = kind_token or _kind_from_group(group_text or "")
         if parsed and kind == "annual_year_only":
             kind = _kind_from_group(group_text or "") or "annual"
         if parsed and kind and kind != "annual_year_only":
             # A month/day from a group header supplies a missing month/day for bare years / quarters.
             group_date = _date_from_any(group_text or "")
-            if group_date and (re.fullmatch(r"(?:19|20)\d{2}", token.strip()) or re.search(r"\bFY", token, re.IGNORECASE)):
+            fragment = _fragment_for(position)
+            if fragment is None and group_date is not None:
+                fragment = (group_date.month, group_date.day)
+            if fragment and (re.fullmatch(r"(?:19|20)\d{2}", token.strip()) or re.search(r"\bFY", token, re.IGNORECASE)):
                 with contextlib.suppress(ValueError):
-                    parsed = date(parsed.year, group_date.month, group_date.day)
+                    parsed = date(parsed.year, fragment[0], fragment[1])
         if parsed is None or kind is None:
             continue
+        # Identical (date, kind) columns repeated under change/translation/% blocks are
+        # not additional period levels; the leftmost (reported-amount) column wins.
+        period_key = (parsed, kind)
+        if period_key in seen_periods:
+            continue
+        seen_periods.add(period_key)
         columns.append(
             {
                 "position": position,
                 "date": parsed,
                 "kind": kind,
                 "group": group_text,
+                "block": block_text,
                 "raw_token": token,
                 "quarter": quarter,
             }
@@ -387,10 +477,20 @@ def _section_from_label(label: str) -> str | None:
 def _metric_for_label(label: str, section: str | None) -> tuple[str | None, str | None, str | None]:
     clean = " ".join(label.replace("\xa0", " ").split())
     clean = re.sub(r"\s*\(\d+\)\s*$", "", clean)
+    # Trailing parenthetical references/bases do not change the line identity
+    # ("NET REVENUE (Notes 20, 31 and 37)", "Operating income (loss)", "Total revenues (in millions)").
+    clean = re.sub(r"\s*\([^)]{1,48}\)\s*$", "", clean).strip()
     clean = clean.strip(" :")
     low = clean.lower()
     if not low or len(low) > 120:
         return None, None, None
+    # An occupancy *expense/cost* line is a currency amount, not an occupancy rate.
+    if "occupancy" in low and ("expense" in low or "cost" in low):
+        return None, None, clean
+    # Share-count rows mentioning FFO/AFFO are share counts, not funds-from-operations totals.
+    if re.search(r"shares?\s+outstanding", low) or ("weighted" in low and "shares" in low):
+        metric = "diluted_share_count" if "diluted" in low else "share_count"
+        return metric, "count", clean
     # Generic labels under a section heading.
     if low == "subscription":
         if section and "revenue" in section:
@@ -404,7 +504,6 @@ def _metric_for_label(label: str, section: str | None) -> tuple[str | None, str 
         return "services_revenue", "currency", clean
     for pattern, metric, unit_kind in _METRIC_RULES:
         if re.search(pattern, low, re.IGNORECASE):
-            "adjusted" if re.search(r"non[- ]gaap|adjusted", low) else _ACCOUNTING_BASIS_REPORTED
             return metric, unit_kind, clean
     return None, None, clean
 
@@ -428,7 +527,7 @@ def _parse_number(token: str) -> float | None:
     return value
 
 
-def _row_tokens(row: list[str]) -> tuple[str, list[tuple[str, float | None, int]]]:
+def _row_tokens(row: list[str]) -> tuple[str, list[tuple[str, float | None, int, bool]]]:
     label_index = None
     label_parts: list[str] = []
     for index, cell in enumerate(row):
@@ -444,7 +543,7 @@ def _row_tokens(row: list[str]) -> tuple[str, list[tuple[str, float | None, int]
     if label_index is None:
         return "", []
     label = " ".join(label_parts).strip()
-    tokens: list[tuple[str, float | None, int]] = []
+    tokens: list[tuple[str, float | None, int, bool]] = []
     for index in range(label_index + len(label_parts), len(row)):
         cell = row[index]
         if not cell or not cell.strip():
@@ -454,28 +553,39 @@ def _row_tokens(row: list[str]) -> tuple[str, list[tuple[str, float | None, int]
             continue
         number = _parse_number(text)
         if number is None and re.fullmatch(r"[\u2014\u2013-]", text):
-            tokens.append((text, None, index))
+            tokens.append((text, None, index, False))
             continue
         if number is not None:
-            tokens.append((text, number, index))
+            # A standalone "%" cell immediately after the number marks a percentage value.
+            is_percent = "%" in text
+            if not is_percent:
+                for following in row[index + 1 : index + 3]:
+                    if following and following.strip():
+                        is_percent = following.strip() == "%"
+                        break
+            tokens.append((text, number, index, is_percent))
     return label, tokens
 
 
-def _align_tokens(columns: list[dict], tokens: list[tuple[str, float | None, int]]) -> list[tuple[dict, tuple[str, float | None]]] | None:
+def _align_tokens(columns: list[dict], tokens: list[tuple]) -> list[tuple[dict, tuple[str, float | None, bool]]] | None:
     if not tokens:
         return None
-    positions = sorted((int(column["position"]), index) for index, column in enumerate(columns))
-    mapped: dict[int, tuple[dict, tuple[str, float | None]]] = {}
+    positions = sorted((int(column["position"]), idx) for idx, column in enumerate(columns))
+    mapped: dict[int, tuple[dict, tuple[str, float | None, bool]]] = {}
     for token in tokens:
         position = int(token[2])
-        eligible = [(header_pos, index) for header_pos, index in positions if header_pos <= position]
+        eligible = [(header_pos, idx) for header_pos, idx in positions if header_pos <= position]
         if not eligible:
-            return None
+            continue
         _, column_index = max(eligible, key=lambda pair: pair[0])
         if column_index in mapped:
-            return None
-        mapped[column_index] = (columns[column_index], (token[0], token[1]))
-    return [mapped[index] for index in sorted(mapped)]
+            # Interleaved %/change columns also fall under this period header. The
+            # leftmost token for a column is the reported amount; later tokens are
+            # change/percent companions and must not abort or overwrite the row.
+            continue
+        is_percent = bool(token[3]) if len(token) > 3 else False
+        mapped[column_index] = (columns[column_index], (token[0], token[1], is_percent))
+    return [mapped[idx] for idx in sorted(mapped)] or None
 
 
 def _table_scale(rows: list[list[str]], hint: str = "") -> tuple[float, str]:
@@ -538,8 +648,16 @@ def extract_observations_from_html(
     document_period_hint: date | None = None,
 ) -> dict:
     hints: list[str] = []
+    table_ends = [match.end() for match in re.finditer(r"</table\s*>", html, re.IGNORECASE)]
     for match in re.finditer(r"<table\b", html, re.IGNORECASE):
-        prefix = _plain_text(html[max(0, match.start() - 1500) : match.start()]).lower()
+        # Caption search window: preceding non-table text since the previous table,
+        # bounded to a generous window because SEC spacer markup can separate a
+        # "(in thousands)" caption from its table by many thousands of characters.
+        window_start = max(0, match.start() - 20000)
+        previous_ends = [end for end in table_ends if end <= match.start()]
+        if previous_ends:
+            window_start = max(window_start, previous_ends[-1])
+        prefix = _plain_text(html[window_start : match.start()]).lower()
         nearest = ""
         for keyword in ("in thousands", "in millions", "in billions", "in million", "in billion"):
             pos = prefix.rfind(keyword)
@@ -563,7 +681,9 @@ def extract_observations_from_html(
         columns, data_start = header
         scale, scale_label = _table_scale(rows, hints[table_index] if table_index < len(hints) else "")
         section: str | None = None
-        " ".join(" ".join(row) for row in rows[:8]).lower()
+        # Percent-composition tables ("(Percent of Net Sales)", "% of total ...") contain
+        # percentages in every column; currency/count levels must not be read from them.
+        table_percent = bool(re.search(r"percent\s+of|% of|percentage\s+of", " ".join(" ".join(row) for row in rows[:data_start]).lower()))
         for row_index in range(data_start, len(rows)):
             row = rows[row_index]
             if not any(cell.strip() for cell in row):
@@ -580,7 +700,11 @@ def extract_observations_from_html(
                 section = label.rstrip(":").lower()
                 continue
             if not tokens and re.search(r"[A-Za-z]{2,}", label):
-                # A row without values introduces a section/segment heading.
+                # A row without values introduces a section/segment heading, unless it is
+                # a scale/unit caption ("(In millions, except per share data)"), which is
+                # table metadata and must never become a segment or section.
+                if re.match(r"\(?\s*(?:in|stated\s+in|amounts\s+in)\s+(?:thousands|millions|billions)\b", label.lower().strip()):
+                    continue
                 section = label.strip().rstrip(":")
                 if "revenue" in section.lower() and len(section) <= 40:
                     continue
@@ -589,12 +713,21 @@ def extract_observations_from_html(
                 continue
             if metric == "revenue" and re.search(r"proceeds|%\s*of|percentage\s+of|growth|increase|decrease|yield|margin", label.lower()):
                 continue
-            generic_sections = re.compile(r"statement|operation|balance|asset|liabilit|expense|cash\s+flow|financial\s+position|revenue|cost\s+of", re.IGNORECASE)
+            # A "%" in the row label marks a percentage row; currency levels must not be read from it.
+            if unit_kind != "fraction" and "%" in label:
+                continue
+            if table_percent and unit_kind != "fraction":
+                continue
+            generic_sections = re.compile(
+                r"statement|operation|balance|asset|liabilit|expense|cash\s+flow|financial\s+position|revenue|cost\s+of"
+                r"|in\s+(?:thousands|millions|billions)|except\s+per\s+share|translation\s+benefit|by\s+category|classes\s+of|similar\s+products|\d+\s+weeks?\s+ended|^amount$",
+                re.IGNORECASE,
+            )
             segment = section if section and not generic_sections.search(section) and len(section) <= 60 else None
             aligned = _align_tokens(columns, tokens)
             if not aligned:
                 continue
-            for column, (_token, raw_value) in aligned:
+            for column, (_token, raw_value, is_percent_token) in aligned:
                 column_context = f"{column.get('raw_token') or ''} {column.get('group') or ''}".lower()
                 if re.search(r"\b(?:forecast|guidance|target|outlook|expected|projected)\b", column_context):
                     continue
@@ -606,12 +739,19 @@ def extract_observations_from_html(
                     # A period ending after publication cannot be a reported actual; it is a
                     # forecast column (e.g. "Q1'25 Forecast"), not historical operating evidence.
                     continue
-                if raw_value is None or raw_value != raw_value or not math.isfinite(raw_value):
+                if raw_value is None or not math.isfinite(raw_value):
+                    continue
+                if is_percent_token and unit_kind != "fraction":
+                    # A percentage companion value under a currency/count heading is not a level.
                     continue
                 if metric == "units_sold":
                     normalised, unit = raw_value, "units"
                 else:
                     normalised, unit = _normalise_value(raw_value, unit_kind, scale, currency, scale_label)
+                if unit_kind == "fraction" and metric != "revenue_growth" and abs(normalised) > 1.5:
+                    # Rates/margins/occupancy outside [-1.5, 1.5] are misread currency amounts
+                    # (e.g. an "Occupancy" expense line), never plausible fractions.
+                    continue
                 kind = column["kind"]
                 period_start, period_end = _period_bounds(column["date"], kind)
                 limitations_for_obs: list[str] = []
@@ -737,7 +877,10 @@ def _select_documents(
         filename = url.rsplit("/", 1)[-1].lower()
         is_release = bool(re.search(r"(?:ex99|exhibit99|991|pressrelease|earnings|financialresult|revenue|suppl|shareholder|letter|announc)", filename))
         form = str((filing or {}).get("form") or "")
-        is_periodic = form.upper() in {"10-K", "10-Q", "20-F", "40-F"}
+        # 6-K reports from foreign private issuers routinely furnish interim/annual
+        # financial statements (e.g. consolidated quarterly reports) that are the only
+        # periodic-table source for non-US issuers.
+        is_periodic = form.upper() in {"10-K", "10-Q", "20-F", "40-F", "6-K"}
         if not is_release and not is_periodic:
             continue
         if url_value in seen:
@@ -760,31 +903,41 @@ def _select_documents(
     return selected, limitations
 
 
+def _group_key_text(value: Any) -> str:
+    """Case/punctuation-insensitive identity for definitions and segment labels.
+
+    Identical labels differing only in capitalisation/punctuation ("Net Operating
+    Revenues" vs "Net operating revenues") are the same definition and must not be
+    split into fragmented single-definition series.
+    """
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", str(value or "").lower()).split())
+
+
 def _aggregate_series(observations: list[dict]) -> dict:
     grouped: dict[tuple, dict] = {}
     conflicts: list[dict] = []
     for obs in observations:
         key = (
             obs.get("canonical_metric"),
-            obs.get("segment"),
+            _group_key_text(obs.get("segment")) or None,
             obs.get("geography"),
             obs.get("period_kind"),
             obs.get("unit"),
             obs.get("currency"),
             obs.get("accounting_basis"),
-            obs.get("definition"),
+            _group_key_text(obs.get("definition")),
         )
         bucket = grouped.setdefault(
             key,
             {
                 "canonical_metric": key[0],
-                "segment": key[1],
+                "segment": obs.get("segment"),
                 "geography": key[2],
                 "period_kind": key[3],
                 "unit": key[4],
                 "currency": key[5],
                 "accounting_basis": key[6],
-                "definition": key[7],
+                "definition": obs.get("definition"),
                 "observations": [],
             },
         )
@@ -800,6 +953,8 @@ def _aggregate_series(observations: list[dict]) -> dict:
                 by_period[period_key] = obs
                 continue
             same_value = existing.get("value") is not None and obs.get("value") is not None and math.isclose(float(existing["value"]), float(obs["value"]), rel_tol=1e-6, abs_tol=1e-9)
+            same_publication = str(obs.get("published_at") or "") <= str(existing.get("published_at") or "")
+            retained = existing if same_publication else obs
             if not same_value:
                 conflicts.append(
                     {
@@ -809,9 +964,23 @@ def _aggregate_series(observations: list[dict]) -> dict:
                         "existing_source": existing.get("source_url"),
                         "restated_value": obs.get("value"),
                         "restated_source": obs.get("source_url"),
-                        "resolution": "latest available publication used; earlier observation marked superseded",
+                        "retained_value": retained.get("value"),
+                        "retained_source": retained.get("source_url"),
+                        "resolution": (
+                            "same publication; earlier primary-statement observation retained; conflicting observation superseded"
+                            if same_publication
+                            else "latest available publication used; earlier observation marked superseded"
+                        ),
                     }
                 )
+            if same_publication:
+                # Same filing: the primary statement table precedes notes/segment tables in
+                # document order, so keep the first observation and retain the conflict.
+                # A strictly later publication supersedes (restatement/comparative update).
+                if not same_value:
+                    obs["supersession_status"] = "superseded_by_later_filing"
+                continue
+            if not same_value:
                 existing["supersession_status"] = "superseded_by_later_filing"
             # If the later document reports the same value (comparative), prefer later publication metadata.
             by_period[period_key] = obs
