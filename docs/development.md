@@ -121,3 +121,23 @@ Single-role evaluation: `python scripts/dev.py capture-prompts TICKER --cache-di
   authority for implemented behavior. Historical acceptance audits are available in Git history
   (`git log -- docs/audit`), not as runtime dependencies.
 - Broker setup: see `broker_integration.md`.
+
+
+### Milestone 7.6 daily briefing stages
+
+Offline component stages share the production functions used by `invest briefing`
+(`data/dev/dev_stage_aliases.json` maps `briefing_*` aliases). Each takes a JSON evidence
+document via `--evidence`:
+
+```bash
+scripts/run-tests.sh uv run python -m unittest discover -s tests/briefing -t .
+INVEST_OFFLINE=1 uv run python scripts/dev.py run-stage --stage briefing_calendar --evidence <doc.json>
+```
+
+Stages: `briefing_calendar`, `briefing_snapshot`, `briefing_changes`, `briefing_environment`,
+`briefing_transmission`, `briefing_upcoming`, `briefing_company` (`action=inventory|developments|
+theses|valuations|attribution`), `briefing_portfolio` (`action=reconcile|risk|opportunities|
+decisions|priorities`), `briefing_render`, and `briefing_run` (full offline orchestrator; same
+path as the CLI for production/component parity). Private acceptance artefacts belong under
+`.cache/reports/briefing/acceptance/` and are never committed.
+

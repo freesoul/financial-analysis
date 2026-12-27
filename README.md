@@ -163,6 +163,41 @@ uv run invest portfolio analyze --latest --offline \
 
 **Two distinctions matter when reading the result.** A simulation using today's holdings is hypothetical performance. Actual investor returns require dated holdings and cash flows. Likewise, a decision withheld for insufficient research says the system cannot justify a change. It does not establish that the current portfolio is optimal.
 
+## Daily investment briefing
+
+Milestone 7.6 adds a stateful, incremental morning briefing over the existing research and
+portfolio engine. It reuses cached company research, macro/sector conditions, the event
+registry, portfolio accounting/risk, thesis/red-flag monitoring and decision gates; it does
+not re-run the complete research pipeline.
+
+```bash
+invest briefing                              # economical default: saved snapshot + cached evidence
+invest briefing --offline                    # no network, no AI; explicit freshness limits
+invest briefing --refresh                    # bounded free-source refresh; failure preserves snapshot
+invest briefing --since yesterday|7d|session|week|<ISO date>
+invest briefing --as-of 2026-12-27T08:00:00+01:00 --session morning
+invest briefing --ticker ASML --watchlist    # ad-hoc ticker + persistent local watchlist
+invest briefing --changes-only --format markdown
+invest briefing --plan-only                  # research preview; no acquisition or baseline update
+invest briefing --format json                # full structured report (local/private)
+```
+
+- Default timezone is `Europe/Luxembourg` (or `INVEST_TIMEZONE`); market session/calendar
+  status handles weekends, holidays, pre/regular/after-hours and DST.
+- Private reports are saved under `.cache/reports/briefing/` (`latest.json`, `latest.md`,
+  `latest_executive.md`, dated `briefings/<date>/...`, state under `state/`). Terminal and
+  default executive output never print absolute portfolio amounts, quantities or account ids.
+- The first briefing establishes a baseline; repeated identical briefings issue no new
+  events and warm runs reuse research/FX caches (zero AI cost). Failed, dry-run, plan-only
+  and historical-cutoff runs never advance the authoritative baseline.
+- `--budget` records a per-run AI cap (max EUR 1.00); the deterministic briefing makes no paid AI calls and offline runs refuse AI expenditure. No
+  broker orders or mutations are performed; an unavailable broker gateway preserves the
+  last stored snapshot and discloses its age.
+- Watchlist entries are private ticker-only JSON at `.cache/reports/briefing/watchlist.json`
+  (load/save helpers in `invest.briefing.watchlist`).
+- Methodology/operations: `docs/daily_briefing.md`; component stages: `briefing_*` in
+  `data/dev/dev_stage_aliases.json` (e.g. `run-stage --stage briefing_run --evidence ...`).
+
 ## Data, AI and privacy
 
 | Source | Role |

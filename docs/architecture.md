@@ -90,3 +90,28 @@ or the `portfolio analyze`/`invest analyze` entry points.
 - Temporary experiments, generated reports, acceptance outputs and checkpoints belong under the
   gitignored `.cache/` tree. Shared user caches and personal portfolio data are never deleted or
   committed.
+
+## Daily briefing layer (Milestone 7.6)
+
+`invest briefing` (`src/invest/briefing/`) is a coordination and presentation layer over the
+production services, not a parallel analysis engine:
+
+- `snapshot.py` reuses broker consolidation, restricted declarations and portfolio accounting;
+  `calendar.py` resolves timezone/DST-aware market sessions (`data/briefing/calendars.json`).
+- `state.py` persists dated, fingerprinted briefing state with atomic locked writes and
+  point-in-time baseline selection; `changes.py` supplies status classification, event
+  deduplication/grouping and explainable rule-based materiality (`data/briefing/materiality_rules.json`).
+- `environment.py` wraps existing macro/sector/volatility/event intelligence (`conditions/` and
+  `analysis/event_*`); `transmission.py` traces events through existing dependency edges and the
+  A–F evidence hierarchy; `upcoming.py` builds the monitoring calendar only from recorded dates.
+- `company.py` reads cached company research via targeted (non-full-scan) lookup and fingerprint
+  reuse and delegates thesis/valuation comparison to existing services; `portfolio_intel.py`
+  reuses portfolio reconciliation, risk/factor/stress, opportunities, decision gates and the
+  bounded research planner. `market_data_cache.py` caches a compact private view of the large
+  recorded market-data artefact without modifying source data.
+- `render.py`/`quality.py` produce executive/detailed Markdown, JSON and Excel outputs,
+  public-privacy sanitization and deterministic contradiction checks;
+  `tests/validation/m7_6_briefing_validation.py` independently reconstructs key arithmetic.
+- `orchestrator.py` owns selective recomputation accounting, privacy redaction, persistence and
+  output writing; the CLI, `scripts/dev.py run-stage briefing_*` and tests call the same
+  functions. See `docs/daily_briefing.md`.
