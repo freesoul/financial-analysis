@@ -41,16 +41,22 @@ See `docs/known_limitations.md` for current gaps and `docs/*_methodology.md` for
   allocation-eligible. Independent verification of 9 companies/90 checks had 0 failures.
 - No live AI, broker or paid provider calls are required for development validation.
 - Milestone 7.5.6.1 Equibles acceptance (recorded offline replay, 8 issuers): 0 additional provider
-  requests and €0 AI on replay; TSM moved from `partially_complete` to usable financial package with
-  29 new actuals and 30 new KPI observations; ADBE added 21 actuals, reconciled segment/geography
-  groups, 135 KPI observations, 18 guidance commitments and 4 transcript excerpts; O added 315 KPI
-  observations;   184 unique numerical filing checks matched; 35 material disagreements and rejected
-  stale aliases were preserved for investigation rather than overwritten. Offline replay confirmed
-  Equibles dividend-event evidence reaches the distribution classifier and expected-return yield path
-  (KO corroborated existing filing-derived interim DPS without overriding it; non-payer absence was
-  not promoted to verified zero); offline replay made zero new HTTP or AI calls. Live Free-tier
-  verification used 49 requests before provider-reported remaining quota reached zero
-  (account-shared allowance).
+  requests and €0 AI on replay; ADBE added 21 actuals, reconciled segment/geography groups, 135 KPI
+  observations, 18 guidance commitments and 4 transcript excerpts; O added 315 KPI observations;
+  TSM added 30 KPI observations and 3 guidance commitments while its TWD statement facts were
+  conservatively rejected because the recorded package's top-level and canonical input currencies
+  disagree (TWD vs USD) — no mixed-currency facts were written; RACE added 15 EUR actuals; 179
+  unique numerical filing checks matched (244 checks total); 48 cross-source conflicts and 60
+  rejected facts (including stale aliases and currency-context mismatches) were preserved for
+  investigation rather than overwritten. Offline replay confirmed canonical Equibles dividend-event
+  evidence reaches the distribution classifier and expected-return yield path (KO accepted 13
+  Equibles interim DPS events alongside filing-derived declarations, excluded 7 same-event
+  duplicates, reported no conflicts and retained filing-derived annual DPS precedence; non-payer
+  absence was not promoted to verified zero); no valuation publication or central expected-return
+  estimate changed on the 8
+  recorded issuers after the currency-context guard, while KPI/guidance/segment evidence coverage
+  improved. Live Free-tier verification used 49 requests before provider-reported remaining quota
+  reached zero (account-shared allowance).
 
 ## Priorities (not started unless noted)
 

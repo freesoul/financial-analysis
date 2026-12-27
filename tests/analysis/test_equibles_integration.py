@@ -597,6 +597,28 @@ class EstimatesAndDividendTests(unittest.TestCase):
         periods = [row.get("period_end") for row in evidence["buybacks_and_shares"]["buyback_records"]]
         self.assertIn("2025-12-31", periods)
 
+    def test_inconsistent_package_currency_context_rejects_provider_currency_facts(self):
+        package = _package()
+        package["reporting_currency"] = "TWD"
+        package["company_inputs"]["reporting_currency"] = "USD"
+        package["company_inputs"]["unit"] = "USD_m"
+        package["company_inputs"]["history"] = [{"period_end": "2025-12-31", "metrics": {"revenue": None}, "sources": {}}]
+        payload = {
+            "ticker": "TEST",
+            "data": [
+                _fact("revenue", "TWD", [_annual("2025-12-31", 3_809_054_000_000)]),
+                _fact("dividends-paid", "TWD", [_annual("2025-12-31", 466_779_200_000)]),
+                _fact("eps-diluted", "TWD/shares", [_annual("2025-12-31", 62.5)]),
+            ],
+        }
+        merged = merge_equibles_facts(package, payload, PROV, as_of=AS_OF)
+        self.assertEqual(merged["currency_context"], "inconsistent_package_and_inputs_currency")
+        self.assertTrue(any(row.get("reason") == "currency_context_inconsistent" for row in merged["rejected"]))
+        self.assertIsNone(package["company_inputs"]["history"][0]["metrics"].get("revenue"))
+        # Per-share facts in the mismatched currency are rejected too.
+        self.assertNotIn("revenue", package["company_inputs"]["actuals"])
+        self.assertNotIn("eps_diluted", package["company_inputs"]["actuals"])
+
     def test_estimates_consensus_grouping_basis_cutoff_and_forward_comparison(self):
         payload = {
             "data": [

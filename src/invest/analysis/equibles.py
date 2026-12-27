@@ -141,8 +141,9 @@ def _infer_share_scale(raw_value: float | None, existing_candidates: list[float]
 
 def _currency_from_unit(unit: str) -> str | None:
     text = str(unit or "").strip().upper()
-    if re.fullmatch(r"[A-Z]{3}", text):
-        return text
+    head = text.split("/", 1)[0].strip()
+    if re.fullmatch(r"[A-Z]{3}", head):
+        return head
     return None
 
 
@@ -191,7 +192,14 @@ def merge_equibles_facts(
     claim_evidence = actuals.setdefault("claim_evidence", {}) if isinstance(actuals.get("claim_evidence"), dict) else {}
     if not isinstance(actuals.get("claim_evidence"), dict):
         actuals["claim_evidence"] = claim_evidence
-    reporting_currency = str(package.get("reporting_currency") or inputs.get("reporting_currency") or "").upper() or None
+    package_currency = str(package.get("reporting_currency") or "").upper() or None
+    inputs_currency = str(inputs.get("reporting_currency") or "").upper() or None
+    unit_currency = None
+    unit_text = str(inputs.get("unit") or "").strip().upper()
+    if re.fullmatch(r"[A-Z]{3}_M", unit_text):
+        unit_currency = unit_text[:3]
+    reporting_currency = inputs_currency or unit_currency or package_currency
+    currency_context_inconsistent = len({item for item in (package_currency, inputs_currency, unit_currency) if item}) > 1
     quality = package.get("financial_data_quality") if isinstance(package.get("financial_data_quality"), dict) else {}
     annual_filing = inputs.get("annual_filing") if isinstance(inputs.get("annual_filing"), dict) else {}
     anchor_period = _clean_date(quality.get("annual_report_date") or annual_filing.get("report_date") or annual_filing.get("period_end"))
@@ -211,6 +219,9 @@ def merge_equibles_facts(
         "as_of": cutoff.isoformat(),
         "company_facts_through": payload.get("companyFactsThrough"),
         "anchor_period_end": anchor_period.isoformat() if anchor_period else None,
+        "package_reporting_currency": package_currency,
+        "canonical_inputs_currency": reporting_currency,
+        "currency_context": "inconsistent_package_and_inputs_currency" if currency_context_inconsistent else "consistent",
         "source_independence": "issuer_filing_extraction_not_independent_of_issuer_filings",
         "common_source_lineage": {
             "provider_source": "issuer filings (SEC/ESEF/company releases) extracted by Equibles",
@@ -260,17 +271,30 @@ def merge_equibles_facts(
         if not metric:
             continue
         currency = _currency_from_unit(unit)
-        if unit_kind in {"currency", "currency_per_share"} and reporting_currency and currency and currency != reporting_currency:
-            summary["rejected"].append(
-                {
-                    "concept": concept,
-                    "metric": metric,
-                    "reason": "currency_mismatch",
-                    "provider_currency": currency,
-                    "reporting_currency": reporting_currency,
-                }
-            )
-            continue
+        if unit_kind in {"currency", "currency_per_share"} and currency:
+            if currency_context_inconsistent:
+                summary["rejected"].append(
+                    {
+                        "concept": concept,
+                        "metric": metric,
+                        "reason": "currency_context_inconsistent",
+                        "provider_currency": currency,
+                        "package_reporting_currency": package_currency,
+                        "canonical_inputs_currency": reporting_currency,
+                    }
+                )
+                continue
+            if reporting_currency and currency != reporting_currency:
+                summary["rejected"].append(
+                    {
+                        "concept": concept,
+                        "metric": metric,
+                        "reason": "currency_mismatch",
+                        "provider_currency": currency,
+                        "reporting_currency": reporting_currency,
+                    }
+                )
+                continue
         if unit_kind in {"currency", "currency_per_share"} and currency:
             resolved_units[metric] = currency
         share_factor = 1e-6

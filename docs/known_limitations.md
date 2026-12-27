@@ -96,7 +96,10 @@ regressions and acceptance evidence are preserved in Git history.
   rejected), and disagreements with existing packages (recorded as conflicts; existing values are
   not silently overwritten or averaged). Equibles does not supply preferred stock, minority
   interest or non-operating-investment facts in its financial-facts payload, so those claims can
-  remain unresolved.
+  remain unresolved. When a recorded package's top-level reporting currency, company-input currency
+  and unit disagree (for example TSM: TWD vs USD), currency/currency-per-share provider facts are
+  rejected with `currency_context_inconsistent` instead of risking mixed-currency history; only
+  currency-free share facts remain eligible.
 - Equibles dividends do not label special dividends; only regular monthly/quarterly/semiannual
   cadences feed the existing distribution DPS/yield path (annual cadence only as a fallback when no
   annual DPS basis exists), filing-derived interim/anchor values win on overlap, and observed history
