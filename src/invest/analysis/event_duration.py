@@ -25,11 +25,11 @@ from datetime import date, datetime
 
 from ..coercion import parse_date as _parse_date
 from ..conditions.model import DurationBranch, event_duration_metrics
-from ..resources import config_json
+from ..resources import data_json
 from .event_understanding import classify_event_kind
 from .support import as_of_date as _support_as_of_date
 
-_DURATION_RULES = config_json("event_duration_rules.json")
+_DURATION_RULES = data_json("analysis/event_duration_rules.json")
 SCENARIO_PATHS = tuple(_DURATION_RULES["scenario_paths"])
 SCENARIO_PATH_CONDITIONS = _DURATION_RULES["scenario_path_conditions"]
 _EVENT_KIND_DURATION_STATUS = _DURATION_RULES["event_kind_duration_status"]

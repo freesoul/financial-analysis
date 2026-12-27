@@ -20,7 +20,7 @@ silently applying generic industrial ratios to an unmodelled business.
 
 from __future__ import annotations
 
-from ..resources import config_json
+from ..resources import data_json
 
 INDUSTRY_TAGS = frozenset(
     {
@@ -73,7 +73,7 @@ _KEYWORD_ORDER = (
     "industrials",
 )
 
-_KEYWORDS = {tag: tuple(keywords) for tag, keywords in config_json("redflag_industry_keywords.json").items()}
+_KEYWORDS = {tag: tuple(keywords) for tag, keywords in data_json("redflags/redflag_industry_keywords.json").items()}
 
 # SIC ranges are mapped only where the industry template is unambiguous.
 _SIC_RANGES = (

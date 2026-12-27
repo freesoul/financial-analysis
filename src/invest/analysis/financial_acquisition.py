@@ -38,7 +38,7 @@ from ..valuation.data import infer_reporting_currency
 from .financial_reconciliation import prepare_financial_package_evidence
 from .financials import acquire_financial_package
 
-_DEFAULT_SOURCE_PATH = Path(__file__).resolve().parents[3] / "config" / "issuer_report_sources.json"
+_DEFAULT_SOURCE_PATH = Path(__file__).resolve().parents[3] / "data" / "analysis" / "issuer_report_sources.json"
 _SEC_FORMS_ANNUAL = ("10-K", "20-K", "20-F", "40-F")
 _SEC_FORMS_INTERIM = ("10-Q", "6-K")
 _DOCUMENT_URL_FIELDS = ("report_url", "package_url", "json_url", "xhtml_url", "document_url")

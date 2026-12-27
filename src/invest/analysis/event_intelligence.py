@@ -17,7 +17,7 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
-from ..resources import config_json
+from ..resources import data_json
 from .event_registry import (
     EventRegistry,
     freshness_action,
@@ -43,7 +43,7 @@ from .event_understanding import (
 )
 
 DEPTH_LEVELS = ("quick", "standard", "deep")
-_EVENT_INTELLIGENCE_RULES = config_json("event_intelligence_rules.json")
+_EVENT_INTELLIGENCE_RULES = data_json("analysis/event_intelligence_rules.json")
 ALLOWED_RESEARCH_DOMAINS = tuple(_EVENT_INTELLIGENCE_RULES["allowed_research_domains"])
 _QUESTION_TEMPLATES = tuple(tuple(row) for row in _EVENT_INTELLIGENCE_RULES["question_templates"])
 _STOP = set(_EVENT_INTELLIGENCE_RULES["stopwords"])

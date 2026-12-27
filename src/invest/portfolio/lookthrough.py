@@ -29,13 +29,13 @@ import json
 from datetime import date
 from pathlib import Path
 
-from ..resources import config_json
+from ..resources import data_json
 
 # Curated top holdings for funds/wrappers held in this portfolio. Weights are
 # share of fund NAV taken from the fund fact sheet and recorded with the date;
 # they are top-holdings snapshots (often the top 10), not the full portfolio, so
 # the look-through coverage is explicitly incomplete for these.
-CURATED_FUND_HOLDINGS = config_json("curated_fund_holdings.json")
+CURATED_FUND_HOLDINGS = data_json("portfolio/curated_fund_holdings.json")
 
 # Commodity / cash wrappers are not equity funds: look-through N/A.
 NON_EQUITY_FUND_STRUCTURES = {"etc", "overnight_rate_etf"}

@@ -21,12 +21,12 @@ from ..coercion import parse_date as _parse_iso_date
 from ..coercion import to_float as _num
 from ..config import load_dotenv, sec_user_agent
 from ..data.http import CachedHttpClient
-from ..resources import config_json
+from ..resources import data_json
 from ..valuation.data import extract_sec_company_inputs
 
 _SEC_FACTOR_TOLERANCE = 0.005
 _MATERIALITY_THRESHOLD = 0.15
-_CLAIM_RULES = config_json("financial_claim_rules.json")
+_CLAIM_RULES = data_json("analysis/financial_claim_rules.json")
 UNRESOLVED_CLAIM_STATUSES = set(_CLAIM_RULES["unresolved_claim_statuses"])
 RESOLVED_CLAIM_STATUSES = set(_CLAIM_RULES["resolved_claim_statuses"])
 _INDUSTRIAL_PRIORITY_CLAIMS = tuple(_CLAIM_RULES["industrial_priority_claims"])

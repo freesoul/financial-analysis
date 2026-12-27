@@ -26,7 +26,7 @@ from ..cases.conditions_case import build_conditions_case_report
 from ..config import fixtures_dir
 from ..data.sec import SecCompanySnapshot
 from ..errors import AuthenticationError, EvidenceError, ProviderError, ValidationError
-from ..resources import config_json
+from ..resources import data_json
 from ..statements.esef import load_esef_snapshot
 from ..statements.model import select_statement_fact
 from ..statements.mops import load_mops_snapshot
@@ -55,9 +55,9 @@ FORMULAS = {
     "guidance_accuracy": "hit if actual growth in [low, high]; midpoint bias = actual - midpoint",
 }
 
-# Pure-data taxonomy tables live in config/company_taxonomy.json; REGION_KEYWORDS values
+# Pure-data taxonomy tables live in data/company/company_taxonomy.json; REGION_KEYWORDS values
 # were tuples in code and are restored to tuples here so ordering/types are unchanged.
-_COMPANY_TAXONOMY = config_json("company_taxonomy.json")
+_COMPANY_TAXONOMY = data_json("company/company_taxonomy.json")
 TAG_KEYWORDS = _COMPANY_TAXONOMY["tag_keywords"]
 REGION_KEYWORDS = {region: tuple(terms) for region, terms in _COMPANY_TAXONOMY["region_keywords"].items()}
 # Concrete own-activity mechanisms outrank a single automotive/luxury token: a shared

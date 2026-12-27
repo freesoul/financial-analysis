@@ -90,7 +90,7 @@ from datetime import date, datetime
 from ..coercion import median
 from ..coercion import parse_date as _parse_iso_date
 from ..coercion import to_float as _num
-from ..resources import config_json
+from ..resources import data_json
 from .evidence_scope import subject_evidence
 from .support import dedupe
 
@@ -100,8 +100,8 @@ CONTRADICTION_TOLERANCE = 0.01
 _MONETARY_SCALES = (1.0, 1e3, 1e6, 1e9)
 _MONETARY_SCALE_LABELS = {1.0: "absolute", 1e3: "thousand", 1e6: "million", 1e9: "billion"}
 # Driver kind -> unit, plus guidance/segment alias maps. Pure data lives in
-# config/operating_driver_units.json.
-_OPERATING_DRIVER_DATA = config_json("operating_driver_units.json")
+# data/analysis/operating_driver_units.json.
+_OPERATING_DRIVER_DATA = data_json("analysis/operating_driver_units.json")
 _DRIVER_UNITS = _OPERATING_DRIVER_DATA["driver_units"]
 _SCALE_FACTORS = _OPERATING_DRIVER_DATA["scale_factors"]
 _CURRENCY_SYMBOLS = _OPERATING_DRIVER_DATA["currency_symbols"]

@@ -28,8 +28,9 @@ methodology documents describe the intended rules.
   stages, prompt/role evaluation and timing tools.
 - `src/invest/brokers/` — read-only broker snapshot ingestion; never places orders or mutates broker
   state.
-- `config/` — versioned data tables and schemas (taxonomy, valuation templates, factor rules,
-  provider/source rules). Avoid analytics literals in Python where a table exists.
+- `data/` — versioned data tables and schemas grouped by domain (`analysis/`, `valuation/`,
+  `portfolio/`, `dependencies/`, `redflags/`, `company/`, `conditions/`, `statements/`, `dev/`,
+  `shared/`). Avoid analytics literals in Python where a table exists.
 - `fixtures/`, `tests/`, `benchmarks/`, `tests/validation/` — recorded evidence, regression tests,
   independently labelled benchmarks and independent numerical reconstruction utilities.
 

@@ -67,7 +67,7 @@ from collections import defaultdict
 from datetime import date, datetime
 
 from ..coercion import to_float
-from ..resources import config_json
+from ..resources import data_json
 
 # ruff: noqa: E501
 
@@ -85,13 +85,13 @@ _MAX_LEADS = 20
 _MAX_KEYWORD_RECORDS = 8
 _MAX_KEYWORD_IDS = 20
 
-_GEOGRAPHY_DATA = config_json("geopolitical_geography.json")
+_GEOGRAPHY_DATA = data_json("analysis/geopolitical_geography.json")
 _KEYWORD_TERMS = tuple(_GEOGRAPHY_DATA["keyword_terms"])
 _EXTERNAL_RULE_KINDS = frozenset({"shared_condition_event", "shared_condition", "news_headline"})
 _ISSUER_EXCLUDED_KINDS = frozenset(_GEOGRAPHY_DATA["issuer_excluded_kinds"])
 _ISSUER_KIND_PRIORITY = {"filing_excerpt": 0, "earnings_release_excerpt": 1, "news_headline": 2}
 
-# Geography alias/ISO tables live in config/geopolitical_geography.json. Aliases are
+# Geography alias/ISO tables live in data/analysis/geopolitical_geography.json. Aliases are
 # matched longest-first. Short ambiguous abbreviations ("US", "UK", "EU") are deliberately
 # omitted from the aliases; "U.S."/"U.K."/"USA" are unambiguous enough. ISO codes are
 # admitted only for explicit geography fields / exact uppercase member labels, never as

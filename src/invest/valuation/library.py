@@ -4,12 +4,12 @@
 
 from __future__ import annotations
 
-from ..resources import config_json
+from ..resources import data_json
 from . import general, specialized
 from .templates import LIBRARY_VERSION, TemplateRegistry, TemplateSpec
 
 # Template metadata (the pure-data TemplateSpec tables) lives in
-# config/valuation_templates.json; only the per-template runner callables stay in code.
+# data/valuation/valuation_templates.json; only the per-template runner callables stay in code.
 _RUNNERS = {
     "consolidated_fcff_dcf": lambda payload: general.consolidated_fcff_dcf(
             payload["inputs"]["forecast"],
@@ -255,7 +255,7 @@ def _spec_from_data(row: dict) -> TemplateSpec:
 def build_template_registry() -> TemplateRegistry:
     """Build and return the audited valuation template library."""
     registry = TemplateRegistry()
-    for row in config_json("valuation_templates.json")["templates"]:
+    for row in data_json("valuation/valuation_templates.json")["templates"]:
         registry.register(_spec_from_data(row), _RUNNERS[row["template_id"]])
     return registry
 

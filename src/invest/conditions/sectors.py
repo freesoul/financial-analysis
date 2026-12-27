@@ -3,7 +3,7 @@
 from datetime import date, datetime
 
 from ..artifacts import iso_utc
-from ..resources import config_json
+from ..resources import data_json
 from .model import (
     average,
     classify_operating_cycle,
@@ -15,8 +15,8 @@ from .model import (
 )
 from .series import eur_adjusted_returns, rows_available_as_of, summarize_series, yoy_series
 
-# Pure-data sector/FRED metadata lives in config/condition_sector_meta.json.
-_SECTOR_META_DATA = config_json("condition_sector_meta.json")
+# Pure-data sector/FRED metadata lives in data/conditions/condition_sector_meta.json.
+_SECTOR_META_DATA = data_json("conditions/condition_sector_meta.json")
 
 SERIES_INDICATOR_META = {series_id: tuple(values) for series_id, values in _SECTOR_META_DATA["series_indicator_meta"].items()}
 

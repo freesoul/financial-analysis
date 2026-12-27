@@ -17,7 +17,7 @@ import re
 
 from ..dependencies.estimation import METHOD_EVIDENCE_CLASS, METHOD_LABELS
 from ..redflags.thesis import assess_thesis
-from ..resources import config_json
+from ..resources import data_json
 from .support import annual_overlap_fraction
 
 QUANTIFICATION_METHODS = dict(METHOD_LABELS)
@@ -28,7 +28,7 @@ FINANCIAL_LINES = ("revenue", "volume", "selling_prices", "cogs", "opex", "margi
 
 MATERIALITY_DEFAULT = 0.01
 
-EVENT_CHANNEL_MAP: dict[str, list[dict]] = config_json("event_channel_map.json")
+EVENT_CHANNEL_MAP: dict[str, list[dict]] = data_json("analysis/event_channel_map.json")
 
 
 _PRICE_ONLY_REASON_RE = re.compile(
@@ -748,7 +748,7 @@ def assess_beneficiary_candidates(event: dict, candidates: list[dict]) -> dict:
     }
 
 
-_THESIS_IMPACT_MAP = config_json("event_transmission_rules.json")["thesis_impact_map"]
+_THESIS_IMPACT_MAP = data_json("analysis/event_transmission_rules.json")["thesis_impact_map"]
 
 
 def assess_event_thesis_change(event: dict, *, thesis: dict | None, company_assessment: dict | None = None) -> dict:

@@ -42,7 +42,7 @@ Useful stages include `financials`, `debt`, `cash_flow`, `financial_reconciliati
 `forecast`, `reinvestment_validation`, `valuation`, `valuation_eligibility`, `expected_return`,
 `capital_allocation`, `business_model`, `guidance_document_acquisition`, `operating_forecast`,
 `valuation_attribution`, `dependency_transmission`, `worker_*`/event and portfolio stages. See
-`python scripts/dev.py run-stage --help` and `config/dev_stage_aliases.json` for aliases.
+`python scripts/dev.py run-stage --help` and `data/dev/dev_stage_aliases.json` for aliases.
 
 - Frozen regression reports for ADBE/ASML/DE/TSM and NFLX live under
   `fixtures/real/research/`; `resolve_evidence_path` finds them automatically when `--evidence` is

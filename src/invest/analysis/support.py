@@ -1,7 +1,7 @@
 """Shared deterministic helpers used by multiple analysis modules.
 
 Only generic, behaviour-preserving utilities belong here. Domain rules and lookup
-tables live in ``config/*.json``; this module keeps the small amount of logic needed
+tables live in ``data/**/*.json``; this module keeps the small amount of logic needed
 to evaluate them without duplicating the same helper in each analysis module.
 """
 

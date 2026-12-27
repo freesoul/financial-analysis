@@ -24,16 +24,16 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
-from ..resources import config_json
+from ..resources import data_json
 from .cutoffs import resolve_analytical_cutoff
 from .support import cached_url_index, plain_text
 
 SCHEMA = "operating_history_v1"
 
 # Month names and the ordered (specific first) metric rules. Pure data lives in
-# config/operating_history_metric_rules.json; the canonical metric is generic,
+# data/analysis/operating_history_metric_rules.json; the canonical metric is generic,
 # with no ticker branching.
-_OPERATING_HISTORY_DATA = config_json("operating_history_metric_rules.json")
+_OPERATING_HISTORY_DATA = data_json("analysis/operating_history_metric_rules.json")
 _MONTHS = _OPERATING_HISTORY_DATA["months"]
 
 _METRIC_RULES: tuple[tuple[str, str, str], ...] = tuple(

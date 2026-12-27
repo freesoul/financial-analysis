@@ -178,7 +178,7 @@ from typing import Any
 from ..artifacts import sha256_text
 from ..coercion import clamp01, float_or_default
 from ..errors import ValidationError
-from ..resources import config_json
+from ..resources import data_json
 
 VOI_FORMULA_VERSION = "research_voi_v3"
 
@@ -190,7 +190,7 @@ VOI_FORMULA_VERSION = "research_voi_v3"
 # ``corroborated_evidence``, ``source_unavailable``, ``known_disclosure_limitation``,
 # ``unresolved_contradiction``, ``low_expected_incremental_value``,
 # ``provider_restriction`` or ``recursion_limit`` explicitly.
-_RESEARCH_LOOP_RULES = config_json("research_loop_rules.json")
+_RESEARCH_LOOP_RULES = data_json("analysis/research_loop_rules.json")
 STOPPING_REASONS = tuple(_RESEARCH_LOOP_RULES["stopping_reasons"])
 GAP_STATUSES = ("open", "in_progress", "resolved", "refused", "unavailable")
 ACTIVE_STATUSES = frozenset({"open", "in_progress"})

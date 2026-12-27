@@ -11,10 +11,10 @@ import re
 from pathlib import Path
 from typing import Any
 
-from ..resources import config_json
+from ..resources import data_json
 from .support import cached_url_index, plain_text
 
-_OPERATING_KEYWORDS = tuple(config_json("operating_acquisition_keywords.json"))
+_OPERATING_KEYWORDS = tuple(data_json("analysis/operating_acquisition_keywords.json"))
 _KEYWORD_RE = re.compile("|".join(re.escape(term) for term in _OPERATING_KEYWORDS), re.IGNORECASE)
 
 

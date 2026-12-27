@@ -10,11 +10,11 @@ import math
 
 from ..coercion import linear_percentile, mean, median
 from ..errors import ModelValidationError
-from ..resources import config_json
+from ..resources import data_json
 from ..valuation.cost_of_capital import bottom_up_beta
 from .financial_reconciliation import UNRESOLVED_CLAIM_STATUSES
 
-_PEER_COMPARISON_RULES = config_json("peer_comparison_rules.json")
+_PEER_COMPARISON_RULES = data_json("analysis/peer_comparison_rules.json")
 PREFERRED_MULTIPLES = _PEER_COMPARISON_RULES["preferred_multiples"]
 MINIMUM_CREDIBLE_PEERS = 3
 

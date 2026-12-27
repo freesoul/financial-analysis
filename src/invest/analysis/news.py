@@ -51,7 +51,7 @@ from email.utils import parsedate_to_datetime
 from ..artifacts import sha256_text
 from ..data.http import OfflineViolation
 from ..errors import ValidationError
-from ..resources import config_json
+from ..resources import data_json
 from .classification import is_boilerplate_or_cover
 
 NEWS_VERDICTS = ("verified_event", "single_source", "discovery_only", "conflicting", "irrelevant", "stale", "unknown")
@@ -73,7 +73,7 @@ _GLOBAL_LIMITATIONS = [
     "source independence excludes repeated publishers and syndicated copies of the same wire text",
 ]
 
-_NEWS_RULES = config_json("news_rules.json")
+_NEWS_RULES = data_json("analysis/news_rules.json")
 
 _ACCESSIBLE_KINDS = set(_NEWS_RULES["accessible_kinds"])
 _CONFLICT_STANCES = set(_NEWS_RULES["conflict_stances"])

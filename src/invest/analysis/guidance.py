@@ -52,7 +52,7 @@ from datetime import date
 
 from ..redflags.ledger import accounting_basis_compatible, evaluate_commitments, normalise_accounting_basis
 from ..redflags.promise_ledger import acquire_guidance_evidence, build_ledger_inputs
-from ..resources import config_json
+from ..resources import data_json
 from .evidence_scope import subject_evidence
 from .fiscal_calendar import (
     calendar_for_period,
@@ -71,7 +71,7 @@ DEFAULT_RATE_TOLERANCE = 0.005  # 50 bp for fraction-valued guidance (growth/mar
 DEFAULT_ABSOLUTE_TOLERANCE_FRACTION = 0.02  # 2% of the guidance midpoint for currency values
 MATERIAL_RANGE_FRACTION = 0.25  # departures beyond this share of the guidance range are material
 
-_GUIDANCE_RULES = config_json("guidance_rules.json")
+_GUIDANCE_RULES = data_json("analysis/guidance_rules.json")
 _PCT_METRICS = frozenset(_GUIDANCE_RULES["pct_metrics"])
 # Rate metrics are currency-agnostic: a 45% margin or a 9% growth rate compares across currencies.
 # Every other supported metric (revenue, fcf, eps, capex, operating_income, operating_cash_flow) is

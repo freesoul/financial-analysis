@@ -63,9 +63,9 @@ from pathlib import Path
 
 from ..coercion import parse_date as _parse_date
 from ..coercion import to_float as _num
-from ..resources import config_json
+from ..resources import data_json
 
-_DISTRIBUTION_RULES = config_json("distribution_rules.json")
+_DISTRIBUTION_RULES = data_json("analysis/distribution_rules.json")
 STATES = tuple(_DISTRIBUTION_RULES["states"])
 
 # Tags (lower-cased, taxonomy stripped) carrying ordinary-dividend totals.

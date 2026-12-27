@@ -24,10 +24,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from ..resources import config_json
+from ..resources import data_json
 
-# Pure-data sector/identity maps live in config/portfolio_sector_maps.json.
-_PORTFOLIO_SECTOR_DATA = config_json("portfolio_sector_maps.json")
+# Pure-data sector/identity maps live in data/portfolio/portfolio_sector_maps.json.
+_PORTFOLIO_SECTOR_DATA = data_json("portfolio/portfolio_sector_maps.json")
 
 # GICS-style sectors used by the portfolio exposure views.
 SECTORS = tuple(_PORTFOLIO_SECTOR_DATA["sectors"])

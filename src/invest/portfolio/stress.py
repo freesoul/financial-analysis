@@ -10,7 +10,7 @@ from datetime import date
 from pathlib import Path
 
 from ..errors import EvidenceError, ValidationError
-from ..resources import config_json
+from ..resources import data_json
 from .factors import economic_factor_exposure_analysis
 from .risk_market import (
     DEFAULT_RISK_CONFIG,
@@ -26,7 +26,7 @@ DEFAULT_STRESS_CONFIG = {
     "stress_scenarios": {},
 }
 
-_STRESS_SCENARIOS_DATA = config_json("stress_scenarios.json")
+_STRESS_SCENARIOS_DATA = data_json("portfolio/stress_scenarios.json")
 
 
 def default_stress_scenarios() -> dict:

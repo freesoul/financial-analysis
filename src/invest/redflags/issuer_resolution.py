@@ -25,7 +25,7 @@ import re
 import time
 from pathlib import Path
 
-from ..resources import config_json
+from ..resources import data_json
 from .resolution_outcomes import (
     _STOP_TOKENS,
     AMBIGUOUS,
@@ -43,8 +43,8 @@ from .resolution_outcomes import (
     normalise_name,
 )
 
-# Pure-data venue/name tables live in config/issuer_resolution_venues.json.
-_ISSUER_VENUE_DATA = config_json("issuer_resolution_venues.json")
+# Pure-data venue/name tables live in data/redflags/issuer_resolution_venues.json.
+_ISSUER_VENUE_DATA = data_json("redflags/issuer_resolution_venues.json")
 
 # European local-listing suffixes to probe when only a bare broker code is available. The exchange
 # is a trading venue only — it does not imply the company's domicile or that a US ADR exists.

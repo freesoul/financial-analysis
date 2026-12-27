@@ -25,7 +25,7 @@ import itertools
 import re
 from copy import deepcopy
 
-from ..resources import config_json
+from ..resources import data_json
 
 __all__ = [
     "calendar_for_period",
@@ -40,7 +40,7 @@ __all__ = [
 
 _CURRENCY_SYMBOL_MAP = {"$": "USD", "€": "EUR", "£": "GBP", "¥": "JPY"}
 _ISO_CURRENCIES = ("USD", "EUR", "GBP", "CAD", "AUD", "JPY", "CHF", "NZD", "HKD", "SGD", "INR", "CNY", "SEK", "NOK", "DKK")
-_FISCAL_CALENDAR_RULES = config_json("fiscal_calendar_rules.json")
+_FISCAL_CALENDAR_RULES = data_json("analysis/fiscal_calendar_rules.json")
 _SCALE_TO_MILLIONS = _FISCAL_CALENDAR_RULES["scale_to_millions"]
 _GENERIC_WEEK_RE = re.compile(r"\b52\s*/\s*53\s*[- ]\s*weeks?\b", re.IGNORECASE)
 _WEEK_COUNT_RE = re.compile(r"\b(52|53)\s*[- ]\s*weeks?\b", re.IGNORECASE)

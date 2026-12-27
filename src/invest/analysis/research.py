@@ -11,11 +11,11 @@ from ..company.analysis import (
     _run_ai_roles,
 )
 from ..conditions.sectors import SECTOR_PROXIES
-from ..resources import config_json
+from ..resources import data_json
 from .classification import classify_business, is_boilerplate_or_cover
 from .evidence import EVIDENCE_KIND_PRIORITY
 
-_RESEARCH_RULES = config_json("research_rules.json")
+_RESEARCH_RULES = data_json("analysis/research_rules.json")
 RISK_KEYWORDS = tuple(_RESEARCH_RULES["risk_keywords"])
 
 

@@ -25,11 +25,11 @@ from typing import Any
 
 from ..analysis.inline_xbrl import extract_inline_xbrl_facts
 from ..coercion import parse_date
-from ..resources import config_json
+from ..resources import data_json
 
 # Canonical metric <- IFRS/ESEF concept local-name candidates. Pure data lives in
-# config/ifrs_concept_map.json; candidate order is preference order.
-_INLINE_TABLE_DATA = config_json("ifrs_concept_map.json")
+# data/statements/ifrs_concept_map.json; candidate order is preference order.
+_INLINE_TABLE_DATA = data_json("statements/ifrs_concept_map.json")
 _IFRS_CONCEPT_TO_METRIC: dict[str, tuple[str, ...]] = {
     metric: tuple(concepts) for metric, concepts in _INLINE_TABLE_DATA["ifrs_concept_to_metric"].items()
 }
@@ -582,7 +582,7 @@ def detect_business_model(
 
 # Capability requirement groups: each tuple is a group of acceptable alternative concepts.
 # _BUSINESS_MODEL_REQUIREMENTS is loaded at the top of this module from
-# config/ifrs_concept_map.json (see _INLINE_TABLE_DATA).
+# data/statements/ifrs_concept_map.json (see _INLINE_TABLE_DATA).
 
 
 def _group_missing(actuals: dict, groups: tuple[tuple[str, ...], ...]) -> tuple[list[str], list[str]]:

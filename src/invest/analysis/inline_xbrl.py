@@ -28,7 +28,7 @@ from datetime import UTC, date, datetime
 from itertools import combinations
 from typing import NamedTuple
 
-from ..resources import config_json
+from ..resources import data_json
 
 __all__ = [
     "REVENUE_CONCEPT_HINTS",
@@ -446,7 +446,7 @@ def extract_inline_xbrl_facts(
 # Classification (generic, concept-name semantics only)
 # ---------------------------------------------------------------------------
 
-_INLINE_XBRL_RULES = config_json("inline_xbrl_rules.json")
+_INLINE_XBRL_RULES = data_json("analysis/inline_xbrl_rules.json")
 _FLOW_KEYS = set(_INLINE_XBRL_RULES["flow_keys"])
 _INSTANT_KEYS = set(_INLINE_XBRL_RULES["instant_keys"])
 INLINE_XBRL_ACCOUNTING_KEYS = tuple(_INLINE_XBRL_RULES["accounting_keys"])

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import math
 
-from ..resources import config_json
+from ..resources import data_json
 
-_ELIGIBILITY_CLAIM_RULES = config_json("financial_claim_rules.json")
+_ELIGIBILITY_CLAIM_RULES = data_json("analysis/financial_claim_rules.json")
 _OPTIONAL_CLAIM_ITEMS = frozenset(_ELIGIBILITY_CLAIM_RULES["optional_claim_items"])
 _ASSET_CLAIM_ITEMS = frozenset(_ELIGIBILITY_CLAIM_RULES["asset_claim_items"])
 _REQUIRED_CLAIM_ITEMS = frozenset(_ELIGIBILITY_CLAIM_RULES["required_claim_items"])

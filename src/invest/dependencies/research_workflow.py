@@ -22,7 +22,7 @@ from ..dependencies.factors import EconomicFactorRegistry, FactorKey
 from ..dependencies.model import CompanyBusinessMap
 from ..dependencies.research import ResearchConfig, ResearchExecutor, load_research_catalog
 from ..errors import ValidationError
-from ..resources import config_json
+from ..resources import data_json
 
 DEFAULT_M5_1_AS_OF = datetime(2026, 12, 22, 12, 0, 0, tzinfo=UTC)
 
@@ -42,8 +42,8 @@ MODEL_IDENTIFIERS = {
     "estimation_planner_prompt": "quantitative-estimator-v1",
 }
 
-# Pure-data tables live in config/dependency_workflow_tables.json.
-_WORKFLOW_TABLES_DATA = config_json("dependency_workflow_tables.json")
+# Pure-data tables live in data/dependencies/dependency_workflow_tables.json.
+_WORKFLOW_TABLES_DATA = data_json("dependencies/dependency_workflow_tables.json")
 REAL_FACTOR_KEYS = _WORKFLOW_TABLES_DATA["REAL_FACTOR_KEYS"]
 NODE_DEFS = _WORKFLOW_TABLES_DATA["NODE_DEFS"]
 COMPANY_DEFS = _WORKFLOW_TABLES_DATA["COMPANY_DEFS"]

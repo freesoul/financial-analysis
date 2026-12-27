@@ -15,9 +15,9 @@ from ..dependencies.agent import plan_research
 from ..dependencies.research import ResearchConfig, ResearchExecutor
 from ..errors import ProviderError
 from ..formatting import format_ratio_percent
-from ..resources import config_json
+from ..resources import data_json
 
-_FACTOR_REFERENCE = config_json("economic_factor_reference.json")
+_FACTOR_REFERENCE = data_json("analysis/economic_factor_reference.json")
 FRED_SERIES_ALLOWED = _FACTOR_REFERENCE["fred_series_allowed"]
 EVIDENCE_KIND_PRIORITY = _FACTOR_REFERENCE["evidence_kind_priority"]
 ROUTE_CATALOG = _FACTOR_REFERENCE["route_catalog"]

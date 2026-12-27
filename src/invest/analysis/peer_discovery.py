@@ -15,12 +15,12 @@ import json
 import math
 import re
 
-from ..resources import config_json
+from ..resources import data_json
 from .economic_profile import build_economic_profile
 from .peers import _overlap_ratio, _revenue_model_signals, _tokens
 
-# Pure-data peer-discovery tables live in config/peer_product_categories.json.
-_PEER_PRODUCT_DATA = config_json("peer_product_categories.json")
+# Pure-data peer-discovery tables live in data/analysis/peer_product_categories.json.
+_PEER_PRODUCT_DATA = data_json("analysis/peer_product_categories.json")
 
 BASKET_NAMES = dict(_PEER_PRODUCT_DATA["basket_names"])
 LEGACY_BASKET_ALIASES = dict(_PEER_PRODUCT_DATA["legacy_basket_aliases"])

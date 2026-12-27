@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from ..resources import config_json
+from ..resources import data_json
 
-METRIC_DEFINITIONS = config_json("valuation_metric_definitions.json")
+METRIC_DEFINITIONS = data_json("valuation/valuation_metric_definitions.json")
 
 
 def classify_metric(line: str) -> str:

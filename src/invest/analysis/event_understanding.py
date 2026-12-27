@@ -19,10 +19,10 @@ import re
 from datetime import date, datetime
 
 from ..coercion import parse_date as _coercion_parse_date
-from ..resources import config_json
+from ..resources import data_json
 from .support import as_of_date as _shared_as_of_date
 
-_EVENT_KIND_DATA = config_json("event_kind_rules.json")
+_EVENT_KIND_DATA = data_json("analysis/event_kind_rules.json")
 
 EVENT_KINDS = tuple(_EVENT_KIND_DATA["event_kinds"])
 EVENT_KIND_LABELS = dict(_EVENT_KIND_DATA["event_kind_labels"])

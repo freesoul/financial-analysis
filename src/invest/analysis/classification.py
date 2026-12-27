@@ -24,11 +24,11 @@ from ..coercion import to_float as _as_float
 from ..company.ai import CitationError, validate_citations
 from ..company.analysis import _automotive_affirmative_signal_count, _classify_business_model, _tag_text
 from ..errors import AuthenticationError, ProviderError
-from ..resources import config_json
+from ..resources import data_json
 
-# Pure-data classification taxonomy tables live in config/business_classification_taxonomy.json;
+# Pure-data classification taxonomy tables live in data/analysis/business_classification_taxonomy.json;
 # phrase patterns are recompiled below with _phrase_pattern once it is defined.
-_BUSINESS_TAXONOMY = config_json("business_classification_taxonomy.json")
+_BUSINESS_TAXONOMY = data_json("analysis/business_classification_taxonomy.json")
 
 # Sections/headers that describe what the company *does* (as opposed to what could hurt it).
 _BUSINESS_HEADER = re.compile(

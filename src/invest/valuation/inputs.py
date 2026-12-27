@@ -6,12 +6,12 @@ import copy
 
 from ..data.market_reference import assert_no_country_double_count
 from ..errors import ValidationError
-from ..resources import config_json
+from ..resources import data_json
 from .common import finite_float as _finite
 from .cost_of_capital import WaccInputs, bottom_up_beta, calculate_wacc, cost_of_equity
 from .jurisdiction import resolve_cost_of_debt, resolve_tax_rate
 
-MONETARY_KEYS = set(config_json("valuation_monetary_keys.json"))
+MONETARY_KEYS = set(data_json("valuation/valuation_monetary_keys.json"))
 FINANCIAL_ARCHETYPE_TOKENS = ("bank", "insurer", "insurance", "financial")
 UNRESOLVED_CLAIM_STATUSES = {
     "missing_unresolved",

@@ -5,10 +5,10 @@ therefore use a European home-market benchmark. Symbols are Yahoo chart symbols;
 EODHD index symbols are provider-specific and should be verified against its feed.
 """
 
-from ..resources import config_json
+from ..resources import data_json
 
-# Pure-data venue/benchmark maps live in config/benchmark_venues.json.
-_BENCHMARK_VENUE_DATA = config_json("benchmark_venues.json")
+# Pure-data venue/benchmark maps live in data/analysis/benchmark_venues.json.
+_BENCHMARK_VENUE_DATA = data_json("analysis/benchmark_venues.json")
 
 VENUES = {venue: tuple(values) for venue, values in _BENCHMARK_VENUE_DATA["venues"].items()}
 

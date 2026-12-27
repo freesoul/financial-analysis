@@ -17,13 +17,13 @@ from pathlib import Path
 
 from ..artifacts import sha256_text
 from ..coercion import canonical_url as _canonical_url
-from ..resources import config_json
+from ..resources import data_json
 from .event_sources import assess_claim, get_source, sourced_locator
 from .event_understanding import NON_EVENT_KINDS, assess_substantive_evidence, classify_event_kind, strip_document_boilerplate
 from .support import containment, jaccard
 
-# Pure rule tables live in config/event_registry_rules.json; ordering is preserved exactly.
-_EVENT_REGISTRY_RULES_DATA = config_json("event_registry_rules.json")
+# Pure rule tables live in data/analysis/event_registry_rules.json; ordering is preserved exactly.
+_EVENT_REGISTRY_RULES_DATA = data_json("analysis/event_registry_rules.json")
 LIFECYCLE_STATUSES = tuple(_EVENT_REGISTRY_RULES_DATA["lifecycle_statuses"])
 EVENT_CATEGORIES = tuple(_EVENT_REGISTRY_RULES_DATA["event_categories"])
 

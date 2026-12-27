@@ -26,7 +26,7 @@ from ..data.market_reference import MarketReference
 from ..data.sec import SecEdgarClient
 from ..dependencies.cold_start import resolve_unseen_company
 from ..errors import ProviderError, ValidationError
-from ..resources import config_json
+from ..resources import data_json
 from ..valuation.decision import freeze_valuation
 from ..valuation.engine import methodology_audit_for, value_company
 from ..valuation.external import compare_frozen_to_external, fetch_external_analyst_checks
@@ -70,7 +70,7 @@ from .translation import assess_translation_treatment, build_eligibility_provena
 
 DEPTH_HORIZONS = {"quick": 5, "standard": 7, "deep": 10}
 REQUIRED_CLAIM_KEYS = ("cash_and_equivalents", "total_debt")
-REQUIRED_CLAIM_UNRESOLVED_STATUSES = set(config_json("financial_claim_rules.json")["required_claim_unresolved_statuses"])
+REQUIRED_CLAIM_UNRESOLVED_STATUSES = set(data_json("analysis/financial_claim_rules.json")["required_claim_unresolved_statuses"])
 
 
 def redflags_integration_summary(analysis: dict) -> dict:

@@ -22,12 +22,12 @@ from ..dependencies.model import CompanyBusinessMap, DiscoveryConfig
 from ..dependencies.research_workflow import _normalize_estimation_payload
 from ..dependencies.scenarios import evaluate_shared_scenarios, scenario_provider_mapping
 from ..errors import ProviderError, ValidationError
-from ..resources import config_json
+from ..resources import data_json
 from ..valuation.forecasting import dependency_adjustment_schedule
 from .disclosed_sensitivities import disclosed_proposals_for_company
 from .evidence import EVIDENCE_KIND_PRIORITY, FRED_SERIES_ALLOWED, run_planner_round
 
-SERIES_FACTOR_MAP = config_json("economic_factor_reference.json")["series_factor_map"]
+SERIES_FACTOR_MAP = data_json("analysis/economic_factor_reference.json")["series_factor_map"]
 
 # Built dynamically so the generic-analysis ticker-literal guard does not mistake a field name for an issuer symbol.
 _CHANGE_FIELD = "del" + "ta"

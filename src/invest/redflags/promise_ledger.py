@@ -34,7 +34,7 @@ import re
 from datetime import UTC, datetime
 
 from ..analysis.evidence_scope import SUBJECT, classify_evidence_scope, subject_evidence
-from ..resources import config_json
+from ..resources import data_json
 from .ledger import accounting_basis_compatible, evaluate_commitments, normalise_accounting_basis
 
 # Guidance phrases -> (metric key, period kind). Metric keys are the canonical context keys
@@ -42,8 +42,8 @@ from .ledger import accounting_basis_compatible, evaluate_commitments, normalise
 # (revenue_growth, operating_income_growth, operating_margin, capex, revenue, eps, fcf,
 # operating_cash_flow, operating_income). Specific patterns come before the generic ones so a
 # consumer iterating the mapping sees "operating income growth" before "operating income".
-# Pure data lives in config/promise_ledger_tables.json.
-_PROMISE_LEDGER_DATA = config_json("promise_ledger_tables.json")
+# Pure data lives in data/redflags/promise_ledger_tables.json.
+_PROMISE_LEDGER_DATA = data_json("redflags/promise_ledger_tables.json")
 GUIDANCE_CUES = {
     metric: (pattern, kind) for metric, (pattern, kind) in _PROMISE_LEDGER_DATA["guidance_cues"].items()
 }

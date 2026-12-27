@@ -9,11 +9,11 @@ from ..data.http import CachedHttpClient, sanitize_url
 from ..data.providers import FmpClient
 from ..data.sec import SecCompanySnapshot, SecEdgarClient
 from ..errors import EvidenceError, ProviderError
-from ..resources import config_json
+from ..resources import data_json
 
 # Metric -> (taxonomy, tag) candidates in preference order, plus the instant
-# (balance-sheet) metrics. Pure data lives in config/valuation_metric_tags.json.
-_METRIC_TAG_DATA = config_json("valuation_metric_tags.json")
+# (balance-sheet) metrics. Pure data lives in data/valuation/valuation_metric_tags.json.
+_METRIC_TAG_DATA = data_json("valuation/valuation_metric_tags.json")
 METRIC_TAGS = {
     metric: [(taxonomy, tag) for taxonomy, tag in candidates]
     for metric, candidates in _METRIC_TAG_DATA["metric_tags"].items()

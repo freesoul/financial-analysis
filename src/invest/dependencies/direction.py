@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from ..resources import config_json
+from ..resources import data_json
 
 POSITIVE_TOKENS = {"1", "+1", "positive", "positive_effect", "increase", "increases", "higher", "+"}
 NEGATIVE_TOKENS = {"-1", "negative", "negative_effect", "decrease", "decreases", "lower", "-"}
@@ -69,7 +69,7 @@ _EXPENSE_RULES = (
     (("raw_decided",), (), "raw", "raw", "reported_direction_used_for_non_cost_expense_exposure", "unspecified"),
     ((), (), 0, "raw_or_ambiguous", "expense_direction_not_economically_determined", "unspecified"),
 )
-_OPERATING_PROFIT_RULES_DATA = config_json("dependency_direction_rules.json")
+_OPERATING_PROFIT_RULES_DATA = data_json("dependencies/dependency_direction_rules.json")
 _OPERATING_PROFIT_RULES = tuple(
     (
         tuple(required),

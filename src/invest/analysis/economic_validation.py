@@ -9,11 +9,11 @@ import re
 from ..coercion import median, to_float
 from ..company.ai import OpenAIClient
 from ..errors import ProviderError, ValidationError
-from ..resources import config_json
+from ..resources import data_json
 from ..valuation.forecasting import OPERATING_FORECAST_METRICS, build_fcff_forecast
 from .support import containment
 
-_ECONOMIC_VALIDATION_RULES = config_json("economic_validation_rules.json")
+_ECONOMIC_VALIDATION_RULES = data_json("analysis/economic_validation_rules.json")
 ADVERSARIAL_SYSTEM_PROMPT = _ECONOMIC_VALIDATION_RULES["adversarial_system_prompt"]
 
 
@@ -385,7 +385,7 @@ _MISSING_ONLY_RE = re.compile(
 )
 _EDITORIAL_METRICS = frozenset({"disclosure_style", "management_tone", "presentation_style", "disclosure", "tone"})
 _GENERIC_METRIC_PREFIXES = ("general_", "generic_")
-_SPECIFIC_METRIC_TOKENS_DATA = config_json("economic_validation_tokens.json")
+_SPECIFIC_METRIC_TOKENS_DATA = data_json("analysis/economic_validation_tokens.json")
 _SPECIFIC_METRIC_TOKENS = tuple(_SPECIFIC_METRIC_TOKENS_DATA["specific_metric_tokens"])
 _VAGUE_METRIC_TOKENS = frozenset(_ECONOMIC_VALIDATION_RULES["vague_metric_tokens"])
 _BASELINE_METRIC_ALIASES = frozenset({"base", "starting", "baseline", "history", "historical", "forecast", "revenue", "actuals", "actual"})

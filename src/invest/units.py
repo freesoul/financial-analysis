@@ -3,9 +3,9 @@
 from dataclasses import dataclass
 
 from .errors import UnitMismatchError
-from .resources import config_json
+from .resources import data_json
 
-_UNIT_SCALE = {unit: tuple(scale) for unit, scale in config_json("unit_scale.json").items()}
+_UNIT_SCALE = {unit: tuple(scale) for unit, scale in data_json("shared/unit_scale.json").items()}
 
 
 def _normalize_unit(unit: str) -> tuple[str, float]:

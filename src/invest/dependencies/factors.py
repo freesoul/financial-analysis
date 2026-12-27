@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 
 from ..artifacts import iso_utc
 from ..errors import ValidationError
-from ..resources import config_json
+from ..resources import data_json
 
 _SUBJECT_ALIASES = {
     "brent": "brent crude",
@@ -58,8 +58,8 @@ _BASIS_ALIAS_EXCLUDED_TOKENS = {
 }
 
 # Pure data: Milestone 3 condition factor definitions live in
-# config/dependency_factor_definitions.json.
-_CONDITION_DEFINITIONS_DATA = config_json("dependency_factor_definitions.json")
+# data/dependencies/dependency_factor_definitions.json.
+_CONDITION_DEFINITIONS_DATA = data_json("dependencies/dependency_factor_definitions.json")
 
 
 def _basis_alias_eligible(subject: str, metric: str, unit: str, basis: str) -> bool:

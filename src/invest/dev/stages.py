@@ -21,13 +21,13 @@ from typing import Any
 
 from ..artifacts import sha256_text
 from ..coercion import strict_float
-from ..resources import config_json
+from ..resources import data_json
 
 ROOT = Path(__file__).resolve().parents[3]
 SCHEMA = "m7_5_1_component_stage_v1"
 DEFAULT_PORTFOLIO_REPORT = ROOT / ".cache" / "rebuild" / "portfolio" / "portfolio-analyze.json"
 
-STAGE_ALIASES = config_json("dev_stage_aliases.json")
+STAGE_ALIASES = data_json("dev/dev_stage_aliases.json")
 
 # ---------------------------------------------------------------------------
 # Generic helpers

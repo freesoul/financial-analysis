@@ -28,12 +28,12 @@ from ..config import env, sec_user_agent
 from ..data.fred import FredClient
 from ..data.http import OfflineViolation
 from ..data.sec import SecCompanySnapshot, SecEdgarClient, padded_cik, submissions_url
-from ..resources import config_json
+from ..resources import data_json
 from .event_understanding import compose_substantive_excerpt
 
 # Claim classes -------------------------------------------------------------------------------
 
-_EVENT_SOURCE_RULES = config_json("event_source_rules.json")
+_EVENT_SOURCE_RULES = data_json("analysis/event_source_rules.json")
 CLAIM_CLASSES = tuple(_EVENT_SOURCE_RULES["claim_classes"])
 EVIDENCE_STATUS_LADDER = tuple(_EVENT_SOURCE_RULES["evidence_status_ladder"])
 ENTITLEMENT_STATUSES = tuple(_EVENT_SOURCE_RULES["entitlement_statuses"])
@@ -44,7 +44,7 @@ _RIGHTS_BY_CLASS = _EVENT_SOURCE_RULES["rights_by_class"]
 # Each entry documents the route, authority, rights and practical limitations. Candidate routes
 # that are not yet operationally automated are marked so honestly.
 
-SOURCE_CATALOG: dict[str, dict] = config_json("event_sources.json")
+SOURCE_CATALOG: dict[str, dict] = data_json("analysis/event_sources.json")
 
 
 _FAMILY_PRIORITY = _EVENT_SOURCE_RULES["family_priority"]

@@ -14,10 +14,10 @@ import json
 import re
 from typing import Any
 
-from ..resources import config_json
+from ..resources import data_json
 from .event_understanding import EVENT_KIND_LABELS, EVENT_KINDS
 
-_EVENT_AI_RULES = config_json("event_ai_research_rules.json")
+_EVENT_AI_RULES = data_json("analysis/event_ai_research_rules.json")
 PROMPT_VERSION = _EVENT_AI_RULES["prompt_version"]
 ALLOWED_QUERY_SOURCES = tuple(_EVENT_AI_RULES["allowed_query_sources"])
 PRIVATE_DATA_RE = re.compile(r"\b(?:portfolio|holdings?|brokerage|broker|account\s+(?:number|balance)|my\s+(?:shares|positions?|account)|positions?|cost\s+basis|nav)\b", re.IGNORECASE)

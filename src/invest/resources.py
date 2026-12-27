@@ -1,4 +1,4 @@
-"""Load JSON data tables stored outside Python code (``config/`` and repo fixtures).
+"""Load JSON data tables stored outside Python code (``data/`` and repo fixtures).
 
 Pure-data lookup tables live in JSON files so the Python modules keep only
 logic; every such table is read through the helpers below, anchored at the
@@ -19,9 +19,9 @@ def repo_path(*parts: str | Path) -> Path:
     return _REPO_ROOT.joinpath(*parts)
 
 
-def config_json(name: str) -> Any:
-    """Load and return the JSON document stored at ``config/<name>``."""
-    return json.loads(repo_path("config", name).read_text(encoding="utf-8"))
+def data_json(name: str) -> Any:
+    """Load and return the JSON document stored at ``data/<name>``."""
+    return json.loads(repo_path("data", name).read_text(encoding="utf-8"))
 
 
 def repo_json(*parts: str | Path) -> Any:

@@ -12,10 +12,10 @@ import copy
 import json
 import re
 
-from ..resources import config_json
+from ..resources import data_json
 
-# Pure-data keyword/template tables live in config/economic_profile_keywords.json.
-_ECONOMIC_PROFILE_DATA = config_json("economic_profile_keywords.json")
+# Pure-data keyword/template tables live in data/analysis/economic_profile_keywords.json.
+_ECONOMIC_PROFILE_DATA = data_json("analysis/economic_profile_keywords.json")
 
 # Industry templates are generic analytical guidance, not ticker mappings.
 ARCHETYPE_TEMPLATES = _ECONOMIC_PROFILE_DATA["archetype_templates"]

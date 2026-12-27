@@ -29,10 +29,10 @@ import re
 from typing import Any
 
 from ..artifacts import sha256_text
-from ..resources import config_json
+from ..resources import data_json
 
-# Pure-data role/generic keyword tables live in config/role_keywords.json.
-_ROLE_KEYWORDS_DATA = config_json("role_keywords.json")
+# Pure-data role/generic keyword tables live in data/company/role_keywords.json.
+_ROLE_KEYWORDS_DATA = data_json("company/role_keywords.json")
 
 DEFAULT_SHARED_BUDGET_CHARS = 22_000
 DEFAULT_TAIL_BUDGET_CHARS = 2_800
