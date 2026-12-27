@@ -229,7 +229,7 @@ def add_briefing_parser(subparsers) -> None:
     briefing.add_argument("--market-data", default=None, help="Recorded market data/FX JSON (default .cache/reports/market_data.json if present)")
     briefing.add_argument("--conditions-file", default=None, help="Cached conditions JSON (default newest .cache/reports/portfolio/*/conditions.json)")
     briefing.add_argument("--events-file", default=None, help="Event registry JSON (default .cache/invest/events/events.json)")
-    briefing.add_argument("--thesis-file", default=None, help="Thesis store JSON (default .cache/redflags/thesis.json if present)")
+    briefing.add_argument("--thesis-file", default=".cache/redflags/thesis.json", help="Thesis store JSON (default .cache/redflags/thesis.json if present)")
     briefing.add_argument("--analyses-dir", default=".cache/reports/research", help="Cached company research directory")
     briefing.add_argument("--cache-dir", default=".cache/invest/analyze", help="Company analysis cache root")
     briefing.add_argument("--restricted-assets", default=None, help="Restricted/frozen asset declarations JSON")
