@@ -20,75 +20,15 @@ from ..coercion import canonical_url as _canonical_url
 from ..resources import config_json
 from .event_sources import assess_claim, get_source, sourced_locator
 from .event_understanding import NON_EVENT_KINDS, assess_substantive_evidence, classify_event_kind, strip_document_boilerplate
+from .support import containment, jaccard
 
-LIFECYCLE_STATUSES = (
-    "rumored",
-    "proposed",
-    "announced",
-    "formally_adopted",
-    "enacted",
-    "effective",
-    "partially_implemented",
-    "delayed",
-    "challenged",
-    "suspended",
-    "amended",
-    "extended",
-    "expired",
-    "reversed",
-    "resolved",
-    "superseded",
-)
-
-EVENT_CATEGORIES = (
-    "interest_rate_decision",
-    "monetary_policy",
-    "fiscal_policy",
-    "inflation_employment_surprise",
-    "recession_financial_stress",
-    "trade_restriction",
-    "tariff",
-    "export_control",
-    "sanctions",
-    "supply_disruption",
-    "armed_conflict_geopolitical_escalation",
-    "trade_route_disruption",
-    "commodity_supply_or_demand_change",
-    "industrial_subsidy",
-    "government_procurement",
-    "infrastructure_investment",
-    "regulatory_change",
-    "competition_ruling",
-    "litigation",
-    "product_launch",
-    "technological_breakthrough",
-    "competitive_disruption",
-    "major_contract",
-    "contract_loss",
-    "mergers_acquisitions",
-    "divestiture",
-    "exceptional_payment",
-    "reported_financial_result",
-    "earnings_revision",
-    "guidance_change",
-    "management_change",
-    "accounting_control_disclosure",
-    "debt_refinancing",
-    "credit_rating_change",
-    "customer_supplier_development",
-    "document_publication",
-    "economic_observation",
-    "commodity_price_movement",
-    "market_commentary",
-    "speculation",
-    "unverified_claim",
-    "unclassified",
-)
+# Pure rule tables live in config/event_registry_rules.json; ordering is preserved exactly.
+_EVENT_REGISTRY_RULES_DATA = config_json("event_registry_rules.json")
+LIFECYCLE_STATUSES = tuple(_EVENT_REGISTRY_RULES_DATA["lifecycle_statuses"])
+EVENT_CATEGORIES = tuple(_EVENT_REGISTRY_RULES_DATA["event_categories"])
 
 # Open taxonomy: category rules are keyword heuristics used only when the claim does not already
 # carry an explicit, trustworthy category. Unfamiliar events remain representable as unclassified.
-# Pure rule tables live in config/event_registry_rules.json; ordering is preserved exactly.
-_EVENT_REGISTRY_RULES_DATA = config_json("event_registry_rules.json")
 CATEGORY_RULES: tuple[tuple[str, tuple[str, ...]], ...] = tuple(
     (category, tuple(keywords)) for category, keywords in _EVENT_REGISTRY_RULES_DATA["category_rules"]
 )
@@ -105,79 +45,11 @@ _AMENDMENT_RE = re.compile(r"\b(amends?|amendment|revises?|modif\w*|updates? the
 _REVERSAL_RE = re.compile(r"\b(reverses?|repeals?|rescinds?|withdraws?|overturns?)\b", re.IGNORECASE)
 _QUOTE_RE = re.compile(r"[\"“”]([^\"“”]{20,240})[\"“”]")
 _TOKEN_RE = re.compile(r"[a-z0-9][a-z0-9\-\.]+")
-_STOPWORDS = {
-    "the",
-    "and",
-    "for",
-    "with",
-    "from",
-    "that",
-    "this",
-    "will",
-    "have",
-    "has",
-    "are",
-    "was",
-    "were",
-    "into",
-    "over",
-    "after",
-    "before",
-    "about",
-    "against",
-    "among",
-    "announces",
-    "announced",
-    "said",
-    "says",
-    "new",
-    "its",
-    "their",
-    "company",
-    "companies",
-    "could",
-    "would",
-    "should",
-    "more",
-    "than",
-    "been",
-    "being",
-    "also",
-    "not",
-    "but",
-}
+_STOPWORDS = set(_EVENT_REGISTRY_RULES_DATA["stopwords"])
 
-FRESHNESS_POLICIES: dict[str, dict] = {
-    "breaking_high_materiality_news": {"refresh_minutes": 30, "min_minutes": 15, "max_minutes": 60},
-    "ordinary_company_news": {"refresh_hours": 12, "min_hours": 6, "max_hours": 24},
-    "official_corporate_disclosures": {"event_driven": True, "refresh_hours": 12, "min_hours": 6, "max_hours": 24},
-    "regulatory_developments": {"refresh_hours": 24, "min_hours": 12, "max_hours": 48},
-    "persistent_geopolitical_conditions": {"refresh_hours": 72, "min_hours": 24, "max_hours": 168},
-    "historical_event_evidence": {"immutable": True},
-    "failed_transient_request": {"negative_cache_minutes": 15},
-    "missing_entitlement": {"config_aware_hours": 24},
-}
-
-_RESOURCE_CONFIG = {
-    "breaking_high_materiality_news": "ordinary_company_news",
-    "official_corporate_disclosures": "official_corporate_disclosures",
-    "regulatory_developments": "regulatory_developments",
-    "persistent_geopolitical_conditions": "persistent_geopolitical_conditions",
-}
-
-_ECONOMIC_FIELDS = (
-    "lifecycle_status",
-    "effective_date",
-    "expiration_date",
-    "covered_products",
-    "products",
-    "parameters",
-    "jurisdictions",
-    "jurisdiction",
-    "economic_mechanism",
-    "event_category",
-    "event_kind",
-)
+FRESHNESS_POLICIES: dict[str, dict] = _EVENT_REGISTRY_RULES_DATA["freshness_policies"]
+_RESOURCE_CONFIG = _EVENT_REGISTRY_RULES_DATA["resource_config"]
+_ECONOMIC_FIELDS = tuple(_EVENT_REGISTRY_RULES_DATA["economic_fields"])
 
 
 def _sha(value: object) -> str:
@@ -212,18 +84,6 @@ def _iso(value: datetime | None) -> str | None:
 
 def _tokens(text: str) -> set[str]:
     return {token for token in _TOKEN_RE.findall((text or "").lower()) if token not in _STOPWORDS and len(token) > 1}
-
-
-def _jaccard(left: set[str], right: set[str]) -> float:
-    if not left or not right:
-        return 0.0
-    return len(left & right) / len(left | right)
-
-
-def _containment(left: set[str], right: set[str]) -> float:
-    if not left or not right:
-        return 0.0
-    return len(left & right) / min(len(left), len(right))
 
 
 def _quote_signature(text: str) -> list[str]:
@@ -572,8 +432,8 @@ def _reporting_relationship(incoming: dict, existing: dict) -> dict:
             }
     combined = f"{incoming.get('title') or ''} {incoming.get('summary') or ''} {incoming.get('text_excerpt') or ''}"
     existing_combined = " ".join(f"{claim.get('title') or ''} {claim.get('summary') or ''}" for claim in existing_claims)
-    title_jaccard = _jaccard(_tokens(incoming.get("title") or ""), _tokens(" ".join(str(claim.get("title") or "") for claim in existing_claims)))
-    containment = _containment(_tokens(incoming.get("title") or ""), _tokens(" ".join(str(claim.get("title") or "") for claim in existing_claims)))
+    title_jaccard = jaccard(_tokens(incoming.get("title") or ""), _tokens(" ".join(str(claim.get("title") or "") for claim in existing_claims)))
+    base_containment = containment(_tokens(incoming.get("title") or ""), _tokens(" ".join(str(claim.get("title") or "") for claim in existing_claims)))
     if _CORRECTION_RE.search(combined):
         return {
             "relationship": "correction",
@@ -609,14 +469,14 @@ def _reporting_relationship(incoming: dict, existing: dict) -> dict:
             "detail": "changed lifecycle stage or economic parameters",
             "changed_fields": sorted(new_parameters) + (["lifecycle_status"] if new_lifecycle else []),
         }
-    if distinct_origin and (title_jaccard >= 0.35 or containment >= 0.6 or _containment(_tokens(combined), _tokens(existing_combined)) >= 0.6):
+    if distinct_origin and (title_jaccard >= 0.35 or base_containment >= 0.6 or containment(_tokens(combined), _tokens(existing_combined)) >= 0.6):
         return {
             "relationship": "independent_corroboration",
             "matched_claim_id": existing_claims[0].get("claim_id") if existing_claims else None,
             "independent_corroboration": True,
             "detail": "distinct accessible publisher with no syndication signature",
         }
-    if title_jaccard >= 0.5 or containment >= 0.75:
+    if title_jaccard >= 0.5 or base_containment >= 0.75:
         return {
             "relationship": "repeated_reporting_no_new_information" if not distinct_origin else "independent_corroboration",
             "matched_claim_id": existing_claims[0].get("claim_id") if existing_claims else None,
@@ -650,7 +510,7 @@ def _match_score(claim: dict, event: dict) -> dict:
     existing_tokens = set()
     for existing in existing_claims:
         existing_tokens |= _tokens(f"{existing.get('title') or ''} {existing.get('summary') or ''}")
-    token_containment = _containment(incoming_tokens, existing_tokens) if incoming_tokens and existing_tokens else 0.0
+    token_containment = containment(incoming_tokens, existing_tokens) if incoming_tokens and existing_tokens else 0.0
     document_id_match = bool(claim.get("document_id")) and any(claim.get("document_id") == existing.get("document_id") for existing in existing_claims)
     url_match = bool(claim.get("canonical_url")) and any(claim.get("canonical_url") == existing.get("canonical_url") for existing in existing_claims)
     dates = [_parse_dt(existing.get("published_at") or existing.get("available_at")) for existing in existing_claims]
@@ -663,7 +523,7 @@ def _match_score(claim: dict, event: dict) -> dict:
     strong_identifier = document_id_match or url_match
     incoming_text = f"{claim.get('title') or ''} {claim.get('summary') or ''}"
     explicit_follow_up = bool(_CORRECTION_RE.search(incoming_text) or _AMENDMENT_RE.search(incoming_text) or _REVERSAL_RE.search(incoming_text) or _FOLLOW_UP_RE.search(incoming_text))
-    title_containment = _containment(_tokens(claim.get("title") or ""), _tokens(" ".join(str(existing.get("title") or "") for existing in existing_claims)))
+    title_containment = containment(_tokens(claim.get("title") or ""), _tokens(" ".join(str(existing.get("title") or "") for existing in existing_claims)))
     subject_containment = max(token_containment, title_containment)
     # Distinct developments sharing only an entity, jurisdiction or broad keyword must never merge.
     # Non-identifier matches require strong subject-matter overlap (or explicit follow-up wording).

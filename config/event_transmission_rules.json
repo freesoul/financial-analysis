@@ -1,0 +1,12 @@
+{
+  "thesis_impact_map": {
+    "invalidates": "invalidates_material_assumption",
+    "weakens": "weakens_thesis",
+    "strengthens": "strengthens_thesis",
+    "new_risk": "introduces_new_risk",
+    "timeline": "changes_expected_timeline",
+    "resolves": "resolves_previous_concern",
+    "neutral": "no_material_relevance",
+    "research": "requires_additional_research"
+  }
+}

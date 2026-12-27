@@ -63,33 +63,15 @@ from pathlib import Path
 
 from ..coercion import parse_date as _parse_date
 from ..coercion import to_float as _num
+from ..resources import config_json
 
-STATES = (
-    "verified_non_payer",
-    "payer_with_forecast_evidence",
-    "payer_insufficient_forecast_evidence",
-    "missing_evidence",
-)
+_DISTRIBUTION_RULES = config_json("distribution_rules.json")
+STATES = tuple(_DISTRIBUTION_RULES["states"])
 
 # Tags (lower-cased, taxonomy stripped) carrying ordinary-dividend totals.
 # Order is priority order when several tags report the same annual period.
-_ORDINARY_TOTAL_PRIORITY = (
-    "paymentsofordinarydividends",
-    "paymentsofdividendscommonstock",
-    "dividendspaidtoownersofparent",
-    "paymentsofdividends",
-    "dividendscommonstockcash",
-    "dividendscommonstock",
-    "dividendspaid",
-    "dividendscash",
-    "dividends",
-)
-_BUYBACK_TAGS = (
-    "paymentsforrepurchaseofcommonstock",
-    "stockrepurchasedandretiredduringperiodvalue",
-    "stockrepurchasedduringperiodvalue",
-    "paymentsforrepurchaseofcapitalstock",
-)
+_ORDINARY_TOTAL_PRIORITY = tuple(_DISTRIBUTION_RULES["ordinary_total_priority"])
+_BUYBACK_TAGS = tuple(_DISTRIBUTION_RULES["buyback_tags"])
 _ISSUANCE_TAGS = (
     "proceedsfromissuanceofcommonstock",
     "proceedsfromissuanceofpreferredstock",
@@ -98,34 +80,18 @@ _ISSUANCE_TAGS = (
 # Annual cash-flow tags whose presence over recent periods proves the cached
 # companyfacts dataset is complete for a ``complete_dataset`` negative-evidence
 # determination (the cash-flow statement itself is present and annual).
-_COMPLETENESS_TAGS = (
-    "paymentsforrepurchaseofcommonstock",
-    "netcashprovidedbyusedinoperatingactivities",
-    "paymentstoacquirepropertyplantandequipment",
-    "proceedsfromissuanceofcommonstock",
-    "sharebasedcompensation",
-)
+_COMPLETENESS_TAGS = tuple(_DISTRIBUTION_RULES["completeness_tags"])
 # Full-year companyfacts durations are ~364-366 days; 9-month YTD rows are
 # ~273 days and must NOT be treated as annual periods.  340 separates the two.
 _ANNUAL_MIN_DAYS = 340
 
-_NO_DIVIDEND_PATTERNS = (
-    re.compile(r"\bnot\s+(currently\s+)?(pay|declare|intend|expect|plan)\b[^.]{0,60}\bdividends?\b", re.IGNORECASE),
-    re.compile(r"\bno\s+(current\s+)?(intention|plans?|policy)\s+to\s+(pay|declare)\b[^.]{0,40}\bdividends?\b", re.IGNORECASE),
-    re.compile(r"\bnever\s+(paid|declared)\b[^.]{0,60}\bdividends?\b", re.IGNORECASE),
-    re.compile(r"\bhas\s+never\s+declared\s+or\s+paid\b[^.]{0,50}\bdividends?\b", re.IGNORECASE),
-    re.compile(r"\bno\s+dividends?\s+(have been|were|was)\s+(paid|declared)\b", re.IGNORECASE),
-    re.compile(r"\bdividends?\s+(are|is)\s+not\s+(currently\s+)?(paid|declared)\b", re.IGNORECASE),
-    re.compile(r"\bdoes\s+not\s+pay\s+(a\s+)?dividends?\b", re.IGNORECASE),
+_NO_DIVIDEND_PATTERNS = tuple(
+    re.compile(row["pattern"], re.IGNORECASE) if row.get("ignore_case") else re.compile(row["pattern"])
+    for row in _DISTRIBUTION_RULES["no_dividend_patterns"]
 )
-_CONTINUE_PATTERNS = (
-    re.compile(r"\bdividends?\b[^.]{0,50}\b(to continue|will continue|continue to be paid|continues to be paid)\b", re.IGNORECASE),
-    re.compile(
-        r"\b(expect|expects|expected|intend|intends|plan|plans|aim|aims)\b[^.]{0,90}\bdividends?\b[^.]{0,60}\b(continue|future|quarterly|regular|grow|maintain)\b",
-        re.IGNORECASE,
-    ),
-    re.compile(r"\b(quarterly|annual|regular)\s+dividends?\b[^.]{0,70}\b(continue|continues|expected|will)\b", re.IGNORECASE),
-    re.compile(r"\bdividend\s+(policy|guidance)\b", re.IGNORECASE),
+_CONTINUE_PATTERNS = tuple(
+    re.compile(row["pattern"], re.IGNORECASE) if row.get("ignore_case") else re.compile(row["pattern"])
+    for row in _DISTRIBUTION_RULES["continue_patterns"]
 )
 _DIVIDEND_REFERENCE_PATTERN = re.compile(
     r"(dividends?\b[^.]{0,70}\b(pay|paid|payable|declared|per share|policy|distribution))|"
@@ -147,19 +113,8 @@ _SUSPENSION_PATTERNS = (
 )
 # Tags whose totals are ordinary-dividend-specific (exclude specials by
 # construction) versus broad totals that may embed special dividends.
-_ORDINARY_SPECIFIC_TAGS = {
-    "paymentsofordinarydividends",
-    "paymentsofdividendscommonstock",
-    "dividendspaidtoownersofparent",
-    "dividendscommonstockcash",
-    "dividendscommonstock",
-}
-_BROAD_TOTAL_TAGS = {
-    "paymentsofdividends",
-    "dividendspaid",
-    "dividendscash",
-    "dividends",
-}
+_ORDINARY_SPECIFIC_TAGS = set(_DISTRIBUTION_RULES["ordinary_specific_tags"])
+_BROAD_TOTAL_TAGS = set(_DISTRIBUTION_RULES["broad_total_tags"])
 # Currency window for "current" annual-cycle evidence (latest annual period and
 # latest filing relative to the as-of cutoff).  Interim continuity uses its own
 # tighter trailing window below.

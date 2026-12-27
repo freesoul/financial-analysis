@@ -10,21 +10,12 @@ import math
 
 from ..coercion import linear_percentile, mean, median
 from ..errors import ModelValidationError
+from ..resources import config_json
 from ..valuation.cost_of_capital import bottom_up_beta
 from .financial_reconciliation import UNRESOLVED_CLAIM_STATUSES
 
-PREFERRED_MULTIPLES = {
-    "software": ["ev_ebit", "ev_ebitda", "ev_revenue", "price_fcf"],
-    "streaming": ["ev_ebit", "ev_ebitda", "ev_revenue"],
-    "semiconductor_equipment": ["ev_ebit", "ev_ebitda", "ev_revenue", "price_fcf"],
-    "semiconductor_foundry": ["ev_ebit", "ev_ebitda", "ev_revenue", "price_fcf"],
-    "airline": ["ev_ebit", "ev_ebitda", "ev_revenue", "price_fcf"],
-    "integrated_energy": ["ev_ebitda", "ev_ebit", "price_fcf", "ev_revenue"],
-    "bank": ["pe"],
-    "reit": ["price_affo", "price_ffo", "price_fcf"],
-    "luxury": ["ev_ebit", "ev_ebitda", "price_fcf", "pe"],
-    "diversified": ["ev_ebit", "ev_ebitda", "price_fcf"],
-}
+_PEER_COMPARISON_RULES = config_json("peer_comparison_rules.json")
+PREFERRED_MULTIPLES = _PEER_COMPARISON_RULES["preferred_multiples"]
 MINIMUM_CREDIBLE_PEERS = 3
 
 
@@ -93,19 +84,8 @@ _METRIC_ALIASES = {"revenue_growth": "revenue_cagr", "ebit_margin": "operating_m
 # ``unwrap_row_value`` reads ``row["value"]`` from dict rows and passes scalar
 # rows through; plain sources take the stored value as-is.  A ``None`` key is
 # the numeric ``f"{metric}_m"`` scalar on the container itself (subject only).
-_PEER_METRIC_SOURCES = (
-    ("metrics", True),
-    ("flat_metrics", False),
-    ("metrics_detail", True),
-    ("operating_metrics", True),
-)
-_SUBJECT_METRIC_SOURCES = (
-    ("flat_metrics", False),
-    ("metrics", True),
-    ("reported_values", False),
-    (None, False),
-    ("operating_metrics", True),
-)
+_PEER_METRIC_SOURCES = tuple((key, unwrap) for key, unwrap in _PEER_COMPARISON_RULES["peer_metric_sources"])
+_SUBJECT_METRIC_SOURCES = tuple((key, unwrap) for key, unwrap in _PEER_COMPARISON_RULES["subject_metric_sources"])
 
 
 def _extract_metric_value(container: dict, metric: str, sources) -> float | None:
@@ -339,46 +319,10 @@ def _nearest_strength(context_value, independent_value, guidance_value):
     return "supports_third_scenario"
 
 
-FORECAST_CHALLENGE_CLASSIFICATIONS = (
-    "historical_peer_divergence",
-    "historical_peer_consistency",
-    "forward_peer_corroboration",
-    "forward_peer_challenge",
-    "structural_competitive_difference",
-    "potential_market_share_change",
-    "unresolved_disagreement",
-    "insufficient_comparable_evidence",
-    "incompatible_comparison",
-)
-
-_LEGACY_CHALLENGE_CLASSIFICATION = {
-    "historical_peer_consistency": "corroborated",
-    "forward_peer_corroboration": "corroborated",
-    "forward_peer_challenge": "challenged",
-    "historical_peer_divergence": "unresolved",
-    "structural_competitive_difference": "unresolved",
-    "potential_market_share_change": "unresolved",
-    "unresolved_disagreement": "unresolved",
-    "insufficient_comparable_evidence": "insufficient_evidence",
-    "incompatible_comparison": "incompatible",
-}
-
-_HARD_INCOMPATIBILITY_FLAGS = (
-    "period_compatible",
-    "horizon_compatible",
-    "annual_vs_ttm_compatible",
-    "currency_compatible",
-    "organic_vs_inorganic_compatible",
-)
-_INCOMPATIBILITY_REASONS = {
-    "incompatible_period",
-    "incompatible_horizon",
-    "annual_vs_ttm_mixed",
-    "incompatible_currency",
-    "organic_vs_inorganic_mixed",
-    "different_business_model_denominator",
-    "different_fiscal_calendar",
-}
+FORECAST_CHALLENGE_CLASSIFICATIONS = tuple(_PEER_COMPARISON_RULES["forecast_challenge_classifications"])
+_LEGACY_CHALLENGE_CLASSIFICATION = _PEER_COMPARISON_RULES["legacy_challenge_classification"]
+_HARD_INCOMPATIBILITY_FLAGS = tuple(_PEER_COMPARISON_RULES["hard_incompatibility_flags"])
+_INCOMPATIBILITY_REASONS = set(_PEER_COMPARISON_RULES["incompatibility_reasons"])
 _SUPPORT_OUTPERFORMANCE = {"supports_subject_outperformance", "supports_outperformance", "supports_independent_forecast", "subject_outperformance"}
 _SUPPORT_UNDERPERFORMANCE = {"supports_subject_underperformance", "supports_underperformance", "supports_lower_growth", "subject_underperformance"}
 _CONTRADICT_FORECAST = {"contradicts_subject_forecast", "contradicts_forecast", "supports_management_guidance", "peer_forward_challenge"}

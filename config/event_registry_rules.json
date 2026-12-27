@@ -533,5 +533,164 @@
         "unconfirmed"
       ]
     ]
+  ],
+  "lifecycle_statuses": [
+    "rumored",
+    "proposed",
+    "announced",
+    "formally_adopted",
+    "enacted",
+    "effective",
+    "partially_implemented",
+    "delayed",
+    "challenged",
+    "suspended",
+    "amended",
+    "extended",
+    "expired",
+    "reversed",
+    "resolved",
+    "superseded"
+  ],
+  "event_categories": [
+    "interest_rate_decision",
+    "monetary_policy",
+    "fiscal_policy",
+    "inflation_employment_surprise",
+    "recession_financial_stress",
+    "trade_restriction",
+    "tariff",
+    "export_control",
+    "sanctions",
+    "supply_disruption",
+    "armed_conflict_geopolitical_escalation",
+    "trade_route_disruption",
+    "commodity_supply_or_demand_change",
+    "industrial_subsidy",
+    "government_procurement",
+    "infrastructure_investment",
+    "regulatory_change",
+    "competition_ruling",
+    "litigation",
+    "product_launch",
+    "technological_breakthrough",
+    "competitive_disruption",
+    "major_contract",
+    "contract_loss",
+    "mergers_acquisitions",
+    "divestiture",
+    "exceptional_payment",
+    "reported_financial_result",
+    "earnings_revision",
+    "guidance_change",
+    "management_change",
+    "accounting_control_disclosure",
+    "debt_refinancing",
+    "credit_rating_change",
+    "customer_supplier_development",
+    "document_publication",
+    "economic_observation",
+    "commodity_price_movement",
+    "market_commentary",
+    "speculation",
+    "unverified_claim",
+    "unclassified"
+  ],
+  "stopwords": [
+    "about",
+    "after",
+    "against",
+    "also",
+    "among",
+    "and",
+    "announced",
+    "announces",
+    "are",
+    "been",
+    "before",
+    "being",
+    "but",
+    "companies",
+    "company",
+    "could",
+    "for",
+    "from",
+    "has",
+    "have",
+    "into",
+    "its",
+    "more",
+    "new",
+    "not",
+    "over",
+    "said",
+    "says",
+    "should",
+    "than",
+    "that",
+    "the",
+    "their",
+    "this",
+    "was",
+    "were",
+    "will",
+    "with",
+    "would"
+  ],
+  "freshness_policies": {
+    "breaking_high_materiality_news": {
+      "refresh_minutes": 30,
+      "min_minutes": 15,
+      "max_minutes": 60
+    },
+    "ordinary_company_news": {
+      "refresh_hours": 12,
+      "min_hours": 6,
+      "max_hours": 24
+    },
+    "official_corporate_disclosures": {
+      "event_driven": true,
+      "refresh_hours": 12,
+      "min_hours": 6,
+      "max_hours": 24
+    },
+    "regulatory_developments": {
+      "refresh_hours": 24,
+      "min_hours": 12,
+      "max_hours": 48
+    },
+    "persistent_geopolitical_conditions": {
+      "refresh_hours": 72,
+      "min_hours": 24,
+      "max_hours": 168
+    },
+    "historical_event_evidence": {
+      "immutable": true
+    },
+    "failed_transient_request": {
+      "negative_cache_minutes": 15
+    },
+    "missing_entitlement": {
+      "config_aware_hours": 24
+    }
+  },
+  "resource_config": {
+    "breaking_high_materiality_news": "ordinary_company_news",
+    "official_corporate_disclosures": "official_corporate_disclosures",
+    "regulatory_developments": "regulatory_developments",
+    "persistent_geopolitical_conditions": "persistent_geopolitical_conditions"
+  },
+  "economic_fields": [
+    "lifecycle_status",
+    "effective_date",
+    "expiration_date",
+    "covered_products",
+    "products",
+    "parameters",
+    "jurisdictions",
+    "jurisdiction",
+    "economic_mechanism",
+    "event_category",
+    "event_kind"
   ]
 }

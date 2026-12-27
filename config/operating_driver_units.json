@@ -105,5 +105,1129 @@
     "u s": "united states",
     "usa": "united states",
     "united states": "united states"
+  },
+  "scale_factors": {
+    "thousand": 1000.0,
+    "k": 1000.0,
+    "million": 1000000.0,
+    "mn": 1000000.0,
+    "m": 1000000.0,
+    "billion": 1000000000.0,
+    "bn": 1000000000.0,
+    "b": 1000000000.0,
+    "trillion": 1000000000000.0
+  },
+  "currency_symbols": {
+    "$": "USD",
+    "US$": "USD",
+    "€": "EUR",
+    "£": "GBP",
+    "¥": "JPY"
+  },
+  "currency_codes": [
+    "AUD",
+    "BRL",
+    "CAD",
+    "CHF",
+    "CNY",
+    "DKK",
+    "EUR",
+    "GBP",
+    "HKD",
+    "INR",
+    "JPY",
+    "KRW",
+    "NOK",
+    "SEK",
+    "SGD",
+    "USD"
+  ],
+  "stock_count_kinds": [
+    "customers",
+    "installed_base",
+    "members",
+    "restaurants",
+    "stores",
+    "subscribers"
+  ],
+  "monetary_kinds": [
+    "affo",
+    "arm",
+    "arpu",
+    "arr",
+    "backlog",
+    "capex",
+    "casm",
+    "content_additions",
+    "content_amortization",
+    "content_commitments",
+    "content_spend",
+    "deferred_revenue",
+    "deposits",
+    "ffo",
+    "fleet_commitments",
+    "labor_cost",
+    "lifting_cost",
+    "loan_balances",
+    "maintenance_capex",
+    "order_intake",
+    "passenger_yield",
+    "price",
+    "provision_credit_losses",
+    "rasm",
+    "refining_margin",
+    "revenue",
+    "rpo",
+    "same_property_noi",
+    "service_revenue",
+    "streaming_revenue",
+    "subscription_revenue",
+    "tangible_book_value_per_share"
+  ],
+  "level_monetary_kinds": [
+    "affo",
+    "arr",
+    "backlog",
+    "capex",
+    "content_additions",
+    "content_amortization",
+    "content_commitments",
+    "content_spend",
+    "deferred_revenue",
+    "deposits",
+    "ffo",
+    "fleet_commitments",
+    "labor_cost",
+    "loan_balances",
+    "maintenance_capex",
+    "order_intake",
+    "provision_credit_losses",
+    "revenue",
+    "rpo",
+    "same_property_noi",
+    "service_revenue",
+    "streaming_revenue",
+    "subscription_revenue"
+  ],
+  "financial_observation_kinds": [
+    "revenue",
+    "service_revenue",
+    "streaming_revenue",
+    "subscription_revenue"
+  ],
+  "rate_kinds": [
+    "capacity_utilization",
+    "cet1_ratio",
+    "customer_concentration",
+    "deposit_growth",
+    "fx",
+    "fx_neutral_growth",
+    "gross_margin",
+    "load_factor",
+    "loan_growth",
+    "nim",
+    "occupancy",
+    "operating_margin",
+    "price_growth",
+    "rent_escalator",
+    "revenue_growth",
+    "rote",
+    "same_store_sales",
+    "take_rate",
+    "tenant_concentration",
+    "volume_growth"
+  ],
+  "ratio_kinds": [
+    "net_retention",
+    "sales_efficiency"
+  ],
+  "bps_kinds": [
+    "margin_change"
+  ],
+  "nonnegative_rate_kinds": [
+    "capacity_utilization",
+    "cet1_ratio",
+    "customer_concentration",
+    "load_factor",
+    "nim",
+    "occupancy",
+    "same_store_sales",
+    "take_rate",
+    "tenant_concentration"
+  ],
+  "inherently_adjusted_kinds": [
+    "affo"
+  ],
+  "legacy_kinds": [
+    "arpu",
+    "backlog",
+    "customers",
+    "installed_base",
+    "occupancy",
+    "price",
+    "stores",
+    "subscribers",
+    "take_rate",
+    "units"
+  ],
+  "status_rank": {
+    "validated": 0,
+    "partial": 1,
+    "qualitative": 2,
+    "refused": 3
+  },
+  "negative_directions": [
+    "contracted",
+    "contraction",
+    "decline",
+    "declined",
+    "decreased",
+    "down",
+    "fell",
+    "was down",
+    "were down"
+  ],
+  "pair_definitions": [
+    [
+      "subscribers",
+      "arpu"
+    ],
+    [
+      "members",
+      "arm"
+    ],
+    [
+      "customers",
+      "arpu"
+    ],
+    [
+      "units",
+      "price"
+    ],
+    [
+      "volume",
+      "price"
+    ]
+  ],
+  "suppresses_kinds": {
+    "streaming_revenue": [
+      "revenue"
+    ],
+    "subscription_revenue": [
+      "revenue"
+    ],
+    "service_revenue": [
+      "revenue"
+    ],
+    "deferred_revenue": [
+      "revenue"
+    ],
+    "installed_base": [
+      "units"
+    ],
+    "maintenance_capex": [
+      "capex"
+    ],
+    "affo": [
+      "ffo"
+    ],
+    "units": [
+      "volume"
+    ]
+  },
+  "basis_rank": {
+    "average": 0,
+    "period": 1,
+    "year_over_year": 1,
+    "point_in_time": 2,
+    "annual": 3,
+    "unstated": 9
+  },
+  "segment_meta_keys": [
+    "consolidated_revenue",
+    "currency",
+    "reporting_currency",
+    "revenue_unit",
+    "total_revenue"
+  ],
+  "searched_vocabulary": "revenue level (incl. streaming/subscription/service revenue), revenue/volume/price growth, FX-neutral growth, operating/gross margin and margin change, subscribers/members/customers, ARPU/ARM, units/volume, price/realized price, occupancy/load factor, store/restaurant count, comparable/same-store sales, ARR, RPO, deferred revenue, net retention, sales efficiency/magic number, content spend/additions/amortization/commitments, available seat miles, revenue passenger miles, passenger yield, RASM, CASM, fuel consumption/efficiency, fleet commitments/orders, labor cost, production volumes (boe/mboe/mbbl/mmcf per day), reserves, lifting costs, refining margins, capex, installed base, order intake/bookings, backlog, shipment volumes, customer concentration, capacity/utilization, NIM, loan growth/balances, deposits, credit-loss provisioning, CET1 ratio, tangible book value per share, ROTE, FFO, AFFO, same-property NOI, rent escalators, lease expiry/term, tenant concentration, debt maturity and maintenance capex",
+  "blocking_guidance_refusals": [
+    "ambiguous_forward_path",
+    "forward_path_currency_mismatch",
+    "forward_path_not_validated",
+    "guidance_abandoned",
+    "guidance_basis_incomparable",
+    "guidance_period_misaligned",
+    "guidance_period_quarterly",
+    "guidance_range_one_sided",
+    "kpi_growth_incomplete",
+    "segment_guidance_coverage_incomplete"
+  ],
+  "period_patterns": [
+    "(?:fiscal\\s+)?(?:year|quarter|three\\s+months|six\\s+months|nine\\s+months|period)\\s+ended\\s+({{month_date}})",
+    "(?:as\\s+of|at)\\s+({{month_date}})",
+    "\\bQ(?P<quarter>[1-4])\\s*(?:(?:FY|CY)\\s?)?(?P<quarter_year>20\\d{2})\\b",
+    "\\bFY\\s?(\\d{4})\\b",
+    "(?:full[-\\s]?year|fiscal\\s+year|calendar\\s+year|year)\\s+(\\d{4})\\b",
+    "(?:year|quarter|period)\\s+ended\\s+(?:\\w+\\s+\\d{1,2},?\\s+)?(\\d{4})\\b",
+    "\\b(?:fiscal|calendar)\\s+(\\d{4})\\b"
+  ],
+  "scale_context_patterns": [
+    "{{currency_token}}\\s*{{scale_token}}\\b",
+    "\\b(?:in|stated\\s+in|expressed\\s+in|amounts\\s+in|of)\\s+(?:{{currency_token}}\\s*)?{{scale_token}}\\b"
+  ],
+  "pattern_groups": [
+    {
+      "kind": "subscribers",
+      "patterns": [
+        "\\b(?:ending\\s+|average\\s+)?(?:(?:paid|active|total|streaming)\\s+)*subscribers?\\s+(?:of|were|was|totaled|reached|stood\\s+at)\\s+{{number}}{{scale}}",
+        "\\b{{number}}{{scale}}\\s+(?:(?:paid|active|total|streaming|ending|average)\\s+)*subscribers?\\b",
+        "\\b(?:ending\\s+|average\\s+)?(?:(?:paid|active|total|streaming)\\s+)*subscriber\\s+count\\s+(?:of|was|is|totaled|reached)?\\s*{{number}}{{scale}}"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "members",
+      "patterns": [
+        "\\b(?:ending\\s+|average\\s+)?(?:(?:paid|active|total|loyalty)\\s+)*members?\\s+(?:of|were|was|totaled|reached|stood\\s+at)\\s+{{number}}{{scale}}",
+        "\\b{{number}}{{scale}}\\s+(?:(?:paid|active|total|loyalty|ending|average)\\s+)*members?\\b",
+        "\\b(?:ending\\s+|average\\s+)?(?:member\\s+count|number\\s+of\\s+members)\\s+(?:of|was|is|totaled|reached)?\\s*{{number}}{{scale}}",
+        "\\b(?:ending\\s+|average\\s+)?(?:paid\\s+)?memberships?\\s+(?:of|were|was|totaled|reached|stood\\s+at)\\s+{{number}}{{scale}}",
+        "\\b{{number}}{{scale}}\\s+(?:(?:paid|ending|average)\\s+)*memberships?\\b",
+        "\\b(?:paid\\s+)?membership\\s+count\\s+(?:of|was|is|totaled|reached)?\\s*{{number}}{{scale}}"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "units",
+      "patterns": [
+        "\\b{{number}}{{scale}}\\s+(?:units?|shipments?)\\b",
+        "\\b(?:units?|shipments?)\\s+(?:sold|shipped|delivered)\\s+(?:of|were|was|totaled|reached)?\\s*{{number}}{{scale}}",
+        "\\b(?:unit|shipment)\\s+volume\\s+(?:of|was|is|totaled|reached)\\s+{{number}}{{scale}}",
+        "\\bshipment\\s+volumes?\\s+(?:of|were|was|totaled|reached)\\s+{{number}}{{scale}}\\s+units?\\b"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "volume",
+      "patterns": [
+        "\\bproduction\\s+(?:of|was|were|is|totaled|averaged|reached|stood\\s+at)\\s+{{number}}{{scale}}\\s*(?:barrels?(?:\\s+(?:of\\s+oil\\s+equivalent|per\\s+day))?|boe(?:/(?:d|day))?|bbl)\\b",
+        "\\b{{number}}{{scale}}\\s*(?:barrels?(?:\\s+per\\s+day)?|boe(?:/(?:d|day))?|bbl)\\s+(?:per\\s+day\\s+)?(?:of\\s+)?(?:production|produced)\\b",
+        "\\b(?:total\\s+|average\\s+)?(?:production\\s+)?volumes?\\s+(?:of|was|were|is|totaled|reached)\\s+{{number}}{{scale}}\\s+(?:units?|barrels?|boe)\\b",
+        "\\bproduction\\s+(?:of|was|were|is|totaled|averaged|reached|stood\\s+at)\\s+{{number}}\\s*(?:mmboe|mboe|mmbbl|mbbl|mmcfe|mcfe|mmcf|mcf)(?:\\s*/\\s*(?:d|day)|\\s+per\\s+day)?\\b",
+        "\\b{{number}}\\s*(?:mmboe|mboe|mmbbl|mbbl|mmcfe|mcfe|mmcf|mcf)(?:\\s*/\\s*(?:d|day)|\\s+per\\s+day)?\\s+(?:of\\s+)?(?:production|produced)\\b",
+        "\\b(?:total\\s+|average\\s+)?production\\s+volumes?\\s+(?:of|was|were|is|totaled|reached|averaged)\\s+{{number}}\\s*(?:mmboe|mboe|mmbbl|mbbl|mmcfe|mcfe|mmcf|mcf)(?:\\s*/\\s*(?:d|day)|\\s+per\\s+day)?\\b"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "stores",
+      "patterns": [
+        "\\b{{number}}{{scale}}\\s+(?:stores?|store\\s+locations?|retail\\s+locations?)\\b",
+        "\\b(?:store\\s+count|number\\s+of\\s+stores)\\s+(?:of|was|is|totaled|reached)?\\s*{{number}}{{scale}}"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "restaurants",
+      "patterns": [
+        "\\b{{number}}{{scale}}\\s+(?:restaurants?|restaurant\\s+locations?)\\b",
+        "\\b(?:restaurant\\s+count|number\\s+of\\s+restaurants)\\s+(?:of|was|is|totaled|reached)?\\s*{{number}}{{scale}}"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "arpu",
+      "patterns": [
+        "\\b(?:ARPU|average\\s+revenue\\s+per\\s+(?:user|subscriber|customer))\\s*(?:of|was|is|at|:|=)?\\s*{{money_a}}",
+        "\\b(?:ARPU|average\\s+revenue\\s+per\\s+(?:user|subscriber|customer))\\s*(?:of|was|is|at|:|=)?\\s*{{money_b}}",
+        "{{money_a}}\\s*(?:of\\s+)?(?:ARPU|average\\s+revenue\\s+per\\s+(?:user|subscriber|customer))\\b",
+        "\\b(?:ARPU|average\\s+revenue\\s+per\\s+(?:user|subscriber|customer))\\s*(?:of|was|is|at|:|=)?\\s*{{number}}{{scale}}"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "arm",
+      "patterns": [
+        "\\b(?:ARM|average\\s+revenue\\s+per\\s+member)\\s*(?:of|was|is|at|:|=)?\\s*{{money_a}}",
+        "\\b(?:ARM|average\\s+revenue\\s+per\\s+member)\\s*(?:of|was|is|at|:|=)?\\s*{{money_b}}"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "price",
+      "patterns": [
+        "\\b(?:average\\s+selling\\s+price|selling\\s+price|unit\\s+price|price\\s+per\\s+unit|subscription\\s+price|average\\s+price|realized\\s+(?:crude\\s+|oil\\s+|gas\\s+)?price|price)\\s*(?:of|was|is|at|:|=)?\\s*{{money_a}}",
+        "\\b(?:average\\s+selling\\s+price|selling\\s+price|unit\\s+price|price\\s+per\\s+unit|subscription\\s+price|average\\s+price|realized\\s+(?:crude\\s+|oil\\s+|gas\\s+)?price|price)\\s*(?:of|was|is|at|:|=)?\\s*{{money_b}}",
+        "{{money_a}}\\s+(?:average\\s+selling\\s+price|selling\\s+price|unit\\s+price|price\\s+per\\s+unit|realized\\s+(?:crude\\s+|oil\\s+|gas\\s+)?price)\\b",
+        "\\b(?:average\\s+selling\\s+price|selling\\s+price|unit\\s+price|price\\s+per\\s+unit|subscription\\s+price|average\\s+price|realized\\s+(?:crude\\s+|oil\\s+|gas\\s+)?price|price)\\s*(?:of|was|is|at|:|=)?\\s*{{number}}{{scale}}(?:\\s+per\\s+(?:barrel|boe|bbl))?"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "occupancy",
+      "patterns": [
+        "\\boccupancy(?:\\s+rate)?\\s*(?:of|was|is|at|:|=)?\\s*{{pctval}}",
+        "\\b{{pctval}}\\s+occupancy(?:\\s+rate)?\\b"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "take_rate",
+      "patterns": [
+        "\\btake[-\\s]?rate\\s*(?:of|was|is|at|:|=)?\\s*{{pctval}}",
+        "\\b{{pctval}}\\s+take[-\\s]?rate\\b"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "backlog",
+      "patterns": [
+        "\\bbacklog\\s*(?:of|was|is|totaled|reached|stood\\s+at|:|=)?\\s*{{money_a}}",
+        "\\bbacklog\\s*(?:of|was|is|totaled|reached|stood\\s+at|:|=)?\\s*{{money_b}}",
+        "{{money_a}}\\s+backlog\\b",
+        "\\bbacklog\\s*(?:of|was|is|totaled|reached|stood\\s+at|:|=)?\\s*{{number}}{{scale}}"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "revenue",
+      "patterns": [
+        "\\b(?:total\\s+|net\\s+|consolidated\\s+|segment\\s+|quarterly\\s+|annual\\s+|full[-\\s]?year\\s+)?revenues?\\s+(?:of|was|were|is|totaled|reached|stood\\s+at|came\\s+in\\s+at|:|=)\\s*{{money_a}}",
+        "\\b(?:total\\s+|net\\s+|consolidated\\s+|segment\\s+|quarterly\\s+|annual\\s+|full[-\\s]?year\\s+)?revenues?\\s+(?:of|was|were|is|totaled|reached|stood\\s+at|came\\s+in\\s+at|:|=)\\s*{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+)?(?:total\\s+|net\\s+|consolidated\\s+|segment\\s+)?revenues?\\b"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "revenue_growth",
+      "patterns": [
+        "\\b(?:(?:subscription|service|product|segment|total|net|consolidated|advertising|streaming)\\s+)*revenues?\\s+{{direction}}\\s+(?:by\\s+)?\\+?{{pctval}}",
+        "\\b(?:year[-\\s]over[-\\s]year\\s+)?(?:revenue\\s+)?growth\\s+(?:of|was|is|came\\s+in\\s+at)\\s+\\+?{{pctval}}",
+        "\\b(?:up|down)\\s+\\+?{{pctval}}\\s+(?:year[-\\s]over[-\\s]year|yoy|versus\\s+(?:last|prior)\\s+year)\\b",
+        "\\b(?:(?:subscription|service|product|segment|total|net)\\s+)*revenues?\\s+(?:\\+\\s*|plus\\s+){{pctval}}"
+      ],
+      "context_terms": [
+        "revenue",
+        "revenues",
+        "sales",
+        "top line",
+        "top-line"
+      ]
+    },
+    {
+      "kind": "fx_neutral_growth",
+      "patterns": [
+        "\\+?{{pctval}}\\s+(?:of\\s+)?(?:growth\\s+)?on\\s+an?\\s+(?:F/X|FX|foreign[-\\s]?exchange|constant[-\\s]?currency)(?:[-\\s]neutral)?\\s+basis",
+        "(?:F/X|FX|foreign[-\\s]?exchange|constant[-\\s]?currency)(?:[-\\s]neutral)?\\s+(?:revenue\\s+)?growth\\s+(?:of|was|is|came\\s+in\\s+at)\\s+\\+?{{pctval}}",
+        "(?:grew|increased|rose|up)\\s+\\+?{{pctval}}\\s+(?:on\\s+an?\\s+)?(?:F/X|FX|foreign[-\\s]?exchange|constant[-\\s]?currency)(?:[-\\s]neutral)?\\b"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "operating_margin",
+      "patterns": [
+        "\\b(?:consolidated\\s+|company\\s+|adjusted\\s+|gaap\\s+)?operating\\s+margin\\s*(?:of|was|were|is|at|came\\s+in\\s+at|:|=)?\\s*{{pctval}}",
+        "\\b{{pctval}}\\s+(?:consolidated\\s+|adjusted\\s+|gaap\\s+)?operating\\s+margin\\b"
+      ],
+      "context_terms": [
+        "operating"
+      ]
+    },
+    {
+      "kind": "margin_change",
+      "patterns": [
+        "\\b(?:operating\\s+)?margins?\\s+(?P<direction>expanded|improved|increased|contracted|declined|decreased)\\s+(?:by\\s+)?{{number}}\\s*(?:basis\\s+points?|bps?)\\b",
+        "\\b{{number}}\\s*(?:basis\\s+points?|bps?)\\s+(?:of\\s+)?(?:operating\\s+)?margin\\s+(?P<direction>expansion|improvement|increase|contraction|decline)\\b"
+      ],
+      "context_terms": [
+        "operating"
+      ]
+    },
+    {
+      "kind": "same_store_sales",
+      "patterns": [
+        "\\b(?:comparable|same[-\\s]store|comp)\\s+(?:store\\s+)?sales\\s+{{direction}}\\s+(?:by\\s+)?\\+?{{pctval}}",
+        "\\b(?:comparable|same[-\\s]store|comp)\\s+(?:store\\s+)?sales\\s+growth\\s+(?:of|was)\\s+\\+?{{pctval}}",
+        "\\b(?:comparable|same[-\\s]store)\\s+(?:store\\s+)?sales\\s+(?:\\+\\s*|plus\\s+){{pctval}}"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "arr",
+      "patterns": [
+        "\\bARR{{paren_be}}{{money_a}}",
+        "\\b(?:annual\\s+recurring\\s+revenue|annualized\\s+recurring\\s+revenue){{paren_be}}{{money_a}}",
+        "\\bARR{{paren_be}}{{money_b}}"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "rpo",
+      "patterns": [
+        "\\b(?:RPO|remaining\\s+performance\\s+obligations?){{paren_be}}{{money_a}}",
+        "\\b(?:RPO|remaining\\s+performance\\s+obligations?){{paren_be}}{{money_b}}"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "reserves",
+      "patterns": [
+        "\\b(?:proved\\s+|proven\\s+)?reserves?\\s+(?:of|were|was|totaled|reached|stood\\s+at)\\s+{{number}}{{scale}}\\s*(?:barrels?|boe|bbl)\\b",
+        "\\b{{number}}{{scale}}\\s*(?:barrels?|boe|bbl)\\s+(?:of\\s+)?(?:proved\\s+|proven\\s+)?reserves?\\b",
+        "\\b(?:proved\\s+|proven\\s+)?reserves?\\s+(?:of|were|was|totaled|reached|stood\\s+at)\\s+{{number}}\\s*(?:mmboe|mboe|mmbbl|mbbl|mmcfe|mcfe|mmcf|mcf)\\b",
+        "\\b{{number}}\\s*(?:mmboe|mboe|mmbbl|mbbl|mmcfe|mcfe|mmcf|mcf)\\s+(?:of\\s+)?(?:proved\\s+|proven\\s+)?reserves?\\b"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "nim",
+      "patterns": [
+        "\\b(?:net\\s+interest\\s+margin|NIM){{paren_be}}{{pctval}}",
+        "\\b{{pctval}}\\s+(?:net\\s+interest\\s+margin|NIM)\\b"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "loan_growth",
+      "patterns": [
+        "\\bloans?\\s+{{direction}}\\s+(?:by\\s+)?\\+?{{pctval}}",
+        "\\bloan\\s+growth\\s+(?:of|was)\\s+\\+?{{pctval}}"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "volume_growth",
+      "patterns": [
+        "\\b(?:unit\\s+)?volumes?\\s+{{direction}}\\s+(?:by\\s+)?\\+?{{pctval}}",
+        "\\b(?:unit\\s+)?volume\\s+growth\\s+(?:of|was)\\s+\\+?{{pctval}}"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "price_growth",
+      "patterns": [
+        "\\b(?:average\\s+selling\\s+price|selling\\s+price|price|prices|pricing|price/mix|price\\s+and\\s+mix)\\s+{{direction}}\\s+(?:by\\s+)?\\+?{{pctval}}",
+        "\\b(?:price|pricing|price/mix|price\\s+and\\s+mix)\\s+(?:\\+\\s*|plus\\s+){{pctval}}",
+        "\\b(?:price|pricing|price/mix)\\s+growth\\s+(?:of|was)\\s+\\+?{{pctval}}"
+      ],
+      "context_terms": null
+    },
+    {
+      "kind": "streaming_revenue",
+      "patterns": [
+        "\\bstreaming\\s+revenues?\\s*{{paren_be}}{{money_a}}",
+        "\\bstreaming\\s+revenues?\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?streaming\\s+revenues?\\b"
+      ],
+      "context_terms": [
+        "streaming"
+      ]
+    },
+    {
+      "kind": "subscription_revenue",
+      "patterns": [
+        "\\bsubscription\\s+revenues?\\s*{{paren_be}}{{money_a}}",
+        "\\bsubscription\\s+revenues?\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?subscription\\s+revenues?\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?subscription\\s+revenues?\\b"
+      ],
+      "context_terms": [
+        "subscription"
+      ]
+    },
+    {
+      "kind": "service_revenue",
+      "patterns": [
+        "\\bservice\\s+revenues?\\s*{{paren_be}}{{money_a}}",
+        "\\bservice\\s+revenues?\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?service\\s+revenues?\\b"
+      ],
+      "context_terms": [
+        "service"
+      ]
+    },
+    {
+      "kind": "content_spend",
+      "patterns": [
+        "\\b(?:cash\\s+)?content\\s+(?:spend|spending|outlays?|cash\\s+spend)\\s*{{paren_be}}{{money_a}}",
+        "\\b(?:cash\\s+)?content\\s+(?:spend|spending|outlays?|cash\\s+spend)\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?(?:cash\\s+)?content\\s+(?:spend|spending|outlays?|cash\\s+spend)\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?(?:cash\\s+)?content\\s+(?:spend|spending|outlays?|cash\\s+spend)\\b"
+      ],
+      "context_terms": [
+        "content"
+      ]
+    },
+    {
+      "kind": "content_additions",
+      "patterns": [
+        "\\bcontent\\s+additions?\\s*{{paren_be}}{{money_a}}",
+        "\\bcontent\\s+additions?\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?content\\s+additions?\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?content\\s+additions?\\b",
+        "\\badditions?\\s+to\\s+(?:the\\s+)?content(?:\\s+library)?\\s*{{paren_be}}{{money_a}}"
+      ],
+      "context_terms": [
+        "content"
+      ]
+    },
+    {
+      "kind": "content_amortization",
+      "patterns": [
+        "\\bcontent\\s+amorti[sz]ation\\s*{{paren_be}}{{money_a}}",
+        "\\bcontent\\s+amorti[sz]ation\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?content\\s+amorti[sz]ation\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?content\\s+amorti[sz]ation\\b",
+        "\\bamorti[sz]ation\\s+of\\s+content\\s*{{paren_be}}{{money_a}}"
+      ],
+      "context_terms": [
+        "content"
+      ]
+    },
+    {
+      "kind": "content_commitments",
+      "patterns": [
+        "\\bcontent\\s+commitments?\\s*{{paren_be}}{{money_a}}",
+        "\\bcontent\\s+commitments?\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?content\\s+commitments?\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?content\\s+commitments?\\b",
+        "\\bcommitments?\\s+(?:to\\s+purchase|for)\\s+content\\s*{{paren_be}}{{money_a}}"
+      ],
+      "context_terms": [
+        "content"
+      ]
+    },
+    {
+      "kind": "customers",
+      "patterns": [
+        "\\b{{number}}{{scale}}\\s+(?:(?:paid|active|total|enterprise|ending|average)\\s+)*customers?\\b",
+        "\\b(?:ending\\s+|average\\s+)?(?:customer\\s+count|number\\s+of\\s+customers)\\s+{{paren_be}}{{number}}{{scale}}",
+        "\\bcustomers?\\s+(?:of|were|was|totaled|reached|stood\\s+at)\\s+{{number}}{{scale}}"
+      ],
+      "context_terms": [
+        "customer"
+      ]
+    },
+    {
+      "kind": "deferred_revenue",
+      "patterns": [
+        "\\bdeferred\\s+revenues?\\s*{{paren_be}}{{money_a}}",
+        "\\bdeferred\\s+revenues?\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?deferred\\s+revenues?\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?deferred\\s+revenues?\\b"
+      ],
+      "context_terms": [
+        "deferred"
+      ]
+    },
+    {
+      "kind": "net_retention",
+      "patterns": [
+        "\\b(?:dollar[-\\s]?based\\s+)?net\\s+retention(?:\\s+rate)?\\s*{{paren_be}}{{pctval}}",
+        "\\b{{pctval}}\\s+(?:dollar[-\\s]?based\\s+)?net\\s+retention(?:\\s+rate)?\\b",
+        "\\b(?:dollar[-\\s]?based\\s+)?net\\s+revenue\\s+retention(?:\\s+rate)?\\s*{{paren_be}}{{pctval}}",
+        "\\b{{pctval}}\\s+(?:dollar[-\\s]?based\\s+)?net\\s+revenue\\s+retention(?:\\s+rate)?\\b",
+        "\\bNRR\\s*{{paren_be}}{{pctval}}",
+        "\\b{{pctval}}\\s+NRR\\b"
+      ],
+      "context_terms": [
+        "retention",
+        "nrr"
+      ]
+    },
+    {
+      "kind": "sales_efficiency",
+      "patterns": [
+        "\\bsales\\s+efficiency\\s*{{paren_be}}{{pctval}}",
+        "\\b{{pctval}}\\s+sales\\s+efficiency\\b",
+        "\\bmagic\\s+number\\s*{{paren_be}}{{pctval}}",
+        "\\b{{pctval}}\\s+magic\\s+number\\b",
+        "\\b(?:sales\\s+efficiency|magic\\s+number)\\s*{{paren_be}}{{number}}\\s*(?:x|times)\\b"
+      ],
+      "context_terms": [
+        "sales efficiency",
+        "magic number",
+        "efficiency"
+      ]
+    },
+    {
+      "kind": "gross_margin",
+      "patterns": [
+        "\\bgross\\s+margin\\s*{{paren_be}}{{pctval}}",
+        "\\b{{pctval}}\\s+gross\\s+margin\\b",
+        "\\bgross\\s+profit\\s+margin\\s*{{paren_be}}{{pctval}}"
+      ],
+      "context_terms": [
+        "gross margin",
+        "gross profit"
+      ]
+    },
+    {
+      "kind": "available_seat_miles",
+      "patterns": [
+        "\\bavailable\\s+seat\\s+miles?\\s*{{paren_be}}{{number}}{{scale}}",
+        "\\b{{number}}{{scale}}\\s+available\\s+seat\\s+miles?\\b",
+        "\\bASM\\s*{{paren_be}}{{number}}{{scale}}\\s*(?:million|billion|trillion)?\\s*(?:seat\\s+miles?)?\\b"
+      ],
+      "context_terms": [
+        "seat mile",
+        "available seat",
+        "asm"
+      ]
+    },
+    {
+      "kind": "revenue_passenger_miles",
+      "patterns": [
+        "\\brevenue\\s+passenger\\s+miles?\\s*{{paren_be}}{{number}}{{scale}}",
+        "\\b{{number}}{{scale}}\\s+revenue\\s+passenger\\s+miles?\\b",
+        "\\bRPM\\s*{{paren_be}}{{number}}{{scale}}\\s*(?:million|billion|trillion)?\\s*(?:passenger\\s+miles?)?\\b"
+      ],
+      "context_terms": [
+        "passenger mile",
+        "revenue passenger",
+        "rpm"
+      ]
+    },
+    {
+      "kind": "load_factor",
+      "patterns": [
+        "\\bload\\s+factor\\s*{{paren_be}}{{pctval}}",
+        "\\b{{pctval}}\\s+load\\s+factor\\b"
+      ],
+      "context_terms": [
+        "load factor",
+        "passenger",
+        "seat"
+      ]
+    },
+    {
+      "kind": "passenger_yield",
+      "patterns": [
+        "\\bpassenger\\s+yield\\s*{{paren_be}}{{money_a}}",
+        "\\bpassenger\\s+yield\\s*{{paren_be}}{{money_b}}",
+        "\\byield\\s*{{paren_be}}{{money_a}}\\s+(?:per\\s+(?:revenue\\s+)?passenger\\s+mile|per\\s+RPM)\\b",
+        "{{money_a}}\\s+(?:passenger\\s+)?yield\\b"
+      ],
+      "context_terms": [
+        "yield",
+        "passenger"
+      ]
+    },
+    {
+      "kind": "rasm",
+      "patterns": [
+        "\\bRASM\\s*{{paren_be}}{{money_a}}",
+        "\\bRASM\\s*{{paren_be}}{{money_b}}",
+        "\\brevenue\\s+per\\s+available\\s+seat\\s+mile\\s*{{paren_be}}{{money_a}}",
+        "\\b{{money_a}}\\s+RASM\\b"
+      ],
+      "context_terms": [
+        "rasm",
+        "seat mile",
+        "available seat"
+      ]
+    },
+    {
+      "kind": "casm",
+      "patterns": [
+        "\\bCASM\\s*{{paren_be}}{{money_a}}",
+        "\\bCASM\\s*{{paren_be}}{{money_b}}",
+        "\\bcost\\s+per\\s+available\\s+seat\\s+mile\\s*{{paren_be}}{{money_a}}",
+        "\\b{{money_a}}\\s+CASM\\b"
+      ],
+      "context_terms": [
+        "casm",
+        "seat mile",
+        "available seat"
+      ]
+    },
+    {
+      "kind": "fuel_consumption",
+      "patterns": [
+        "\\bfuel\\s+consumption\\s*{{paren_be}}{{number}}{{scale}}\\s+gallons?\\b",
+        "\\b{{number}}{{scale}}\\s+gallons?\\s+(?:of\\s+)?fuel\\s+consumption\\b",
+        "\\bfuel\\s+(?:consumed|used)\\s*{{paren_be}}{{number}}{{scale}}\\s+gallons?\\b"
+      ],
+      "context_terms": [
+        "fuel",
+        "gallon"
+      ]
+    },
+    {
+      "kind": "fuel_efficiency",
+      "patterns": [
+        "\\bfuel\\s+efficiency\\s*{{paren_be}}{{number}}\\s+miles?\\s+per\\s+gallon\\b",
+        "\\b{{number}}\\s+miles?\\s+per\\s+gallon\\s+(?:fuel\\s+)?efficiency\\b",
+        "\\bfuel\\s+efficiency\\s*{{paren_be}}{{number}}\\s*(?:mpg)\\b"
+      ],
+      "context_terms": [
+        "fuel",
+        "gallon",
+        "mpg"
+      ]
+    },
+    {
+      "kind": "fleet_commitments",
+      "patterns": [
+        "\\bfleet\\s+commitments?\\s*{{paren_be}}{{money_a}}",
+        "\\bfleet\\s+commitments?\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?fleet\\s+commitments?\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?fleet\\s+commitments?\\b",
+        "\\baircraft\\s+(?:purchase\\s+)?commitments?\\s*{{paren_be}}{{money_a}}",
+        "\\bcommitments?\\s+(?:for\\s+aircraft|to\\s+purchase\\s+aircraft)\\s*{{paren_be}}{{money_a}}"
+      ],
+      "context_terms": [
+        "fleet",
+        "aircraft"
+      ]
+    },
+    {
+      "kind": "labor_cost",
+      "patterns": [
+        "\\b(?:labor|labour)\\s+costs?\\s*{{paren_be}}{{money_a}}",
+        "\\b(?:labor|labour)\\s+costs?\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?(?:labor|labour)\\s+costs?\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?(?:labor|labour)\\s+costs?\\b"
+      ],
+      "context_terms": [
+        "labor",
+        "labour"
+      ]
+    },
+    {
+      "kind": "lifting_cost",
+      "patterns": [
+        "\\blifting\\s+costs?\\s*{{paren_be}}{{money_a}}(?:\\s+per\\s+(?:boe|barrel|bbl))?",
+        "\\blifting\\s+costs?\\s*{{paren_be}}{{money_b}}(?:\\s+per\\s+(?:boe|barrel|bbl))?",
+        "{{money_a}}\\s+(?:per\\s+(?:boe|barrel)\\s+)?lifting\\s+costs?\\b"
+      ],
+      "context_terms": [
+        "lifting"
+      ]
+    },
+    {
+      "kind": "refining_margin",
+      "patterns": [
+        "\\brefining\\s+margins?\\s*{{paren_be}}{{money_a}}(?:\\s+per\\s+(?:barrel|bbl))?",
+        "\\brefining\\s+margins?\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+refining\\s+margins?\\b"
+      ],
+      "context_terms": [
+        "refining"
+      ]
+    },
+    {
+      "kind": "capex",
+      "patterns": [
+        "\\bcapex\\s*{{paren_be}}{{money_a}}",
+        "\\bcapex\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?capex\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?capex\\b",
+        "\\bcapital\\s+expenditures?\\s*{{paren_be}}{{money_a}}",
+        "\\bcapital\\s+expenditures?\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?capital\\s+expenditures?\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?capital\\s+expenditures?\\b",
+        "\\bcapital\\s+spending\\s*{{paren_be}}{{money_a}}"
+      ],
+      "context_terms": [
+        "capex",
+        "capital expenditure",
+        "capital spending"
+      ]
+    },
+    {
+      "kind": "installed_base",
+      "patterns": [
+        "\\binstalled\\s+base\\s*{{paren_be}}{{number}}{{scale}}",
+        "\\b{{number}}{{scale}}\\s+installed\\s+base\\b",
+        "\\binstalled\\s+base\\s+(?:of|was|were|totaled|reached)\\s+{{number}}{{scale}}\\s+(?:units?|systems?|installations?)?"
+      ],
+      "context_terms": [
+        "installed base"
+      ]
+    },
+    {
+      "kind": "order_intake",
+      "patterns": [
+        "\\border\\s+intake\\s*{{paren_be}}{{money_a}}",
+        "\\border\\s+intake\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?order\\s+intake\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?order\\s+intake\\b",
+        "\\b(?:new\\s+)?orders?\\s+booked\\s*{{paren_be}}{{money_a}}",
+        "\\b(?:new\\s+)?orders?\\s+booked\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?(?:new\\s+)?orders?\\s+booked\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?(?:new\\s+)?orders?\\s+booked\\b",
+        "\\bbookings?\\s*{{paren_be}}{{money_a}}",
+        "\\bbookings?\\s*{{paren_be}}{{money_b}}",
+        "\\b{{money_a}}\\s+(?:in\\s+)?bookings?\\b"
+      ],
+      "context_terms": [
+        "order",
+        "booking"
+      ]
+    },
+    {
+      "kind": "customer_concentration",
+      "patterns": [
+        "\\bcustomer\\s+concentration\\s*{{paren_be}}{{pctval}}",
+        "\\b{{pctval}}\\s+customer\\s+concentration\\b",
+        "\\b(?:largest|top|major|single\\s+largest)\\s+customer\\s+accounted\\s+for\\s+{{paren_be}}{{pctval}}",
+        "\\b(?:largest|top|major)\\s+customer\\s+represented\\s+{{paren_be}}{{pctval}}\\s+of\\s+(?:revenue|sales|net\\s+revenue)\\b"
+      ],
+      "context_terms": [
+        "customer",
+        "concentration"
+      ]
+    },
+    {
+      "kind": "capacity",
+      "patterns": [
+        "\\bproduction\\s+capacity\\s*{{paren_be}}{{number}}{{scale}}\\s+(?:wafers?|units?)\\s+per\\s+(?:month|day|quarter|week)\\b",
+        "\\bcapacity\\s*{{paren_be}}{{number}}{{scale}}\\s+(?:wafers?|units?)\\s+per\\s+(?:month|day|quarter|week)\\b",
+        "\\bproduction\\s+capacity\\s*{{paren_be}}{{number}}{{scale}}\\s+per\\s+(?:month|day|quarter|week)\\b"
+      ],
+      "context_terms": [
+        "capacity",
+        "wafers"
+      ]
+    },
+    {
+      "kind": "capacity_utilization",
+      "patterns": [
+        "\\bcapacity\\s+utili[sz]ation\\s*{{paren_be}}{{pctval}}",
+        "\\b{{pctval}}\\s+capacity\\s+utili[sz]ation\\b"
+      ],
+      "context_terms": [
+        "c",
+        "a",
+        "p",
+        "a",
+        "c",
+        "i",
+        "t",
+        "y",
+        " ",
+        "u",
+        "t",
+        "i",
+        "l",
+        "i"
+      ]
+    },
+    {
+      "kind": "deposits",
+      "patterns": [
+        "\\b(?:total\\s+)?deposits?\\s*{{paren_be}}{{money_a}}",
+        "\\b(?:total\\s+)?deposits?\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?(?:total\\s+)?deposits?\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?(?:total\\s+)?deposits?\\b",
+        "\\b{{money_a}}\\s+(?:in\\s+)?(?:total\\s+)?deposits?\\b",
+        "\\bdeposit\\s+balances?\\s*{{paren_be}}{{money_a}}",
+        "\\bdeposit\\s+balances?\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?deposit\\s+balances?\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?deposit\\s+balances?\\b"
+      ],
+      "context_terms": [
+        "deposit"
+      ]
+    },
+    {
+      "kind": "deposit_growth",
+      "patterns": [
+        "\\bdeposits?\\s+{{direction}}\\s+(?:by\\s+)?\\+?{{pctval}}",
+        "\\bdeposit\\s+growth\\s*{{paren_be}}\\+?{{pctval}}"
+      ],
+      "context_terms": [
+        "deposit"
+      ]
+    },
+    {
+      "kind": "loan_balances",
+      "patterns": [
+        "\\bloan\\s+balances?\\s*{{paren_be}}{{money_a}}",
+        "\\bloan\\s+balances?\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?loan\\s+balances?\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?loan\\s+balances?\\b",
+        "\\bloans?\\s+(?:outstanding\\s*)?{{paren_be}}{{money_a}}"
+      ],
+      "context_terms": [
+        "loan"
+      ]
+    },
+    {
+      "kind": "provision_credit_losses",
+      "patterns": [
+        "\\bprovision\\s+for\\s+credit\\s+losses\\s*{{paren_be}}{{money_a}}",
+        "\\bprovision\\s+for\\s+credit\\s+losses\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?provision\\s+for\\s+credit\\s+losses\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?provision\\s+for\\s+credit\\s+losses\\b",
+        "\\bcredit\\s+loss\\s+provisions?\\s*{{paren_be}}{{money_a}}",
+        "\\bcredit\\s+loss\\s+provisions?\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?credit\\s+loss\\s+provisions?\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?credit\\s+loss\\s+provisions?\\b",
+        "\\bprovisioning\\s+for\\s+credit\\s+losses\\s*{{paren_be}}{{money_a}}",
+        "\\bprovisioning\\s+for\\s+credit\\s+losses\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?provisioning\\s+for\\s+credit\\s+losses\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?provisioning\\s+for\\s+credit\\s+losses\\b"
+      ],
+      "context_terms": [
+        "credit loss",
+        "provision",
+        "provisioning"
+      ]
+    },
+    {
+      "kind": "cet1_ratio",
+      "patterns": [
+        "\\bCET1\\s+ratio\\s*{{paren_be}}{{pctval}}",
+        "\\b{{pctval}}\\s+CET1\\s+ratio\\b",
+        "\\bcommon\\s+equity\\s+tier\\s*1\\s*(?:ratio\\s*)?{{paren_be}}{{pctval}}",
+        "\\bCET1\\s*{{paren_be}}{{pctval}}"
+      ],
+      "context_terms": [
+        "cet1",
+        "common equity tier"
+      ]
+    },
+    {
+      "kind": "tangible_book_value_per_share",
+      "patterns": [
+        "\\btangible\\s+book\\s+value\\s+per\\s+share\\s*{{paren_be}}{{money_a}}",
+        "\\btangible\\s+book\\s+value\\s+per\\s+share\\s*{{paren_be}}{{money_b}}",
+        "\\btangible\\s+book\\s+value\\s*(?:\\(per\\s+share\\))?\\s*{{paren_be}}{{money_a}}\\s+per\\s+share\\b"
+      ],
+      "context_terms": [
+        "tangible book value"
+      ]
+    },
+    {
+      "kind": "rote",
+      "patterns": [
+        "\\bROTE\\s*{{paren_be}}{{pctval}}",
+        "\\b{{pctval}}\\s+ROTE\\b",
+        "\\breturn\\s+on\\s+tangible\\s+(?:common\\s+)?equity\\s*{{paren_be}}{{pctval}}",
+        "\\b{{pctval}}\\s+return\\s+on\\s+tangible\\s+(?:common\\s+)?equity\\b"
+      ],
+      "context_terms": [
+        "rote",
+        "return on tangible"
+      ]
+    },
+    {
+      "kind": "ffo",
+      "patterns": [
+        "\\bfunds\\s+from\\s+operations\\s*{{paren_be}}{{money_a}}",
+        "\\bFFO\\s*{{paren_be}}{{money_a}}",
+        "\\bFFO\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:of\\s+)?FFO\\b",
+        "\\bFFO\\s+per\\s+share\\s*{{paren_be}}{{money_a}}"
+      ],
+      "context_terms": [
+        "ffo",
+        "funds from operations"
+      ]
+    },
+    {
+      "kind": "affo",
+      "patterns": [
+        "\\badjusted\\s+funds\\s+from\\s+operations\\s*{{paren_be}}{{money_a}}",
+        "\\bAFFO\\s*{{paren_be}}{{money_a}}",
+        "\\bAFFO\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:of\\s+)?AFFO\\b"
+      ],
+      "context_terms": [
+        "affo",
+        "adjusted funds from operations"
+      ]
+    },
+    {
+      "kind": "same_property_noi",
+      "patterns": [
+        "\\bsame[-\\s]property\\s+(?:net\\s+operating\\s+income|NOI)\\s*{{paren_be}}{{money_a}}",
+        "\\bsame[-\\s]property\\s+(?:net\\s+operating\\s+income|NOI)\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+same[-\\s]property\\s+(?:net\\s+operating\\s+income|NOI)\\b"
+      ],
+      "context_terms": [
+        "same-property",
+        "same property"
+      ]
+    },
+    {
+      "kind": "rent_escalator",
+      "patterns": [
+        "\\brent\\s+escalators?\\s*{{paren_be}}{{pctval}}",
+        "\\b{{pctval}}\\s+rent\\s+escalators?\\b",
+        "\\bcontractual\\s+rent\\s+(?:increases?|escalations?)\\s*{{paren_be}}{{pctval}}",
+        "\\brent\\s+escalation\\s*{{paren_be}}{{pctval}}"
+      ],
+      "context_terms": [
+        "rent escalat",
+        "contractual rent"
+      ]
+    },
+    {
+      "kind": "tenant_concentration",
+      "patterns": [
+        "\\btenant\\s+concentration\\s*{{paren_be}}{{pctval}}",
+        "\\b{{pctval}}\\s+tenant\\s+concentration\\b",
+        "\\b(?:largest|top|major)\\s+tenant\\s+accounted\\s+for\\s+{{paren_be}}{{pctval}}"
+      ],
+      "context_terms": [
+        "tenant",
+        "concentration"
+      ]
+    },
+    {
+      "kind": "weighted_average_lease_term",
+      "patterns": [
+        "\\bweighted[-\\s]average\\s+lease\\s+term\\s*{{paren_be}}{{number}}\\s+years?\\b",
+        "\\bweighted[-\\s]average\\s+remaining\\s+lease\\s+term\\s*{{paren_be}}{{number}}\\s+years?\\b"
+      ],
+      "context_terms": [
+        "lease term"
+      ]
+    },
+    {
+      "kind": "weighted_average_debt_maturity",
+      "patterns": [
+        "\\bweighted[-\\s]average\\s+(?:debt\\s+)?maturity\\s*{{paren_be}}{{number}}\\s+years?\\b",
+        "\\bweighted[-\\s]average\\s+debt\\s+maturity\\s*{{paren_be}}{{number}}\\s+years?\\b"
+      ],
+      "context_terms": [
+        "debt maturity",
+        "maturity"
+      ]
+    },
+    {
+      "kind": "maintenance_capex",
+      "patterns": [
+        "\\bmaintenance\\s+capex\\s*{{paren_be}}{{money_a}}",
+        "\\bmaintenance\\s+capex\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?maintenance\\s+capex\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?maintenance\\s+capex\\b",
+        "\\bmaintenance\\s+capital\\s+expenditures?\\s*{{paren_be}}{{money_a}}",
+        "\\bmaintenance\\s+capital\\s+expenditures?\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?maintenance\\s+capital\\s+expenditures?\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?maintenance\\s+capital\\s+expenditures?\\b"
+      ],
+      "context_terms": [
+        "maintenance"
+      ]
+    }
+  ],
+  "pattern_tokens": {
+    "number": "(?P<value>\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)",
+    "scale": "(?:\\s*(?P<scale>trillion|billion|million|thousand|bn|mn|k|b|m)\\b)?",
+    "currency": "(?P<currency>US\\$|[$€£¥]|USD|EUR|GBP|JPY|CNY|CAD|AUD|CHF|INR|KRW|BRL|SEK|NOK|DKK|HKD|SGD)",
+    "pct": "\\s*(?:%|percent\\b)",
+    "direction": "(?P<direction>grew|increased|rose|were\\s+up|was\\s+up|gained|up|expanded|improved|declined|decreased|fell|down|contracted)",
+    "paren_be": "(?:\\s*\\([^)]{0,40}\\)\\s*)?\\)?\\s*(?:of|was|were|is|at|reached|totaled|averaged|came\\s+in\\s+at|stood\\s+at|:|=)?\\s*\\)?\\s*",
+    "money_a": "(?P<currency>US\\$|[$€£¥]|USD|EUR|GBP|JPY|CNY|CAD|AUD|CHF|INR|KRW|BRL|SEK|NOK|DKK|HKD|SGD)\\s*(?P<value>\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)(?:\\s*(?P<scale>trillion|billion|million|thousand|bn|mn|k|b|m)\\b)?",
+    "money_b": "(?P<value>\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)(?:\\s*(?P<scale>trillion|billion|million|thousand|bn|mn|k|b|m)\\b)?\\s*(?P<currency>US\\$|[$€£¥]|USD|EUR|GBP|JPY|CNY|CAD|AUD|CHF|INR|KRW|BRL|SEK|NOK|DKK|HKD|SGD)",
+    "pctval": "(?P<value>\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)\\s*(?:%|percent\\b)",
+    "currency_token": "(?:US\\$|[$€£¥]|USD|EUR|GBP|JPY|CNY|CAD|AUD|CHF|INR|KRW|BRL|SEK|NOK|DKK|HKD|SGD)",
+    "scale_token": "(?P<context_scale>trillions?|billions?|millions?|thousands?|bn|mn)",
+    "month_date": "(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\\.?\\s+\\d{1,2},?\\s+\\d{4}"
   }
 }

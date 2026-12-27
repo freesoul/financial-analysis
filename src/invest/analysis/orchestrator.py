@@ -26,6 +26,7 @@ from ..data.market_reference import MarketReference
 from ..data.sec import SecEdgarClient
 from ..dependencies.cold_start import resolve_unseen_company
 from ..errors import ProviderError, ValidationError
+from ..resources import config_json
 from ..valuation.decision import freeze_valuation
 from ..valuation.engine import methodology_audit_for, value_company
 from ..valuation.external import compare_frozen_to_external, fetch_external_analyst_checks
@@ -69,6 +70,7 @@ from .translation import assess_translation_treatment, build_eligibility_provena
 
 DEPTH_HORIZONS = {"quick": 5, "standard": 7, "deep": 10}
 REQUIRED_CLAIM_KEYS = ("cash_and_equivalents", "total_debt")
+REQUIRED_CLAIM_UNRESOLVED_STATUSES = set(config_json("financial_claim_rules.json")["required_claim_unresolved_statuses"])
 
 
 def redflags_integration_summary(analysis: dict) -> dict:
@@ -261,16 +263,7 @@ def _valuation_refusal_from_error(exc: ValidationError) -> dict:
 def _unresolved_required_claims(actuals: dict) -> list[str]:
     """Required bridge claims that a verified valuation would refuse (missing is never zero)."""
     statuses = actuals.get("claim_statuses") or {}
-    unresolved_statuses = {
-        "missing_unresolved",
-        "missing_immaterial",
-        "no_disclosure_detected",
-        "incomplete_document_extraction",
-        "unresolved_material_uncertainty",
-        "conflicting",
-        "stale",
-    }
-    return [key for key in REQUIRED_CLAIM_KEYS if actuals.get(key) is None or statuses.get(key) in unresolved_statuses]
+    return [key for key in REQUIRED_CLAIM_KEYS if actuals.get(key) is None or statuses.get(key) in REQUIRED_CLAIM_UNRESOLVED_STATUSES]
 
 
 def _missing_claim_refusal(exc: ValidationError, actuals: dict) -> str | None:

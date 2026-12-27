@@ -26,6 +26,7 @@ from typing import Any
 
 from ..resources import config_json
 from .cutoffs import resolve_analytical_cutoff
+from .support import cached_url_index, plain_text
 
 SCHEMA = "operating_history_v1"
 
@@ -88,16 +89,6 @@ def _int(value: Any, default: int) -> int:
         return default
 
 
-def _plain_text(raw: str) -> str:
-    text = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", raw)
-    text = re.sub(r"(?is)<(?:br|/p|/div|/tr|/li|/h[1-6])[^>]*>", "\n", text)
-    text = re.sub(r"(?s)<[^>]+>", " ", text)
-    text = text.replace("&nbsp;", " ").replace("\xa0", " ").replace("&amp;", "&").replace("&#8217;", "'").replace("&quot;", '"')
-    text = re.sub(r"[ \t\r\f\v]+", " ", text)
-    text = re.sub(r"\n\s*\n+", "\n", text)
-    return text.strip()
-
-
 def _grid(table: list[list[dict]]) -> list[list[str]]:
     rows: list[list[str]] = []
     for row in table:
@@ -110,22 +101,6 @@ def _grid(table: list[list[dict]]) -> list[list[str]]:
             cells.pop()
         rows.append(cells)
     return rows
-
-
-def _cache_index(cache_dir: Path) -> dict[str, tuple[Path, str, dict]]:
-    index: dict[str, tuple[Path, str, dict]] = {}
-    for meta in cache_dir.glob("*.json"):
-        body = meta.with_suffix(".body")
-        if not body.exists():
-            continue
-        try:
-            payload = json.loads(meta.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        url = payload.get("url") if isinstance(payload, dict) else None
-        if isinstance(url, str) and url:
-            index[url] = (body, url, payload)
-    return index
 
 
 def _submissions_filing_dates(cache_dir: Path) -> dict[str, dict]:
@@ -559,7 +534,7 @@ def extract_observations_from_html(
         previous_ends = [end for end in table_ends if end <= match.start()]
         if previous_ends:
             window_start = max(window_start, previous_ends[-1])
-        prefix = _plain_text(html[window_start : match.start()]).lower()
+        prefix = plain_text(html[window_start : match.start()]).lower()
         nearest = ""
         for keyword in ("in thousands", "in millions", "in billions", "in million", "in billion"):
             pos = prefix.rfind(keyword)
@@ -735,7 +710,7 @@ def _select_documents(
     ticker: str | None,
     cik: str | None = None,
 ) -> tuple[list[dict], list[str]]:
-    index = _cache_index(cache_dir)
+    index = cached_url_index(cache_dir)
     filing_dates = _submissions_filing_dates(cache_dir)
     # Include filings referenced by the document plus any cached SEC HTML filings (releases/financials)
     # with a resolvable publication timestamp.
@@ -743,7 +718,7 @@ def _select_documents(
     limitations: list[str] = []
     seen: set[str] = set()
     cik_digits = re.sub(r"\D", "", str(cik or "")) if cik else ""
-    for url, (body_path, url_value, _metadata) in sorted(index.items()):
+    for url, (body_path, _metadata) in sorted(index.items()):
         if "/Archives/edgar/data/" not in url:
             continue
         if cik_digits and f"/Archives/edgar/data/{cik_digits}/" not in url and f"/Archives/edgar/data/{int(cik_digits)}/" not in url:
@@ -762,7 +737,7 @@ def _select_documents(
             raw = body_path.read_bytes().decode("utf-8", errors="ignore")
         except OSError:
             continue
-        text = _plain_text(raw)
+        text = plain_text(raw)
         if not published:
             # Parse an explicit issuer release date; no fallback to retrieval time (would leak).
             release_date = _release_date_from_text(text)
@@ -785,12 +760,12 @@ def _select_documents(
         is_periodic = form.upper() in {"10-K", "10-Q", "20-F", "40-F", "6-K"}
         if not is_release and not is_periodic:
             continue
-        if url_value in seen:
+        if url in seen:
             continue
-        seen.add(url_value)
+        seen.add(url)
         selected.append(
             {
-                "url": url_value,
+                "url": url,
                 "body_path": body_path,
                 "raw": raw,
                 "text": text,

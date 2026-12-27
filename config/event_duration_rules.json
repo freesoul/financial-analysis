@@ -1,0 +1,70 @@
+{
+  "scenario_paths": [
+    "rapid_normalization",
+    "temporary_disruption",
+    "persistent_baseline",
+    "partial_escalation",
+    "severe_escalation",
+    "structural_regime_change"
+  ],
+  "scenario_path_conditions": {
+    "rapid_normalization": {
+      "condition": "formal reversal, settlement, exemption or rapid operational normalization occurs and no persistent economic adjustment remains",
+      "observable_indicators": [
+        "official reversal/repeal/settlement",
+        "restored shipment or licensing approvals",
+        "normalizing spreads/lead times"
+      ]
+    },
+    "temporary_disruption": {
+      "condition": "short interruption or transition period is bounded by buffers, inventory, contractual protection or replacement capacity",
+      "observable_indicators": [
+        "inventory coverage",
+        "carry-over capacity",
+        "temporary licensing/waiver",
+        "normalization of volumes"
+      ]
+    },
+    "persistent_baseline": {
+      "condition": "the announced or enacted condition persists under its current formal basis without material escalation or reversal",
+      "observable_indicators": [
+        "formal status unchanged",
+        "compliance/implementation milestones met",
+        "sustained affected volumes/costs"
+      ]
+    },
+    "partial_escalation": {
+      "condition": "scope, enforcement, duration or geographic reach is broadened while some exemptions or mitigation remain",
+      "observable_indicators": [
+        "expanded covered products/jurisdictions",
+        "stricter licensing/enforcement",
+        "countermeasures announced"
+      ]
+    },
+    "severe_escalation": {
+      "condition": "broad escalation, retaliation, conflict or supply loss materially extends the mechanism across products or counterparties",
+      "observable_indicators": [
+        "wider restrictions",
+        "retaliatory measures",
+        "physical/contractual supply interruption"
+      ]
+    },
+    "structural_regime_change": {
+      "condition": "the mechanism becomes a durable institutional, trade-route or market-structure change rather than a temporary episode",
+      "observable_indicators": [
+        "codified long-term policy",
+        "permanent supply-chain redesign",
+        "new recurring compliance regime"
+      ]
+    }
+  },
+  "event_kind_duration_status": {
+    "reported_financial_result": "not_applicable_for_disclosed_result",
+    "commodity_price_movement": "not_applicable_for_market_observation",
+    "economic_observation": "not_applicable_for_market_observation",
+    "document_publication": "not_applicable_for_non_event",
+    "market_commentary": "not_applicable_for_non_event",
+    "speculation": "not_applicable_for_non_event",
+    "unverified_claim": "not_applicable_for_non_event"
+  }
+}

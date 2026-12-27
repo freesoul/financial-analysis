@@ -75,6 +75,14 @@ def _parse_datetime(value: Any, *, default: datetime | None = None) -> datetime:
     return now.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
+def _finalize_acquisition(result: dict, *, http: CachedHttpClient, started: float, calls_before: int, cache_before: int) -> dict:
+    """Attach elapsed time and provider/cache counters to an acquisition result."""
+    result["runtime_seconds"] = round(time.perf_counter() - started, 3)
+    result["provider_requests"] = getattr(http, "external_calls", 0) - calls_before
+    result["cache_hits"] = getattr(http, "cache_hits", 0) - cache_before
+    return result
+
+
 def load_report_sources(path: str | Path | None = None) -> list[dict]:
     """Load verified issuer-hosted/ESEF report source locators from the repository config."""
     source_path = Path(path) if path else _DEFAULT_SOURCE_PATH
@@ -422,10 +430,7 @@ def acquire_financials(
                 "completeness": {"status": "not_applicable", "usable_for_fundamental_analysis": False},
             }
         )
-        result["runtime_seconds"] = round(time.perf_counter() - started, 3)
-        result["provider_requests"] = getattr(http, "external_calls", 0) - calls_before
-        result["cache_hits"] = getattr(http, "cache_hits", 0) - cache_before
-        return result
+        return _finalize_acquisition(result, http=http, started=started, calls_before=calls_before, cache_before=cache_before)
     if identity.get("status") != "resolved":
         result.update(
             {
@@ -434,10 +439,7 @@ def acquire_financials(
                 "failure_classification": "unresolved_issuer_identity",
             }
         )
-        result["runtime_seconds"] = round(time.perf_counter() - started, 3)
-        result["provider_requests"] = getattr(http, "external_calls", 0) - calls_before
-        result["cache_hits"] = getattr(http, "cache_hits", 0) - cache_before
-        return result
+        return _finalize_acquisition(result, http=http, started=started, calls_before=calls_before, cache_before=cache_before)
 
     if identity.get("route") == "sec_edgar" and identity.get("canonical_cik"):
         cik = str(identity["canonical_cik"])
@@ -529,10 +531,7 @@ def acquire_financials(
                         "failure_classification": "provider_or_format_failure",
                     }
                 )
-        result["runtime_seconds"] = round(time.perf_counter() - started, 3)
-        result["provider_requests"] = getattr(http, "external_calls", 0) - calls_before
-        result["cache_hits"] = getattr(http, "cache_hits", 0) - cache_before
-        return result
+        return _finalize_acquisition(result, http=http, started=started, calls_before=calls_before, cache_before=cache_before)
 
     # Non-SEC primary route: issuer-hosted/ESEF report package or ESEF XBRL-JSON API.
     source = identity.get("report_source") if isinstance(identity.get("report_source"), dict) else {}
@@ -576,10 +575,7 @@ def acquire_financials(
                     "failure_classification": "source_unavailable_or_unsupported_format",
                 }
             )
-        result["runtime_seconds"] = round(time.perf_counter() - started, 3)
-        result["provider_requests"] = getattr(http, "external_calls", 0) - calls_before
-        result["cache_hits"] = getattr(http, "cache_hits", 0) - cache_before
-        return result
+        return _finalize_acquisition(result, http=http, started=started, calls_before=calls_before, cache_before=cache_before)
 
     try:
         document, name, meta, _response = _fetch_document(http, url)
@@ -662,10 +658,7 @@ def acquire_financials(
                 "failure_classification": "unsupported_format" if isinstance(exc, ValidationError) else "provider_or_format_failure",
             }
         )
-    result["runtime_seconds"] = round(time.perf_counter() - started, 3)
-    result["provider_requests"] = getattr(http, "external_calls", 0) - calls_before
-    result["cache_hits"] = getattr(http, "cache_hits", 0) - cache_before
-    return result
+    return _finalize_acquisition(result, http=http, started=started, calls_before=calls_before, cache_before=cache_before)
 
 
 __all__ = [

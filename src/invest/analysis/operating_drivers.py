@@ -92,674 +92,81 @@ from ..coercion import parse_date as _parse_iso_date
 from ..coercion import to_float as _num
 from ..resources import config_json
 from .evidence_scope import subject_evidence
+from .support import dedupe
 
 RECONCILIATION_TOLERANCE = 0.05
 CONTRADICTION_TOLERANCE = 0.01
 
 _MONETARY_SCALES = (1.0, 1e3, 1e6, 1e9)
 _MONETARY_SCALE_LABELS = {1.0: "absolute", 1e3: "thousand", 1e6: "million", 1e9: "billion"}
-_SCALE_FACTORS = {
-    "thousand": 1e3,
-    "k": 1e3,
-    "million": 1e6,
-    "mn": 1e6,
-    "m": 1e6,
-    "billion": 1e9,
-    "bn": 1e9,
-    "b": 1e9,
-    "trillion": 1e12,
-}
-_CURRENCY_SYMBOLS = {"$": "USD", "US$": "USD", "€": "EUR", "£": "GBP", "¥": "JPY"}
-_CURRENCY_CODES = frozenset(
-    {
-        "USD",
-        "EUR",
-        "GBP",
-        "JPY",
-        "CNY",
-        "CAD",
-        "AUD",
-        "CHF",
-        "INR",
-        "KRW",
-        "BRL",
-        "SEK",
-        "NOK",
-        "DKK",
-        "HKD",
-        "SGD",
-    }
-)
-
 # Driver kind -> unit, plus guidance/segment alias maps. Pure data lives in
 # config/operating_driver_units.json.
 _OPERATING_DRIVER_DATA = config_json("operating_driver_units.json")
 _DRIVER_UNITS = _OPERATING_DRIVER_DATA["driver_units"]
-_STOCK_COUNT_KINDS = frozenset({"subscribers", "members", "stores", "restaurants", "customers", "installed_base"})
-_MONETARY_KINDS = frozenset(
-    {
-        "arpu",
-        "arm",
-        "price",
-        "backlog",
-        "revenue",
-        "arr",
-        "rpo",
-        "streaming_revenue",
-        "subscription_revenue",
-        "service_revenue",
-        "content_spend",
-        "content_additions",
-        "content_amortization",
-        "content_commitments",
-        "deferred_revenue",
-        "passenger_yield",
-        "rasm",
-        "casm",
-        "fleet_commitments",
-        "labor_cost",
-        "lifting_cost",
-        "refining_margin",
-        "capex",
-        "order_intake",
-        "deposits",
-        "loan_balances",
-        "provision_credit_losses",
-        "tangible_book_value_per_share",
-        "ffo",
-        "affo",
-        "same_property_noi",
-        "maintenance_capex",
-    }
-)
+_SCALE_FACTORS = _OPERATING_DRIVER_DATA["scale_factors"]
+_CURRENCY_SYMBOLS = _OPERATING_DRIVER_DATA["currency_symbols"]
+_CURRENCY_CODES = frozenset(_OPERATING_DRIVER_DATA["currency_codes"])
+_STOCK_COUNT_KINDS = frozenset(_OPERATING_DRIVER_DATA["stock_count_kinds"])
+_MONETARY_KINDS = frozenset(_OPERATING_DRIVER_DATA["monetary_kinds"])
 # Absolute monetary levels are subject to table scale conventions (thousands/millions);
 # per-unit monetary rates are already dimensioned in currency per subscriber/unit/barrel.
-_LEVEL_MONETARY_KINDS = frozenset(
-    {
-        "revenue",
-        "backlog",
-        "arr",
-        "rpo",
-        "streaming_revenue",
-        "subscription_revenue",
-        "service_revenue",
-        "content_spend",
-        "content_additions",
-        "content_amortization",
-        "content_commitments",
-        "deferred_revenue",
-        "fleet_commitments",
-        "labor_cost",
-        "capex",
-        "order_intake",
-        "deposits",
-        "loan_balances",
-        "provision_credit_losses",
-        "ffo",
-        "affo",
-        "same_property_noi",
-        "maintenance_capex",
-    }
-)
+_LEVEL_MONETARY_KINDS = frozenset(_OPERATING_DRIVER_DATA["level_monetary_kinds"])
 # Revenue-form levels (incl. segment revenue breakdowns) are statement observations,
 # mirroring the pre-existing treatment of plain ``revenue``.
-_FINANCIAL_OBSERVATION_KINDS = frozenset({"revenue", "streaming_revenue", "subscription_revenue", "service_revenue"})
+_FINANCIAL_OBSERVATION_KINDS = frozenset(_OPERATING_DRIVER_DATA["financial_observation_kinds"])
 _NORMALIZATION_SCALE_UNIT = "millions"
 _NORMALIZATION_LIMITATION = "scale not explicit; normalized to millions assuming unscaled input"
-_RATE_KINDS = frozenset(
-    {
-        "occupancy",
-        "take_rate",
-        "revenue_growth",
-        "volume_growth",
-        "price_growth",
-        "fx_neutral_growth",
-        "fx",
-        "operating_margin",
-        "same_store_sales",
-        "nim",
-        "loan_growth",
-        "gross_margin",
-        "load_factor",
-        "customer_concentration",
-        "tenant_concentration",
-        "capacity_utilization",
-        "deposit_growth",
-        "cet1_ratio",
-        "rote",
-        "rent_escalator",
-    }
-)
+_RATE_KINDS = frozenset(_OPERATING_DRIVER_DATA["rate_kinds"])
 # Ratios that are legitimately outside [-1, 1] (e.g. 115% net retention = 1.15).
-_RATIO_KINDS = frozenset({"net_retention", "sales_efficiency"})
-_BPS_KINDS = frozenset({"margin_change"})
-_NONNEGATIVE_RATE_KINDS = frozenset({"occupancy", "take_rate", "same_store_sales", "nim", "load_factor", "capacity_utilization", "customer_concentration", "tenant_concentration", "cet1_ratio"})
+_RATIO_KINDS = frozenset(_OPERATING_DRIVER_DATA["ratio_kinds"])
+_BPS_KINDS = frozenset(_OPERATING_DRIVER_DATA["bps_kinds"])
+_NONNEGATIVE_RATE_KINDS = frozenset(_OPERATING_DRIVER_DATA["nonnegative_rate_kinds"])
 # Kinds whose definition is inherently adjusted/non-GAAP: an "adjusted" marker is
 # expected and does not downgrade them (it is still disclosed via accounting_basis).
-_INHERENTLY_ADJUSTED_KINDS = frozenset({"affo"})
-_LEGACY_KINDS = frozenset({"subscribers", "units", "stores", "arpu", "price", "occupancy", "take_rate", "backlog", "customers", "installed_base"})
-_STATUS_RANK = {"validated": 0, "partial": 1, "qualitative": 2, "refused": 3}
-_NEGATIVE_DIRECTIONS = frozenset({"declined", "decreased", "contracted", "contraction", "decline", "fell", "down", "was down", "were down"})
-_PAIR_DEFINITIONS = (("subscribers", "arpu"), ("members", "arm"), ("customers", "arpu"), ("units", "price"), ("volume", "price"))
+_INHERENTLY_ADJUSTED_KINDS = frozenset(_OPERATING_DRIVER_DATA["inherently_adjusted_kinds"])
+_LEGACY_KINDS = frozenset(_OPERATING_DRIVER_DATA["legacy_kinds"])
+_STATUS_RANK = _OPERATING_DRIVER_DATA["status_rank"]
+_NEGATIVE_DIRECTIONS = frozenset(_OPERATING_DRIVER_DATA["negative_directions"])
+_PAIR_DEFINITIONS = tuple(tuple(pair) for pair in _OPERATING_DRIVER_DATA["pair_definitions"])
 # Specific revenue/cost kinds whose overlap suppresses the plain/generic kind capture
 # of the same figure (e.g. "streaming revenue of $5bn" is not also plain revenue).
-_SUPPRESSES_KINDS = {
-    "streaming_revenue": frozenset({"revenue"}),
-    "subscription_revenue": frozenset({"revenue"}),
-    "service_revenue": frozenset({"revenue"}),
-    "deferred_revenue": frozenset({"revenue"}),
-    "installed_base": frozenset({"units"}),
-    "maintenance_capex": frozenset({"capex"}),
-    "affo": frozenset({"ffo"}),
-    "units": frozenset({"volume"}),
-}
-_BASIS_RANK = {"average": 0, "period": 1, "year_over_year": 1, "point_in_time": 2, "annual": 3, "unstated": 9}
-_SEGMENT_META_KEYS = frozenset({"consolidated_revenue", "total_revenue", "currency", "reporting_currency", "revenue_unit"})
+_SUPPRESSES_KINDS = {kind: frozenset(values) for kind, values in _OPERATING_DRIVER_DATA["suppresses_kinds"].items()}
+_BASIS_RANK = _OPERATING_DRIVER_DATA["basis_rank"]
+_SEGMENT_META_KEYS = frozenset(_OPERATING_DRIVER_DATA["segment_meta_keys"])
 
 _I = re.IGNORECASE
-_NUMBER = r"(?P<value>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
-_SCALE = r"(?:\s*(?P<scale>trillion|billion|million|thousand|bn|mn|k|b|m)\b)?"
-_CURRENCY = r"(?P<currency>US\$|[$€£¥]|USD|EUR|GBP|JPY|CNY|CAD|AUD|CHF|INR|KRW|BRL|SEK|NOK|DKK|HKD|SGD)"
-_CURRENCY_TOKEN = r"(?:US\$|[$€£¥]|USD|EUR|GBP|JPY|CNY|CAD|AUD|CHF|INR|KRW|BRL|SEK|NOK|DKK|HKD|SGD)"
-_SCALE_TOKEN = r"(?P<context_scale>trillions?|billions?|millions?|thousands?|bn|mn)"
-_SCALE_CONTEXT_PATTERNS = (
-    re.compile(rf"{_CURRENCY_TOKEN}\s*{_SCALE_TOKEN}\b", _I),
-    re.compile(rf"\b(?:in|stated\s+in|expressed\s+in|amounts\s+in|of)\s+(?:{_CURRENCY_TOKEN}\s*)?{_SCALE_TOKEN}\b", _I),
-)
-_RECORD_SCALE_TOKEN = re.compile(r"\b(trillions?|billions?|millions?|thousands?|bn|mn)\b", _I)
-_MONTH_DATE = (
-    r"(?:January|February|March|April|May|June|July|August|September|October|November|December|"
-    r"Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{1,2},?\s+\d{4}"
-)
-_PERIOD_PATTERNS = (
-    re.compile(rf"(?:fiscal\s+)?(?:year|quarter|three\s+months|six\s+months|nine\s+months|period)\s+ended\s+({_MONTH_DATE})", _I),
-    re.compile(rf"(?:as\s+of|at)\s+({_MONTH_DATE})", _I),
-    re.compile(r"\bQ(?P<quarter>[1-4])\s*(?:(?:FY|CY)\s?)?(?P<quarter_year>20\d{2})\b", _I),
-    re.compile(r"\bFY\s?(\d{4})\b", _I),
-    re.compile(r"(?:full[-\s]?year|fiscal\s+year|calendar\s+year|year)\s+(\d{4})\b", _I),
-    re.compile(r"(?:year|quarter|period)\s+ended\s+(?:\w+\s+\d{1,2},?\s+)?(\d{4})\b", _I),
-    re.compile(r"\b(?:fiscal|calendar)\s+(\d{4})\b", _I),
-)
-_YEAR_ONLY_PATTERN = re.compile(r"\b(?P<year>20\d{2})\b")
-_PCT = r"\s*(?:%|percent\b)"
-_DIRECTION = r"(?P<direction>grew|increased|rose|were\s+up|was\s+up|gained|up|expanded|improved|declined|decreased|fell|down|contracted)"
+_PATTERN_TOKENS = _OPERATING_DRIVER_DATA["pattern_tokens"]
+_PATTERN_TOKEN_ORDER = tuple(sorted(_PATTERN_TOKENS, key=lambda name: -len(_PATTERN_TOKENS[name])))
 
-_SUBSCRIBER_PATTERNS = (
-    re.compile(rf"\b(?:ending\s+|average\s+)?(?:(?:paid|active|total|streaming)\s+)*subscribers?\s+(?:of|were|was|totaled|reached|stood\s+at)\s+{_NUMBER}{_SCALE}", _I),
-    re.compile(rf"\b{_NUMBER}{_SCALE}\s+(?:(?:paid|active|total|streaming|ending|average)\s+)*subscribers?\b", _I),
-    re.compile(rf"\b(?:ending\s+|average\s+)?(?:(?:paid|active|total|streaming)\s+)*subscriber\s+count\s+(?:of|was|is|totaled|reached)?\s*{_NUMBER}{_SCALE}", _I),
-)
-_UNIT_PATTERNS = (
-    re.compile(rf"\b{_NUMBER}{_SCALE}\s+(?:units?|shipments?)\b", _I),
-    re.compile(rf"\b(?:units?|shipments?)\s+(?:sold|shipped|delivered)\s+(?:of|were|was|totaled|reached)?\s*{_NUMBER}{_SCALE}", _I),
-    re.compile(rf"\b(?:unit|shipment)\s+volume\s+(?:of|was|is|totaled|reached)\s+{_NUMBER}{_SCALE}", _I),
-    re.compile(rf"\bshipment\s+volumes?\s+(?:of|were|was|totaled|reached)\s+{_NUMBER}{_SCALE}\s+units?\b", _I),
-)
-_STORE_PATTERNS = (
-    re.compile(rf"\b{_NUMBER}{_SCALE}\s+(?:stores?|store\s+locations?|retail\s+locations?)\b", _I),
-    re.compile(rf"\b(?:store\s+count|number\s+of\s+stores)\s+(?:of|was|is|totaled|reached)?\s*{_NUMBER}{_SCALE}", _I),
-)
-_ARPU_PATTERNS = (
-    re.compile(rf"\b(?:ARPU|average\s+revenue\s+per\s+(?:user|subscriber|customer))\s*(?:of|was|is|at|:|=)?\s*{_CURRENCY}\s*{_NUMBER}{_SCALE}", _I),
-    re.compile(rf"\b(?:ARPU|average\s+revenue\s+per\s+(?:user|subscriber|customer))\s*(?:of|was|is|at|:|=)?\s*{_NUMBER}{_SCALE}\s*{_CURRENCY}", _I),
-    re.compile(rf"{_CURRENCY}\s*{_NUMBER}{_SCALE}\s*(?:of\s+)?(?:ARPU|average\s+revenue\s+per\s+(?:user|subscriber|customer))\b", _I),
-    re.compile(rf"\b(?:ARPU|average\s+revenue\s+per\s+(?:user|subscriber|customer))\s*(?:of|was|is|at|:|=)?\s*{_NUMBER}{_SCALE}", _I),
-)
-_PRICE_PATTERNS = (
-    re.compile(
-        rf"\b(?:average\s+selling\s+price|selling\s+price|unit\s+price|price\s+per\s+unit|subscription\s+price|average\s+price|realized\s+(?:crude\s+|oil\s+|gas\s+)?price|price)\s*(?:of|was|is|at|:|=)?\s*{_CURRENCY}\s*{_NUMBER}{_SCALE}",
-        _I,
-    ),
-    re.compile(
-        rf"\b(?:average\s+selling\s+price|selling\s+price|unit\s+price|price\s+per\s+unit|subscription\s+price|average\s+price|realized\s+(?:crude\s+|oil\s+|gas\s+)?price|price)\s*(?:of|was|is|at|:|=)?\s*{_NUMBER}{_SCALE}\s*{_CURRENCY}",
-        _I,
-    ),
-    re.compile(rf"{_CURRENCY}\s*{_NUMBER}{_SCALE}\s+(?:average\s+selling\s+price|selling\s+price|unit\s+price|price\s+per\s+unit|realized\s+(?:crude\s+|oil\s+|gas\s+)?price)\b", _I),
-    re.compile(
-        rf"\b(?:average\s+selling\s+price|selling\s+price|unit\s+price|price\s+per\s+unit|subscription\s+price|average\s+price|realized\s+(?:crude\s+|oil\s+|gas\s+)?price|price)\s*(?:of|was|is|at|:|=)?\s*{_NUMBER}{_SCALE}(?:\s+per\s+(?:barrel|boe|bbl))?",
-        _I,
-    ),
-)
-_OCCUPANCY_PATTERNS = (
-    re.compile(rf"\boccupancy(?:\s+rate)?\s*(?:of|was|is|at|:|=)?\s*{_NUMBER}\s*(?:%|percent\b)", _I),
-    re.compile(rf"\b{_NUMBER}\s*(?:%|percent\b)\s+occupancy(?:\s+rate)?\b", _I),
-)
-_TAKE_RATE_PATTERNS = (
-    re.compile(rf"\btake[-\s]?rate\s*(?:of|was|is|at|:|=)?\s*{_NUMBER}\s*(?:%|percent\b)", _I),
-    re.compile(rf"\b{_NUMBER}\s*(?:%|percent\b)\s+take[-\s]?rate\b", _I),
-)
-_BACKLOG_PATTERNS = (
-    re.compile(rf"\bbacklog\s*(?:of|was|is|totaled|reached|stood\s+at|:|=)?\s*{_CURRENCY}\s*{_NUMBER}{_SCALE}", _I),
-    re.compile(rf"\bbacklog\s*(?:of|was|is|totaled|reached|stood\s+at|:|=)?\s*{_NUMBER}{_SCALE}\s*{_CURRENCY}", _I),
-    re.compile(rf"{_CURRENCY}\s*{_NUMBER}{_SCALE}\s+backlog\b", _I),
-    re.compile(rf"\bbacklog\s*(?:of|was|is|totaled|reached|stood\s+at|:|=)?\s*{_NUMBER}{_SCALE}", _I),
-)
-_MEMBER_PATTERNS = (
-    re.compile(rf"\b(?:ending\s+|average\s+)?(?:(?:paid|active|total|loyalty)\s+)*members?\s+(?:of|were|was|totaled|reached|stood\s+at)\s+{_NUMBER}{_SCALE}", _I),
-    re.compile(rf"\b{_NUMBER}{_SCALE}\s+(?:(?:paid|active|total|loyalty|ending|average)\s+)*members?\b", _I),
-    re.compile(rf"\b(?:ending\s+|average\s+)?(?:member\s+count|number\s+of\s+members)\s+(?:of|was|is|totaled|reached)?\s*{_NUMBER}{_SCALE}", _I),
-    re.compile(rf"\b(?:ending\s+|average\s+)?(?:paid\s+)?memberships?\s+(?:of|were|was|totaled|reached|stood\s+at)\s+{_NUMBER}{_SCALE}", _I),
-    re.compile(rf"\b{_NUMBER}{_SCALE}\s+(?:(?:paid|ending|average)\s+)*memberships?\b", _I),
-    re.compile(rf"\b(?:paid\s+)?membership\s+count\s+(?:of|was|is|totaled|reached)?\s*{_NUMBER}{_SCALE}", _I),
-)
-_ARM_PATTERNS = (
-    re.compile(rf"\b(?:ARM|average\s+revenue\s+per\s+member)\s*(?:of|was|is|at|:|=)?\s*{_CURRENCY}\s*{_NUMBER}{_SCALE}", _I),
-    re.compile(rf"\b(?:ARM|average\s+revenue\s+per\s+member)\s*(?:of|was|is|at|:|=)?\s*{_NUMBER}{_SCALE}\s*{_CURRENCY}", _I),
-)
-_RESTAURANT_PATTERNS = (
-    re.compile(rf"\b{_NUMBER}{_SCALE}\s+(?:restaurants?|restaurant\s+locations?)\b", _I),
-    re.compile(rf"\b(?:restaurant\s+count|number\s+of\s+restaurants)\s+(?:of|was|is|totaled|reached)?\s*{_NUMBER}{_SCALE}", _I),
-)
-_VOLUME_PATTERNS = (
-    re.compile(rf"\bproduction\s+(?:of|was|were|is|totaled|averaged|reached|stood\s+at)\s+{_NUMBER}{_SCALE}\s*(?:barrels?(?:\s+(?:of\s+oil\s+equivalent|per\s+day))?|boe(?:/(?:d|day))?|bbl)\b", _I),
-    re.compile(rf"\b{_NUMBER}{_SCALE}\s*(?:barrels?(?:\s+per\s+day)?|boe(?:/(?:d|day))?|bbl)\s+(?:per\s+day\s+)?(?:of\s+)?(?:production|produced)\b", _I),
-    re.compile(rf"\b(?:total\s+|average\s+)?(?:production\s+)?volumes?\s+(?:of|was|were|is|totaled|reached)\s+{_NUMBER}{_SCALE}\s+(?:units?|barrels?|boe)\b", _I),
-    # Oil/gas abbreviated daily volumes: mboe/mbbl/mcf = thousands, mmboe/mmbbl/mmcf = millions
-    # (converted in _collect_facts; canonical unit keeps boe/barrels/mcfe per day).
-    re.compile(rf"\bproduction\s+(?:of|was|were|is|totaled|averaged|reached|stood\s+at)\s+{_NUMBER}\s*(?:mmboe|mboe|mmbbl|mbbl|mmcfe|mcfe|mmcf|mcf)(?:\s*/\s*(?:d|day)|\s+per\s+day)?\b", _I),
-    re.compile(rf"\b{_NUMBER}\s*(?:mmboe|mboe|mmbbl|mbbl|mmcfe|mcfe|mmcf|mcf)(?:\s*/\s*(?:d|day)|\s+per\s+day)?\s+(?:of\s+)?(?:production|produced)\b", _I),
-    re.compile(
-        rf"\b(?:total\s+|average\s+)?production\s+volumes?\s+(?:of|was|were|is|totaled|reached|averaged)\s+{_NUMBER}\s*(?:mmboe|mboe|mmbbl|mbbl|mmcfe|mcfe|mmcf|mcf)(?:\s*/\s*(?:d|day)|\s+per\s+day)?\b",
-        _I,
-    ),
-)
-_RESERVES_PATTERNS = (
-    re.compile(rf"\b(?:proved\s+|proven\s+)?reserves?\s+(?:of|were|was|totaled|reached|stood\s+at)\s+{_NUMBER}{_SCALE}\s*(?:barrels?|boe|bbl)\b", _I),
-    re.compile(rf"\b{_NUMBER}{_SCALE}\s*(?:barrels?|boe|bbl)\s+(?:of\s+)?(?:proved\s+|proven\s+)?reserves?\b", _I),
-    re.compile(rf"\b(?:proved\s+|proven\s+)?reserves?\s+(?:of|were|was|totaled|reached|stood\s+at)\s+{_NUMBER}\s*(?:mmboe|mboe|mmbbl|mbbl|mmcfe|mcfe|mmcf|mcf)\b", _I),
-    re.compile(rf"\b{_NUMBER}\s*(?:mmboe|mboe|mmbbl|mbbl|mmcfe|mcfe|mmcf|mcf)\s+(?:of\s+)?(?:proved\s+|proven\s+)?reserves?\b", _I),
-)
-_REVENUE_PATTERNS = (
-    re.compile(
-        rf"\b(?:total\s+|net\s+|consolidated\s+|segment\s+|quarterly\s+|annual\s+|full[-\s]?year\s+)?revenues?\s+(?:of|was|were|is|totaled|reached|stood\s+at|came\s+in\s+at|:|=)\s*{_CURRENCY}\s*{_NUMBER}{_SCALE}",
-        _I,
-    ),
-    re.compile(
-        rf"\b(?:total\s+|net\s+|consolidated\s+|segment\s+|quarterly\s+|annual\s+|full[-\s]?year\s+)?revenues?\s+(?:of|was|were|is|totaled|reached|stood\s+at|came\s+in\s+at|:|=)\s*{_NUMBER}{_SCALE}\s*{_CURRENCY}",
-        _I,
-    ),
-    re.compile(rf"{_CURRENCY}\s*{_NUMBER}{_SCALE}\s+(?:in\s+)?(?:total\s+|net\s+|consolidated\s+|segment\s+)?revenues?\b", _I),
-)
-_REVENUE_GROWTH_PATTERNS = (
-    re.compile(
-        rf"\b(?:(?:subscription|service|product|segment|total|net|consolidated|advertising|streaming)\s+)*revenues?\s+{_DIRECTION}\s+(?:by\s+)?\+?{_NUMBER}{_PCT}",
-        _I,
-    ),
-    re.compile(rf"\b(?:year[-\s]over[-\s]year\s+)?(?:revenue\s+)?growth\s+(?:of|was|is|came\s+in\s+at)\s+\+?{_NUMBER}{_PCT}", _I),
-    re.compile(rf"\b(?:up|down)\s+\+?{_NUMBER}{_PCT}\s+(?:year[-\s]over[-\s]year|yoy|versus\s+(?:last|prior)\s+year)\b", _I),
-    re.compile(rf"\b(?:(?:subscription|service|product|segment|total|net)\s+)*revenues?\s+(?:\+\s*|plus\s+){_NUMBER}{_PCT}", _I),
-)
-_FX_NEUTRAL_PATTERNS = (
-    re.compile(rf"\+?{_NUMBER}{_PCT}\s+(?:of\s+)?(?:growth\s+)?on\s+an?\s+(?:F/X|FX|foreign[-\s]?exchange|constant[-\s]?currency)(?:[-\s]neutral)?\s+basis", _I),
-    re.compile(rf"(?:F/X|FX|foreign[-\s]?exchange|constant[-\s]?currency)(?:[-\s]neutral)?\s+(?:revenue\s+)?growth\s+(?:of|was|is|came\s+in\s+at)\s+\+?{_NUMBER}{_PCT}", _I),
-    re.compile(rf"(?:grew|increased|rose|up)\s+\+?{_NUMBER}{_PCT}\s+(?:on\s+an?\s+)?(?:F/X|FX|foreign[-\s]?exchange|constant[-\s]?currency)(?:[-\s]neutral)?\b", _I),
-)
-_OPERATING_MARGIN_PATTERNS = (
-    re.compile(rf"\b(?:consolidated\s+|company\s+|adjusted\s+|gaap\s+)?operating\s+margin\s*(?:of|was|were|is|at|came\s+in\s+at|:|=)?\s*{_NUMBER}{_PCT}", _I),
-    re.compile(rf"\b{_NUMBER}{_PCT}\s+(?:consolidated\s+|adjusted\s+|gaap\s+)?operating\s+margin\b", _I),
-)
-_MARGIN_CHANGE_PATTERNS = (
-    re.compile(
-        rf"\b(?:operating\s+)?margins?\s+(?P<direction>expanded|improved|increased|contracted|declined|decreased)\s+(?:by\s+)?{_NUMBER}\s*(?:basis\s+points?|bps?)\b",
-        _I,
-    ),
-    re.compile(
-        rf"\b{_NUMBER}\s*(?:basis\s+points?|bps?)\s+(?:of\s+)?(?:operating\s+)?margin\s+(?P<direction>expansion|improvement|increase|contraction|decline)\b",
-        _I,
-    ),
-)
-_SAME_STORE_PATTERNS = (
-    re.compile(
-        rf"\b(?:comparable|same[-\s]store|comp)\s+(?:store\s+)?sales\s+{_DIRECTION}\s+(?:by\s+)?\+?{_NUMBER}{_PCT}",
-        _I,
-    ),
-    re.compile(rf"\b(?:comparable|same[-\s]store|comp)\s+(?:store\s+)?sales\s+growth\s+(?:of|was)\s+\+?{_NUMBER}{_PCT}", _I),
-    re.compile(rf"\b(?:comparable|same[-\s]store)\s+(?:store\s+)?sales\s+(?:\+\s*|plus\s+){_NUMBER}{_PCT}", _I),
-)
-_PAREN_BE = r"(?:\s*\([^)]{0,40}\)\s*)?\)?\s*(?:of|was|were|is|at|reached|totaled|averaged|came\s+in\s+at|stood\s+at|:|=)?\s*\)?\s*"
-_ARR_PATTERNS = (
-    re.compile(rf"\bARR{_PAREN_BE}{_CURRENCY}\s*{_NUMBER}{_SCALE}", _I),
-    re.compile(rf"\b(?:annual\s+recurring\s+revenue|annualized\s+recurring\s+revenue){_PAREN_BE}{_CURRENCY}\s*{_NUMBER}{_SCALE}", _I),
-    re.compile(rf"\bARR{_PAREN_BE}{_NUMBER}{_SCALE}\s*{_CURRENCY}", _I),
-)
-_RPO_PATTERNS = (
-    re.compile(rf"\b(?:RPO|remaining\s+performance\s+obligations?){_PAREN_BE}{_CURRENCY}\s*{_NUMBER}{_SCALE}", _I),
-    re.compile(rf"\b(?:RPO|remaining\s+performance\s+obligations?){_PAREN_BE}{_NUMBER}{_SCALE}\s*{_CURRENCY}", _I),
-)
-_NIM_PATTERNS = (
-    re.compile(rf"\b(?:net\s+interest\s+margin|NIM){_PAREN_BE}{_NUMBER}{_PCT}", _I),
-    re.compile(rf"\b{_NUMBER}{_PCT}\s+(?:net\s+interest\s+margin|NIM)\b", _I),
-)
-_LOAN_GROWTH_PATTERNS = (
-    re.compile(rf"\bloans?\s+{_DIRECTION}\s+(?:by\s+)?\+?{_NUMBER}{_PCT}", _I),
-    re.compile(rf"\bloan\s+growth\s+(?:of|was)\s+\+?{_NUMBER}{_PCT}", _I),
-)
-_VOLUME_GROWTH_PATTERNS = (
-    re.compile(rf"\b(?:unit\s+)?volumes?\s+{_DIRECTION}\s+(?:by\s+)?\+?{_NUMBER}{_PCT}", _I),
-    re.compile(rf"\b(?:unit\s+)?volume\s+growth\s+(?:of|was)\s+\+?{_NUMBER}{_PCT}", _I),
-)
-_PRICE_GROWTH_PATTERNS = (
-    re.compile(
-        rf"\b(?:average\s+selling\s+price|selling\s+price|price|prices|pricing|price/mix|price\s+and\s+mix)\s+{_DIRECTION}\s+(?:by\s+)?\+?{_NUMBER}{_PCT}",
-        _I,
-    ),
-    re.compile(rf"\b(?:price|pricing|price/mix|price\s+and\s+mix)\s+(?:\+\s*|plus\s+){_NUMBER}{_PCT}", _I),
-    re.compile(rf"\b(?:price|pricing|price/mix)\s+growth\s+(?:of|was)\s+\+?{_NUMBER}{_PCT}", _I),
-)
+
+def _compile_pattern(template: str) -> re.Pattern:
+    pattern = template
+    for name in _PATTERN_TOKEN_ORDER:
+        pattern = pattern.replace("{{" + name + "}}", _PATTERN_TOKENS[name])
+    return re.compile(pattern, _I)
+
+
+_SCALE_CONTEXT_PATTERNS = tuple(_compile_pattern(pattern) for pattern in _OPERATING_DRIVER_DATA["scale_context_patterns"])
+_RECORD_SCALE_TOKEN = re.compile(r"\b(trillions?|billions?|millions?|thousands?|bn|mn)\b", _I)
+_PERIOD_PATTERNS = tuple(_compile_pattern(pattern) for pattern in _OPERATING_DRIVER_DATA["period_patterns"])
+_YEAR_ONLY_PATTERN = re.compile(r"\b(?P<year>20\d{2})\b")
+
 # --- 7.3.6 generic vocabulary -------------------------------------------------------------
 # Each pattern carries exactly one ``value`` group (plus optional currency/scale/direction).
 # Money patterns require a currency token; count patterns require a scale word, a unit word
 # or a spelled-out unit phrase; rate patterns require a percent token. Acronym-only patterns
 # additionally require an economic-context term in the surrounding window (see _PATTERN_GROUPS).
-_BE = _PAREN_BE
-_MONEY_A = rf"{_CURRENCY}\s*{_NUMBER}{_SCALE}"
-_MONEY_B = rf"{_NUMBER}{_SCALE}\s*{_CURRENCY}"
-_PCTVAL = rf"{_NUMBER}\s*(?:%|percent\b)"
 
 
-def _money_patterns(label: str) -> tuple[re.Pattern, ...]:
-    return (
-        re.compile(rf"\b{label}\s*{_BE}{_MONEY_A}", _I),
-        re.compile(rf"\b{label}\s*{_BE}{_MONEY_B}", _I),
-        re.compile(rf"{_MONEY_A}\s+(?:in\s+|of\s+)?{label}\b", _I),
-        re.compile(rf"{_MONEY_B}\s+(?:in\s+|of\s+)?{label}\b", _I),
+_PATTERN_GROUPS = tuple(
+    (
+        row["kind"],
+        tuple(_compile_pattern(pattern) for pattern in row["patterns"]),
+        tuple(row["context_terms"]) if row["context_terms"] is not None else None,
     )
-
-
-def _pct_patterns(label: str) -> tuple[re.Pattern, ...]:
-    return (
-        re.compile(rf"\b{label}\s*{_BE}{_PCTVAL}", _I),
-        re.compile(rf"\b{_PCTVAL}\s+{label}\b", _I),
-    )
-
-
-_STREAMING_REVENUE_PATTERNS = (
-    re.compile(rf"\bstreaming\s+revenues?\s*{_BE}{_MONEY_A}", _I),
-    re.compile(rf"\bstreaming\s+revenues?\s*{_BE}{_MONEY_B}", _I),
-    re.compile(rf"{_MONEY_A}\s+(?:in\s+|of\s+)?streaming\s+revenues?\b", _I),
+    for row in _OPERATING_DRIVER_DATA["pattern_groups"]
 )
-_SUBSCRIPTION_REVENUE_PATTERNS = _money_patterns(r"subscription\s+revenues?")
-_SERVICE_REVENUE_PATTERNS = (
-    re.compile(rf"\bservice\s+revenues?\s*{_BE}{_MONEY_A}", _I),
-    re.compile(rf"\bservice\s+revenues?\s*{_BE}{_MONEY_B}", _I),
-    re.compile(rf"{_MONEY_A}\s+(?:in\s+|of\s+)?service\s+revenues?\b", _I),
-)
-_CONTENT_SPEND_PATTERNS = _money_patterns(r"(?:cash\s+)?content\s+(?:spend|spending|outlays?|cash\s+spend)")
-_CONTENT_ADDITIONS_PATTERNS = (
-    *_money_patterns(r"content\s+additions?"),
-    re.compile(rf"\badditions?\s+to\s+(?:the\s+)?content(?:\s+library)?\s*{_BE}{_MONEY_A}", _I),
-)
-_CONTENT_AMORTIZATION_PATTERNS = (
-    *_money_patterns(r"content\s+amorti[sz]ation"),
-    re.compile(rf"\bamorti[sz]ation\s+of\s+content\s*{_BE}{_MONEY_A}", _I),
-)
-_CONTENT_COMMITMENTS_PATTERNS = (
-    *_money_patterns(r"content\s+commitments?"),
-    re.compile(rf"\bcommitments?\s+(?:to\s+purchase|for)\s+content\s*{_BE}{_MONEY_A}", _I),
-)
-_CUSTOMER_PATTERNS = (
-    re.compile(rf"\b{_NUMBER}{_SCALE}\s+(?:(?:paid|active|total|enterprise|ending|average)\s+)*customers?\b", _I),
-    re.compile(rf"\b(?:ending\s+|average\s+)?(?:customer\s+count|number\s+of\s+customers)\s+{_BE}{_NUMBER}{_SCALE}", _I),
-    re.compile(rf"\bcustomers?\s+(?:of|were|was|totaled|reached|stood\s+at)\s+{_NUMBER}{_SCALE}", _I),
-)
-_DEFERRED_REVENUE_PATTERNS = _money_patterns(r"deferred\s+revenues?")
-_NET_RETENTION_PATTERNS = (
-    *_pct_patterns(r"(?:dollar[-\s]?based\s+)?net\s+retention(?:\s+rate)?"),
-    *_pct_patterns(r"(?:dollar[-\s]?based\s+)?net\s+revenue\s+retention(?:\s+rate)?"),
-    re.compile(rf"\bNRR\s*{_BE}{_PCTVAL}", _I),
-    re.compile(rf"\b{_PCTVAL}\s+NRR\b", _I),
-)
-_SALES_EFFICIENCY_PATTERNS = (
-    *_pct_patterns(r"sales\s+efficiency"),
-    *_pct_patterns(r"magic\s+number"),
-    re.compile(rf"\b(?:sales\s+efficiency|magic\s+number)\s*{_BE}{_NUMBER}\s*(?:x|times)\b", _I),
-)
-_GROSS_MARGIN_PATTERNS = (
-    re.compile(rf"\bgross\s+margin\s*{_BE}{_PCTVAL}", _I),
-    re.compile(rf"\b{_PCTVAL}\s+gross\s+margin\b", _I),
-    re.compile(rf"\bgross\s+profit\s+margin\s*{_BE}{_PCTVAL}", _I),
-)
-_ASM_PATTERNS = (
-    re.compile(rf"\bavailable\s+seat\s+miles?\s*{_BE}{_NUMBER}{_SCALE}", _I),
-    re.compile(rf"\b{_NUMBER}{_SCALE}\s+available\s+seat\s+miles?\b", _I),
-    re.compile(rf"\bASM\s*{_BE}{_NUMBER}{_SCALE}\s*(?:million|billion|trillion)?\s*(?:seat\s+miles?)?\b", _I),
-)
-_RPM_PATTERNS = (
-    re.compile(rf"\brevenue\s+passenger\s+miles?\s*{_BE}{_NUMBER}{_SCALE}", _I),
-    re.compile(rf"\b{_NUMBER}{_SCALE}\s+revenue\s+passenger\s+miles?\b", _I),
-    re.compile(rf"\bRPM\s*{_BE}{_NUMBER}{_SCALE}\s*(?:million|billion|trillion)?\s*(?:passenger\s+miles?)?\b", _I),
-)
-_LOAD_FACTOR_PATTERNS = _pct_patterns(r"load\s+factor")
-_PASSENGER_YIELD_PATTERNS = (
-    re.compile(rf"\bpassenger\s+yield\s*{_BE}{_MONEY_A}", _I),
-    re.compile(rf"\bpassenger\s+yield\s*{_BE}{_MONEY_B}", _I),
-    re.compile(rf"\byield\s*{_BE}{_MONEY_A}\s+(?:per\s+(?:revenue\s+)?passenger\s+mile|per\s+RPM)\b", _I),
-    re.compile(rf"{_MONEY_A}\s+(?:passenger\s+)?yield\b", _I),
-)
-_RASM_PATTERNS = (
-    re.compile(rf"\bRASM\s*{_BE}{_MONEY_A}", _I),
-    re.compile(rf"\bRASM\s*{_BE}{_MONEY_B}", _I),
-    re.compile(rf"\brevenue\s+per\s+available\s+seat\s+mile\s*{_BE}{_MONEY_A}", _I),
-    re.compile(rf"\b{_CURRENCY}\s*{_NUMBER}{_SCALE}\s+RASM\b", _I),
-)
-_CASM_PATTERNS = (
-    re.compile(rf"\bCASM\s*{_BE}{_MONEY_A}", _I),
-    re.compile(rf"\bCASM\s*{_BE}{_MONEY_B}", _I),
-    re.compile(rf"\bcost\s+per\s+available\s+seat\s+mile\s*{_BE}{_MONEY_A}", _I),
-    re.compile(rf"\b{_CURRENCY}\s*{_NUMBER}{_SCALE}\s+CASM\b", _I),
-)
-_FUEL_CONSUMPTION_PATTERNS = (
-    re.compile(rf"\bfuel\s+consumption\s*{_BE}{_NUMBER}{_SCALE}\s+gallons?\b", _I),
-    re.compile(rf"\b{_NUMBER}{_SCALE}\s+gallons?\s+(?:of\s+)?fuel\s+consumption\b", _I),
-    re.compile(rf"\bfuel\s+(?:consumed|used)\s*{_BE}{_NUMBER}{_SCALE}\s+gallons?\b", _I),
-)
-_FUEL_EFFICIENCY_PATTERNS = (
-    re.compile(rf"\bfuel\s+efficiency\s*{_BE}{_NUMBER}\s+miles?\s+per\s+gallon\b", _I),
-    re.compile(rf"\b{_NUMBER}\s+miles?\s+per\s+gallon\s+(?:fuel\s+)?efficiency\b", _I),
-    re.compile(rf"\bfuel\s+efficiency\s*{_BE}{_NUMBER}\s*(?:mpg)\b", _I),
-)
-_FLEET_COMMITMENTS_PATTERNS = (
-    *_money_patterns(r"fleet\s+commitments?"),
-    re.compile(rf"\baircraft\s+(?:purchase\s+)?commitments?\s*{_BE}{_MONEY_A}", _I),
-    re.compile(rf"\bcommitments?\s+(?:for\s+aircraft|to\s+purchase\s+aircraft)\s*{_BE}{_MONEY_A}", _I),
-)
-_LABOR_COST_PATTERNS = _money_patterns(r"(?:labor|labour)\s+costs?")
-_LIFTING_COST_PATTERNS = (
-    re.compile(rf"\blifting\s+costs?\s*{_BE}{_MONEY_A}(?:\s+per\s+(?:boe|barrel|bbl))?", _I),
-    re.compile(rf"\blifting\s+costs?\s*{_BE}{_MONEY_B}(?:\s+per\s+(?:boe|barrel|bbl))?", _I),
-    re.compile(rf"{_MONEY_A}\s+(?:per\s+(?:boe|barrel)\s+)?lifting\s+costs?\b", _I),
-)
-_REFINING_MARGIN_PATTERNS = (
-    re.compile(rf"\brefining\s+margins?\s*{_BE}{_MONEY_A}(?:\s+per\s+(?:barrel|bbl))?", _I),
-    re.compile(rf"\brefining\s+margins?\s*{_BE}{_MONEY_B}", _I),
-    re.compile(rf"{_MONEY_A}\s+refining\s+margins?\b", _I),
-)
-_CAPEX_PATTERNS = (
-    *_money_patterns(r"capex"),
-    *_money_patterns(r"capital\s+expenditures?"),
-    re.compile(rf"\bcapital\s+spending\s*{_BE}{_MONEY_A}", _I),
-)
-_INSTALLED_BASE_PATTERNS = (
-    re.compile(rf"\binstalled\s+base\s*{_BE}{_NUMBER}{_SCALE}", _I),
-    re.compile(rf"\b{_NUMBER}{_SCALE}\s+installed\s+base\b", _I),
-    re.compile(rf"\binstalled\s+base\s+(?:of|was|were|totaled|reached)\s+{_NUMBER}{_SCALE}\s+(?:units?|systems?|installations?)?", _I),
-)
-_ORDER_INTAKE_PATTERNS = (
-    *_money_patterns(r"order\s+intake"),
-    *_money_patterns(r"(?:new\s+)?orders?\s+booked"),
-    re.compile(rf"\bbookings?\s*{_BE}{_MONEY_A}", _I),
-    re.compile(rf"\bbookings?\s*{_BE}{_MONEY_B}", _I),
-    re.compile(rf"\b{_MONEY_A}\s+(?:in\s+)?bookings?\b", _I),
-)
-_CUSTOMER_CONCENTRATION_PATTERNS = (
-    *_pct_patterns(r"customer\s+concentration"),
-    re.compile(rf"\b(?:largest|top|major|single\s+largest)\s+customer\s+accounted\s+for\s+{_BE}{_PCTVAL}", _I),
-    re.compile(rf"\b(?:largest|top|major)\s+customer\s+represented\s+{_BE}{_PCTVAL}\s+of\s+(?:revenue|sales|net\s+revenue)\b", _I),
-)
-_CAPACITY_PATTERNS = (
-    re.compile(rf"\bproduction\s+capacity\s*{_BE}{_NUMBER}{_SCALE}\s+(?:wafers?|units?)\s+per\s+(?:month|day|quarter|week)\b", _I),
-    re.compile(rf"\bcapacity\s*{_BE}{_NUMBER}{_SCALE}\s+(?:wafers?|units?)\s+per\s+(?:month|day|quarter|week)\b", _I),
-    re.compile(rf"\bproduction\s+capacity\s*{_BE}{_NUMBER}{_SCALE}\s+per\s+(?:month|day|quarter|week)\b", _I),
-)
-_CAPACITY_UTILIZATION_PATTERNS = _pct_patterns(r"capacity\s+utili[sz]ation")
-_DEPOSITS_PATTERNS = (
-    *_money_patterns(r"(?:total\s+)?deposits?"),
-    re.compile(rf"\b{_MONEY_A}\s+(?:in\s+)?(?:total\s+)?deposits?\b", _I),
-    *_money_patterns(r"deposit\s+balances?"),
-)
-_DEPOSIT_GROWTH_PATTERNS = (
-    re.compile(rf"\bdeposits?\s+{_DIRECTION}\s+(?:by\s+)?\+?{_PCTVAL}", _I),
-    re.compile(rf"\bdeposit\s+growth\s*{_BE}\+?{_PCTVAL}", _I),
-)
-_LOAN_BALANCES_PATTERNS = (
-    *_money_patterns(r"loan\s+balances?"),
-    re.compile(rf"\bloans?\s+(?:outstanding\s*)?{_BE}{_MONEY_A}", _I),
-)
-_PROVISION_CREDIT_LOSSES_PATTERNS = (
-    *_money_patterns(r"provision\s+for\s+credit\s+losses"),
-    *_money_patterns(r"credit\s+loss\s+provisions?"),
-    *_money_patterns(r"provisioning\s+for\s+credit\s+losses"),
-)
-_CET1_PATTERNS = (
-    *_pct_patterns(r"CET1\s+ratio"),
-    re.compile(rf"\bcommon\s+equity\s+tier\s*1\s*(?:ratio\s*)?{_BE}{_PCTVAL}", _I),
-    re.compile(rf"\bCET1\s*{_BE}{_PCTVAL}", _I),
-)
-_TBV_PER_SHARE_PATTERNS = (
-    re.compile(rf"\btangible\s+book\s+value\s+per\s+share\s*{_BE}{_MONEY_A}", _I),
-    re.compile(rf"\btangible\s+book\s+value\s+per\s+share\s*{_BE}{_MONEY_B}", _I),
-    re.compile(rf"\btangible\s+book\s+value\s*(?:\(per\s+share\))?\s*{_BE}{_MONEY_A}\s+per\s+share\b", _I),
-)
-_ROTE_PATTERNS = (
-    *_pct_patterns(r"ROTE"),
-    *_pct_patterns(r"return\s+on\s+tangible\s+(?:common\s+)?equity"),
-)
-_FFO_PATTERNS = (
-    re.compile(rf"\bfunds\s+from\s+operations\s*{_BE}{_MONEY_A}", _I),
-    re.compile(rf"\bFFO\s*{_BE}{_MONEY_A}", _I),
-    re.compile(rf"\bFFO\s*{_BE}{_MONEY_B}", _I),
-    re.compile(rf"{_MONEY_A}\s+(?:of\s+)?FFO\b", _I),
-    re.compile(rf"\bFFO\s+per\s+share\s*{_BE}{_MONEY_A}", _I),
-)
-_AFFO_PATTERNS = (
-    re.compile(rf"\badjusted\s+funds\s+from\s+operations\s*{_BE}{_MONEY_A}", _I),
-    re.compile(rf"\bAFFO\s*{_BE}{_MONEY_A}", _I),
-    re.compile(rf"\bAFFO\s*{_BE}{_MONEY_B}", _I),
-    re.compile(rf"{_MONEY_A}\s+(?:of\s+)?AFFO\b", _I),
-)
-_SAME_PROPERTY_NOI_PATTERNS = (
-    re.compile(rf"\bsame[-\s]property\s+(?:net\s+operating\s+income|NOI)\s*{_BE}{_MONEY_A}", _I),
-    re.compile(rf"\bsame[-\s]property\s+(?:net\s+operating\s+income|NOI)\s*{_BE}{_MONEY_B}", _I),
-    re.compile(rf"{_MONEY_A}\s+same[-\s]property\s+(?:net\s+operating\s+income|NOI)\b", _I),
-)
-_RENT_ESCALATOR_PATTERNS = (
-    *_pct_patterns(r"rent\s+escalators?"),
-    re.compile(rf"\bcontractual\s+rent\s+(?:increases?|escalations?)\s*{_BE}{_PCTVAL}", _I),
-    re.compile(rf"\brent\s+escalation\s*{_BE}{_PCTVAL}", _I),
-)
-_TENANT_CONCENTRATION_PATTERNS = (
-    *_pct_patterns(r"tenant\s+concentration"),
-    re.compile(rf"\b(?:largest|top|major)\s+tenant\s+accounted\s+for\s+{_BE}{_PCTVAL}", _I),
-)
-_LEASE_TERM_PATTERNS = (
-    re.compile(rf"\bweighted[-\s]average\s+lease\s+term\s*{_BE}{_NUMBER}\s+years?\b", _I),
-    re.compile(rf"\bweighted[-\s]average\s+remaining\s+lease\s+term\s*{_BE}{_NUMBER}\s+years?\b", _I),
-)
-_DEBT_MATURITY_PATTERNS = (
-    re.compile(rf"\bweighted[-\s]average\s+(?:debt\s+)?maturity\s*{_BE}{_NUMBER}\s+years?\b", _I),
-    re.compile(rf"\bweighted[-\s]average\s+debt\s+maturity\s*{_BE}{_NUMBER}\s+years?\b", _I),
-)
-_MAINTENANCE_CAPEX_PATTERNS = (
-    *_money_patterns(r"maintenance\s+capex"),
-    *_money_patterns(r"maintenance\s+capital\s+expenditures?"),
-)
-
-_PATTERN_GROUPS = (
-    ("subscribers", _SUBSCRIBER_PATTERNS, None),
-    ("members", _MEMBER_PATTERNS, None),
-    ("units", _UNIT_PATTERNS, None),
-    ("volume", _VOLUME_PATTERNS, None),
-    ("stores", _STORE_PATTERNS, None),
-    ("restaurants", _RESTAURANT_PATTERNS, None),
-    ("arpu", _ARPU_PATTERNS, None),
-    ("arm", _ARM_PATTERNS, None),
-    ("price", _PRICE_PATTERNS, None),
-    ("occupancy", _OCCUPANCY_PATTERNS, None),
-    ("take_rate", _TAKE_RATE_PATTERNS, None),
-    ("backlog", _BACKLOG_PATTERNS, None),
-    ("revenue", _REVENUE_PATTERNS, None),
-    ("revenue_growth", _REVENUE_GROWTH_PATTERNS, ("revenue", "revenues", "sales", "top line", "top-line")),
-    ("fx_neutral_growth", _FX_NEUTRAL_PATTERNS, None),
-    ("operating_margin", _OPERATING_MARGIN_PATTERNS, ("operating",)),
-    ("margin_change", _MARGIN_CHANGE_PATTERNS, ("operating",)),
-    ("same_store_sales", _SAME_STORE_PATTERNS, None),
-    ("arr", _ARR_PATTERNS, None),
-    ("rpo", _RPO_PATTERNS, None),
-    ("reserves", _RESERVES_PATTERNS, None),
-    ("nim", _NIM_PATTERNS, None),
-    ("loan_growth", _LOAN_GROWTH_PATTERNS, None),
-    ("volume_growth", _VOLUME_GROWTH_PATTERNS, None),
-    ("price_growth", _PRICE_GROWTH_PATTERNS, None),
-    # 7.3.6 generic additions. Context terms anchor acronym-only patterns to an
-    # economic phrase in the surrounding window (full-phrase patterns satisfy it trivially).
-    ("streaming_revenue", _STREAMING_REVENUE_PATTERNS, ("streaming",)),
-    ("subscription_revenue", _SUBSCRIPTION_REVENUE_PATTERNS, ("subscription",)),
-    ("service_revenue", _SERVICE_REVENUE_PATTERNS, ("service",)),
-    ("content_spend", _CONTENT_SPEND_PATTERNS, ("content",)),
-    ("content_additions", _CONTENT_ADDITIONS_PATTERNS, ("content",)),
-    ("content_amortization", _CONTENT_AMORTIZATION_PATTERNS, ("content",)),
-    ("content_commitments", _CONTENT_COMMITMENTS_PATTERNS, ("content",)),
-    ("customers", _CUSTOMER_PATTERNS, ("customer",)),
-    ("deferred_revenue", _DEFERRED_REVENUE_PATTERNS, ("deferred",)),
-    ("net_retention", _NET_RETENTION_PATTERNS, ("retention", "nrr")),
-    ("sales_efficiency", _SALES_EFFICIENCY_PATTERNS, ("sales efficiency", "magic number", "efficiency")),
-    ("gross_margin", _GROSS_MARGIN_PATTERNS, ("gross margin", "gross profit")),
-    ("available_seat_miles", _ASM_PATTERNS, ("seat mile", "available seat", "asm")),
-    ("revenue_passenger_miles", _RPM_PATTERNS, ("passenger mile", "revenue passenger", "rpm")),
-    ("load_factor", _LOAD_FACTOR_PATTERNS, ("load factor", "passenger", "seat")),
-    ("passenger_yield", _PASSENGER_YIELD_PATTERNS, ("yield", "passenger")),
-    ("rasm", _RASM_PATTERNS, ("rasm", "seat mile", "available seat")),
-    ("casm", _CASM_PATTERNS, ("casm", "seat mile", "available seat")),
-    ("fuel_consumption", _FUEL_CONSUMPTION_PATTERNS, ("fuel", "gallon")),
-    ("fuel_efficiency", _FUEL_EFFICIENCY_PATTERNS, ("fuel", "gallon", "mpg")),
-    ("fleet_commitments", _FLEET_COMMITMENTS_PATTERNS, ("fleet", "aircraft")),
-    ("labor_cost", _LABOR_COST_PATTERNS, ("labor", "labour")),
-    ("lifting_cost", _LIFTING_COST_PATTERNS, ("lifting",)),
-    ("refining_margin", _REFINING_MARGIN_PATTERNS, ("refining",)),
-    ("capex", _CAPEX_PATTERNS, ("capex", "capital expenditure", "capital spending")),
-    ("installed_base", _INSTALLED_BASE_PATTERNS, ("installed base",)),
-    ("order_intake", _ORDER_INTAKE_PATTERNS, ("order", "booking")),
-    ("customer_concentration", _CUSTOMER_CONCENTRATION_PATTERNS, ("customer", "concentration")),
-    ("capacity", _CAPACITY_PATTERNS, ("capacity", "wafers")),
-    ("capacity_utilization", _CAPACITY_UTILIZATION_PATTERNS, ("capacity utili")),
-    ("deposits", _DEPOSITS_PATTERNS, ("deposit",)),
-    ("deposit_growth", _DEPOSIT_GROWTH_PATTERNS, ("deposit",)),
-    ("loan_balances", _LOAN_BALANCES_PATTERNS, ("loan",)),
-    ("provision_credit_losses", _PROVISION_CREDIT_LOSSES_PATTERNS, ("credit loss", "provision", "provisioning")),
-    ("cet1_ratio", _CET1_PATTERNS, ("cet1", "common equity tier")),
-    ("tangible_book_value_per_share", _TBV_PER_SHARE_PATTERNS, ("tangible book value",)),
-    ("rote", _ROTE_PATTERNS, ("rote", "return on tangible")),
-    ("ffo", _FFO_PATTERNS, ("ffo", "funds from operations")),
-    ("affo", _AFFO_PATTERNS, ("affo", "adjusted funds from operations")),
-    ("same_property_noi", _SAME_PROPERTY_NOI_PATTERNS, ("same-property", "same property")),
-    ("rent_escalator", _RENT_ESCALATOR_PATTERNS, ("rent escalat", "contractual rent")),
-    ("tenant_concentration", _TENANT_CONCENTRATION_PATTERNS, ("tenant", "concentration")),
-    ("weighted_average_lease_term", _LEASE_TERM_PATTERNS, ("lease term",)),
-    ("weighted_average_debt_maturity", _DEBT_MATURITY_PATTERNS, ("debt maturity", "maturity")),
-    ("maintenance_capex", _MAINTENANCE_CAPEX_PATTERNS, ("maintenance",)),
-)
-_SEARCHED_VOCABULARY = (
-    "revenue level (incl. streaming/subscription/service revenue), revenue/volume/price growth, FX-neutral growth, "
-    "operating/gross margin and margin change, subscribers/members/customers, ARPU/ARM, units/volume, "
-    "price/realized price, occupancy/load factor, store/restaurant count, comparable/same-store sales, ARR, RPO, "
-    "deferred revenue, net retention, sales efficiency/magic number, content spend/additions/amortization/commitments, "
-    "available seat miles, revenue passenger miles, passenger yield, RASM, CASM, fuel consumption/efficiency, fleet "
-    "commitments/orders, labor cost, production volumes (boe/mboe/mbbl/mmcf per day), reserves, lifting costs, "
-    "refining margins, capex, installed base, order intake/bookings, backlog, shipment volumes, customer concentration, "
-    "capacity/utilization, NIM, loan growth/balances, deposits, credit-loss provisioning, CET1 ratio, tangible book "
-    "value per share, ROTE, FFO, AFFO, same-property NOI, rent escalators, lease expiry/term, tenant concentration, "
-    "debt maturity and maintenance capex"
-)
+_SEARCHED_VOCABULARY = _OPERATING_DRIVER_DATA["searched_vocabulary"]
 
 
 @dataclass(frozen=True)
@@ -979,7 +386,7 @@ def extract_operating_drivers(*, classification: dict, segment_financials: dict,
         "pairs": pairs,
         "coverage": coverage,
         "refusals": _sorted_refusals(refusals),
-        "limitations": _dedupe(limitations),
+        "limitations": dedupe(limitations),
         "provenance": {
             "as_of": cutoff.isoformat(),
             "extraction": "deterministic_regex_vocabulary",
@@ -1203,7 +610,7 @@ def _two_factor_forecast(drivers: dict, history: list[dict], horizon: int, forwa
             "basis": basis,
             "basis_kind": "two_factor",
             "refusals": [],
-            "limitations": _dedupe(limitations),
+            "limitations": dedupe(limitations),
             "pair_id": None if multi else resolved[0]["pair"]["pair_id"],
             "pair_ids": [row["pair"]["pair_id"] for row in resolved],
             "segment": None if multi else resolved[0]["pair"].get("segment"),
@@ -2147,21 +1554,25 @@ def _same_segment(left: str | None, right: str | None) -> bool:
 # --- finalisation, conflicts and coverage ----------------------------------------------------
 
 
+def _candidate_key(candidate: _Candidate) -> tuple:
+    return (
+        candidate.kind,
+        candidate.segment,
+        candidate.period_end,
+        candidate.basis,
+        candidate.unit or _DRIVER_UNITS[candidate.kind],
+        candidate.period_type or "",
+        candidate.currency_basis or "",
+        candidate.accounting_basis or "",
+    )
+
+
 def _finalise_candidates(candidates: list[_Candidate]) -> tuple[list[dict], list[dict]]:
     driving = [candidate for candidate in candidates if candidate.value is not None and candidate.status in {"validated", "partial", "qualitative"}]
     refused = [candidate for candidate in candidates if candidate.value is None]
     grouped: dict[tuple, list[_Candidate]] = {}
     for candidate in driving:
-        key = (
-            candidate.kind,
-            candidate.segment,
-            candidate.period_end,
-            candidate.basis,
-            candidate.unit or _DRIVER_UNITS[candidate.kind],
-            candidate.period_type or "",
-            candidate.currency_basis or "",
-            candidate.accounting_basis or "",
-        )
+        key = _candidate_key(candidate)
         grouped.setdefault(key, []).append(candidate)
 
     drivers: list[dict] = []
@@ -2217,21 +1628,12 @@ def _finalise_candidates(candidates: list[_Candidate]) -> tuple[list[dict], list
         merged = _merge_group(group)
         if len(distinct_values) > 1:
             merged.limitations.append(f"multiple reported values within {CONTRADICTION_TOLERANCE:.0%} are treated as equivalent; retained the value from the lowest evidence id")
-            merged.limitations = _dedupe(merged.limitations)
+            merged.limitations = dedupe(merged.limitations)
         drivers.append(_candidate_to_driver(merged).as_dict())
 
     for candidate in refused:
         driver_id = _driver_id(
-            (
-                candidate.kind,
-                candidate.segment,
-                candidate.period_end,
-                candidate.basis,
-                candidate.unit or _DRIVER_UNITS[candidate.kind],
-                candidate.period_type or "",
-                candidate.currency_basis or "",
-                candidate.accounting_basis or "",
-            ),
+_candidate_key(candidate),
             f"invalid_{_slug(candidate.reason or 'refused')}",
         )
         drivers.append(
@@ -2311,23 +1713,14 @@ def _merge_group(group: list[_Candidate]) -> _Candidate:
             merged.value_scale_source = candidate.value_scale_source
             merged.value_scale_text = candidate.value_scale_text
             merged.normalized_value = candidate.normalized_value
-    merged.limitations = _dedupe(merged.limitations)
+    merged.limitations = dedupe(merged.limitations)
     return merged
 
 
 def _candidate_to_driver(candidate: _Candidate) -> OperatingDriver:
     return OperatingDriver(
         driver_id=_driver_id(
-            (
-                candidate.kind,
-                candidate.segment,
-                candidate.period_end,
-                candidate.basis,
-                candidate.unit or _DRIVER_UNITS[candidate.kind],
-                candidate.period_type or "",
-                candidate.currency_basis or "",
-                candidate.accounting_basis or "",
-            ),
+_candidate_key(candidate),
             candidate.status,
         ),
         kind=candidate.kind,
@@ -3277,7 +2670,7 @@ def _structured_normalized_entries(forward_guidance) -> tuple[list[dict], list[s
         entries.append(entry)
     if quarterly_excluded:
         limitations.append(f"{quarterly_excluded} quarterly guidance observation(s) were retained for disclosure/reporting but excluded from annual forecast anchors")
-    return entries, _dedupe(limitations)
+    return entries, dedupe(limitations)
 
 
 def _dedupe_forward_entries(entries: list[dict]) -> list[dict]:
@@ -3388,6 +2781,26 @@ def _names_match(left, right) -> bool:
     return _same_segment(str(left), str(right))
 
 
+def _entry_period_year_refusal(entry: dict, start_year: int, *, kind: str, **context) -> dict | None:
+    """Refuse a single-value forward path whose explicit period year does not match year 1."""
+    period_year = entry.get("period_year")
+    if period_year is None or entry.get("value") is None or entry.get("values") or entry.get("year_values"):
+        return None
+    try:
+        period_year_int = int(period_year)
+    except (TypeError, ValueError):
+        return None
+    if period_year_int == start_year:
+        return None
+    return _refusal(
+        "guidance_period_misaligned",
+        f"forward {kind} guidance period year {period_year_int} does not align with forecast year 1 ({start_year}); stale or gap guidance is refused",
+        stage="forecast",
+        kind=kind,
+        **context,
+    )
+
+
 def _resolve_forward_path(  # pylint: disable=too-many-arguments
     forward_guidance,
     kind: str,
@@ -3426,21 +2839,9 @@ def _resolve_forward_path(  # pylint: disable=too-many-arguments
             factor=factor,
             kind=kind,
         )
-    period_year = entry.get("period_year")
-    if period_year is not None and entry.get("value") is not None and not entry.get("values") and not entry.get("year_values"):
-        try:
-            period_year_int = int(period_year)
-        except (TypeError, ValueError):
-            period_year_int = None
-        if period_year_int is not None and period_year_int != start_year:
-            return None, _refusal(
-                "guidance_period_misaligned",
-                f"forward {kind} guidance period year {period_year_int} does not align with forecast year 1 ({start_year}); stale or gap guidance is refused",
-                stage="forecast",
-                pair_id=pair.get("pair_id"),
-                factor=factor,
-                kind=kind,
-            )
+    period_refusal = _entry_period_year_refusal(entry, start_year, kind=kind, pair_id=pair.get("pair_id"), factor=factor)
+    if period_refusal is not None:
+        return None, period_refusal
     try:
         values, problem = _entry_values(entry, horizon, start_year, current_value)
     except (TypeError, ValueError):
@@ -3478,6 +2879,11 @@ def _resolve_forward_path(  # pylint: disable=too-many-arguments
 
 
 def _entry_values(entry: dict, horizon: int, start_year: int, current_value) -> tuple[list[float] | None, str | None]:
+    return _entry_series(entry, horizon, start_year, base_value=current_value, allow_growth_rates=True)
+
+
+def _series_from_entry(entry: dict, horizon: int, start_year: int) -> tuple[list[float] | None, str | None]:
+    """Resolve an explicit forward value series from a guidance entry."""
     if isinstance(entry.get("year_values"), dict):
         mapping = entry["year_values"]
         values = []
@@ -3499,10 +2905,23 @@ def _entry_values(entry: dict, horizon: int, start_year: int, current_value) -> 
         if len(raw) < offset + horizon:
             return None, "forward_path_too_short"
         return [float(value) for value in raw[offset : offset + horizon]], None
-    if isinstance(entry.get("growth_rates"), list):
+    if entry.get("value") is not None:
+        return [float(entry["value"])] * horizon, None
+    return None, "forward_path_values_missing"
+
+
+def _entry_series(
+    entry: dict,
+    horizon: int,
+    start_year: int,
+    *,
+    base_value=None,
+    allow_growth_rates: bool = False,
+) -> tuple[list[float] | None, str | None]:
+    if allow_growth_rates and isinstance(entry.get("growth_rates"), list):
         base = _num(entry.get("base_value"))
         if base is None:
-            base = _num(current_value)
+            base = _num(base_value)
         if base is None or base <= 0:
             return None, "forward_base_value_unavailable"
         rates = entry["growth_rates"]
@@ -3517,10 +2936,7 @@ def _entry_values(entry: dict, horizon: int, start_year: int, current_value) -> 
             value *= 1.0 + rate_value
             path.append(value)
         return path, None
-    if entry.get("value") is not None:
-        value = float(entry["value"])
-        return [value] * horizon, None
-    return None, "forward_path_values_missing"
+    return _series_from_entry(entry, horizon, start_year)
 
 
 def _growth_result(
@@ -3553,7 +2969,7 @@ def _growth_result(
         "basis": basis_rows,
         "basis_kind": basis_kind,
         "refusals": [],
-        "limitations": _dedupe(limitations),
+        "limitations": dedupe(limitations),
         "pair_id": None,
         "pair_ids": [],
         "segment": segment,
@@ -3594,21 +3010,9 @@ def _resolve_structured_entry_values(entry: dict, horizon: int, start_year: int,
             factor="growth",
             segment=entry.get("segment"),
         )
-    period_year = entry.get("period_year")
-    if period_year is not None and entry.get("value") is not None and not entry.get("values") and not entry.get("year_values"):
-        try:
-            period_year_int = int(period_year)
-        except (TypeError, ValueError):
-            period_year_int = None
-        if period_year_int is not None and period_year_int != start_year:
-            return None, _refusal(
-                "guidance_period_misaligned",
-                f"forward {kind} guidance period year {period_year_int} does not align with forecast year 1 ({start_year}); stale or gap guidance is refused",
-                stage="forecast",
-                kind=kind,
-                factor="growth",
-                segment=entry.get("segment"),
-            )
+    period_refusal = _entry_period_year_refusal(entry, start_year, kind=kind, factor="growth", segment=entry.get("segment"))
+    if period_refusal is not None:
+        return None, period_refusal
     try:
         values, problem = _growth_values(entry, horizon, start_year)
     except (TypeError, ValueError):
@@ -4297,20 +3701,7 @@ def _kpi_growth_guidance_forecast(
 # haircut by 25% toward zero. Confidence is always "low" and provenance records every
 # observation so the path is auditable — this is never presented as forward guidance.
 
-_BLOCKING_GUIDANCE_REFUSALS = frozenset(
-    {
-        "forward_path_not_validated",
-        "ambiguous_forward_path",
-        "guidance_basis_incomparable",
-        "guidance_period_misaligned",
-        "guidance_range_one_sided",
-        "guidance_abandoned",
-        "guidance_period_quarterly",
-        "forward_path_currency_mismatch",
-        "segment_guidance_coverage_incomplete",
-        "kpi_growth_incomplete",
-    }
-)
+_BLOCKING_GUIDANCE_REFUSALS = frozenset(_OPERATING_DRIVER_DATA["blocking_guidance_refusals"])
 _TREND_REVENUE_LEVEL_KINDS = ("revenue", "streaming_revenue", "subscription_revenue", "service_revenue", "arr", "rpo", "backlog")
 
 
@@ -4867,10 +4258,10 @@ def _attach_margin_path(forecast: dict, drivers: dict, history: list[dict], hori
     margin, margin_refusal, margin_limitations = _resolve_margin_path(
         drivers, history, horizon, forward_guidance, int(base_year) if isinstance(base_year, int) else None, list(forecast.get("limitations") or limitations)
     )
-    forecast["limitations"] = _dedupe(margin_limitations)
+    forecast["limitations"] = dedupe(margin_limitations)
     if margin is None:
         if margin_refusal is not None:
-            forecast["limitations"] = _dedupe([*forecast["limitations"], f"operating-margin path unavailable: {margin_refusal.get('detail')}"])
+            forecast["limitations"] = dedupe([*forecast["limitations"], f"operating-margin path unavailable: {margin_refusal.get('detail')}"])
         forecast["provenance"] = {**forecast["provenance"], "margin": None}
         return forecast
     values = [float(value) for value in margin["values"]]
@@ -5022,20 +4413,9 @@ def _resolve_growth_component(forward_guidance, kind: str, horizon: int, start_y
             kind=kind,
             factor="growth",
         )
-    period_year = entry.get("period_year")
-    if period_year is not None and entry.get("value") is not None and not entry.get("values") and not entry.get("year_values"):
-        try:
-            period_year_int = int(period_year)
-        except (TypeError, ValueError):
-            period_year_int = None
-        if period_year_int is not None and period_year_int != start_year:
-            return None, _refusal(
-                "guidance_period_misaligned",
-                f"forward {kind} guidance period year {period_year_int} does not align with forecast year 1 ({start_year}); stale or gap guidance is refused",
-                stage="forecast",
-                kind=kind,
-                factor="growth",
-            )
+    period_refusal = _entry_period_year_refusal(entry, start_year, kind=kind, factor="growth")
+    if period_refusal is not None:
+        return None, period_refusal
     try:
         values, problem = _growth_values(entry, horizon, start_year)
     except (TypeError, ValueError):
@@ -5059,30 +4439,7 @@ def _resolve_growth_component(forward_guidance, kind: str, horizon: int, start_y
 
 
 def _growth_values(entry: dict, horizon: int, start_year: int) -> tuple[list[float] | None, str | None]:
-    if isinstance(entry.get("year_values"), dict):
-        mapping = entry["year_values"]
-        values = []
-        for offset in range(horizon):
-            year = start_year + offset
-            raw = mapping.get(year, mapping.get(str(year)))
-            if raw is None:
-                return None, "forward_path_missing_year"
-            values.append(float(raw))
-        return values, None
-    if isinstance(entry.get("values"), list):
-        raw = entry["values"]
-        if not raw:
-            return None, "forward_path_values_empty"
-        entry_start = int(entry.get("start_year") or start_year)
-        if entry_start > start_year:
-            return None, "forward_path_starts_after_forecast_year_1"
-        offset = start_year - entry_start
-        if len(raw) < offset + horizon:
-            return None, "forward_path_too_short"
-        return [float(value) for value in raw[offset : offset + horizon]], None
-    if entry.get("value") is not None:
-        return [float(entry["value"])] * horizon, None
-    return None, "forward_path_values_missing"
+    return _series_from_entry(entry, horizon, start_year)
 
 
 def _forecast_basis(resolved: list[dict], start_year: int) -> list[dict]:
@@ -5170,7 +4527,7 @@ def _unavailable_forecast(refusals: list[dict], limitations: list[str]) -> dict:
         "basis": [],
         "basis_kind": None,
         "refusals": refusals,
-        "limitations": _dedupe(limitations),
+        "limitations": dedupe(limitations),
         "pair_id": None,
         "pair_ids": [],
         "segment": None,
@@ -5200,10 +4557,6 @@ def _refusal(reason: str, detail: str | None = None, *, stage: str | None = None
 
 def _sorted_refusals(refusals: list[dict]) -> list[dict]:
     return sorted(refusals, key=lambda item: (str(item.get("stage") or ""), str(item.get("reason") or ""), str(item.get("pair_id") or item.get("driver_id") or "")))
-
-
-def _dedupe(items: list[str]) -> list[str]:
-    return list(dict.fromkeys(str(item) for item in items if item))
 
 
 def _format_fraction(value) -> str:

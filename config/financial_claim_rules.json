@@ -1,0 +1,119 @@
+{
+  "unresolved_claim_statuses": [
+    "conflicting",
+    "incomplete_document_extraction",
+    "missing_and_unresolved",
+    "missing_immaterial",
+    "missing_unresolved",
+    "no_disclosure_detected",
+    "stale",
+    "unavailable_assumed_zero",
+    "unresolved_material_uncertainty"
+  ],
+  "resolved_claim_statuses": [
+    "already_included_elsewhere",
+    "directly_verified",
+    "economically_inapplicable",
+    "evidence_bounded_immaterial",
+    "explicitly_zero",
+    "independently_corroborated_absence",
+    "independently_derived",
+    "verified",
+    "verified_zero"
+  ],
+  "required_claim_unresolved_statuses": [
+    "missing_unresolved",
+    "missing_immaterial",
+    "no_disclosure_detected",
+    "incomplete_document_extraction",
+    "unresolved_material_uncertainty",
+    "conflicting",
+    "stale"
+  ],
+  "absence_statuses": [
+    "already_included_elsewhere",
+    "economically_inapplicable",
+    "evidence_bounded_immaterial",
+    "independently_corroborated_absence"
+  ],
+  "industrial_priority_claims": [
+    "minority_interest",
+    "preferred_stock",
+    "lease_liabilities"
+  ],
+  "bank_priority_claims": [
+    "minority_interest",
+    "preferred_stock"
+  ],
+  "reit_priority_claims": [
+    "minority_interest",
+    "preferred_stock",
+    "lease_liabilities"
+  ],
+  "sec_scope_reject_keys": [
+    "axes",
+    "axis",
+    "consolidation",
+    "dimension",
+    "dimensions",
+    "dimesions",
+    "isrelatedparty",
+    "member",
+    "members",
+    "nonconsolidated",
+    "parentonly",
+    "relatedparties",
+    "relatedparty",
+    "scope",
+    "segment",
+    "segments",
+    "subsidiaries",
+    "subsidiary"
+  ],
+  "bridge_components": [
+    "excess_cash",
+    "nonoperating_assets",
+    "total_debt",
+    "leases",
+    "minority_interest",
+    "preferred_stock",
+    "other_claims"
+  ],
+  "claim_to_component": {
+    "minority_interest": "minority_interest",
+    "preferred_stock": "preferred_stock",
+    "lease_claim": "leases",
+    "lease_liabilities": "leases",
+    "finance_lease_liabilities": "leases",
+    "operating_lease_liabilities": "leases",
+    "financial_debt": "total_debt",
+    "total_debt": "total_debt",
+    "debt": "total_debt",
+    "other_claims": "other_claims",
+    "short_term_investments": "excess_cash",
+    "cash_and_equivalents": "excess_cash"
+  },
+  "optional_claim_items": [
+    "finance_lease_liabilities",
+    "lease_claim",
+    "minority_interest",
+    "nonoperating_assets",
+    "operating_lease_liabilities",
+    "other_claims",
+    "preferred_stock",
+    "short_term_investments"
+  ],
+  "asset_claim_items": [
+    "nonoperating_assets",
+    "short_term_investments"
+  ],
+  "required_claim_items": [
+    "cash_and_equivalents",
+    "diluted_shares",
+    "total_debt"
+  ],
+  "eligibility_unresolved_statuses": [
+    "missing_immaterial",
+    "missing_unresolved"
+  ]
+}

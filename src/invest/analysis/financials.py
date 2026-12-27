@@ -20,7 +20,9 @@ from ..data.sec import SecCompanySnapshot, SecEdgarClient
 from ..errors import ProviderError, ValidationError
 from ..valuation.data import METRIC_TAGS, _raw_fact_records, _to_millions, extract_annual_history, extract_sec_company_inputs, infer_reporting_currency
 from .fiscal_calendar import dedupe_fiscal_calendars, extract_fiscal_calendars, history_calendar_metadata
+from .inline_xbrl import INLINE_XBRL_ACCOUNTING_KEYS as _INLINE_XBRL_ACCOUNTING_KEYS
 from .inline_xbrl import extract_inline_xbrl_facts, summarize_inline_xbrl_facts
+from .support import values_close
 
 SIMPLE_RATIOS = (1.0, 2.0, 3.0, 4.0, 5.0, 8.0, 10.0, 20.0)
 EARNINGS_RELEASE_SOURCE = "8-K/6-K earnings release (preliminary)"
@@ -282,62 +284,6 @@ def _apply_accounting_observations(actuals: dict, result: dict, annual_end: str)
     actuals["_accounting_observation_issues"] = list(dict.fromkeys(issues))
 
 
-_INLINE_XBRL_ACCOUNTING_KEYS = (
-    "short_term_borrowings",
-    "short_term_securitization_borrowings",
-    "long_term_debt_current",
-    "long_term_debt_noncurrent",
-    "long_term_debt_total",
-    "content_production",
-    "content_amortization",
-    "content_liability_change",
-    "content_cash_additions",
-    "content_cash_payments",
-    "content_liabilities",
-    "content_liabilities_current",
-    "content_liabilities_noncurrent",
-    "content_assets",
-    "content_assets_net",
-    "content_assets_noncurrent",
-    "content_commitments",
-    "purchase_obligations",
-    "purchase_obligations_unrecognized",
-    "purchase_obligations_due_next_twelve_months",
-    "purchase_obligations_due_second_and_third_year",
-    "purchase_obligations_due_fourth_and_fifth_year",
-    "purchase_obligations_due_after_fifth_year",
-    "purchase_obligations_due_other",
-    "purchase_obligations_unrecognized_first_anniversary",
-    "purchase_obligations_unrecognized_second_anniversary",
-    "purchase_obligations_unrecognized_third_anniversary",
-    "purchase_obligations_unrecognized_fourth_anniversary",
-    "purchase_obligations_unrecognized_fifth_anniversary",
-    "purchase_obligations_unrecognized_due_after",
-    "software_additions",
-    "software_amortization",
-    "software_capitalized_net",
-    "software_capitalized_gross",
-    "payments_to_develop_software",
-    "payments_to_acquire_intangible_assets",
-    "amortization_intangible_assets",
-    "intangible_assets_net",
-    "rd_expense",
-    "deferred_revenue",
-    "deferred_revenue_current",
-    "deferred_revenue_noncurrent",
-    "deferred_revenue_change",
-    "contract_liability_revenue_recognized",
-    "rpo",
-    "depreciation_amortization_inline",
-)
-
-
-def _inline_xbrl_values_close(left, right) -> bool:
-    if left is None or right is None:
-        return False
-    return abs(float(left) - float(right)) <= max(0.001, 0.01 * max(abs(float(left)), abs(float(right))))
-
-
 def _apply_inline_xbrl_summary(actuals: dict, summary: dict, annual_filing: dict) -> list[str]:
     """Fill only unambiguous anchor-period inline XBRL values into actuals; return conflict issues."""
     issues: list[str] = []
@@ -351,7 +297,7 @@ def _apply_inline_xbrl_summary(actuals: dict, summary: dict, annual_filing: dict
         if existing is None:
             actuals[key] = value
             inline_resolved_keys.add(key)
-        elif not _inline_xbrl_values_close(existing, value):
+        elif not values_close(existing, value):
             issues.append(f"{key}: inline XBRL value {value:.3f}m conflicts with existing actual {existing}; kept existing")
     if actuals.get("total_debt") is None:
         # Rebuild total debt from mutually exclusive balance-sheet debt components when the
@@ -402,12 +348,12 @@ def _apply_inline_xbrl_summary(actuals: dict, summary: dict, annual_filing: dict
         pay_intangible = accounting.get("payments_to_acquire_intangible_assets")
         pay_develop = accounting.get("payments_to_develop_software")
         candidates = [v for v in (pay_intangible, pay_develop) if v is not None]
-        if len(candidates) == 1 or (len(candidates) == 2 and _inline_xbrl_values_close(candidates[0], candidates[1])):
+        if len(candidates) == 1 or (len(candidates) == 2 and values_close(candidates[0], candidates[1])):
             intangible_value = float(candidates[0])
             actuals["capex_intangible"] = intangible_value
             existing_capex = actuals.get("capex")
             existing_tangible = actuals.get("capex_tangible")
-            if existing_capex is not None and (existing_tangible is None or _inline_xbrl_values_close(existing_capex, existing_tangible)):
+            if existing_capex is not None and (existing_tangible is None or values_close(existing_capex, existing_tangible)):
                 # Companyfacts capex is the tangible PP&E component when capex_tangible equals it;
                 # include the now-observed intangible component consistently in the capex base.
                 tangible_base = float(existing_tangible) if existing_tangible is not None else float(existing_capex)
@@ -476,7 +422,7 @@ def _apply_inline_xbrl_summary(actuals: dict, summary: dict, annual_filing: dict
         da_inline is not None
         and content_amort is not None
         and float(da_inline) < 0.99 * float(content_amort)
-        and (actual_da is None or _inline_xbrl_values_close(da_inline, actual_da))
+        and (actual_da is None or values_close(da_inline, actual_da))
         and "content_amortization_included_in_da" not in actuals
     ):
         actuals["content_amortization_included_in_da"] = False

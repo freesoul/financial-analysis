@@ -1,0 +1,97 @@
+{
+  "claim_classes": [
+    "verified_fact",
+    "official_statement",
+    "management_expectation",
+    "independent_estimate",
+    "analyst_interpretation",
+    "reported_allegation",
+    "rumor",
+    "contested_claim",
+    "hypothesis",
+    "unknown"
+  ],
+  "evidence_status_ladder": [
+    "event_reported",
+    "announcement_verified",
+    "economic_consequence_hypothesized",
+    "economic_consequence_supported",
+    "economic_consequence_observed",
+    "quantitative_impact_verified"
+  ],
+  "entitlement_statuses": [
+    "operational",
+    "operational_with_limitations",
+    "unavailable_credentials",
+    "missing_entitlement",
+    "rate_limited",
+    "temporary_provider_failure",
+    "discontinued_endpoint",
+    "unsupported_query",
+    "insufficient_coverage",
+    "access_restricted"
+  ],
+  "source_tiers": [
+    "A",
+    "B",
+    "C",
+    "D"
+  ],
+  "rights_by_class": {
+    "official_public_domain": {
+      "personal_research": true,
+      "commercial_redistribution": false,
+      "full_text_storage": true,
+      "excerpt_allowed": true,
+      "derived_factual_observations_allowed": true,
+      "attribution_required": true,
+      "note": "US federal official texts are generally public domain; other jurisdictions may impose attribution/terms."
+    },
+    "public_api_metadata": {
+      "personal_research": true,
+      "commercial_redistribution": false,
+      "full_text_storage": false,
+      "excerpt_allowed": true,
+      "derived_factual_observations_allowed": true,
+      "attribution_required": true,
+      "note": "Metadata/headlines/snippets and links only; full articles remain with the publisher."
+    },
+    "discovery_only": {
+      "personal_research": true,
+      "commercial_redistribution": false,
+      "full_text_storage": false,
+      "excerpt_allowed": false,
+      "derived_factual_observations_allowed": false,
+      "attribution_required": true,
+      "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence."
+    },
+    "issuer_release": {
+      "personal_research": true,
+      "commercial_redistribution": false,
+      "full_text_storage": true,
+      "excerpt_allowed": true,
+      "derived_factual_observations_allowed": true,
+      "attribution_required": true,
+      "note": "Issuer-published release; authoritative for what the issuer announced, not for independent competitive assessment."
+    },
+    "statistical_series": {
+      "personal_research": true,
+      "commercial_redistribution": false,
+      "full_text_storage": true,
+      "excerpt_allowed": true,
+      "derived_factual_observations_allowed": true,
+      "attribution_required": true,
+      "note": "Preserve series units, definitions, release and vintage dates; check provider redistribution terms."
+    }
+  },
+  "family_priority": {
+    "official_corporate": 1,
+    "official_government": 2,
+    "monetary_macro": 3,
+    "commodities_energy": 4,
+    "general_news": 5,
+    "financial_news_provider": 6,
+    "global_news_discovery": 7,
+    "geopolitical_datasets": 8
+  }
+}

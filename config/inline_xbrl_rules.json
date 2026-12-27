@@ -1,0 +1,718 @@
+{
+  "flow_keys": [
+    "software_cash_payments",
+    "content_cash_payments",
+    "content_liability_change",
+    "software_additions",
+    "deferred_revenue_change",
+    "contract_liability_revenue_recognized",
+    "payments_to_develop_software",
+    "payments_to_acquire_intangible_assets",
+    "rd_expense",
+    "amortization_intangible_assets",
+    "content_cash_additions",
+    "content_production",
+    "content_amortization",
+    "depreciation_amortization_inline",
+    "software_amortization"
+  ],
+  "instant_keys": [
+    "rpo",
+    "purchase_obligations_unrecognized_fourth_anniversary",
+    "deferred_revenue",
+    "purchase_obligations_due_after_fifth_year",
+    "purchase_obligations_unrecognized_first_anniversary",
+    "deferred_revenue_noncurrent",
+    "purchase_obligations_due_fourth_and_fifth_year",
+    "purchase_obligations_due_next_twelve_months",
+    "intangible_assets_net",
+    "content_assets_noncurrent",
+    "content_liabilities",
+    "long_term_debt_current",
+    "long_term_debt_noncurrent",
+    "software_capitalized_gross",
+    "purchase_obligations_due_other",
+    "purchase_obligations_unrecognized_second_anniversary",
+    "short_term_borrowings",
+    "purchase_obligations_unrecognized_due_after",
+    "content_liabilities_current",
+    "purchase_obligations_unrecognized_fifth_anniversary",
+    "long_term_debt_total",
+    "purchase_obligations_unrecognized",
+    "content_assets_net",
+    "purchase_obligations_unrecognized_third_anniversary",
+    "purchase_obligations",
+    "content_assets",
+    "content_commitments",
+    "content_liabilities_noncurrent",
+    "deferred_revenue_current",
+    "software_capitalized_net",
+    "purchase_obligations_due_second_and_third_year",
+    "short_term_securitization_borrowings"
+  ],
+  "geo_axis_hints": [
+    "statementgeographicalaxis",
+    "geographicalaxis",
+    "geographicaxis"
+  ],
+  "segment_axis_hints": [
+    "statementbusinesssegmentsaxis",
+    "productorserviceaxis",
+    "statementsegmentaxis",
+    "segmentaxis",
+    "businesssegmentsaxis",
+    "reportablesegmentaxis"
+  ],
+  "debt_excluded_tokens": [
+    "proceeds",
+    "repayment",
+    "maturit",
+    "issuance",
+    "facility",
+    "fairvalue",
+    "hedg",
+    "disposalgroup",
+    "weighted",
+    "interestrate",
+    "lineofcredit",
+    "availableforsale",
+    "securities",
+    "collateral",
+    "pledge",
+    "covenant",
+    "repurchase",
+    "conversion",
+    "gain",
+    "loss",
+    "discount",
+    "premium",
+    "expense",
+    "income",
+    "value",
+    "offering",
+    "creditagreement",
+    "maximum",
+    "remaining"
+  ],
+  "accounting_rules": [
+    {
+      "result": null,
+      "all_tokens": [
+        "amortization"
+      ],
+      "any_groups": [
+        [
+          "percentage",
+          "percent",
+          "periodcap",
+          "usefulllife",
+          "average"
+        ]
+      ],
+      "flags": [
+        "is_pure"
+      ]
+    },
+    {
+      "result": null,
+      "all_tokens": [
+        "remainingperformanceobligation"
+      ],
+      "any_groups": [
+        [
+          "percentage",
+          "percent"
+        ]
+      ]
+    },
+    {
+      "result": "rpo",
+      "all_tokens": [
+        "remainingperformanceobligation"
+      ]
+    },
+    {
+      "result": "short_term_borrowings",
+      "exact": [
+        "shorttermborrowings",
+        "shorttermdebt",
+        "shorttermloans"
+      ],
+      "flags": [
+        "debt_eligible"
+      ]
+    },
+    {
+      "result": "long_term_debt_noncurrent",
+      "exact": [
+        "longtermdebtandcapitalleaseobligationsnoncurrent",
+        "longtermdebtandfinanceleasesnoncurrent",
+        "longtermdebtnoncurrent"
+      ],
+      "flags": [
+        "debt_eligible"
+      ]
+    },
+    {
+      "result": "long_term_debt_current",
+      "exact": [
+        "longtermdebtandcapitalleaseobligationscurrent",
+        "longtermdebtandfinanceleasescurrent",
+        "longtermdebtcurrent"
+      ],
+      "flags": [
+        "debt_eligible"
+      ]
+    },
+    {
+      "result": "long_term_debt_total",
+      "exact": [
+        "longtermborrowings",
+        "longtermdebt",
+        "longtermdebtandcapitalleaseobligations",
+        "longtermdebtandfinanceleases"
+      ],
+      "flags": [
+        "debt_eligible"
+      ]
+    },
+    {
+      "result": "short_term_securitization_borrowings",
+      "all_tokens": [
+        "securitization",
+        "borrow"
+      ],
+      "exact": [
+        "secureddebt"
+      ],
+      "flags": [
+        "debt_eligible"
+      ],
+      "on_label": true
+    },
+    {
+      "result": "short_term_securitization_borrowings",
+      "all_tokens": [
+        "securitization",
+        "borrow",
+        "short-term"
+      ],
+      "flags": [
+        "debt_eligible"
+      ],
+      "on_label": true
+    },
+    {
+      "result": "long_term_debt_total",
+      "all_tokens": [
+        "including current portion"
+      ],
+      "any_groups": [
+        [
+          "long-term",
+          "long term"
+        ]
+      ],
+      "flags": [
+        "debt_eligible"
+      ],
+      "on_label": true
+    },
+    {
+      "result": "long_term_debt_current",
+      "all_tokens": [
+        "current portion"
+      ],
+      "any_groups": [
+        [
+          "long-term",
+          "long term"
+        ]
+      ],
+      "flags": [
+        "debt_eligible"
+      ],
+      "on_label": true
+    },
+    {
+      "result": "short_term_borrowings",
+      "any_groups": [
+        [
+          "short-term borrowing",
+          "short term borrowing",
+          "short-term debt"
+        ]
+      ],
+      "none_tokens": [
+        "securitization"
+      ],
+      "flags": [
+        "debt_eligible"
+      ],
+      "on_label": true
+    },
+    {
+      "result": "long_term_debt_noncurrent",
+      "any_groups": [
+        [
+          "long-term borrowing",
+          "long term borrowing",
+          "long-term debt"
+        ]
+      ],
+      "none_tokens": [
+        "current portion",
+        "maturit",
+        "issuance",
+        "fair value",
+        "carrying",
+        "weighted",
+        "rate"
+      ],
+      "flags": [
+        "debt_eligible"
+      ],
+      "on_label": true
+    },
+    {
+      "result": "content_cash_additions",
+      "all_tokens": [
+        "content",
+        "addition"
+      ],
+      "any_groups": [
+        [
+          "cashpaid",
+          "cashpayment",
+          "payment"
+        ]
+      ]
+    },
+    {
+      "result": "content_cash_payments",
+      "all_tokens": [
+        "content"
+      ],
+      "any_groups": [
+        [
+          "cashpaid",
+          "cashpayment",
+          "payment"
+        ]
+      ]
+    },
+    {
+      "result": "content_cash_payments",
+      "exact": [
+        "paymentsforcontent",
+        "paymentstoacquirecontent",
+        "paymentstocontent"
+      ]
+    },
+    {
+      "result": "content_liability_change",
+      "all_tokens": [
+        "change",
+        "content",
+        "liabilit"
+      ]
+    },
+    {
+      "result": "content_liability_change",
+      "all_tokens": [
+        "content",
+        "liabilit"
+      ],
+      "any_groups": [
+        [
+          "increase",
+          "decrease"
+        ]
+      ]
+    },
+    {
+      "result": null,
+      "all_tokens": [
+        "amortization",
+        "content",
+        "percentage"
+      ]
+    },
+    {
+      "result": null,
+      "all_tokens": [
+        "amortization",
+        "content",
+        "period",
+        "cap"
+      ]
+    },
+    {
+      "result": "content_amortization",
+      "all_tokens": [
+        "amortization",
+        "content"
+      ]
+    },
+    {
+      "result": "content_production",
+      "all_tokens": [
+        "addition",
+        "content"
+      ]
+    },
+    {
+      "result": "content_commitments",
+      "all_tokens": [
+        "content"
+      ],
+      "any_groups": [
+        [
+          "commitment",
+          "obligation"
+        ]
+      ]
+    },
+    {
+      "result": "content_liabilities_current",
+      "all_tokens": [
+        "contentliabilitiescurrent"
+      ]
+    },
+    {
+      "result": "content_liabilities_noncurrent",
+      "all_tokens": [
+        "contentliabilitiesnoncurrent"
+      ]
+    },
+    {
+      "result": "content_liabilities",
+      "suffixes": [
+        "contentliabilities"
+      ]
+    },
+    {
+      "result": "content_assets_noncurrent",
+      "any_groups": [
+        [
+          "contentassetsnetnoncurrent",
+          "contentassetsnoncurrent"
+        ]
+      ]
+    },
+    {
+      "result": "content_assets_net",
+      "all_tokens": [
+        "contentassetsnet"
+      ]
+    },
+    {
+      "result": "content_assets",
+      "suffixes": [
+        "contentassets"
+      ]
+    },
+    {
+      "result": "software_additions",
+      "all_tokens": [
+        "capitalizedcomputersoftwareadditions"
+      ]
+    },
+    {
+      "result": "payments_to_develop_software",
+      "all_tokens": [
+        "paymentstodevelopsoftware"
+      ]
+    },
+    {
+      "result": "software_amortization",
+      "all_tokens": [
+        "capitalizedcomputersoftware",
+        "amortization"
+      ]
+    },
+    {
+      "result": "software_capitalized_net",
+      "all_tokens": [
+        "capitalizedcomputersoftware"
+      ],
+      "suffixes": [
+        "net"
+      ]
+    },
+    {
+      "result": "software_capitalized_gross",
+      "all_tokens": [
+        "capitalizedcomputersoftware"
+      ],
+      "suffixes": [
+        "gross"
+      ]
+    },
+    {
+      "result": "software_amortization",
+      "all_tokens": [
+        "amortization",
+        "software"
+      ],
+      "none_tokens": [
+        "intangible"
+      ]
+    },
+    {
+      "result": "payments_to_acquire_intangible_assets",
+      "all_tokens": [
+        "paymentstoacquireintangible"
+      ]
+    },
+    {
+      "result": "amortization_intangible_assets",
+      "exact": [
+        "amortizationofintangibleassets"
+      ]
+    },
+    {
+      "result": "amortization_intangible_assets",
+      "all_tokens": [
+        "amortization",
+        "intangibleassets"
+      ],
+      "none_tokens": [
+        "content"
+      ]
+    },
+    {
+      "result": "intangible_assets_net",
+      "exact": [
+        "otherintangibleassetsnet"
+      ]
+    },
+    {
+      "result": "rd_expense",
+      "all_tokens": [
+        "researchanddevelopment"
+      ]
+    },
+    {
+      "result": "contract_liability_revenue_recognized",
+      "all_tokens": [
+        "contractwithcustomerliabilityrevenuerecognized"
+      ]
+    },
+    {
+      "result": "deferred_revenue_change",
+      "any_groups": [
+        [
+          "increasedecrease",
+          "change"
+        ],
+        [
+          "deferredrevenue",
+          "contractwithcustomerliability"
+        ]
+      ]
+    },
+    {
+      "result": "deferred_revenue_current",
+      "any_groups": [
+        [
+          "contractwithcustomerliabilitycurrent",
+          "deferredrevenuecurrent"
+        ]
+      ]
+    },
+    {
+      "result": "deferred_revenue_noncurrent",
+      "any_groups": [
+        [
+          "contractwithcustomerliabilitynoncurrent",
+          "deferredrevenuenoncurrent"
+        ]
+      ]
+    },
+    {
+      "result": "deferred_revenue",
+      "exact": [
+        "contractwithcustomerliability",
+        "deferredrevenue"
+      ]
+    },
+    {
+      "result": "deferred_revenue",
+      "suffixes": [
+        "deferredrevenue"
+      ]
+    },
+    {
+      "result": "purchase_obligations_unrecognized_first_anniversary",
+      "all_tokens": [
+        "unrecorded",
+        "purchaseobligation",
+        "firstanniversary"
+      ]
+    },
+    {
+      "result": "purchase_obligations_unrecognized_second_anniversary",
+      "all_tokens": [
+        "unrecorded",
+        "purchaseobligation",
+        "secondanniversary"
+      ]
+    },
+    {
+      "result": "purchase_obligations_unrecognized_third_anniversary",
+      "all_tokens": [
+        "unrecorded",
+        "purchaseobligation",
+        "thirdanniversary"
+      ]
+    },
+    {
+      "result": "purchase_obligations_unrecognized_fourth_anniversary",
+      "all_tokens": [
+        "unrecorded",
+        "purchaseobligation",
+        "fourthanniversary"
+      ]
+    },
+    {
+      "result": "purchase_obligations_unrecognized_fifth_anniversary",
+      "all_tokens": [
+        "unrecorded",
+        "purchaseobligation",
+        "fifthanniversary"
+      ]
+    },
+    {
+      "result": "purchase_obligations_unrecognized_due_after",
+      "all_tokens": [
+        "unrecorded",
+        "purchaseobligation",
+        "dueafter"
+      ]
+    },
+    {
+      "result": "purchase_obligations_unrecognized",
+      "all_tokens": [
+        "unrecorded",
+        "purchaseobligation"
+      ]
+    },
+    {
+      "result": "purchase_obligations_due_next_twelve_months",
+      "all_tokens": [
+        "purchaseobligation",
+        "dueinnexttwelvemonths"
+      ]
+    },
+    {
+      "result": "purchase_obligations_due_next_twelve_months",
+      "all_tokens": [
+        "purchaseobligation"
+      ],
+      "suffixes": [
+        "dueinnext12months"
+      ]
+    },
+    {
+      "result": "purchase_obligations_due_second_and_third_year",
+      "all_tokens": [
+        "purchaseobligation",
+        "dueinsecondandthirdyear"
+      ]
+    },
+    {
+      "result": "purchase_obligations_due_fourth_and_fifth_year",
+      "all_tokens": [
+        "purchaseobligation",
+        "dueinfourthandfifthyear"
+      ]
+    },
+    {
+      "result": "purchase_obligations_due_after_fifth_year",
+      "all_tokens": [
+        "purchaseobligation",
+        "dueafterfifthyear"
+      ]
+    },
+    {
+      "result": "purchase_obligations_due_other",
+      "all_tokens": [
+        "purchaseobligation"
+      ],
+      "any_groups": [
+        [
+          "duein",
+          "dueafter"
+        ]
+      ]
+    },
+    {
+      "result": "purchase_obligations",
+      "all_tokens": [
+        "purchaseobligation"
+      ]
+    },
+    {
+      "result": "depreciation_amortization_inline",
+      "exact": [
+        "depreciationandamortization",
+        "depreciationdepletionandamortization"
+      ]
+    },
+    {
+      "result": null,
+      "all_tokens": [
+        "capitalizedcontractcostamortization"
+      ]
+    }
+  ],
+  "accounting_keys": [
+    "short_term_borrowings",
+    "short_term_securitization_borrowings",
+    "long_term_debt_current",
+    "long_term_debt_noncurrent",
+    "long_term_debt_total",
+    "content_production",
+    "content_amortization",
+    "content_liability_change",
+    "content_cash_additions",
+    "content_cash_payments",
+    "content_liabilities",
+    "content_liabilities_current",
+    "content_liabilities_noncurrent",
+    "content_assets",
+    "content_assets_net",
+    "content_assets_noncurrent",
+    "content_commitments",
+    "purchase_obligations",
+    "purchase_obligations_unrecognized",
+    "purchase_obligations_due_next_twelve_months",
+    "purchase_obligations_due_second_and_third_year",
+    "purchase_obligations_due_fourth_and_fifth_year",
+    "purchase_obligations_due_after_fifth_year",
+    "purchase_obligations_due_other",
+    "purchase_obligations_unrecognized_first_anniversary",
+    "purchase_obligations_unrecognized_second_anniversary",
+    "purchase_obligations_unrecognized_third_anniversary",
+    "purchase_obligations_unrecognized_fourth_anniversary",
+    "purchase_obligations_unrecognized_fifth_anniversary",
+    "purchase_obligations_unrecognized_due_after",
+    "software_additions",
+    "software_amortization",
+    "software_capitalized_net",
+    "software_capitalized_gross",
+    "payments_to_develop_software",
+    "payments_to_acquire_intangible_assets",
+    "amortization_intangible_assets",
+    "intangible_assets_net",
+    "rd_expense",
+    "deferred_revenue",
+    "deferred_revenue_current",
+    "deferred_revenue_noncurrent",
+    "deferred_revenue_change",
+    "contract_liability_revenue_recognized",
+    "rpo",
+    "depreciation_amortization_inline"
+  ]
+}

@@ -7,47 +7,21 @@ cutoff is emitted; issuer ownership, form, source URL, report period and locator
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 from typing import Any
 
 from ..resources import config_json
+from .support import cached_url_index, plain_text
 
 _OPERATING_KEYWORDS = tuple(config_json("operating_acquisition_keywords.json"))
 _KEYWORD_RE = re.compile("|".join(re.escape(term) for term in _OPERATING_KEYWORDS), re.IGNORECASE)
-
-
-def _plain_text(raw: str) -> str:
-    text = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", raw)
-    text = re.sub(r"(?is)<(?:br|/p|/div|/tr|/li|/h[1-6])[^>]*>", "\n", text)
-    text = re.sub(r"(?s)<[^>]+>", " ", text)
-    text = text.replace("&nbsp;", " ").replace("&amp;", "&").replace("&#8217;", "'").replace("&quot;", '"')
-    text = re.sub(r"[ \t\r\f\v]+", " ", text)
-    text = re.sub(r"\n\s*\n+", "\n", text)
-    return text.strip()
 
 
 def _date_prefix(value: Any) -> str:
     text = str(value or "").strip()
     match = re.match(r"(\d{4}-\d{2}-\d{2})", text)
     return match.group(1) if match else ""
-
-
-def _cache_url_index(cache_dir: Path) -> dict[str, Path]:
-    index: dict[str, Path] = {}
-    for meta in cache_dir.glob("*.json"):
-        body = meta.with_suffix(".body")
-        if not body.exists():
-            continue
-        try:
-            payload = json.loads(meta.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        url = payload.get("url") if isinstance(payload, dict) else None
-        if isinstance(url, str) and url:
-            index[url] = body
-    return index
 
 
 def _filing_descriptors(document: dict) -> list[dict]:
@@ -129,7 +103,7 @@ def acquire_cached_operating_evidence(
             "diagnostics": {"cache_found": False, "documents_used": 0, "records": 0, "cutoff_resolution": cutoff_resolution.as_dict()},
             "limitations": ["per-ticker filing cache not present"],
         }
-    index = _cache_url_index(cache_root)
+    index = cached_url_index(cache_root)
     identity = document.get("identity") or {}
     ticker_id = str(ticker or identity.get("ticker") or document.get("ticker") or "").lower()
     company_id = str((document.get("financial_package") or {}).get("company_inputs", {}).get("company_id") or ticker_id).lower()
@@ -143,14 +117,15 @@ def acquire_cached_operating_evidence(
         published = descriptor.get("published") or ""
         if published and published > cutoff:
             continue
-        body_path = index.get(descriptor["url"])
-        if body_path is None:
+        entry = index.get(descriptor["url"])
+        if entry is None:
             continue
+        body_path = entry[0]
         try:
             raw = body_path.read_bytes().decode("utf-8", errors="ignore")
         except OSError:
             continue
-        text = _plain_text(raw)
+        text = plain_text(raw)
         if len(text) < 300:
             continue
         used_urls.append(descriptor["url"])

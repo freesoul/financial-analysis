@@ -21,35 +21,17 @@ from ..coercion import parse_date as _parse_iso_date
 from ..coercion import to_float as _num
 from ..config import load_dotenv, sec_user_agent
 from ..data.http import CachedHttpClient
+from ..resources import config_json
 from ..valuation.data import extract_sec_company_inputs
 
 _SEC_FACTOR_TOLERANCE = 0.005
 _MATERIALITY_THRESHOLD = 0.15
-UNRESOLVED_CLAIM_STATUSES = {
-    "missing_unresolved",
-    "missing_and_unresolved",
-    "missing_immaterial",
-    "unavailable_assumed_zero",
-    "conflicting",
-    "stale",
-    "no_disclosure_detected",
-    "incomplete_document_extraction",
-    "unresolved_material_uncertainty",
-}
-RESOLVED_CLAIM_STATUSES = {
-    "directly_verified",
-    "independently_derived",
-    "explicitly_zero",
-    "verified_zero",
-    "verified",
-    "economically_inapplicable",
-    "already_included_elsewhere",
-    "evidence_bounded_immaterial",
-    "independently_corroborated_absence",
-}
-_INDUSTRIAL_PRIORITY_CLAIMS = ("minority_interest", "preferred_stock", "lease_liabilities")
-_BANK_PRIORITY_CLAIMS = ("minority_interest", "preferred_stock")
-_REIT_PRIORITY_CLAIMS = ("minority_interest", "preferred_stock", "lease_liabilities")
+_CLAIM_RULES = config_json("financial_claim_rules.json")
+UNRESOLVED_CLAIM_STATUSES = set(_CLAIM_RULES["unresolved_claim_statuses"])
+RESOLVED_CLAIM_STATUSES = set(_CLAIM_RULES["resolved_claim_statuses"])
+_INDUSTRIAL_PRIORITY_CLAIMS = tuple(_CLAIM_RULES["industrial_priority_claims"])
+_BANK_PRIORITY_CLAIMS = tuple(_CLAIM_RULES["bank_priority_claims"])
+_REIT_PRIORITY_CLAIMS = tuple(_CLAIM_RULES["reit_priority_claims"])
 
 
 @lru_cache(maxsize=8)
@@ -325,26 +307,7 @@ _SEC_CONFLICTING_TAG_MARKERS = (
     ("temporaryequity",),
     ("mezzanine",),
 )
-_SEC_SCOPE_REJECT_KEYS = {
-    "segment",
-    "segments",
-    "dimension",
-    "dimensions",
-    "dimesions",
-    "member",
-    "members",
-    "axis",
-    "axes",
-    "scope",
-    "consolidation",
-    "relatedparty",
-    "relatedparties",
-    "isrelatedparty",
-    "parentonly",
-    "nonconsolidated",
-    "subsidiary",
-    "subsidiaries",
-}
+_SEC_SCOPE_REJECT_KEYS = set(_CLAIM_RULES["sec_scope_reject_keys"])
 
 
 def _sec_entry_scope_rejection(entry: dict, tag: str) -> str | None:
@@ -2094,35 +2057,9 @@ def assess_capital_claims(
 # Claim-bridge recomputation after claim recovery (Milestone 7.5.6 WP2 revalue-before-unlock)
 # ---------------------------------------------------------------------------------------------
 
-_BRIDGE_COMPONENTS = (
-    "excess_cash",
-    "nonoperating_assets",
-    "total_debt",
-    "leases",
-    "minority_interest",
-    "preferred_stock",
-    "other_claims",
-)
-_CLAIM_TO_COMPONENT = {
-    "minority_interest": "minority_interest",
-    "preferred_stock": "preferred_stock",
-    "lease_claim": "leases",
-    "lease_liabilities": "leases",
-    "finance_lease_liabilities": "leases",
-    "operating_lease_liabilities": "leases",
-    "financial_debt": "total_debt",
-    "total_debt": "total_debt",
-    "debt": "total_debt",
-    "other_claims": "other_claims",
-    "short_term_investments": "excess_cash",
-    "cash_and_equivalents": "excess_cash",
-}
-_ABSENCE_STATUSES = {
-    "independently_corroborated_absence",
-    "already_included_elsewhere",
-    "evidence_bounded_immaterial",
-    "economically_inapplicable",
-}
+_BRIDGE_COMPONENTS = tuple(_CLAIM_RULES["bridge_components"])
+_CLAIM_TO_COMPONENT = _CLAIM_RULES["claim_to_component"]
+_ABSENCE_STATUSES = set(_CLAIM_RULES["absence_statuses"])
 
 
 def recompute_equity_bridge_after_claim_recovery(

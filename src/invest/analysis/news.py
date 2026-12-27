@@ -51,6 +51,7 @@ from email.utils import parsedate_to_datetime
 from ..artifacts import sha256_text
 from ..data.http import OfflineViolation
 from ..errors import ValidationError
+from ..resources import config_json
 from .classification import is_boilerplate_or_cover
 
 NEWS_VERDICTS = ("verified_event", "single_source", "discovery_only", "conflicting", "irrelevant", "stale", "unknown")
@@ -72,222 +73,29 @@ _GLOBAL_LIMITATIONS = [
     "source independence excludes repeated publishers and syndicated copies of the same wire text",
 ]
 
-_ACCESSIBLE_KINDS = {
-    "article",
-    "news_article",
-    "verified_article",
-    "press_release",
-    "filing_excerpt",
-    "earnings_release_excerpt",
-    "sec_filing",
-}
-_CONFLICT_STANCES = {"denies", "denied", "disputes", "disputed", "rejects", "rejected", "refutes", "refuted", "contradicts", "contradicted", "conflicting"}
+_NEWS_RULES = config_json("news_rules.json")
 
-_STOPWORDS = {
-    "a",
-    "about",
-    "after",
-    "all",
-    "an",
-    "and",
-    "announces",
-    "announced",
-    "are",
-    "as",
-    "at",
-    "be",
-    "been",
-    "before",
-    "but",
-    "by",
-    "can",
-    "could",
-    "for",
-    "from",
-    "has",
-    "have",
-    "in",
-    "into",
-    "is",
-    "its",
-    "it",
-    "new",
-    "of",
-    "on",
-    "or",
-    "over",
-    "said",
-    "says",
-    "that",
-    "the",
-    "their",
-    "this",
-    "to",
-    "up",
-    "was",
-    "were",
-    "will",
-    "with",
-    "would",
-}
-_GENERIC_NAME_TOKENS = {
-    "and",
-    "ag",
-    "bhd",
-    "class",
-    "co",
-    "common",
-    "company",
-    "corp",
-    "corporation",
-    "for",
-    "group",
-    "gmbh",
-    "holding",
-    "holdings",
-    "inc",
-    "incorporated",
-    "limited",
-    "llc",
-    "ltd",
-    "nv",
-    "of",
-    "plc",
-    "sa",
-    "se",
-    "shares",
-    "spa",
-    "stock",
-    "the",
-}
+_ACCESSIBLE_KINDS = set(_NEWS_RULES["accessible_kinds"])
+_CONFLICT_STANCES = set(_NEWS_RULES["conflict_stances"])
+_STOPWORDS = set(_NEWS_RULES["stopwords"])
+_GENERIC_NAME_TOKENS = set(_NEWS_RULES["generic_name_tokens"])
 # Single-token names that collide with everyday English words. A lone occurrence needs a
-# financial/corporate context token before it counts as an issuer match. Stored as a generic
-# whitespace word-list (these are common dictionary words, not issuer-specific business logic).
-_AMBIGUOUS_ENTITY_TOKENS = frozenset(
-    """
-    alpha american apple beta block circle cloud crown delta diamond earth fire first ford gap
-    general global guard horizon international iron legend match meta national oil pioneer planet
-    prime pulse shell square standard star steel summit sun target united unity victory visa water wind
-    """.split()  # noqa: SIM905 - generic English-word collision dictionary, not ticker literals
-)
+# financial/corporate context token before it counts as an issuer match.
+_AMBIGUOUS_ENTITY_TOKENS = frozenset(_NEWS_RULES["ambiguous_entity_tokens"])
 
-_FINANCIAL_CONTEXT_RE = re.compile(
-    r"\b(?:stock|stocks|shares?|shareholders?|investors?|nasdaq|nyse|amex|lse|tse|hkex|earnings|revenue|profit|company|corp|inc|ltd|plc|ticker|equity|market|valuation|merger|acquisition)\b",
-    re.IGNORECASE,
-)
-_DENIAL_RE = re.compile(
-    r"\b(?:denies|denied|deny|rejects|rejected|refutes|refuted|disputes|disputed|dismisses|dismissed|contradicts|contradicted|false report|not true)\b",
-    re.IGNORECASE,
-)
-_PERCENT_RE = re.compile(r"\b\d{1,3}(?:\.\d+)?\s*%")
-_MATERIAL_EVENT_RE = re.compile(
-    r"\b(?:acqui(?:re|res|red|sition)|mergers?|merge[sd]?|takeover|divest\w*|guidance|outlook|forecast\w*|earnings|results|revenue|profit\w*|loss(?:es)?|"
-    r"contract\w*|award\w*|partnership\w*|agreement\w*|layoff\w*|job cuts?|restructur\w*|recall\w*|investigat\w*|lawsuit\w*|litigation|settlement\w*|"
-    r"fine[sd]?|penalt\w*|regulat\w*|approval|tariffs?|export controls?|sanction\w*|bankrupt\w*|insolven\w*|default\w*|restatement\w*|impairment\w*|"
-    r"dividends?|buybacks?|repurchas\w*|resign\w*|appoint\w*|strike[sd]?|shutdown\w*|capacity|plant|factory|fda|patent\w*|licen[sc]\w*|antitrust|"
-    r"probe[sd]?|class action|subpoena\w*|breach\w*|outage\w*|cyberattack\w*|delist\w*|going concern)\b",
-    re.IGNORECASE,
-)
+_FINANCIAL_CONTEXT_RE = re.compile(_NEWS_RULES["patterns"]["financial_context"], re.IGNORECASE)
+_DENIAL_RE = re.compile(_NEWS_RULES["patterns"]["denial"], re.IGNORECASE)
+_PERCENT_RE = re.compile(_NEWS_RULES["patterns"]["percent"])
+_MATERIAL_EVENT_RE = re.compile(_NEWS_RULES["patterns"]["material_event"], re.IGNORECASE)
+_POSITIVE_RE = re.compile(_NEWS_RULES["patterns"]["positive"], re.IGNORECASE)
+_NEGATIVE_RE = re.compile(_NEWS_RULES["patterns"]["negative"], re.IGNORECASE)
 
-_PRIMARY_DOMAINS = {
-    "sec.gov",
-    "federalreserve.gov",
-    "ecb.europa.eu",
-    "europa.eu",
-    "ftc.gov",
-    "justice.gov",
-    "fda.gov",
-    "ema.europa.eu",
-    "bankofengland.co.uk",
-    "bis.org",
-    "imf.org",
-    "oecd.org",
-}
-_TIER1_DOMAINS = {
-    "reuters.com",
-    "bloomberg.com",
-    "wsj.com",
-    "ft.com",
-    "cnbc.com",
-    "barrons.com",
-    "marketwatch.com",
-    "apnews.com",
-    "afp.com",
-    "nikkei.com",
-    "economist.com",
-    "fortune.com",
-    "forbes.com",
-    "businessinsider.com",
-    "nytimes.com",
-    "washingtonpost.com",
-    "theguardian.com",
-    "bbc.com",
-    "bbc.co.uk",
-    "handelsblatt.com",
-    "faz.net",
-    "lemonde.fr",
-    "lesechos.fr",
-    "ilsole24ore.com",
-    "scmp.com",
-    "straitstimes.com",
-    "prnewswire.com",
-    "businesswire.com",
-    "globenewswire.com",
-    "accesswire.com",
-    "newsfilecorp.com",
-    "dowjones.com",
-}
-_DISCOVERY_DOMAINS = {
-    "news.google.com",
-    "google.com",
-    "finance.yahoo.com",
-    "yahoo.com",
-    "msn.com",
-    "aol.com",
-    "flipboard.com",
-    "smartnews.com",
-    "seekingalpha.com",
-    "benzinga.com",
-    "marketbeat.com",
-    "zacks.com",
-    "stocktwits.com",
-    "reddit.com",
-    "feedspot.com",
-}
-_PRIMARY_NAME_HINTS = ("investor relations", "securities and exchange commission", "sec edgar", "federal reserve", "european central bank", "official regulator")
-_TIER1_NAME_HINTS = (
-    "reuters",
-    "bloomberg",
-    "wall street journal",
-    "financial times",
-    "cnbc",
-    "barron",
-    "marketwatch",
-    "associated press",
-    "ap news",
-    "afp",
-    "nikkei",
-    "economist",
-    "fortune",
-    "forbes",
-    "business insider",
-    "new york times",
-    "washington post",
-    "guardian",
-    "bbc",
-    "handelsblatt",
-    "les echos",
-    "il sole 24 ore",
-    "south china morning post",
-    "straits times",
-    "pr newswire",
-    "business wire",
-    "globe newswire",
-    "globenewswire",
-    "accesswire",
-    "dow jones",
-)
-_DISCOVERY_NAME_HINTS = ("google news", "yahoo", "msn", "flipboard", "smartnews", "seeking alpha", "benzinga", "marketbeat", "zacks", "stocktwits", "reddit", "feedspot", "aggregator", "rss")
+_PRIMARY_DOMAINS = set(_NEWS_RULES["primary_domains"])
+_TIER1_DOMAINS = set(_NEWS_RULES["tier1_domains"])
+_DISCOVERY_DOMAINS = set(_NEWS_RULES["discovery_domains"])
+_PRIMARY_NAME_HINTS = tuple(_NEWS_RULES["primary_name_hints"])
+_TIER1_NAME_HINTS = tuple(_NEWS_RULES["tier1_name_hints"])
+_DISCOVERY_NAME_HINTS = tuple(_NEWS_RULES["discovery_name_hints"])
 
 
 # ---------------------------------------------------------------------------
@@ -769,111 +577,17 @@ def _relevance(records: list[dict]) -> str:
     return "material" if _MATERIAL_EVENT_RE.search(text) else "contextual"
 
 
-_EVENT_CATEGORIES = (
+_EVENT_CATEGORIES = tuple(
     (
-        "tariff_trade",
-        re.compile(r"\btariffs?|sanctions?|customs duties|trade restrictions?\b", re.IGNORECASE),
-        ["cross-border trade cost / market-access channel"],
-        ["revenue", "cost_of_revenue", "operating_margin"],
-        ["official rule schedule and effective date", "issuer filing geography/product disclosure"],
-    ),
-    (
-        "termination_fee",
-        re.compile(r"\btermination\s+fee\b|\bbreak[- ]?up\s+fee\b|\btermination\s+payment\b", re.IGNORECASE),
-        ["one-time contractual termination fee / deal-break cash channel"],
-        ["cash", "net_income", "operating_income", "deferred_tax"],
-        ["issuer 8-K/6-K disclosure", "termination fee amount, payer/payee, payment date and accounting classification"],
-    ),
-    (
-        "asset_disposal",
-        re.compile(
-            r"\bdivest\w*|\basset\s+sale\b|\bsale\s+of\s+(?:a\s+|the\s+)?(?:business|subsidiary|assets|operations|division|property|properties|plant|facility)\b|\b(?:disposal|sale)\s+of\s+(?:a\s+|the\s+)?(?:business|subsidiary|assets|operations|property|plant|facility)\b",
-            re.IGNORECASE,
-        ),
-        ["portfolio / asset sale proceeds and earnings deconsolidation channel"],
-        ["assets", "cash", "revenue", "operating_income"],
-        ["purchase agreement disclosure", "closing and gain/loss disclosure in next filing"],
-    ),
-    (
-        "insurance_recovery",
-        re.compile(r"\binsurance\s+recover\w*|\binsurance\s+proceeds?\b", re.IGNORECASE),
-        ["one-time insurance recovery / loss mitigation channel"],
-        ["cash", "operating_income", "other_income"],
-        ["insurer or issuer disclosure clarifying recurring versus one-time recovery"],
-    ),
-    (
-        "export_restriction",
-        re.compile(r"\bexport\s+control\w*|\bexport\s+restriction\w*|\bexport\s+ban\b", re.IGNORECASE),
-        ["market access / licensing restriction and supply-chain channel"],
-        ["revenue", "operating_costs", "geographic_mix"],
-        ["regulator rule or license update", "segment revenue and geographic mix in next filing"],
-    ),
-    (
-        "contract_award",
-        re.compile(r"\bcontract|award(?:ed)?|wins?\b[^.]{0,40}\bcontract\b", re.IGNORECASE),
-        ["order backlog / future revenue channel"],
-        ["revenue", "backlog"],
-        ["issuer filing or press-release confirmation", "segment revenue in next filing"],
-    ),
-    (
-        "earnings_guidance",
-        re.compile(r"\bearnings|guidance|outlook|forecast\w*\b", re.IGNORECASE),
-        ["reported performance / forward guidance channel"],
-        ["revenue", "operating_income", "eps"],
-        ["next filing versus guidance", "results release"],
-    ),
-    (
-        "workforce_restructuring",
-        re.compile(r"\blayoff\w*|job cuts?|restructur\w*|workforce", re.IGNORECASE),
-        ["cost reduction / restructuring charge channel"],
-        ["operating_costs", "restructuring_charges", "operating_margin"],
-        ["restructuring charges in next filing", "issuer press release"],
-    ),
-    (
-        "litigation_regulatory",
-        re.compile(r"\blawsuit\w*|litigation|fine[sd]?|penalt\w*|regulator\w*|investigat\w*|settlement\w*\b", re.IGNORECASE),
-        ["legal / regulatory cost and contingency channel"],
-        ["legal_costs", "contingent_liabilities", "operating_income"],
-        ["court or regulator docket", "settlement or provision disclosure in next filing"],
-    ),
-    (
-        "acquisition_merger",
-        re.compile(r"\bacqui(?:re|res|red|sition)|mergers?|takeover\b", re.IGNORECASE),
-        ["ownership / consolidation channel"],
-        ["assets", "debt", "revenue"],
-        ["definitive agreement filing", "closing conditions update"],
-    ),
-    (
-        "capital_return",
-        re.compile(r"\bdividends?|buybacks?|repurchas\w*\b", re.IGNORECASE),
-        ["capital distribution channel"],
-        ["dividends", "share_count", "cash"],
-        ["board declaration filing", "payment date confirmation"],
-    ),
-    (
-        "cyber_outage_operations",
-        re.compile(r"\bcyberattack\w*|breach\w*|outage\w*|shutdown\w*|plant|factory\b", re.IGNORECASE),
-        ["operations disruption channel"],
-        ["revenue", "operating_costs"],
-        ["issuer incident disclosure", "operational recovery update"],
-    ),
-    (
-        "product_regulatory_approval",
-        re.compile(r"\bfda|approv(?:al|ed)|patent\w*|licen[sc]\w*|recall\w*\b", re.IGNORECASE),
-        ["product market-access channel"],
-        ["revenue", "regulatory_costs"],
-        ["regulator decision document", "launch or recall update"],
-    ),
+        row["name"],
+        re.compile(row["pattern"], re.IGNORECASE),
+        row["mechanisms"],
+        row["impact_variables"],
+        row["indicators"],
+    )
+    for row in _NEWS_RULES["event_categories"]
 )
-_POSITIVE_RE = re.compile(r"\b(?:wins?|won|secur(?:es|ed)|award(?:ed)?|approv(?:al|ed)|buyback|repurchas\w*|dividend increase|beats?|growth|strong results)\b", re.IGNORECASE)
-_NEGATIVE_RE = re.compile(r"\b(?:layoff\w*|job cuts?|lawsuit\w*|litigation|fine[sd]?|penalt\w*|recall\w*|bankrupt\w*|insolven\w*|decline[sd]?|loss(?:es)?|downgrad\w*|miss(?:es|ed)?)\b", re.IGNORECASE)
-_LIFECYCLE_PATTERNS = (
-    ("enforcement", re.compile(r"\benforcement|fined|penalty imposed|charged|sanctions imposed\b", re.IGNORECASE)),
-    ("legal_implementation", re.compile(r"\beffective|final rule|enacted|in force|signed into law|implemented\b", re.IGNORECASE)),
-    ("proposal", re.compile(r"\bpropos(?:e|es|ed|al)|draft rule|under consideration\b", re.IGNORECASE)),
-    ("observed_consequence", re.compile(r"\bresulted in|led to|caused|impacted|revenue fell|reported a loss\b", re.IGNORECASE)),
-    ("announcement", re.compile(r"\bannounc\w*|said|reports?\b", re.IGNORECASE)),
-)
+_LIFECYCLE_PATTERNS = tuple((row["name"], re.compile(row["pattern"], re.IGNORECASE)) for row in _NEWS_RULES["lifecycle_patterns"])
 
 
 def _event_category(text: str) -> tuple[str, list[str], list[str], list[str]]:

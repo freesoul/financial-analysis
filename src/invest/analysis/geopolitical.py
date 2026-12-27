@@ -85,30 +85,10 @@ _MAX_LEADS = 20
 _MAX_KEYWORD_RECORDS = 8
 _MAX_KEYWORD_IDS = 20
 
-_KEYWORD_TERMS = (
-    "tariff",
-    "export control",
-    "sanction",
-    "antitrust",
-    "regulatory",
-    "privacy",
-    "geopolitical",
-    "china",
-    "europe",
-    "jurisdiction",
-)
+_GEOGRAPHY_DATA = config_json("geopolitical_geography.json")
+_KEYWORD_TERMS = tuple(_GEOGRAPHY_DATA["keyword_terms"])
 _EXTERNAL_RULE_KINDS = frozenset({"shared_condition_event", "shared_condition", "news_headline"})
-_ISSUER_EXCLUDED_KINDS = frozenset(
-    {
-        "shared_condition",
-        "shared_condition_event",
-        "peer_financial_metric",
-        "sec_company_fact",
-        "sec_company_fact_history",
-        "fred_series",
-        "market_profile_observation",
-    }
-)
+_ISSUER_EXCLUDED_KINDS = frozenset(_GEOGRAPHY_DATA["issuer_excluded_kinds"])
 _ISSUER_KIND_PRIORITY = {"filing_excerpt": 0, "earnings_release_excerpt": 1, "news_headline": 2}
 
 # Geography alias/ISO tables live in config/geopolitical_geography.json. Aliases are
@@ -116,14 +96,13 @@ _ISSUER_KIND_PRIORITY = {"filing_excerpt": 0, "earnings_release_excerpt": 1, "ne
 # omitted from the aliases; "U.S."/"U.K."/"USA" are unambiguous enough. ISO codes are
 # admitted only for explicit geography fields / exact uppercase member labels, never as
 # free-text abbreviations (where "IN" or "IT" would be ambiguous).
-_GEOGRAPHY_DATA = config_json("geopolitical_geography.json")
 _GEOGRAPHY_ALIASES = _GEOGRAPHY_DATA["geography_aliases"]
 _ISO_GEOGRAPHY = _GEOGRAPHY_DATA["iso_geography"]
 
 
 _GEOGRAPHY_ALTERNATION = "|".join(re.escape(alias) for alias in sorted(_GEOGRAPHY_ALIASES, key=len, reverse=True))
 _GEOGRAPHY_PATTERN = re.compile(rf"(?<![A-Za-z])({_GEOGRAPHY_ALTERNATION})(?![A-Za-z])", re.IGNORECASE)
-_UPPER_GEOGRAPHY = {"US": "United States", "UK": "United Kingdom", "EU": "Europe"}
+_UPPER_GEOGRAPHY = _GEOGRAPHY_DATA["upper_geography"]
 _UPPER_GEOGRAPHY_PATTERN = re.compile(r"(?<![A-Za-z])(US|UK|EU)(?![A-Za-z])")
 
 _MONTH = r"(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)"
@@ -151,8 +130,8 @@ _AMOUNT_PATTERNS = (
     re.compile(rf"{_AMOUNT_METRIC}\s+(?:in|from)\s+(?P<geo>{_GEOGRAPHY_ALTERNATION})\s+(?:was|were|of|totaled|reached|amounted\s+to)\s+{_AMOUNT_VALUE}", re.IGNORECASE),
     re.compile(rf"{_AMOUNT_METRIC}\s+(?:of|was|were|totaled|reached|amounted\s+to)\s+{_AMOUNT_VALUE}\s+(?:in|from)\s+(?P<geo>{_GEOGRAPHY_ALTERNATION})", re.IGNORECASE),
 )
-_SCALE_TO_MILLIONS = {"trillion": 1e6, "billion": 1e3, "million": 1.0, "thousand": 1e-3, "bn": 1e3, "mn": 1.0}
-_CURRENCY_CODES = {"US$": "USD", "$": "USD", "USD": "USD", "€": "EUR", "EUR": "EUR", "£": "GBP", "GBP": "GBP", "¥": "JPY", "JPY": "JPY", "CNY": "CNY", "CAD": "CAD", "AUD": "AUD", "CHF": "CHF"}
+_SCALE_TO_MILLIONS = _GEOGRAPHY_DATA["scale_to_millions"]
+_CURRENCY_CODES = _GEOGRAPHY_DATA["currency_codes"]
 
 _DOMICILE_CONTEXT = re.compile(r"\b(?:headquarter(?:ed|s)?|domiciled?|incorporated|principal\s+executive\s+offices?|based)\b[^.;]{0,50}$", re.IGNORECASE)
 _SENTENCE_BOUNDARY = re.compile(r"[.!?]\s+[A-Z0-9]")
@@ -190,82 +169,8 @@ _ISSUER_OPERATION_PATTERN = re.compile(
     r"software|platform|semiconductors?|chips?)\b",
     re.IGNORECASE,
 )
-_TOKEN_SYNONYMS = {
-    "chip": "semiconductor",
-    "chips": "semiconductor",
-    "semiconductor": "semiconductor",
-    "semiconductors": "semiconductor",
-}
-_STOPWORDS = frozenset(
-    {
-        "about",
-        "after",
-        "again",
-        "against",
-        "all",
-        "also",
-        "among",
-        "and",
-        "any",
-        "are",
-        "because",
-        "been",
-        "before",
-        "being",
-        "between",
-        "both",
-        "business",
-        "but",
-        "can",
-        "could",
-        "company",
-        "customer",
-        "customers",
-        "during",
-        "each",
-        "from",
-        "global",
-        "have",
-        "including",
-        "into",
-        "its",
-        "market",
-        "markets",
-        "more",
-        "most",
-        "operation",
-        "operations",
-        "other",
-        "over",
-        "product",
-        "products",
-        "related",
-        "revenue",
-        "revenues",
-        "risk",
-        "risks",
-        "sale",
-        "sales",
-        "segment",
-        "segments",
-        "service",
-        "services",
-        "such",
-        "than",
-        "that",
-        "their",
-        "these",
-        "they",
-        "this",
-        "through",
-        "under",
-        "which",
-        "while",
-        "will",
-        "with",
-        "would",
-    }
-)
+_TOKEN_SYNONYMS = _GEOGRAPHY_DATA["token_synonyms"]
+_STOPWORDS = frozenset(_GEOGRAPHY_DATA["stopwords"])
 
 
 # ---------------------------------------------------------------------------------------------

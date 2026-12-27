@@ -178,6 +178,7 @@ from typing import Any
 from ..artifacts import sha256_text
 from ..coercion import clamp01, float_or_default
 from ..errors import ValidationError
+from ..resources import config_json
 
 VOI_FORMULA_VERSION = "research_voi_v3"
 
@@ -189,23 +190,8 @@ VOI_FORMULA_VERSION = "research_voi_v3"
 # ``corroborated_evidence``, ``source_unavailable``, ``known_disclosure_limitation``,
 # ``unresolved_contradiction``, ``low_expected_incremental_value``,
 # ``provider_restriction`` or ``recursion_limit`` explicitly.
-STOPPING_REASONS = (
-    "all_gaps_resolved",
-    "depth_objectives_met",
-    "voi_below_materiality",
-    "routes_unavailable",
-    "action_cap",
-    "budget_exceeded",
-    "cost_cap_exceeded",
-    "safety_limit",
-    "recursion_limit",
-    "corroborated_evidence",
-    "source_unavailable",
-    "known_disclosure_limitation",
-    "unresolved_contradiction",
-    "low_expected_incremental_value",
-    "provider_restriction",
-)
+_RESEARCH_LOOP_RULES = config_json("research_loop_rules.json")
+STOPPING_REASONS = tuple(_RESEARCH_LOOP_RULES["stopping_reasons"])
 GAP_STATUSES = ("open", "in_progress", "resolved", "refused", "unavailable")
 ACTIVE_STATUSES = frozenset({"open", "in_progress"})
 TERMINAL_STATUSES = frozenset({"resolved", "refused", "unavailable"})
@@ -219,17 +205,7 @@ DEFAULT_RESOLVABILITY = 0.5
 # They are configurable per call through ``state["materiality_priors"]`` and per gap through
 # ``sensitivity`` (``gap_inputs`` override or the ``ResearchGap.sensitivity`` field).
 DEFAULT_MATERIALITY_PRIOR = 0.02
-STAGE_MATERIALITY_PRIORS = {
-    "classification": 0.05,  # archetype/method ambiguity can switch the valuation approach
-    "guidance": 0.04,  # forward guidance anchors revenue/margin/capex
-    "dependencies": 0.04,  # unquantified material dependencies transmit to statements and value
-    "operating_drivers": 0.03,  # volume/price/mix/cost drive revenue, margin and cash flow
-    "segments": 0.03,  # segment mix and accounting treatment move SOTP and margins
-    "geopolitical": 0.02,  # tariffs/sanctions/export controls
-    "news": 0.02,  # material developments and event risk
-    "corroboration": 0.01,
-    "peers": 0.01,
-}
+STAGE_MATERIALITY_PRIORS = _RESEARCH_LOOP_RULES["stage_materiality_priors"]
 # Core objective stages whose unresolved gaps are material even without a quantified coefficient.
 CORE_MATERIAL_STAGES = frozenset({"classification", "guidance", "dependencies", "operating_drivers", "segments", "geopolitical", "news"})
 
@@ -1164,29 +1140,8 @@ def _progress_label(gap: ResearchGap, attempts: list[dict]) -> str:
     return "searched" if gap.evidence_ids else "identified"
 
 
-SUGGESTED_NEXT_SOURCES = {
-    "guidance": "sec_earnings_release: SEC 8-K Item 2.02 / 6-K exhibit acquisition (acquire_guidance_evidence)",
-    "segments": "segment_extraction: re-run segment/geography extraction over refreshed SEC evidence",
-    "operating_drivers": "operating_driver_extraction: re-run extraction over refreshed evidence/KPI observations",
-    "corroboration": "news_verification: accessible primary-source corroboration (headlines are not promoted)",
-    "news": "news_verification: verify discovery leads via accessible primary evidence",
-    "peers": "peer_rediscovery callback",
-    "geopolitical": "geopolitical reassessment over refreshed evidence/validated rules",
-    "dependencies": "dependency_acquisition: bounded extraction over refreshed evidence (injected callback required)",
-    "classification": "classification_evidence_search",
-}
-
-_LIMITATION_REASON_BY_KIND = {
-    "source_unavailable": "source_unavailable",
-    "known_disclosure_limitation": "known_disclosure_limitation",
-    "disclosure_limitation": "known_disclosure_limitation",
-    "provider_restriction": "provider_restriction",
-    "provider_restricted": "provider_restriction",
-    "unresolved_contradiction": "unresolved_contradiction",
-    "low_expected_incremental_value": "low_expected_incremental_value",
-    "deferred_no_callback": "deferred_no_route",
-    "deferred_no_route": "deferred_no_route",
-}
+SUGGESTED_NEXT_SOURCES = _RESEARCH_LOOP_RULES["suggested_next_sources"]
+_LIMITATION_REASON_BY_KIND = _RESEARCH_LOOP_RULES["limitation_reason_by_kind"]
 
 
 def _limitation_from_text(text: str) -> str | None:

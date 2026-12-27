@@ -1,0 +1,225 @@
+{
+  "fred_series_allowed": {
+    "DCOILBRENTEU": {
+      "title": "Brent crude spot price",
+      "units": "USD per barrel",
+      "frequency": "daily"
+    },
+    "DJFUELUSGULF": {
+      "title": "US Gulf Coast jet fuel spot price",
+      "units": "USD per gallon",
+      "frequency": "daily"
+    },
+    "DEXUSEU": {
+      "title": "USD per EUR",
+      "units": "USD per EUR",
+      "frequency": "daily"
+    },
+    "DEXTAUS": {
+      "title": "TWD per USD",
+      "units": "TWD per USD",
+      "frequency": "daily"
+    },
+    "DEXDNUS": {
+      "title": "DKK per USD",
+      "units": "DKK per USD",
+      "frequency": "daily"
+    },
+    "DTWEXBGS": {
+      "title": "Broad nominal USD index",
+      "units": "index",
+      "frequency": "daily"
+    },
+    "DGS10": {
+      "title": "US 10-year Treasury yield",
+      "units": "percent",
+      "frequency": "daily"
+    },
+    "DFII10": {
+      "title": "US 10-year TIPS real yield",
+      "units": "percent",
+      "frequency": "daily"
+    },
+    "BAMLH0A0HYM2": {
+      "title": "US high-yield OAS",
+      "units": "percent",
+      "frequency": "daily"
+    },
+    "DGS2": {
+      "title": "US 2-year Treasury yield",
+      "units": "percent",
+      "frequency": "daily"
+    }
+  },
+  "evidence_kind_priority": {
+    "filing_excerpt": 0,
+    "earnings_release_excerpt": 1,
+    "earnings_call_transcript_excerpt": 1,
+    "news_headline": 2,
+    "shared_condition_event": 3,
+    "shared_condition": 4,
+    "peer_financial_metric": 5,
+    "segment_revenue_observation": 6,
+    "sec_company_fact": 6,
+    "sec_company_fact_history": 7,
+    "equibles_operating_kpi": 7,
+    "shareholder_distribution_observation": 7,
+    "market_profile_observation": 8
+  },
+  "route_catalog": {
+    "sec_filing_search": {
+      "description": "SEC annual/interim/current filing bounded excerpts",
+      "forms": [
+        "10-K",
+        "20-F",
+        "10-Q",
+        "8-K",
+        "6-K"
+      ]
+    },
+    "sec_company_facts": {
+      "description": "SEC companyfacts structured values",
+      "metrics": [
+        "revenue",
+        "operating_income",
+        "net_income",
+        "operating_cash_flow",
+        "assets",
+        "total_debt",
+        "capex",
+        "pretax_income"
+      ]
+    },
+    "sec_earnings_release": {
+      "description": "SEC 8-K Item 2.02 / 6-K earnings exhibits (bounded guidance acquisition)",
+      "forms": [
+        "8-K"
+      ]
+    },
+    "fred_series": {
+      "description": "FRED/ALFRED vintage-aware statistical series",
+      "series_ids": [
+        "BAMLH0A0HYM2",
+        "DCOILBRENTEU",
+        "DEXDNUS",
+        "DEXTAUS",
+        "DEXUSEU",
+        "DFII10",
+        "DGS10",
+        "DGS2",
+        "DJFUELUSGULF",
+        "DTWEXBGS"
+      ]
+    },
+    "public_news_rss": {
+      "description": "Public RSS news headlines/snippets (context only, not sole quantitative evidence)"
+    },
+    "shared_conditions": {
+      "description": "Shared Milestone 3 macro/regulatory/sector conditions"
+    }
+  },
+  "series_factor_map": {
+    "DCOILBRENTEU": {
+      "subject": "Brent crude",
+      "metric": "price",
+      "geography": "global",
+      "grade": "dated",
+      "unit": "USD_per_bbl",
+      "currency": "USD",
+      "basis": "spot",
+      "time_bucket": "quarterly"
+    },
+    "DEXUSEU": {
+      "subject": "EUR USD FX",
+      "metric": "spot rate",
+      "geography": "global",
+      "grade": "standard",
+      "unit": "USD_per_EUR",
+      "currency": "USD",
+      "basis": "spot",
+      "time_bucket": "quarterly"
+    },
+    "DEXTAUS": {
+      "subject": "TWD USD FX",
+      "metric": "spot rate",
+      "geography": "taiwan",
+      "grade": "standard",
+      "unit": "TWD_per_USD",
+      "currency": "TWD",
+      "basis": "spot",
+      "time_bucket": "quarterly"
+    },
+    "DTWEXBGS": {
+      "subject": "USD broad trade-weighted index",
+      "metric": "level",
+      "geography": "global",
+      "grade": "broad",
+      "unit": "index",
+      "currency": "none",
+      "basis": "level",
+      "time_bucket": "quarterly"
+    },
+    "DFII10": {
+      "subject": "us ten year real yield",
+      "metric": "level",
+      "geography": "united states",
+      "grade": "standard",
+      "unit": "percent",
+      "currency": "none",
+      "basis": "real",
+      "time_bucket": "daily"
+    },
+    "DGS10": {
+      "subject": "us ten year treasury yield",
+      "metric": "level",
+      "geography": "united states",
+      "grade": "standard",
+      "unit": "percent",
+      "currency": "none",
+      "basis": "nominal",
+      "time_bucket": "daily"
+    },
+    "BAMLH0A0HYM2": {
+      "subject": "us high yield credit spread",
+      "metric": "oas",
+      "geography": "united states",
+      "grade": "standard",
+      "unit": "percent",
+      "currency": "none",
+      "basis": "spread",
+      "time_bucket": "daily"
+    }
+  },
+  "benchmark_keys": {
+    "brent": {
+      "subject": "Brent crude",
+      "metric": "price",
+      "geography": "global",
+      "grade": "dated",
+      "unit": "USD_per_bbl",
+      "currency": "USD",
+      "basis": "spot",
+      "time_bucket": "quarterly"
+    },
+    "henry hub": {
+      "subject": "US Henry Hub natural gas",
+      "metric": "price",
+      "geography": "united states",
+      "grade": "benchmark",
+      "unit": "USD_per_mmbtu",
+      "currency": "USD",
+      "basis": "spot",
+      "time_bucket": "quarterly"
+    },
+    "ttf": {
+      "subject": "European TTF natural gas",
+      "metric": "price",
+      "geography": "europe",
+      "grade": "benchmark",
+      "unit": "EUR_per_mwh",
+      "currency": "EUR",
+      "basis": "spot",
+      "time_bucket": "quarterly"
+    }
+  }
+}

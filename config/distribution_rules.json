@@ -1,0 +1,93 @@
+{
+  "states": [
+    "verified_non_payer",
+    "payer_with_forecast_evidence",
+    "payer_insufficient_forecast_evidence",
+    "missing_evidence"
+  ],
+  "ordinary_total_priority": [
+    "paymentsofordinarydividends",
+    "paymentsofdividendscommonstock",
+    "dividendspaidtoownersofparent",
+    "paymentsofdividends",
+    "dividendscommonstockcash",
+    "dividendscommonstock",
+    "dividendspaid",
+    "dividendscash",
+    "dividends"
+  ],
+  "buyback_tags": [
+    "paymentsforrepurchaseofcommonstock",
+    "stockrepurchasedandretiredduringperiodvalue",
+    "stockrepurchasedduringperiodvalue",
+    "paymentsforrepurchaseofcapitalstock"
+  ],
+  "completeness_tags": [
+    "paymentsforrepurchaseofcommonstock",
+    "netcashprovidedbyusedinoperatingactivities",
+    "paymentstoacquirepropertyplantandequipment",
+    "proceedsfromissuanceofcommonstock",
+    "sharebasedcompensation"
+  ],
+  "ordinary_specific_tags": [
+    "paymentsofdividendscommonstock",
+    "dividendscommonstock",
+    "paymentsofordinarydividends",
+    "dividendspaidtoownersofparent",
+    "dividendscommonstockcash"
+  ],
+  "broad_total_tags": [
+    "dividendscash",
+    "dividendspaid",
+    "paymentsofdividends",
+    "dividends"
+  ],
+  "no_dividend_patterns": [
+    {
+      "pattern": "\\bnot\\s+(currently\\s+)?(pay|declare|intend|expect|plan)\\b[^.]{0,60}\\bdividends?\\b",
+      "ignore_case": false
+    },
+    {
+      "pattern": "\\bno\\s+(current\\s+)?(intention|plans?|policy)\\s+to\\s+(pay|declare)\\b[^.]{0,40}\\bdividends?\\b",
+      "ignore_case": false
+    },
+    {
+      "pattern": "\\bnever\\s+(paid|declared)\\b[^.]{0,60}\\bdividends?\\b",
+      "ignore_case": false
+    },
+    {
+      "pattern": "\\bhas\\s+never\\s+declared\\s+or\\s+paid\\b[^.]{0,50}\\bdividends?\\b",
+      "ignore_case": false
+    },
+    {
+      "pattern": "\\bno\\s+dividends?\\s+(have been|were|was)\\s+(paid|declared)\\b",
+      "ignore_case": false
+    },
+    {
+      "pattern": "\\bdividends?\\s+(are|is)\\s+not\\s+(currently\\s+)?(paid|declared)\\b",
+      "ignore_case": false
+    },
+    {
+      "pattern": "\\bdoes\\s+not\\s+pay\\s+(a\\s+)?dividends?\\b",
+      "ignore_case": false
+    }
+  ],
+  "continue_patterns": [
+    {
+      "pattern": "\\bdividends?\\b[^.]{0,50}\\b(to continue|will continue|continue to be paid|continues to be paid)\\b",
+      "ignore_case": false
+    },
+    {
+      "pattern": "\\b(expect|expects|expected|intend|intends|plan|plans|aim|aims)\\b[^.]{0,90}\\bdividends?\\b[^.]{0,60}\\b(continue|future|quarterly|regular|grow|maintain)\\b",
+      "ignore_case": false
+    },
+    {
+      "pattern": "\\b(quarterly|annual|regular)\\s+dividends?\\b[^.]{0,70}\\b(continue|continues|expected|will)\\b",
+      "ignore_case": false
+    },
+    {
+      "pattern": "\\bdividend\\s+(policy|guidance)\\b",
+      "ignore_case": false
+    }
+  ]
+}

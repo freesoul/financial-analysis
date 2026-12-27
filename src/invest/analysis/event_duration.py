@@ -21,66 +21,18 @@ observable indicators, upcoming decisions and confidence limitations instead of 
 from __future__ import annotations
 
 import re
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 
 from ..coercion import parse_date as _parse_date
 from ..conditions.model import DurationBranch, event_duration_metrics
+from ..resources import config_json
 from .event_understanding import classify_event_kind
+from .support import as_of_date as _support_as_of_date
 
-SCENARIO_PATHS = (
-    "rapid_normalization",
-    "temporary_disruption",
-    "persistent_baseline",
-    "partial_escalation",
-    "severe_escalation",
-    "structural_regime_change",
-)
-
-SCENARIO_PATH_CONDITIONS = {
-    "rapid_normalization": {
-        "condition": "formal reversal, settlement, exemption or rapid operational normalization occurs and no persistent economic adjustment remains",
-        "observable_indicators": ["official reversal/repeal/settlement", "restored shipment or licensing approvals", "normalizing spreads/lead times"],
-    },
-    "temporary_disruption": {
-        "condition": "short interruption or transition period is bounded by buffers, inventory, contractual protection or replacement capacity",
-        "observable_indicators": ["inventory coverage", "carry-over capacity", "temporary licensing/waiver", "normalization of volumes"],
-    },
-    "persistent_baseline": {
-        "condition": "the announced or enacted condition persists under its current formal basis without material escalation or reversal",
-        "observable_indicators": ["formal status unchanged", "compliance/implementation milestones met", "sustained affected volumes/costs"],
-    },
-    "partial_escalation": {
-        "condition": "scope, enforcement, duration or geographic reach is broadened while some exemptions or mitigation remain",
-        "observable_indicators": ["expanded covered products/jurisdictions", "stricter licensing/enforcement", "countermeasures announced"],
-    },
-    "severe_escalation": {
-        "condition": "broad escalation, retaliation, conflict or supply loss materially extends the mechanism across products or counterparties",
-        "observable_indicators": ["wider restrictions", "retaliatory measures", "physical/contractual supply interruption"],
-    },
-    "structural_regime_change": {
-        "condition": "the mechanism becomes a durable institutional, trade-route or market-structure change rather than a temporary episode",
-        "observable_indicators": ["codified long-term policy", "permanent supply-chain redesign", "new recurring compliance regime"],
-    },
-}
-
-_EVENT_KIND_DURATION_STATUS = {
-    "reported_financial_result": "not_applicable_for_disclosed_result",
-    "commodity_price_movement": "not_applicable_for_market_observation",
-    "economic_observation": "not_applicable_for_market_observation",
-    "document_publication": "not_applicable_for_non_event",
-    "market_commentary": "not_applicable_for_non_event",
-    "speculation": "not_applicable_for_non_event",
-    "unverified_claim": "not_applicable_for_non_event",
-}
-
-
-def _as_of_date(value: object) -> date:
-    parsed = _parse_date(value)
-    if parsed is not None:
-        return parsed
-    if isinstance(value, datetime):
-        return value.astimezone(UTC).date()
-    return datetime.now(UTC).date()
+_DURATION_RULES = config_json("event_duration_rules.json")
+SCENARIO_PATHS = tuple(_DURATION_RULES["scenario_paths"])
+SCENARIO_PATH_CONDITIONS = _DURATION_RULES["scenario_path_conditions"]
+_EVENT_KIND_DURATION_STATUS = _DURATION_RULES["event_kind_duration_status"]
 
 
 def _add_months(value: date, months: int) -> date:
@@ -205,7 +157,7 @@ def assess_event_duration(
 ) -> dict:
     """Assess remaining duration, persistence conditions and conditional scenario paths for one event."""
     event = event if isinstance(event, dict) else {}
-    as_of_date = _as_of_date(as_of)
+    as_of_date = _support_as_of_date(as_of)
     status = str(event.get("lifecycle_status") or "announced")
     category = str(event.get("event_category") or "unclassified")
     event_kind = _event_kind_of(event)

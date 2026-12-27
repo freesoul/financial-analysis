@@ -1,0 +1,136 @@
+{
+  "preferred_multiples": {
+    "software": [
+      "ev_ebit",
+      "ev_ebitda",
+      "ev_revenue",
+      "price_fcf"
+    ],
+    "streaming": [
+      "ev_ebit",
+      "ev_ebitda",
+      "ev_revenue"
+    ],
+    "semiconductor_equipment": [
+      "ev_ebit",
+      "ev_ebitda",
+      "ev_revenue",
+      "price_fcf"
+    ],
+    "semiconductor_foundry": [
+      "ev_ebit",
+      "ev_ebitda",
+      "ev_revenue",
+      "price_fcf"
+    ],
+    "airline": [
+      "ev_ebit",
+      "ev_ebitda",
+      "ev_revenue",
+      "price_fcf"
+    ],
+    "integrated_energy": [
+      "ev_ebitda",
+      "ev_ebit",
+      "price_fcf",
+      "ev_revenue"
+    ],
+    "bank": [
+      "pe"
+    ],
+    "reit": [
+      "price_affo",
+      "price_ffo",
+      "price_fcf"
+    ],
+    "luxury": [
+      "ev_ebit",
+      "ev_ebitda",
+      "price_fcf",
+      "pe"
+    ],
+    "diversified": [
+      "ev_ebit",
+      "ev_ebitda",
+      "price_fcf"
+    ]
+  },
+  "peer_metric_sources": [
+    [
+      "metrics",
+      true
+    ],
+    [
+      "flat_metrics",
+      false
+    ],
+    [
+      "metrics_detail",
+      true
+    ],
+    [
+      "operating_metrics",
+      true
+    ]
+  ],
+  "subject_metric_sources": [
+    [
+      "flat_metrics",
+      false
+    ],
+    [
+      "metrics",
+      true
+    ],
+    [
+      "reported_values",
+      false
+    ],
+    [
+      null,
+      false
+    ],
+    [
+      "operating_metrics",
+      true
+    ]
+  ],
+  "forecast_challenge_classifications": [
+    "historical_peer_divergence",
+    "historical_peer_consistency",
+    "forward_peer_corroboration",
+    "forward_peer_challenge",
+    "structural_competitive_difference",
+    "potential_market_share_change",
+    "unresolved_disagreement",
+    "insufficient_comparable_evidence",
+    "incompatible_comparison"
+  ],
+  "legacy_challenge_classification": {
+    "historical_peer_consistency": "corroborated",
+    "forward_peer_corroboration": "corroborated",
+    "forward_peer_challenge": "challenged",
+    "historical_peer_divergence": "unresolved",
+    "structural_competitive_difference": "unresolved",
+    "potential_market_share_change": "unresolved",
+    "unresolved_disagreement": "unresolved",
+    "insufficient_comparable_evidence": "insufficient_evidence",
+    "incompatible_comparison": "incompatible"
+  },
+  "hard_incompatibility_flags": [
+    "period_compatible",
+    "horizon_compatible",
+    "annual_vs_ttm_compatible",
+    "currency_compatible",
+    "organic_vs_inorganic_compatible"
+  ],
+  "incompatibility_reasons": [
+    "annual_vs_ttm_mixed",
+    "different_business_model_denominator",
+    "different_fiscal_calendar",
+    "incompatible_currency",
+    "incompatible_horizon",
+    "incompatible_period",
+    "organic_vs_inorganic_mixed"
+  ]
+}

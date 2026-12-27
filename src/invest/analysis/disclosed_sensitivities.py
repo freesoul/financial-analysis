@@ -9,39 +9,9 @@ import re
 
 from ..data.sec import SecEdgarClient
 from ..errors import EvidenceError, ProviderError, ValidationError
+from ..resources import config_json
 
-BENCHMARK_KEYS = {
-    "brent": {
-        "subject": "Brent crude",
-        "metric": "price",
-        "geography": "global",
-        "grade": "dated",
-        "unit": "USD_per_bbl",
-        "currency": "USD",
-        "basis": "spot",
-        "time_bucket": "quarterly",
-    },
-    "henry hub": {
-        "subject": "US Henry Hub natural gas",
-        "metric": "price",
-        "geography": "united states",
-        "grade": "benchmark",
-        "unit": "USD_per_mmbtu",
-        "currency": "USD",
-        "basis": "spot",
-        "time_bucket": "quarterly",
-    },
-    "ttf": {
-        "subject": "European TTF natural gas",
-        "metric": "price",
-        "geography": "europe",
-        "grade": "benchmark",
-        "unit": "EUR_per_mwh",
-        "currency": "EUR",
-        "basis": "spot",
-        "time_bucket": "quarterly",
-    },
-}
+BENCHMARK_KEYS = config_json("economic_factor_reference.json")["benchmark_keys"]
 
 SENSITIVITY_PATTERN = re.compile(
     r"For the year (?P<period_year>20\d{2})\s*,?\s*a\s+\$?(?P<per_amount>\d+(?:\.\d+)?)\s+per\s+(?P<per_unit>[A-Za-z][A-Za-z -]{0,35}?)\s+change in the\s+"

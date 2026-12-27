@@ -4,21 +4,13 @@ from __future__ import annotations
 
 import math
 
-_OPTIONAL_CLAIM_ITEMS = frozenset(
-    {
-        "lease_claim",
-        "finance_lease_liabilities",
-        "operating_lease_liabilities",
-        "short_term_investments",
-        "minority_interest",
-        "preferred_stock",
-        "nonoperating_assets",
-        "other_claims",
-    }
-)
-_ASSET_CLAIM_ITEMS = frozenset({"short_term_investments", "nonoperating_assets"})
-_REQUIRED_CLAIM_ITEMS = frozenset({"cash_and_equivalents", "total_debt", "diluted_shares"})
-_UNRESOLVED_CLAIM_STATUSES = frozenset({"missing_unresolved", "missing_immaterial"})
+from ..resources import config_json
+
+_ELIGIBILITY_CLAIM_RULES = config_json("financial_claim_rules.json")
+_OPTIONAL_CLAIM_ITEMS = frozenset(_ELIGIBILITY_CLAIM_RULES["optional_claim_items"])
+_ASSET_CLAIM_ITEMS = frozenset(_ELIGIBILITY_CLAIM_RULES["asset_claim_items"])
+_REQUIRED_CLAIM_ITEMS = frozenset(_ELIGIBILITY_CLAIM_RULES["required_claim_items"])
+_UNRESOLVED_CLAIM_STATUSES = frozenset(_ELIGIBILITY_CLAIM_RULES["eligibility_unresolved_statuses"])
 
 
 def _is_finite_number(value) -> bool:
@@ -317,15 +309,7 @@ def assess_eligibility(  # pylint: disable=too-many-locals
     _adversarial_actuals_param = actuals
     actuals = provenance.get("actuals") or {}
     required_actuals_present = all(actuals.get(key) is not None for key in ("revenue", "operating_income", "cash_and_equivalents", "total_debt", "diluted_shares"))
-    unresolved_statuses = {
-        "missing_unresolved",
-        "missing_immaterial",
-        "no_disclosure_detected",
-        "incomplete_document_extraction",
-        "unresolved_material_uncertainty",
-        "conflicting",
-        "stale",
-    }
+    unresolved_statuses = set(_ELIGIBILITY_CLAIM_RULES["required_claim_unresolved_statuses"])
     unresolved_required = [key for key in ("cash_and_equivalents", "total_debt", "diluted_shares") if (actuals.get("claim_statuses") or {}).get(key) in unresolved_statuses]
     interim = financial_data_quality.get("interim_reconciliation") or {}
     annual = financial_data_quality.get("annual_filing") or {}

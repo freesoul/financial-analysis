@@ -16,119 +16,22 @@ from __future__ import annotations
 
 import html
 import re
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 
 from ..coercion import parse_date as _coercion_parse_date
 from ..resources import config_json
+from .support import as_of_date as _shared_as_of_date
 
-EVENT_KINDS = (
-    "document_publication",
-    "corporate_announcement",
-    "reported_financial_result",
-    "guidance_issuance",
-    "guidance_revision",
-    "regulatory_proposal",
-    "enacted_regulation",
-    "effective_restriction",
-    "economic_observation",
-    "commodity_price_movement",
-    "underlying_supply_demand_event",
-    "market_commentary",
-    "speculation",
-    "unverified_claim",
-    "material_economic_development",
-)
+_EVENT_KIND_DATA = config_json("event_kind_rules.json")
 
-EVENT_KIND_LABELS = {
-    "document_publication": "document publication (header or cover page)",
-    "corporate_announcement": "corporate announcement",
-    "reported_financial_result": "reported financial result",
-    "guidance_issuance": "new guidance issuance",
-    "guidance_revision": "guidance revision",
-    "regulatory_proposal": "regulatory proposal",
-    "enacted_regulation": "enacted regulation",
-    "effective_restriction": "effective restriction",
-    "economic_observation": "economic observation",
-    "commodity_price_movement": "commodity price movement",
-    "underlying_supply_demand_event": "underlying supply/demand event",
-    "market_commentary": "market commentary or opinion",
-    "speculation": "speculation or unconfirmed report",
-    "unverified_claim": "unverified claim",
-    "material_economic_development": "material economic development",
-}
-
-NON_EVENT_KINDS = frozenset(
-    {
-        "document_publication",
-        "economic_observation",
-        "commodity_price_movement",
-        "market_commentary",
-        "speculation",
-        "unverified_claim",
-    }
-)
-
-MATERIAL_EVENT_KINDS = frozenset(
-    {
-        "corporate_announcement",
-        "reported_financial_result",
-        "guidance_issuance",
-        "guidance_revision",
-        "enacted_regulation",
-        "effective_restriction",
-        "underlying_supply_demand_event",
-        "material_economic_development",
-        "regulatory_proposal",
-    }
-)
-
+EVENT_KINDS = tuple(_EVENT_KIND_DATA["event_kinds"])
+EVENT_KIND_LABELS = dict(_EVENT_KIND_DATA["event_kind_labels"])
+NON_EVENT_KINDS = frozenset(_EVENT_KIND_DATA["non_event_kinds"])
+MATERIAL_EVENT_KINDS = frozenset(_EVENT_KIND_DATA["material_event_kinds"])
 #: Kinds that are leading hypotheses only and cannot establish a current legal or economic effect.
-LEAD_ONLY_KINDS = frozenset({"regulatory_proposal", "speculation", "unverified_claim", "market_commentary"})
+LEAD_ONLY_KINDS = frozenset(_EVENT_KIND_DATA["lead_only_kinds"])
 
-_BOILERPLATE_PATTERNS = (
-    r"united states\s+securities and exchange commission",
-    r"\bwashington,?\s*d\.?c\.?\s*20549\b",
-    r"^form\s+(?:8-k|6-k|10-q|10-k|20-f|40-f|s-1|s-3|8-k/a|6-k/a)\b",
-    r"^current report pursuant to section 13 or 15\(d\)",
-    r"^report of foreign private issuer pursuant to rule 13a-16 or 15d-16",
-    r"pursuant to section 13 or 15\(d\) of the securities exchange act",
-    r"pursuant to rule 13a-16 or 15d-16",
-    r"commission file (?:number|no\.?)",
-    r"date of report \(date of earliest event reported\)",
-    r"securities registered pursuant to section 12\(b\) of the act",
-    r"indicate by check mark whether the registrant",
-    r"indicate by check mark whether the registrant is a large accelerated filer",
-    r"emerging growth company",
-    r"if an emerging growth company, indicate by check mark",
-    r"title of each class",
-    r"trading symbol\(s\)",
-    r"name of each exchange on which registered",
-    r"check the appropriate box below if the form 8-k filing",
-    r"the registrant has duly caused this report to be signed",
-    r"pursuant to the requirements of the securities exchange act",
-    r"signed pursuant to the requirements",
-    r"^signatures?\s*$",
-    r"^by:\s*/s/",
-    r"^/s/",
-    r"^exhibit\s+(?:index|no\.?|number)",
-    r"^ex-\d+(?:\.\d+)?\b",
-    r"^table of contents$",
-    r"^page\s+\d+\s+of\s+\d+$",
-    r"^accession number[: ]",
-    r"^cik[: ]",
-    r"^central index key[: ]",
-    r"^commission file",
-    r"^incorporated by reference",
-    r"^this (?:current )?report (?:includes|contains) forward-looking statements",
-    r"this report contains forward-looking statements",
-    r"no one has been appointed",
-    r"^http[s]?://",
-    r"^document (?:and entity )?information",
-    r"^entity information",
-    r"^xbrl",
-    r"^cover page$",
-    r"^item\s+\d+\.\d+\s*$",
-)
+_BOILERPLATE_PATTERNS = tuple(_EVENT_KIND_DATA["boilerplate_patterns"])
 
 _BOILERPLATE_RE = tuple(re.compile(pattern, re.IGNORECASE) for pattern in _BOILERPLATE_PATTERNS)
 
@@ -138,63 +41,16 @@ _HEADER_WORDS_RE = re.compile(
     re.IGNORECASE,
 )
 
-_ACTION_VERBS = (
-    "announced",
-    "announces",
-    "reported",
-    "reports",
-    "agreed",
-    "acquired",
-    "acquisition",
-    "merger",
-    "launched",
-    "adopted",
-    "issued",
-    "imposed",
-    "prohibited",
-    "required",
-    "restricted",
-    "cut",
-    "cuts",
-    "reduced",
-    "raised",
-    "increased",
-    "lowered",
-    "acquired",
-    "signed",
-    "approved",
-    "declared",
-    "appointed",
-    "resigned",
-    "filed",
-    "effective",
-    "takes effect",
-    "established",
-    "expanded",
-    "extended",
-    "suspended",
-    "reversed",
-    "withdrew",
-    "warned",
-    "forecast",
-    "expects",
-)
+_ACTION_VERBS = tuple(_EVENT_KIND_DATA["action_verbs"])
 
 _CONDITIONAL_RE = re.compile(
     r"\b(?:if|unless|provided that|subject to|except|excluding|exempt(?:ed|ion)?|only if|conditioned on|contingent on|where|when)\b[^.;]{0,220}",
     re.IGNORECASE,
 )
 
-_DATE_PATTERNS = (
-    re.compile(r"\b(\d{4}-\d{2}-\d{2})\b"),
-    re.compile(
-        r"\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2},\s+\d{4}\b",
-        re.IGNORECASE,
-    ),
-    re.compile(
-        r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s+\d{1,2},\s+\d{4}\b",
-        re.IGNORECASE,
-    ),
+_DATE_PATTERNS = tuple(
+    re.compile(row["pattern"], re.IGNORECASE) if row.get("ignore_case") else re.compile(row["pattern"])
+    for row in _EVENT_KIND_DATA["date_patterns"]
 )
 
 _SPECULATION_RE = re.compile(
@@ -289,9 +145,6 @@ _REGULATORY_SCOPE_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Pure data for the event-kind rules and token stop list lives in
-# config/event_kind_rules.json.
-_EVENT_KIND_DATA = config_json("event_kind_rules.json")
 _STOP_TOKENS = frozenset(_EVENT_KIND_DATA["stop_tokens"])
 
 
@@ -409,43 +262,7 @@ def _tokenize(text: str) -> set[str]:
 # establish topical relevance or an affected business on their own. Numeric/decimal fragments
 # (years, guidance amounts such as "27.90") are likewise never relevance evidence: they may
 # support a magnitude check elsewhere, but a shared number is not a shared business.
-_MATERIALITY_GENERIC_TOKENS = frozenset(
-    {
-        "across",
-        "additional",
-        "also",
-        "business",
-        "companies",
-        "company",
-        "could",
-        "during",
-        "equipment",
-        "following",
-        "global",
-        "including",
-        "industry",
-        "market",
-        "may",
-        "might",
-        "more",
-        "other",
-        "products",
-        "related",
-        "services",
-        "should",
-        "software",
-        "systems",
-        "technology",
-        "than",
-        "then",
-        "those",
-        "through",
-        "will",
-        "with",
-        "within",
-        "would",
-    }
-)
+_MATERIALITY_GENERIC_TOKENS = frozenset(_EVENT_KIND_DATA["materiality_generic_tokens"])
 
 
 def _distinctive_tokens(tokens: set[str]) -> set[str]:
@@ -905,12 +722,7 @@ def claim_substance(claim: dict) -> dict:
 
 
 def _as_of_date(value: object) -> date:
-    parsed = _parse_date(value)
-    if parsed:
-        return parsed
-    if isinstance(value, datetime):
-        return value.astimezone(UTC).date()
-    return datetime.now(UTC).date()
+    return _shared_as_of_date(value, parser=_parse_date)
 
 
 # Ordered event-kind rules: (kind, required flags, forbidden flags). Flag names are booleans
@@ -1071,14 +883,6 @@ def classify_event_kind(
         "accessible": accessible,
     }
     return _event_kind_from_flags(flags)
-
-
-
-
-
-
-
-
 
 
 def compose_substantive_excerpt(text: object, *, max_chars: int = 12000) -> dict:

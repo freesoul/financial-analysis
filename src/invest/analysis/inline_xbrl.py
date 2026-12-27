@@ -28,6 +28,8 @@ from datetime import UTC, date, datetime
 from itertools import combinations
 from typing import NamedTuple
 
+from ..resources import config_json
+
 __all__ = [
     "REVENUE_CONCEPT_HINTS",
     "extract_inline_xbrl_facts",
@@ -444,67 +446,12 @@ def extract_inline_xbrl_facts(
 # Classification (generic, concept-name semantics only)
 # ---------------------------------------------------------------------------
 
-_FLOW_KEYS = {
-    "content_production",
-    "content_amortization",
-    "content_liability_change",
-    "content_cash_additions",
-    "content_cash_payments",
-    "software_additions",
-    "software_amortization",
-    "payments_to_develop_software",
-    "payments_to_acquire_intangible_assets",
-    "rd_expense",
-    "amortization_intangible_assets",
-    "deferred_revenue_change",
-    "contract_liability_revenue_recognized",
-    "software_cash_payments",
-    "depreciation_amortization_inline",
-}
-_INSTANT_KEYS = {
-    "short_term_borrowings",
-    "short_term_securitization_borrowings",
-    "long_term_debt_current",
-    "long_term_debt_noncurrent",
-    "long_term_debt_total",
-    "content_liabilities",
-    "content_liabilities_current",
-    "content_liabilities_noncurrent",
-    "content_assets",
-    "content_assets_net",
-    "content_assets_noncurrent",
-    "content_commitments",
-    "purchase_obligations",
-    "purchase_obligations_unrecognized",
-    "purchase_obligations_due_next_twelve_months",
-    "purchase_obligations_due_second_and_third_year",
-    "purchase_obligations_due_fourth_and_fifth_year",
-    "purchase_obligations_due_after_fifth_year",
-    "purchase_obligations_due_other",
-    "purchase_obligations_unrecognized_first_anniversary",
-    "purchase_obligations_unrecognized_second_anniversary",
-    "purchase_obligations_unrecognized_third_anniversary",
-    "purchase_obligations_unrecognized_fourth_anniversary",
-    "purchase_obligations_unrecognized_fifth_anniversary",
-    "purchase_obligations_unrecognized_due_after",
-    "software_capitalized_net",
-    "software_capitalized_gross",
-    "deferred_revenue",
-    "deferred_revenue_current",
-    "deferred_revenue_noncurrent",
-    "rpo",
-    "intangible_assets_net",
-}
-
-_GEO_AXIS_HINTS = ("statementgeographicalaxis", "geographicalaxis", "geographicaxis")
-_SEGMENT_AXIS_HINTS = (
-    "statementbusinesssegmentsaxis",
-    "productorserviceaxis",
-    "statementsegmentaxis",
-    "segmentaxis",
-    "businesssegmentsaxis",
-    "reportablesegmentaxis",
-)
+_INLINE_XBRL_RULES = config_json("inline_xbrl_rules.json")
+_FLOW_KEYS = set(_INLINE_XBRL_RULES["flow_keys"])
+_INSTANT_KEYS = set(_INLINE_XBRL_RULES["instant_keys"])
+INLINE_XBRL_ACCOUNTING_KEYS = tuple(_INLINE_XBRL_RULES["accounting_keys"])
+_GEO_AXIS_HINTS = tuple(_INLINE_XBRL_RULES["geo_axis_hints"])
+_SEGMENT_AXIS_HINTS = tuple(_INLINE_XBRL_RULES["segment_axis_hints"])
 
 
 def _label_hint_from_html(text: str, position: int) -> str:
@@ -558,95 +505,26 @@ def _norm_rule_hit(rule: _NormRule, norm: str, label_lower: str, flags: dict) ->
 
 # Debt concepts that are cash-flow proceeds, maturities, hedges, rate/disclosure tags etc.
 # are never balance-sheet debt and are excluded before any debt rule is consulted.
-_DEBT_EXCLUDED_TOKENS = (
-    "proceeds", "repayment", "maturit", "issuance", "facility", "fairvalue", "hedg",
-    "disposalgroup", "weighted", "interestrate", "lineofcredit", "availableforsale",
-    "securities", "collateral", "pledge", "covenant", "repurchase", "conversion",
-    "gain", "loss", "discount", "premium", "expense", "income", "value", "offering",
-    "creditagreement", "maximum", "remaining",
-)
-_DEBT_ELIGIBLE = ("debt_eligible",)
+_DEBT_EXCLUDED_TOKENS = tuple(_INLINE_XBRL_RULES["debt_excluded_tokens"])
 
-_ACCOUNTING_RULES = (
-    # Percentage / period-cap concepts that merely mention amortization are not monetary flows.
-    _NormRule(None, all_tokens=("amortization",), any_groups=(("percentage", "percent", "periodcap", "usefulllife", "average"),), flags=("is_pure",)),
-    _NormRule(None, all_tokens=("remainingperformanceobligation",), any_groups=(("percentage", "percent"),)),
-    _NormRule("rpo", all_tokens=("remainingperformanceobligation",)),
-    # Balance-sheet debt components (exact concepts first, then label-hint rules).
-    _NormRule("short_term_borrowings", exact=frozenset({"shorttermborrowings", "shorttermdebt", "shorttermloans"}), flags=_DEBT_ELIGIBLE),
-    _NormRule(
-        "long_term_debt_noncurrent",
-        exact=frozenset({"longtermdebtandfinanceleasesnoncurrent", "longtermdebtandcapitalleaseobligationsnoncurrent", "longtermdebtnoncurrent"}),
-        flags=_DEBT_ELIGIBLE,
-    ),
-    _NormRule("long_term_debt_current", exact=frozenset({"longtermdebtandfinanceleasescurrent", "longtermdebtandcapitalleaseobligationscurrent", "longtermdebtcurrent"}), flags=_DEBT_ELIGIBLE),
-    _NormRule("long_term_debt_total", exact=frozenset({"longtermdebtandfinanceleases", "longtermdebtandcapitalleaseobligations", "longtermdebt", "longtermborrowings"}), flags=_DEBT_ELIGIBLE),
-    _NormRule("short_term_securitization_borrowings", all_tokens=("securitization", "borrow"), exact=frozenset({"secureddebt"}), flags=_DEBT_ELIGIBLE, on_label=True),
-    _NormRule("short_term_securitization_borrowings", all_tokens=("securitization", "borrow", "short-term"), flags=_DEBT_ELIGIBLE, on_label=True),
-    _NormRule("long_term_debt_total", all_tokens=("including current portion",), any_groups=(("long-term", "long term"),), flags=_DEBT_ELIGIBLE, on_label=True),
-    _NormRule("long_term_debt_current", all_tokens=("current portion",), any_groups=(("long-term", "long term"),), flags=_DEBT_ELIGIBLE, on_label=True),
-    _NormRule("short_term_borrowings", any_groups=(("short-term borrowing", "short term borrowing", "short-term debt"),), none_tokens=("securitization",), flags=_DEBT_ELIGIBLE, on_label=True),
-    _NormRule(
-        "long_term_debt_noncurrent",
-        any_groups=(("long-term borrowing", "long term borrowing", "long-term debt"),),
-        none_tokens=("current portion", "maturit", "issuance", "fair value", "carrying", "weighted", "rate"),
-        flags=_DEBT_ELIGIBLE,
-        on_label=True,
-    ),
-    # Content cash flows, liabilities and assets.
-    _NormRule("content_cash_additions", all_tokens=("content", "addition"), any_groups=(("cashpaid", "cashpayment", "payment"),)),
-    _NormRule("content_cash_payments", all_tokens=("content",), any_groups=(("cashpaid", "cashpayment", "payment"),)),
-    _NormRule("content_cash_payments", exact=frozenset({"paymentstoacquirecontent", "paymentsforcontent", "paymentstocontent"})),
-    _NormRule("content_liability_change", all_tokens=("change", "content", "liabilit")),
-    _NormRule("content_liability_change", all_tokens=("content", "liabilit"), any_groups=(("increase", "decrease"),)),
-    _NormRule(None, all_tokens=("amortization", "content", "percentage")),
-    _NormRule(None, all_tokens=("amortization", "content", "period", "cap")),
-    _NormRule("content_amortization", all_tokens=("amortization", "content")),
-    _NormRule("content_production", all_tokens=("addition", "content")),
-    _NormRule("content_commitments", all_tokens=("content",), any_groups=(("commitment", "obligation"),)),
-    _NormRule("content_liabilities_current", all_tokens=("contentliabilitiescurrent",)),
-    _NormRule("content_liabilities_noncurrent", all_tokens=("contentliabilitiesnoncurrent",)),
-    _NormRule("content_liabilities", suffixes=("contentliabilities",)),
-    _NormRule("content_assets_noncurrent", any_groups=(("contentassetsnetnoncurrent", "contentassetsnoncurrent"),)),
-    _NormRule("content_assets_net", all_tokens=("contentassetsnet",)),
-    _NormRule("content_assets", suffixes=("contentassets",)),
-    # Software capitalization.
-    _NormRule("software_additions", all_tokens=("capitalizedcomputersoftwareadditions",)),
-    _NormRule("payments_to_develop_software", all_tokens=("paymentstodevelopsoftware",)),
-    _NormRule("software_amortization", all_tokens=("capitalizedcomputersoftware", "amortization")),
-    _NormRule("software_capitalized_net", all_tokens=("capitalizedcomputersoftware",), suffixes=("net",)),
-    _NormRule("software_capitalized_gross", all_tokens=("capitalizedcomputersoftware",), suffixes=("gross",)),
-    _NormRule("software_amortization", all_tokens=("amortization", "software"), none_tokens=("intangible",)),
-    _NormRule("payments_to_acquire_intangible_assets", all_tokens=("paymentstoacquireintangible",)),
-    _NormRule("amortization_intangible_assets", exact=frozenset({"amortizationofintangibleassets"})),
-    _NormRule("amortization_intangible_assets", all_tokens=("amortization", "intangibleassets"), none_tokens=("content",)),
-    _NormRule("intangible_assets_net", exact=frozenset({"otherintangibleassetsnet"})),
-    _NormRule("rd_expense", all_tokens=("researchanddevelopment",)),
-    # Deferred revenue / contract liabilities.
-    _NormRule("contract_liability_revenue_recognized", all_tokens=("contractwithcustomerliabilityrevenuerecognized",)),
-    _NormRule("deferred_revenue_change", any_groups=(("increasedecrease", "change"), ("deferredrevenue", "contractwithcustomerliability"))),
-    _NormRule("deferred_revenue_current", any_groups=(("contractwithcustomerliabilitycurrent", "deferredrevenuecurrent"),)),
-    _NormRule("deferred_revenue_noncurrent", any_groups=(("contractwithcustomerliabilitynoncurrent", "deferredrevenuenoncurrent"),)),
-    _NormRule("deferred_revenue", exact=frozenset({"contractwithcustomerliability", "deferredrevenue"})),
-    _NormRule("deferred_revenue", suffixes=("deferredrevenue",)),
-    # Purchase obligations: anniversary/due buckets are components, not duplicates of the total.
-    _NormRule("purchase_obligations_unrecognized_first_anniversary", all_tokens=("unrecorded", "purchaseobligation", "firstanniversary")),
-    _NormRule("purchase_obligations_unrecognized_second_anniversary", all_tokens=("unrecorded", "purchaseobligation", "secondanniversary")),
-    _NormRule("purchase_obligations_unrecognized_third_anniversary", all_tokens=("unrecorded", "purchaseobligation", "thirdanniversary")),
-    _NormRule("purchase_obligations_unrecognized_fourth_anniversary", all_tokens=("unrecorded", "purchaseobligation", "fourthanniversary")),
-    _NormRule("purchase_obligations_unrecognized_fifth_anniversary", all_tokens=("unrecorded", "purchaseobligation", "fifthanniversary")),
-    _NormRule("purchase_obligations_unrecognized_due_after", all_tokens=("unrecorded", "purchaseobligation", "dueafter")),
-    _NormRule("purchase_obligations_unrecognized", all_tokens=("unrecorded", "purchaseobligation")),
-    _NormRule("purchase_obligations_due_next_twelve_months", all_tokens=("purchaseobligation", "dueinnexttwelvemonths")),
-    _NormRule("purchase_obligations_due_next_twelve_months", all_tokens=("purchaseobligation",), suffixes=("dueinnext12months",)),
-    _NormRule("purchase_obligations_due_second_and_third_year", all_tokens=("purchaseobligation", "dueinsecondandthirdyear")),
-    _NormRule("purchase_obligations_due_fourth_and_fifth_year", all_tokens=("purchaseobligation", "dueinfourthandfifthyear")),
-    _NormRule("purchase_obligations_due_after_fifth_year", all_tokens=("purchaseobligation", "dueafterfifthyear")),
-    _NormRule("purchase_obligations_due_other", all_tokens=("purchaseobligation",), any_groups=(("duein", "dueafter"),)),
-    _NormRule("purchase_obligations", all_tokens=("purchaseobligation",)),
-    _NormRule("depreciation_amortization_inline", exact=frozenset({"depreciationdepletionandamortization", "depreciationandamortization"})),
-    _NormRule(None, all_tokens=("capitalizedcontractcostamortization",)),
-)
+
+def _norm_rules_from_config(rows: list[dict]) -> tuple[_NormRule, ...]:
+    return tuple(
+        _NormRule(
+            result=row.get("result"),
+            all_tokens=tuple(row.get("all_tokens", ())),
+            any_groups=tuple(tuple(group) for group in row.get("any_groups", ())),
+            none_tokens=tuple(row.get("none_tokens", ())),
+            exact=frozenset(row["exact"]) if row.get("exact") is not None else None,
+            suffixes=tuple(row.get("suffixes", ())),
+            flags=tuple(row.get("flags", ())),
+            on_label=bool(row.get("on_label", False)),
+        )
+        for row in rows
+    )
+
+
+_ACCOUNTING_RULES = _norm_rules_from_config(_INLINE_XBRL_RULES["accounting_rules"])
 
 
 def _classify_accounting(norm: str, fact: dict) -> str | None:

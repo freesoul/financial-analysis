@@ -15,41 +15,12 @@ from ..dependencies.agent import plan_research
 from ..dependencies.research import ResearchConfig, ResearchExecutor
 from ..errors import ProviderError
 from ..formatting import format_ratio_percent
+from ..resources import config_json
 
-FRED_SERIES_ALLOWED = {
-    "DCOILBRENTEU": {"title": "Brent crude spot price", "units": "USD per barrel", "frequency": "daily"},
-    "DJFUELUSGULF": {"title": "US Gulf Coast jet fuel spot price", "units": "USD per gallon", "frequency": "daily"},
-    "DEXUSEU": {"title": "USD per EUR", "units": "USD per EUR", "frequency": "daily"},
-    "DEXTAUS": {"title": "TWD per USD", "units": "TWD per USD", "frequency": "daily"},
-    "DEXDNUS": {"title": "DKK per USD", "units": "DKK per USD", "frequency": "daily"},
-    "DTWEXBGS": {"title": "Broad nominal USD index", "units": "index", "frequency": "daily"},
-    "DGS10": {"title": "US 10-year Treasury yield", "units": "percent", "frequency": "daily"},
-    "DFII10": {"title": "US 10-year TIPS real yield", "units": "percent", "frequency": "daily"},
-    "BAMLH0A0HYM2": {"title": "US high-yield OAS", "units": "percent", "frequency": "daily"},
-    "DGS2": {"title": "US 2-year Treasury yield", "units": "percent", "frequency": "daily"},
-}
-EVIDENCE_KIND_PRIORITY = {
-    "filing_excerpt": 0,
-    "earnings_release_excerpt": 1,
-    "news_headline": 2,
-    "shared_condition_event": 3,
-    "shared_condition": 4,
-    "peer_financial_metric": 5,
-    "sec_company_fact": 6,
-    "sec_company_fact_history": 7,
-    "market_profile_observation": 8,
-}
-ROUTE_CATALOG = {
-    "sec_filing_search": {"description": "SEC annual/interim/current filing bounded excerpts", "forms": ["10-K", "20-F", "10-Q", "8-K", "6-K"]},
-    "sec_company_facts": {
-        "description": "SEC companyfacts structured values",
-        "metrics": ["revenue", "operating_income", "net_income", "operating_cash_flow", "assets", "total_debt", "capex", "pretax_income"],
-    },
-    "sec_earnings_release": {"description": "SEC 8-K Item 2.02 / 6-K earnings exhibits (bounded guidance acquisition)", "forms": ["8-K"]},
-    "fred_series": {"description": "FRED/ALFRED vintage-aware statistical series", "series_ids": sorted(FRED_SERIES_ALLOWED)},
-    "public_news_rss": {"description": "Public RSS news headlines/snippets (context only, not sole quantitative evidence)"},
-    "shared_conditions": {"description": "Shared Milestone 3 macro/regulatory/sector conditions"},
-}
+_FACTOR_REFERENCE = config_json("economic_factor_reference.json")
+FRED_SERIES_ALLOWED = _FACTOR_REFERENCE["fred_series_allowed"]
+EVIDENCE_KIND_PRIORITY = _FACTOR_REFERENCE["evidence_kind_priority"]
+ROUTE_CATALOG = _FACTOR_REFERENCE["route_catalog"]
 
 
 def _fact_evidence(company_id: str, ticker: str, inputs: dict, history: list[dict], market: dict, reporting_currency: str) -> list[dict]:
@@ -371,7 +342,20 @@ def initial_research_requests(company_id: str, depth: str = "standard") -> list[
             "source_route": "sec_filing_search",
             "company_id": company_id,
             "forms": ["10-Q", "8-K", "6-K"],
-            "query_terms": ["revenue", "net sales", "operating income", "net income", "quarter", "first nine months", "interim", "outlook", "guidance", "ARR", "remaining performance obligations", "subscription revenue"],
+            "query_terms": [
+                "revenue",
+                "net sales",
+                "operating income",
+                "net income",
+                "quarter",
+                "first nine months",
+                "interim",
+                "outlook",
+                "guidance",
+                "ARR",
+                "remaining performance obligations",
+                "subscription revenue",
+            ],
             "max_items": 4,
             "max_filings": 2,
             "diversify_forms": True,

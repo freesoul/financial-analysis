@@ -52,6 +52,7 @@ from datetime import date
 
 from ..redflags.ledger import accounting_basis_compatible, evaluate_commitments, normalise_accounting_basis
 from ..redflags.promise_ledger import acquire_guidance_evidence, build_ledger_inputs
+from ..resources import config_json
 from .evidence_scope import subject_evidence
 from .fiscal_calendar import (
     calendar_for_period,
@@ -60,6 +61,7 @@ from .fiscal_calendar import (
     history_calendar_metadata,
     reported_and_comparable_growth,
 )
+from .support import dedupe
 
 MIN_EVALUATED_FOR_CREDIBILITY = 3
 MIN_EVALUATED_FOR_QUALITY = 3
@@ -69,60 +71,16 @@ DEFAULT_RATE_TOLERANCE = 0.005  # 50 bp for fraction-valued guidance (growth/mar
 DEFAULT_ABSOLUTE_TOLERANCE_FRACTION = 0.02  # 2% of the guidance midpoint for currency values
 MATERIAL_RANGE_FRACTION = 0.25  # departures beyond this share of the guidance range are material
 
-_PCT_METRICS = frozenset(
-    {
-        "revenue_growth",
-        "operating_income_growth",
-        "operating_margin",
-        "gross_margin",
-        "tax_rate",
-        "arr_growth",
-        "subscription_revenue_growth",
-        "remaining_performance_obligations_growth",
-        "current_remaining_performance_obligations_growth",
-        "bookings_growth",
-        "segment_revenue_growth",
-    }
-)
+_GUIDANCE_RULES = config_json("guidance_rules.json")
+_PCT_METRICS = frozenset(_GUIDANCE_RULES["pct_metrics"])
 # Rate metrics are currency-agnostic: a 45% margin or a 9% growth rate compares across currencies.
 # Every other supported metric (revenue, fcf, eps, capex, operating_income, operating_cash_flow) is
 # absolute-currency and only comparable when both the guidance and forecast currencies are known and equal.
 _RATE_METRICS = _PCT_METRICS | {"tax_rate"}
 # Guidance metric -> the model assumption/forecast-line metric it is compared against.
-_GUIDANCE_TO_MODEL_METRIC = {
-    "revenue_growth": "revenue_growth",
-    "operating_income_growth": "operating_income_growth",
-    "operating_margin": "ebit_margin",
-    "gross_margin": "gross_margin",
-    "tax_rate": "tax_rate",
-    "tax_rate_growth": "tax_rate_growth",
-    "capex": "capex",
-    "revenue": "revenue_level",
-    "fcf": "fcf",
-    "eps": "eps",
-    "operating_income": "operating_income",
-    "operating_cash_flow": "operating_cash_flow",
-    # WP-D1 broadened metrics: same-name model lines/assumptions when the model provides
-    # them, otherwise the comparison row is explicitly incomparable (never fabricated).
-    "arr": "arr",
-    "arr_growth": "arr_growth",
-    "subscription_revenue": "subscription_revenue",
-    "subscription_revenue_growth": "subscription_revenue_growth",
-    "remaining_performance_obligations": "remaining_performance_obligations",
-    "remaining_performance_obligations_growth": "remaining_performance_obligations_growth",
-    "current_remaining_performance_obligations": "current_remaining_performance_obligations",
-    "current_remaining_performance_obligations_growth": "current_remaining_performance_obligations_growth",
-    "bookings": "bookings",
-    "bookings_growth": "bookings_growth",
-    "segment_revenue": "segment_revenue",
-    "segment_revenue_growth": "segment_revenue_growth",
-    "share_count": "share_count",
-    "share_count_growth": "share_count_growth",
-    "diluted_share_count": "diluted_share_count",
-    "diluted_share_count_growth": "diluted_share_count_growth",
-}
+_GUIDANCE_TO_MODEL_METRIC = _GUIDANCE_RULES["guidance_to_model_metric"]
 # Fraction metrics that map one-to-one onto a model rate assumption and are directly usable anchors.
-_DIRECT_ANCHOR_METRICS = frozenset({"revenue_growth", "operating_margin", "gross_margin", "tax_rate"})
+_DIRECT_ANCHOR_METRICS = frozenset(_GUIDANCE_RULES["direct_anchor_metrics"])
 
 
 def _is_observation(item: dict) -> bool:
@@ -294,7 +252,7 @@ def build_structured_guidance(
         "historical_accuracy": accuracy,
         "credibility": credibility,
         "comparability": {"agree": [], "differ": [], "incomparable": []},
-        "limitations": _dedupe(limitations),
+        "limitations": dedupe(limitations),
         "provenance": {
             "as_of": str(as_of),
             "currency": effective_currency,
@@ -1289,8 +1247,6 @@ def _month_end(year: int, month: int) -> date:
     return date(year, month, monthrange(year, month)[1])
 
 
-def _dedupe(items: list[str]) -> list[str]:
-    return list(dict.fromkeys(item for item in items if item))
 
 
 # --- disclosed fiscal-calendar integration (reported figures never rewritten) -----------------

@@ -31,6 +31,7 @@ import math
 
 from ..coercion import to_float as _num
 from .classification import CANONICAL_BUSINESS_ARCHETYPES, canonical_business_archetype, check_business_archetype_consistency
+from .support import values_close
 
 # Canonical archetype -> accounting bridge. Only two bridges are defined; every other
 # canonical archetype uses the general bridge. Keeping this map keyed on the canonical
@@ -446,11 +447,6 @@ def assess_accounting_bridge(profile: dict, classification: dict | None = None, 
             "note": "Capitalized software and acquired intangibles already flow into capex; the gap versus D&A indicates whether negative reinvestment is economically plausible.",
         }
 
-        def _close(left, right) -> bool:
-            if left is None or right is None:
-                return False
-            return abs(float(left) - float(right)) <= max(0.001, 0.01 * max(abs(float(left)), abs(float(right))))
-
         material_limit = max(0.005 * revenue, 0.001) if revenue else None
         determination = None
         limitation: str | None = None
@@ -459,11 +455,11 @@ def assess_accounting_bridge(profile: dict, classification: dict | None = None, 
         software_investment = None
         if software_additions is not None:
             captured_by = None
-            if _close(software_additions, capex_intangible):
+            if values_close(software_additions, capex_intangible):
                 captured_by = "capex_intangible"
-            elif payments_intangible is not None and _close(capex_intangible, payments_intangible):
+            elif payments_intangible is not None and values_close(capex_intangible, payments_intangible):
                 captured_by = "payments_to_acquire_intangible_assets_in_capex_intangible"
-            elif payments_develop is not None and _close(capex_intangible, payments_develop):
+            elif payments_develop is not None and values_close(capex_intangible, payments_develop):
                 captured_by = "payments_to_develop_software_in_capex_intangible"
             if captured_by:
                 determination = "no_incremental_adjustment_already_in_capex_intangible"

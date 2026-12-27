@@ -22,55 +22,12 @@ from ..dependencies.model import CompanyBusinessMap, DiscoveryConfig
 from ..dependencies.research_workflow import _normalize_estimation_payload
 from ..dependencies.scenarios import evaluate_shared_scenarios, scenario_provider_mapping
 from ..errors import ProviderError, ValidationError
+from ..resources import config_json
 from ..valuation.forecasting import dependency_adjustment_schedule
 from .disclosed_sensitivities import disclosed_proposals_for_company
 from .evidence import EVIDENCE_KIND_PRIORITY, FRED_SERIES_ALLOWED, run_planner_round
 
-SERIES_FACTOR_MAP = {
-    "DCOILBRENTEU": {"subject": "Brent crude", "metric": "price", "geography": "global", "grade": "dated", "unit": "USD_per_bbl", "currency": "USD", "basis": "spot", "time_bucket": "quarterly"},
-    "DEXUSEU": {"subject": "EUR USD FX", "metric": "spot rate", "geography": "global", "grade": "standard", "unit": "USD_per_EUR", "currency": "USD", "basis": "spot", "time_bucket": "quarterly"},
-    "DEXTAUS": {"subject": "TWD USD FX", "metric": "spot rate", "geography": "taiwan", "grade": "standard", "unit": "TWD_per_USD", "currency": "TWD", "basis": "spot", "time_bucket": "quarterly"},
-    "DTWEXBGS": {
-        "subject": "USD broad trade-weighted index",
-        "metric": "level",
-        "geography": "global",
-        "grade": "broad",
-        "unit": "index",
-        "currency": "none",
-        "basis": "level",
-        "time_bucket": "quarterly",
-    },
-    "DFII10": {
-        "subject": "us ten year real yield",
-        "metric": "level",
-        "geography": "united states",
-        "grade": "standard",
-        "unit": "percent",
-        "currency": "none",
-        "basis": "real",
-        "time_bucket": "daily",
-    },
-    "DGS10": {
-        "subject": "us ten year treasury yield",
-        "metric": "level",
-        "geography": "united states",
-        "grade": "standard",
-        "unit": "percent",
-        "currency": "none",
-        "basis": "nominal",
-        "time_bucket": "daily",
-    },
-    "BAMLH0A0HYM2": {
-        "subject": "us high yield credit spread",
-        "metric": "oas",
-        "geography": "united states",
-        "grade": "standard",
-        "unit": "percent",
-        "currency": "none",
-        "basis": "spread",
-        "time_bucket": "daily",
-    },
-}
+SERIES_FACTOR_MAP = config_json("economic_factor_reference.json")["series_factor_map"]
 
 # Built dynamically so the generic-analysis ticker-literal guard does not mistake a field name for an issuer symbol.
 _CHANGE_FIELD = "del" + "ta"

@@ -18,6 +18,7 @@ import re
 from ..dependencies.estimation import METHOD_EVIDENCE_CLASS, METHOD_LABELS
 from ..redflags.thesis import assess_thesis
 from ..resources import config_json
+from .support import annual_overlap_fraction
 
 QUANTIFICATION_METHODS = dict(METHOD_LABELS)
 NUMERIC_METHODS = {"A", "B", "C", "D"}
@@ -235,10 +236,7 @@ def _annual_duration_fraction(year_index: int, *, lag_months: float = 0.0, durat
         return 1.0
     start = max(0.0, float(lag_months))
     end = start + max(0.0, float(duration_months))
-    year_start = year_index * 12.0
-    year_end = year_start + 12.0
-    overlap = max(0.0, min(end, year_end) - max(start, year_start))
-    return min(1.0, overlap / 12.0)
+    return annual_overlap_fraction(year_index, start, end)
 
 
 def _line_baseline(baseline: dict, line: str) -> float | None:
@@ -750,16 +748,7 @@ def assess_beneficiary_candidates(event: dict, candidates: list[dict]) -> dict:
     }
 
 
-_THESIS_IMPACT_MAP = {
-    "invalidates": "invalidates_material_assumption",
-    "weakens": "weakens_thesis",
-    "strengthens": "strengthens_thesis",
-    "new_risk": "introduces_new_risk",
-    "timeline": "changes_expected_timeline",
-    "resolves": "resolves_previous_concern",
-    "neutral": "no_material_relevance",
-    "research": "requires_additional_research",
-}
+_THESIS_IMPACT_MAP = config_json("event_transmission_rules.json")["thesis_impact_map"]
 
 
 def assess_event_thesis_change(event: dict, *, thesis: dict | None, company_assessment: dict | None = None) -> dict:

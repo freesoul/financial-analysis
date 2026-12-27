@@ -33,90 +33,12 @@ from .event_understanding import compose_substantive_excerpt
 
 # Claim classes -------------------------------------------------------------------------------
 
-CLAIM_CLASSES = (
-    "verified_fact",
-    "official_statement",
-    "management_expectation",
-    "independent_estimate",
-    "analyst_interpretation",
-    "reported_allegation",
-    "rumor",
-    "contested_claim",
-    "hypothesis",
-    "unknown",
-)
-
-EVIDENCE_STATUS_LADDER = (
-    "event_reported",
-    "announcement_verified",
-    "economic_consequence_hypothesized",
-    "economic_consequence_supported",
-    "economic_consequence_observed",
-    "quantitative_impact_verified",
-)
-
-ENTITLEMENT_STATUSES = (
-    "operational",
-    "operational_with_limitations",
-    "unavailable_credentials",
-    "missing_entitlement",
-    "rate_limited",
-    "temporary_provider_failure",
-    "discontinued_endpoint",
-    "unsupported_query",
-    "insufficient_coverage",
-    "access_restricted",
-)
-
-SOURCE_TIERS = ("A", "B", "C", "D")
-
-_RIGHTS_BY_CLASS = {
-    "official_public_domain": {
-        "personal_research": True,
-        "commercial_redistribution": False,
-        "full_text_storage": True,
-        "excerpt_allowed": True,
-        "derived_factual_observations_allowed": True,
-        "attribution_required": True,
-        "note": "US federal official texts are generally public domain; other jurisdictions may impose attribution/terms.",
-    },
-    "public_api_metadata": {
-        "personal_research": True,
-        "commercial_redistribution": False,
-        "full_text_storage": False,
-        "excerpt_allowed": True,
-        "derived_factual_observations_allowed": True,
-        "attribution_required": True,
-        "note": "Metadata/headlines/snippets and links only; full articles remain with the publisher.",
-    },
-    "discovery_only": {
-        "personal_research": True,
-        "commercial_redistribution": False,
-        "full_text_storage": False,
-        "excerpt_allowed": False,
-        "derived_factual_observations_allowed": False,
-        "attribution_required": True,
-        "note": "Discovery lead only; seek the underlying primary or independent source before using as evidence.",
-    },
-    "issuer_release": {
-        "personal_research": True,
-        "commercial_redistribution": False,
-        "full_text_storage": True,
-        "excerpt_allowed": True,
-        "derived_factual_observations_allowed": True,
-        "attribution_required": True,
-        "note": "Issuer-published release; authoritative for what the issuer announced, not for independent competitive assessment.",
-    },
-    "statistical_series": {
-        "personal_research": True,
-        "commercial_redistribution": False,
-        "full_text_storage": True,
-        "excerpt_allowed": True,
-        "derived_factual_observations_allowed": True,
-        "attribution_required": True,
-        "note": "Preserve series units, definitions, release and vintage dates; check provider redistribution terms.",
-    },
-}
+_EVENT_SOURCE_RULES = config_json("event_source_rules.json")
+CLAIM_CLASSES = tuple(_EVENT_SOURCE_RULES["claim_classes"])
+EVIDENCE_STATUS_LADDER = tuple(_EVENT_SOURCE_RULES["evidence_status_ladder"])
+ENTITLEMENT_STATUSES = tuple(_EVENT_SOURCE_RULES["entitlement_statuses"])
+SOURCE_TIERS = tuple(_EVENT_SOURCE_RULES["source_tiers"])
+_RIGHTS_BY_CLASS = _EVENT_SOURCE_RULES["rights_by_class"]
 
 # Source catalog ------------------------------------------------------------------------------
 # Each entry documents the route, authority, rights and practical limitations. Candidate routes
@@ -125,16 +47,7 @@ _RIGHTS_BY_CLASS = {
 SOURCE_CATALOG: dict[str, dict] = config_json("event_sources.json")
 
 
-_FAMILY_PRIORITY = {
-    "official_corporate": 1,
-    "official_government": 2,
-    "monetary_macro": 3,
-    "commodities_energy": 4,
-    "general_news": 5,
-    "financial_news_provider": 6,
-    "global_news_discovery": 7,
-    "geopolitical_datasets": 8,
-}
+_FAMILY_PRIORITY = _EVENT_SOURCE_RULES["family_priority"]
 
 _RUMOR_RE = re.compile(r"\b(rumou?r|reportedly|sources say|unconfirmed|speculat\w*)\b", re.IGNORECASE)
 _ALLEGATION_RE = re.compile(r"\b(alleged|allegedly|accused)\b", re.IGNORECASE)
@@ -184,6 +97,13 @@ def redact_url_secrets(url: object) -> str:
 def redact_secrets_in_text(text: object) -> str:
     """Redact credential query parameters embedded in error/provenance strings."""
     return re.sub(r"(?i)(token|api_key|apikey|access_token)=([^&\s]+)", r"\1=[REDACTED]", str(text or ""))
+
+
+def _provider_failure(result: dict, exc: Exception, *, status: str = "temporary_provider_failure") -> dict:
+    """Record a bounded, redacted provider error in an acquisition result."""
+    result["status"] = status
+    result["error"] = redact_secrets_in_text(f"{type(exc).__name__}: {str(exc)[:160]}")
+    return result
 
 
 def _item_id(*parts: object) -> str:
@@ -758,8 +678,7 @@ def acquire_gdelt_documents(*, http, query: str, days: int = 30, max_records: in
     except OfflineViolation:
         raise
     except Exception as exc:  # pylint: disable=broad-except
-        result["status"] = "rate_limited" if "429" in str(exc) else "temporary_provider_failure"
-        result["error"] = redact_secrets_in_text(f"{type(exc).__name__}: {str(exc)[:160]}")
+        result = _provider_failure(result, exc, status="rate_limited" if "429" in str(exc) else "temporary_provider_failure")
     return result
 
 
@@ -807,8 +726,7 @@ def acquire_google_news_rss(*, http, query: str, max_items: int = 20, as_of: str
     except OfflineViolation:
         raise
     except Exception as exc:  # pylint: disable=broad-except
-        result["status"] = "temporary_provider_failure"
-        result["error"] = redact_secrets_in_text(f"{type(exc).__name__}: {str(exc)[:160]}")
+        result = _provider_failure(result, exc)
     return result
 
 
@@ -857,8 +775,7 @@ def acquire_finnhub_company_news(*, http, symbol: str, from_date: str, to_date: 
             )
     except Exception as exc:  # pylint: disable=broad-except
         result["http_attempts"] = max(1, result.get("http_attempts", 0))
-        result["status"] = "temporary_provider_failure"
-        result["error"] = redact_secrets_in_text(f"{type(exc).__name__}: {str(exc)[:160]}")
+        result = _provider_failure(result, exc)
     return result
 
 
@@ -965,8 +882,7 @@ def acquire_federal_register_documents(
     except OfflineViolation:
         raise
     except Exception as exc:  # pylint: disable=broad-except
-        result["status"] = "temporary_provider_failure"
-        result["error"] = redact_secrets_in_text(f"{type(exc).__name__}: {str(exc)[:160]}")
+        result = _provider_failure(result, exc)
     return result
 
 
@@ -1071,8 +987,8 @@ def acquire_sec_company_events(
         raise
     except Exception as exc:  # pylint: disable=broad-except
         status_hint = str(exc).lower()
-        result["status"] = "missing_entitlement" if "user-agent" in status_hint else ("temporary_provider_failure" if "timeout" in status_hint or "connection" in status_hint else result["status"])
-        result["error"] = redact_secrets_in_text(f"{type(exc).__name__}: {str(exc)[:160]}")
+        status = "missing_entitlement" if "user-agent" in status_hint else ("temporary_provider_failure" if "timeout" in status_hint or "connection" in status_hint else result["status"])
+        result = _provider_failure(result, exc, status=status)
     return result
 
 
@@ -1316,8 +1232,7 @@ def _parse_feed_items(*, http, url: str, source_id: str, provider: str, limit: i
     except OfflineViolation:
         raise
     except Exception as exc:  # pylint: disable=broad-except
-        result["status"] = "temporary_provider_failure"
-        result["error"] = redact_secrets_in_text(f"{type(exc).__name__}: {str(exc)[:160]}")
+        result = _provider_failure(result, exc)
     return result
 
 
@@ -1386,8 +1301,7 @@ def acquire_fred_series_points(
     except OfflineViolation:
         raise
     except Exception as exc:  # pylint: disable=broad-except
-        result["status"] = "temporary_provider_failure"
-        result["error"] = redact_secrets_in_text(f"{type(exc).__name__}: {str(exc)[:160]}")
+        result = _provider_failure(result, exc)
     return result
 
 
@@ -1567,8 +1481,7 @@ def acquire_document_excerpt(
     except OfflineViolation:
         raise
     except Exception as exc:  # pylint: disable=broad-except
-        result["status"] = "temporary_provider_failure"
-        result["error"] = redact_secrets_in_text(f"{type(exc).__name__}: {str(exc)[:160]}")
+        result = _provider_failure(result, exc)
         return result
 
 

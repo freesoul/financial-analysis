@@ -43,82 +43,11 @@ from .event_understanding import (
 )
 
 DEPTH_LEVELS = ("quick", "standard", "deep")
-ALLOWED_RESEARCH_DOMAINS = (
-    "sec.gov",
-    "data.sec.gov",
-    "federalregister.gov",
-    "govinfo.gov",
-    "federalreserve.gov",
-    "ecb.europa.eu",
-    "europa.eu",
-    "gov.uk",
-    "bis.gov",
-    "treasury.gov",
-    "eia.gov",
-    "fred.stlouisfed.org",
-    "api.stlouisfed.org",
-    "worldbank.org",
-    "imf.org",
-    "oecd.org",
-    "wto.org",
-    "eur-lex.europa.eu",
-    "gdeltproject.org",
-    "news.google.com",
-    "finnhub.io",
-    "alphavantage.co",
-    "financialmodelingprep.com",
-    "eodhd.com",
-    "meti.go.jp",
-    "mofcom.gov.cn",
-    "moea.gov.tw",
-    "edinet-fsa.go.jp",
-    "opendart.fss.or.kr",
-)
-
-_QUESTION_TEMPLATES = (
-    ("company_subsidiaries", "company and important subsidiaries", "{company} subsidiary acquisition OR litigation OR restructuring OR management change", "high"),
-    ("segments_products", "major business segments, products and technologies", "{company} {segment} product launch OR demand OR pricing OR technology transition", "high"),
-    ("geography_sales", "countries of sale and operating geography", "{company} {country} revenue OR export controls OR tariffs OR regulation OR sanctions", "high"),
-    ("geography_production", "countries of production and facilities", "{company} {production_country} plant OR production OR manufacturing OR capacity OR disruption", "medium"),
-    ("customers_suppliers", "material customers, suppliers and supply-chain bottlenecks", "{company} supplier OR customer OR foundry OR component OR shortage OR backlog", "medium"),
-    ("competitors_substitutes", "competitors and substitutes", "{company} competitor {peer} market share OR pricing OR product launch OR competition ruling", "medium"),
-    ("commodities_inputs", "critical commodities and inputs", "{company} {commodity} price OR supply disruption OR inventory OR input cost", "medium"),
-    ("regulation", "material legislation and regulatory regimes", "{company} {regulator} rule OR licensing OR investigation OR compliance OR approval", "high"),
-    ("financing", "financing and refinancing dependencies", "{company} debt refinancing OR credit rating OR bond issuance OR interest rate exposure", "medium"),
-    ("industry_indicators", "industry-specific operating indicators", "{industry} {indicator} orders OR shipments OR inventory OR utilization OR demand", "medium"),
-    ("thesis_conditions", "investment-thesis invalidation conditions", "{company} {invalidation_condition}", "high"),
-    ("unresolved_questions", "existing unresolved research questions", "{company} {unresolved_question}", "medium"),
-)
-
-_STOP = set(config_json("event_intelligence_stopwords.json"))
-_MATERIAL_CATEGORIES = {
-    "export_control",
-    "tariff",
-    "sanctions",
-    "trade_restriction",
-    "interest_rate_decision",
-    "monetary_policy",
-    "supply_disruption",
-    "armed_conflict_geopolitical_escalation",
-    "trade_route_disruption",
-    "commodity_supply_or_demand_change",
-    "regulatory_change",
-    "competition_ruling",
-    "litigation",
-    "mergers_acquisitions",
-    "divestiture",
-    "major_contract",
-    "contract_loss",
-    "guidance_change",
-    "earnings_revision",
-    "management_change",
-    "accounting_control_disclosure",
-    "debt_refinancing",
-    "credit_rating_change",
-    "exceptional_payment",
-    "industrial_subsidy",
-    "government_procurement",
-}
+_EVENT_INTELLIGENCE_RULES = config_json("event_intelligence_rules.json")
+ALLOWED_RESEARCH_DOMAINS = tuple(_EVENT_INTELLIGENCE_RULES["allowed_research_domains"])
+_QUESTION_TEMPLATES = tuple(tuple(row) for row in _EVENT_INTELLIGENCE_RULES["question_templates"])
+_STOP = set(_EVENT_INTELLIGENCE_RULES["stopwords"])
+_MATERIAL_CATEGORIES = set(_EVENT_INTELLIGENCE_RULES["material_categories"])
 
 
 def _sha(value: object) -> str:
@@ -865,52 +794,7 @@ def verify_event(event: dict, *, as_of: str | None = None) -> dict:
     }
 
 
-_GENERIC_SCOPE_TOKENS = {
-    "a",
-    "an",
-    "and",
-    "or",
-    "of",
-    "for",
-    "the",
-    "to",
-    "in",
-    "on",
-    "with",
-    "by",
-    "from",
-    "other",
-    "new",
-    "used",
-    "product",
-    "products",
-    "service",
-    "services",
-    "system",
-    "systems",
-    "software",
-    "technology",
-    "technologies",
-    "equipment",
-    "solution",
-    "solutions",
-    "platform",
-    "platforms",
-    "component",
-    "components",
-    "material",
-    "materials",
-    "industry",
-    "market",
-    "markets",
-    "company",
-    "business",
-    "segment",
-    "segments",
-    "sale",
-    "sales",
-    "global",
-}
+_GENERIC_SCOPE_TOKENS = set(_EVENT_INTELLIGENCE_RULES["generic_scope_tokens"])
 
 
 def _product_scope_matches(event: dict, company: dict, text: str) -> tuple[bool, list[str], str]:

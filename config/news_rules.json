@@ -1,0 +1,506 @@
+{
+  "accessible_kinds": [
+    "article",
+    "earnings_release_excerpt",
+    "filing_excerpt",
+    "news_article",
+    "press_release",
+    "sec_filing",
+    "verified_article"
+  ],
+  "conflict_stances": [
+    "conflicting",
+    "contradicted",
+    "contradicts",
+    "denied",
+    "denies",
+    "disputed",
+    "disputes",
+    "refuted",
+    "refutes",
+    "rejected",
+    "rejects"
+  ],
+  "stopwords": [
+    "a",
+    "about",
+    "after",
+    "all",
+    "an",
+    "and",
+    "announced",
+    "announces",
+    "are",
+    "as",
+    "at",
+    "be",
+    "been",
+    "before",
+    "but",
+    "by",
+    "can",
+    "could",
+    "for",
+    "from",
+    "has",
+    "have",
+    "in",
+    "into",
+    "is",
+    "it",
+    "its",
+    "new",
+    "of",
+    "on",
+    "or",
+    "over",
+    "said",
+    "says",
+    "that",
+    "the",
+    "their",
+    "this",
+    "to",
+    "up",
+    "was",
+    "were",
+    "will",
+    "with",
+    "would"
+  ],
+  "generic_name_tokens": [
+    "ag",
+    "and",
+    "bhd",
+    "class",
+    "co",
+    "common",
+    "company",
+    "corp",
+    "corporation",
+    "for",
+    "gmbh",
+    "group",
+    "holding",
+    "holdings",
+    "inc",
+    "incorporated",
+    "limited",
+    "llc",
+    "ltd",
+    "nv",
+    "of",
+    "plc",
+    "sa",
+    "se",
+    "shares",
+    "spa",
+    "stock",
+    "the"
+  ],
+  "ambiguous_entity_tokens": [
+    "alpha",
+    "american",
+    "apple",
+    "beta",
+    "block",
+    "circle",
+    "cloud",
+    "crown",
+    "delta",
+    "diamond",
+    "earth",
+    "fire",
+    "first",
+    "ford",
+    "gap",
+    "general",
+    "global",
+    "guard",
+    "horizon",
+    "international",
+    "iron",
+    "legend",
+    "match",
+    "meta",
+    "national",
+    "oil",
+    "pioneer",
+    "planet",
+    "prime",
+    "pulse",
+    "shell",
+    "square",
+    "standard",
+    "star",
+    "steel",
+    "summit",
+    "sun",
+    "target",
+    "united",
+    "unity",
+    "victory",
+    "visa",
+    "water",
+    "wind"
+  ],
+  "primary_domains": [
+    "bankofengland.co.uk",
+    "bis.org",
+    "ecb.europa.eu",
+    "ema.europa.eu",
+    "europa.eu",
+    "fda.gov",
+    "federalreserve.gov",
+    "ftc.gov",
+    "imf.org",
+    "justice.gov",
+    "oecd.org",
+    "sec.gov"
+  ],
+  "tier1_domains": [
+    "accesswire.com",
+    "afp.com",
+    "apnews.com",
+    "barrons.com",
+    "bbc.co.uk",
+    "bbc.com",
+    "bloomberg.com",
+    "businessinsider.com",
+    "businesswire.com",
+    "cnbc.com",
+    "dowjones.com",
+    "economist.com",
+    "faz.net",
+    "forbes.com",
+    "fortune.com",
+    "ft.com",
+    "globenewswire.com",
+    "handelsblatt.com",
+    "ilsole24ore.com",
+    "lemonde.fr",
+    "lesechos.fr",
+    "marketwatch.com",
+    "newsfilecorp.com",
+    "nikkei.com",
+    "nytimes.com",
+    "prnewswire.com",
+    "reuters.com",
+    "scmp.com",
+    "straitstimes.com",
+    "theguardian.com",
+    "washingtonpost.com",
+    "wsj.com"
+  ],
+  "discovery_domains": [
+    "aol.com",
+    "benzinga.com",
+    "feedspot.com",
+    "finance.yahoo.com",
+    "flipboard.com",
+    "google.com",
+    "marketbeat.com",
+    "msn.com",
+    "news.google.com",
+    "reddit.com",
+    "seekingalpha.com",
+    "smartnews.com",
+    "stocktwits.com",
+    "yahoo.com",
+    "zacks.com"
+  ],
+  "primary_name_hints": [
+    "investor relations",
+    "securities and exchange commission",
+    "sec edgar",
+    "federal reserve",
+    "european central bank",
+    "official regulator"
+  ],
+  "tier1_name_hints": [
+    "reuters",
+    "bloomberg",
+    "wall street journal",
+    "financial times",
+    "cnbc",
+    "barron",
+    "marketwatch",
+    "associated press",
+    "ap news",
+    "afp",
+    "nikkei",
+    "economist",
+    "fortune",
+    "forbes",
+    "business insider",
+    "new york times",
+    "washington post",
+    "guardian",
+    "bbc",
+    "handelsblatt",
+    "les echos",
+    "il sole 24 ore",
+    "south china morning post",
+    "straits times",
+    "pr newswire",
+    "business wire",
+    "globe newswire",
+    "globenewswire",
+    "accesswire",
+    "dow jones"
+  ],
+  "discovery_name_hints": [
+    "google news",
+    "yahoo",
+    "msn",
+    "flipboard",
+    "smartnews",
+    "seeking alpha",
+    "benzinga",
+    "marketbeat",
+    "zacks",
+    "stocktwits",
+    "reddit",
+    "feedspot",
+    "aggregator",
+    "rss"
+  ],
+  "patterns": {
+    "financial_context": "\\b(?:stock|stocks|shares?|shareholders?|investors?|nasdaq|nyse|amex|lse|tse|hkex|earnings|revenue|profit|company|corp|inc|ltd|plc|ticker|equity|market|valuation|merger|acquisition)\\b",
+    "denial": "\\b(?:denies|denied|deny|rejects|rejected|refutes|refuted|disputes|disputed|dismisses|dismissed|contradicts|contradicted|false report|not true)\\b",
+    "percent": "\\b\\d{1,3}(?:\\.\\d+)?\\s*%",
+    "material_event": "\\b(?:acqui(?:re|res|red|sition)|mergers?|merge[sd]?|takeover|divest\\w*|guidance|outlook|forecast\\w*|earnings|results|revenue|profit\\w*|loss(?:es)?|contract\\w*|award\\w*|partnership\\w*|agreement\\w*|layoff\\w*|job cuts?|restructur\\w*|recall\\w*|investigat\\w*|lawsuit\\w*|litigation|settlement\\w*|fine[sd]?|penalt\\w*|regulat\\w*|approval|tariffs?|export controls?|sanction\\w*|bankrupt\\w*|insolven\\w*|default\\w*|restatement\\w*|impairment\\w*|dividends?|buybacks?|repurchas\\w*|resign\\w*|appoint\\w*|strike[sd]?|shutdown\\w*|capacity|plant|factory|fda|patent\\w*|licen[sc]\\w*|antitrust|probe[sd]?|class action|subpoena\\w*|breach\\w*|outage\\w*|cyberattack\\w*|delist\\w*|going concern)\\b",
+    "positive": "\\b(?:wins?|won|secur(?:es|ed)|award(?:ed)?|approv(?:al|ed)|buyback|repurchas\\w*|dividend increase|beats?|growth|strong results)\\b",
+    "negative": "\\b(?:layoff\\w*|job cuts?|lawsuit\\w*|litigation|fine[sd]?|penalt\\w*|recall\\w*|bankrupt\\w*|insolven\\w*|decline[sd]?|loss(?:es)?|downgrad\\w*|miss(?:es|ed)?)\\b"
+  },
+  "event_categories": [
+    {
+      "name": "tariff_trade",
+      "pattern": "\\btariffs?|sanctions?|customs duties|trade restrictions?\\b",
+      "mechanisms": [
+        "cross-border trade cost / market-access channel"
+      ],
+      "impact_variables": [
+        "revenue",
+        "cost_of_revenue",
+        "operating_margin"
+      ],
+      "indicators": [
+        "official rule schedule and effective date",
+        "issuer filing geography/product disclosure"
+      ]
+    },
+    {
+      "name": "termination_fee",
+      "pattern": "\\btermination\\s+fee\\b|\\bbreak[- ]?up\\s+fee\\b|\\btermination\\s+payment\\b",
+      "mechanisms": [
+        "one-time contractual termination fee / deal-break cash channel"
+      ],
+      "impact_variables": [
+        "cash",
+        "net_income",
+        "operating_income",
+        "deferred_tax"
+      ],
+      "indicators": [
+        "issuer 8-K/6-K disclosure",
+        "termination fee amount, payer/payee, payment date and accounting classification"
+      ]
+    },
+    {
+      "name": "asset_disposal",
+      "pattern": "\\bdivest\\w*|\\basset\\s+sale\\b|\\bsale\\s+of\\s+(?:a\\s+|the\\s+)?(?:business|subsidiary|assets|operations|division|property|properties|plant|facility)\\b|\\b(?:disposal|sale)\\s+of\\s+(?:a\\s+|the\\s+)?(?:business|subsidiary|assets|operations|property|plant|facility)\\b",
+      "mechanisms": [
+        "portfolio / asset sale proceeds and earnings deconsolidation channel"
+      ],
+      "impact_variables": [
+        "assets",
+        "cash",
+        "revenue",
+        "operating_income"
+      ],
+      "indicators": [
+        "purchase agreement disclosure",
+        "closing and gain/loss disclosure in next filing"
+      ]
+    },
+    {
+      "name": "insurance_recovery",
+      "pattern": "\\binsurance\\s+recover\\w*|\\binsurance\\s+proceeds?\\b",
+      "mechanisms": [
+        "one-time insurance recovery / loss mitigation channel"
+      ],
+      "impact_variables": [
+        "cash",
+        "operating_income",
+        "other_income"
+      ],
+      "indicators": [
+        "insurer or issuer disclosure clarifying recurring versus one-time recovery"
+      ]
+    },
+    {
+      "name": "export_restriction",
+      "pattern": "\\bexport\\s+control\\w*|\\bexport\\s+restriction\\w*|\\bexport\\s+ban\\b",
+      "mechanisms": [
+        "market access / licensing restriction and supply-chain channel"
+      ],
+      "impact_variables": [
+        "revenue",
+        "operating_costs",
+        "geographic_mix"
+      ],
+      "indicators": [
+        "regulator rule or license update",
+        "segment revenue and geographic mix in next filing"
+      ]
+    },
+    {
+      "name": "contract_award",
+      "pattern": "\\bcontract|award(?:ed)?|wins?\\b[^.]{0,40}\\bcontract\\b",
+      "mechanisms": [
+        "order backlog / future revenue channel"
+      ],
+      "impact_variables": [
+        "revenue",
+        "backlog"
+      ],
+      "indicators": [
+        "issuer filing or press-release confirmation",
+        "segment revenue in next filing"
+      ]
+    },
+    {
+      "name": "earnings_guidance",
+      "pattern": "\\bearnings|guidance|outlook|forecast\\w*\\b",
+      "mechanisms": [
+        "reported performance / forward guidance channel"
+      ],
+      "impact_variables": [
+        "revenue",
+        "operating_income",
+        "eps"
+      ],
+      "indicators": [
+        "next filing versus guidance",
+        "results release"
+      ]
+    },
+    {
+      "name": "workforce_restructuring",
+      "pattern": "\\blayoff\\w*|job cuts?|restructur\\w*|workforce",
+      "mechanisms": [
+        "cost reduction / restructuring charge channel"
+      ],
+      "impact_variables": [
+        "operating_costs",
+        "restructuring_charges",
+        "operating_margin"
+      ],
+      "indicators": [
+        "restructuring charges in next filing",
+        "issuer press release"
+      ]
+    },
+    {
+      "name": "litigation_regulatory",
+      "pattern": "\\blawsuit\\w*|litigation|fine[sd]?|penalt\\w*|regulator\\w*|investigat\\w*|settlement\\w*\\b",
+      "mechanisms": [
+        "legal / regulatory cost and contingency channel"
+      ],
+      "impact_variables": [
+        "legal_costs",
+        "contingent_liabilities",
+        "operating_income"
+      ],
+      "indicators": [
+        "court or regulator docket",
+        "settlement or provision disclosure in next filing"
+      ]
+    },
+    {
+      "name": "acquisition_merger",
+      "pattern": "\\bacqui(?:re|res|red|sition)|mergers?|takeover\\b",
+      "mechanisms": [
+        "ownership / consolidation channel"
+      ],
+      "impact_variables": [
+        "assets",
+        "debt",
+        "revenue"
+      ],
+      "indicators": [
+        "definitive agreement filing",
+        "closing conditions update"
+      ]
+    },
+    {
+      "name": "capital_return",
+      "pattern": "\\bdividends?|buybacks?|repurchas\\w*\\b",
+      "mechanisms": [
+        "capital distribution channel"
+      ],
+      "impact_variables": [
+        "dividends",
+        "share_count",
+        "cash"
+      ],
+      "indicators": [
+        "board declaration filing",
+        "payment date confirmation"
+      ]
+    },
+    {
+      "name": "cyber_outage_operations",
+      "pattern": "\\bcyberattack\\w*|breach\\w*|outage\\w*|shutdown\\w*|plant|factory\\b",
+      "mechanisms": [
+        "operations disruption channel"
+      ],
+      "impact_variables": [
+        "revenue",
+        "operating_costs"
+      ],
+      "indicators": [
+        "issuer incident disclosure",
+        "operational recovery update"
+      ]
+    },
+    {
+      "name": "product_regulatory_approval",
+      "pattern": "\\bfda|approv(?:al|ed)|patent\\w*|licen[sc]\\w*|recall\\w*\\b",
+      "mechanisms": [
+        "product market-access channel"
+      ],
+      "impact_variables": [
+        "revenue",
+        "regulatory_costs"
+      ],
+      "indicators": [
+        "regulator decision document",
+        "launch or recall update"
+      ]
+    }
+  ],
+  "lifecycle_patterns": [
+    {
+      "name": "enforcement",
+      "pattern": "\\benforcement|fined|penalty imposed|charged|sanctions imposed\\b"
+    },
+    {
+      "name": "legal_implementation",
+      "pattern": "\\beffective|final rule|enacted|in force|signed into law|implemented\\b"
+    },
+    {
+      "name": "proposal",
+      "pattern": "\\bpropos(?:e|es|ed|al)|draft rule|under consideration\\b"
+    },
+    {
+      "name": "observed_consequence",
+      "pattern": "\\bresulted in|led to|caused|impacted|revenue fell|reported a loss\\b"
+    },
+    {
+      "name": "announcement",
+      "pattern": "\\bannounc\\w*|said|reports?\\b"
+    }
+  ]
+}

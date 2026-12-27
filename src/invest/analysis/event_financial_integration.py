@@ -21,6 +21,7 @@ from ..valuation.methods import (
     claims_with_modeled_dilution,
     normalized_terminal_fcff,
 )
+from .support import annual_overlap_fraction
 
 
 def _event_commodity(event: dict) -> tuple[str | None, str | None]:
@@ -636,10 +637,7 @@ def _annual_fraction(year_index: int, *, lag_months: float = 0.0, duration_month
         return min(1.0, max(0.0, year_index + 1 - start))
     start = max(0.0, float(lag_months))
     end = start + max(0.0, float(duration_months))
-    year_start = year_index * 12.0
-    year_end = year_start + 12.0
-    overlap = max(0.0, min(end, year_end) - max(start, year_start))
-    return min(1.0, overlap / 12.0)
+    return annual_overlap_fraction(year_index, start, end)
 
 
 def _extract_valuation(result_or_document: dict) -> dict:

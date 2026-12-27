@@ -1,0 +1,52 @@
+{
+  "stopping_reasons": [
+    "all_gaps_resolved",
+    "depth_objectives_met",
+    "voi_below_materiality",
+    "routes_unavailable",
+    "action_cap",
+    "budget_exceeded",
+    "cost_cap_exceeded",
+    "safety_limit",
+    "recursion_limit",
+    "corroborated_evidence",
+    "source_unavailable",
+    "known_disclosure_limitation",
+    "unresolved_contradiction",
+    "low_expected_incremental_value",
+    "provider_restriction"
+  ],
+  "stage_materiality_priors": {
+    "classification": 0.05,
+    "guidance": 0.04,
+    "dependencies": 0.04,
+    "operating_drivers": 0.03,
+    "segments": 0.03,
+    "geopolitical": 0.02,
+    "news": 0.02,
+    "corroboration": 0.01,
+    "peers": 0.01
+  },
+  "suggested_next_sources": {
+    "guidance": "sec_earnings_release: SEC 8-K Item 2.02 / 6-K exhibit acquisition (acquire_guidance_evidence)",
+    "segments": "segment_extraction: re-run segment/geography extraction over refreshed SEC evidence",
+    "operating_drivers": "operating_driver_extraction: re-run extraction over refreshed evidence/KPI observations",
+    "corroboration": "news_verification: accessible primary-source corroboration (headlines are not promoted)",
+    "news": "news_verification: verify discovery leads via accessible primary evidence",
+    "peers": "peer_rediscovery callback",
+    "geopolitical": "geopolitical reassessment over refreshed evidence/validated rules",
+    "dependencies": "dependency_acquisition: bounded extraction over refreshed evidence (injected callback required)",
+    "classification": "classification_evidence_search"
+  },
+  "limitation_reason_by_kind": {
+    "source_unavailable": "source_unavailable",
+    "known_disclosure_limitation": "known_disclosure_limitation",
+    "disclosure_limitation": "known_disclosure_limitation",
+    "provider_restriction": "provider_restriction",
+    "provider_restricted": "provider_restriction",
+    "unresolved_contradiction": "unresolved_contradiction",
+    "low_expected_incremental_value": "low_expected_incremental_value",
+    "deferred_no_callback": "deferred_no_route",
+    "deferred_no_route": "deferred_no_route"
+  }
+}

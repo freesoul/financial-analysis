@@ -14,87 +14,17 @@ import json
 import re
 from typing import Any
 
+from ..resources import config_json
 from .event_understanding import EVENT_KIND_LABELS, EVENT_KINDS
 
-PROMPT_VERSION = "m7_5_4b_1_event_research_v1"
-ALLOWED_QUERY_SOURCES = (
-    "sec_edgar",
-    "federal_register",
-    "govinfo",
-    "bis",
-    "ofac",
-    "eurlex",
-    "eu_commission_press",
-    "uk_gov",
-    "federal_reserve",
-    "ecb",
-    "issuer_ir",
-    "fred",
-    "eia",
-    "gdelt",
-    "google_news_rss",
-    "finnhub",
-    "world_bank",
-    "imf",
-    "oecd",
-    "eurostat",
-)
+_EVENT_AI_RULES = config_json("event_ai_research_rules.json")
+PROMPT_VERSION = _EVENT_AI_RULES["prompt_version"]
+ALLOWED_QUERY_SOURCES = tuple(_EVENT_AI_RULES["allowed_query_sources"])
 PRIVATE_DATA_RE = re.compile(r"\b(?:portfolio|holdings?|brokerage|broker|account\s+(?:number|balance)|my\s+(?:shares|positions?|account)|positions?|cost\s+basis|nav)\b", re.IGNORECASE)
-FORBIDDEN_NUMBER_KEYS = ("valuation_multiplier", "probability", "percent_probability", "price_target", "target_price", "wacc_change", "terminal_growth_override")
-VALID_METHODS = ("A", "B", "C", "D", "E", "F")
-
-_EVENT_SCOUT_SYSTEM = """You are a bounded event-intelligence research scout for an equity analyst.
-Return JSON only. Identify economically meaningful developments from the supplied public evidence only.
-Strict rules:
-- Do not use outside knowledge as a fact; every factual assertion must cite supplied evidence_id values.
-- Distinguish document publication/header, corporate announcement, reported result, guidance issuance/revision,
-  regulatory proposal, enacted regulation, effective restriction, statistical observation, commodity price
-  movement, underlying supply-demand event, market commentary, speculation, unverified claim and material
-  economic development.
-- Filing cover pages, repeated disclosures, analyst opinions, politician trades, price charts without causal
-  evidence and routine filings are NOT material economic events.
-- Propose targeted, bounded follow-up research queries that could resolve missing evidence. Queries must
-  target public official/company/market sources and must never reference the user's portfolio, holdings,
-  positions, brokerage account or any private data.
-JSON schema:
-{"developments":[{"title":str,"event_kind":one of EVENT_KINDS,"event_category":str,"actor":str|null,
-"action":str|null,"affected_party":str|null,"when":str|null,"conditions":[str],"why_it_matters":str,
-"evidence_ids":[str],"confidence":"low"|"moderate"|"high"}],
-"routine_or_non_event_items":[{"evidence_id":str,"reason":str}],
-"research_queries":[{"source_id":one of allowed sources,"query":str,"purpose":str,"max_items":int}]}"""
-
-_EVENT_ANALYST_SYSTEM = """You are a bounded event applicability and transmission analyst for an equity analyst.
-Return JSON only. Work strictly from the supplied public evidence, company context and existing dependency data.
-Strict rules:
-- Every factual claim and applicability conclusion cites supplied evidence_id values.
-- Distinguish geographic exposure, direct legal applicability, indirect customer exposure, supply-chain exposure,
-  contextual relevance and unresolved/no supported applicability. Geography alone never proves legal applicability.
-- Distinguish mechanism channels (revenue volume, price, operating cost, capex, working capital, financing cost).
-- Reuse existing company dependencies/disclosed sensitivities; never invent a sensitivity coefficient, probability,
-  price target, valuation multiplier or terminal growth change. Qualitative/unknown bridges must be labelled.
-- List missing evidence, counterarguments and falsifiers.
-- Beneficiary candidates require a supported mechanism, evidence and capture capability; a low share price or weak
-  competitor is not enough.
-- Never modify the user's thesis; classify impact as invalidates/weakens/strengthens/new_risk/timeline/resolves/
-  neutral/research with reasoning.
-JSON schema:
-{"developments":[{"title":str,"event_kind":one of EVENT_KINDS,"summary":str,"evidence_ids":[str]}],
-"applicability":{"status":"direct_legal_applicability_likely"|"geographic_exposure_without_direct_scope_match"|
-"indirect_customer_exposure"|"supply_chain_exposure"|"contextual_relevance"|"unresolved_applicability"|
-"no_supported_applicability","reasons":[str],"products_in_scope":[str],"geographies_in_scope":[str],
-"effective_dates":[str],"conditions":[str],"licensing_or_exemptions":[str],"evidence_ids":[str]},
-"financial_mechanisms":[{"channel":str,"financial_line":str,"direction":"positive"|"negative"|"mixed",
-"mechanism":str,"evidence_ids":[str],"existing_dependency_id":str|null,"quantification_status":
-"disclosed_sensitivity"|"existing_dependency"|"scenario_assumption_required"|"qualitative_only"|"missing_bridge",
-"missing_bridge":str|null}],
-"beneficiaries":[{"company":str,"why_it_could_benefit":str,"available_capacity":str|null,
-"customer_switching_costs":str|null,"regulatory_constraints":[str],"execution_risks":[str],
-"counterarguments":[str],"evidence_ids":[str],"status":"potential_candidate"|"requires_evidence"}],
-"thesis_impact":{"classification":"invalidates_material_assumption"|"weakens_thesis"|"strengthens_thesis"|
-"introduces_new_risk"|"changes_expected_timeline"|"resolves_previous_concern"|"no_material_relevance"|
-"requires_additional_research","affected_assumption":str|null,"reason":str,"evidence_ids":[str]},
-"counterarguments":[str],"missing_evidence":[str],"falsifiers":[str],
-"numeric_support":[]}"""
+FORBIDDEN_NUMBER_KEYS = tuple(_EVENT_AI_RULES["forbidden_number_keys"])
+VALID_METHODS = tuple(_EVENT_AI_RULES["valid_methods"])
+_EVENT_SCOUT_SYSTEM = _EVENT_AI_RULES["scout_system_prompt"]
+_EVENT_ANALYST_SYSTEM = _EVENT_AI_RULES["analyst_system_prompt"]
 
 
 def _compact_evidence(evidence: list[dict], *, max_items: int = 18, per_item_chars: int = 1100, total_chars: int = 24000) -> list[dict]:

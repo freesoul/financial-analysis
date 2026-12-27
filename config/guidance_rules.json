@@ -1,0 +1,51 @@
+{
+  "pct_metrics": [
+    "arr_growth",
+    "bookings_growth",
+    "current_remaining_performance_obligations_growth",
+    "gross_margin",
+    "operating_income_growth",
+    "operating_margin",
+    "remaining_performance_obligations_growth",
+    "revenue_growth",
+    "segment_revenue_growth",
+    "subscription_revenue_growth",
+    "tax_rate"
+  ],
+  "guidance_to_model_metric": {
+    "revenue_growth": "revenue_growth",
+    "operating_income_growth": "operating_income_growth",
+    "operating_margin": "ebit_margin",
+    "gross_margin": "gross_margin",
+    "tax_rate": "tax_rate",
+    "tax_rate_growth": "tax_rate_growth",
+    "capex": "capex",
+    "revenue": "revenue_level",
+    "fcf": "fcf",
+    "eps": "eps",
+    "operating_income": "operating_income",
+    "operating_cash_flow": "operating_cash_flow",
+    "arr": "arr",
+    "arr_growth": "arr_growth",
+    "subscription_revenue": "subscription_revenue",
+    "subscription_revenue_growth": "subscription_revenue_growth",
+    "remaining_performance_obligations": "remaining_performance_obligations",
+    "remaining_performance_obligations_growth": "remaining_performance_obligations_growth",
+    "current_remaining_performance_obligations": "current_remaining_performance_obligations",
+    "current_remaining_performance_obligations_growth": "current_remaining_performance_obligations_growth",
+    "bookings": "bookings",
+    "bookings_growth": "bookings_growth",
+    "segment_revenue": "segment_revenue",
+    "segment_revenue_growth": "segment_revenue_growth",
+    "share_count": "share_count",
+    "share_count_growth": "share_count_growth",
+    "diluted_share_count": "diluted_share_count",
+    "diluted_share_count_growth": "diluted_share_count_growth"
+  },
+  "direct_anchor_metrics": [
+    "gross_margin",
+    "operating_margin",
+    "revenue_growth",
+    "tax_rate"
+  ]
+}

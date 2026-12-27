@@ -962,6 +962,15 @@ _SEMI_EXPOSURE_TAIL_RE = re.compile(
 )
 
 
+def _iter_source_sentences(revenue: str, business: str, description: str):
+    """Yield stripped sentences from the three business-description fields with their source index."""
+    for source_index, text in enumerate((revenue, business, description)):
+        for sentence in re.split(r"(?<=[.!?])\s+", str(text or "")):
+            stripped = sentence.strip()
+            if stripped:
+                yield source_index, stripped
+
+
 def _semiconductor_own_activity_evidence(revenue: str, business: str, description: str) -> tuple[str, int, bool]:
     """Return (excerpt, affirmative sentence count, has_revenue_or_business_sentence).
 
@@ -970,37 +979,35 @@ def _semiconductor_own_activity_evidence(revenue: str, business: str, descriptio
     """
     found: list[str] = []
     in_filing_text = False
-    for source_index, text in enumerate((revenue, business, description)):
-        for sentence in re.split(r"(?<=[.!?])\s+", str(text or "")):
-            stripped = sentence.strip()
-            if not stripped or stripped in found:
+    for source_index, stripped in _iter_source_sentences(revenue, business, description):
+        if stripped in found:
+            continue
+        if _SEMI_NON_AFFIRMATIVE_RE.search(stripped):
+            continue
+        matches = list(_SEMI_PRODUCT_RE.finditer(stripped))
+        for bare in _SEMI_BARE_NOUN_RE.finditer(stripped):
+            word = bare.group(0).lower()
+            if word.startswith("accelerator") and not re.search(r"\b(?:gpu|compute|graphics|data ?center)\b", stripped, re.IGNORECASE):
                 continue
-            if _SEMI_NON_AFFIRMATIVE_RE.search(stripped):
+            if word.startswith("chip") and not _SEMI_BARE_CONTEXT_RE.search(stripped):
                 continue
-            matches = list(_SEMI_PRODUCT_RE.finditer(stripped))
-            for bare in _SEMI_BARE_NOUN_RE.finditer(stripped):
-                word = bare.group(0).lower()
-                if word.startswith("accelerator") and not re.search(r"\b(?:gpu|compute|graphics|data ?center)\b", stripped, re.IGNORECASE):
-                    continue
-                if word.startswith("chip") and not _SEMI_BARE_CONTEXT_RE.search(stripped):
-                    continue
-                if word.startswith("wafer") and not re.search(r"\b(?:fabricat\w*|semiconductor|foundry|fab)\b", stripped, re.IGNORECASE):
-                    continue
-                matches.append(bare)
-            affirmative = False
-            for match in matches:
-                if _SEMI_EXPOSURE_TAIL_RE.match(stripped[match.end() :]):
-                    continue
-                prefix = stripped[max(0, match.start() - 40) : match.start()]
-                if re.search(r"\b(?:to|for|from|among)\s+(?:the\s+)?$", prefix, re.IGNORECASE):
-                    continue
-                if _SEMI_OWN_ACTIVITY_RE.search(stripped) or re.search(r"\b(?:our|its|their)\s*$", prefix, re.IGNORECASE):
-                    affirmative = True
-                    break
-            if affirmative:
-                found.append(stripped)
-                if source_index < 2:
-                    in_filing_text = True
+            if word.startswith("wafer") and not re.search(r"\b(?:fabricat\w*|semiconductor|foundry|fab)\b", stripped, re.IGNORECASE):
+                continue
+            matches.append(bare)
+        affirmative = False
+        for match in matches:
+            if _SEMI_EXPOSURE_TAIL_RE.match(stripped[match.end() :]):
+                continue
+            prefix = stripped[max(0, match.start() - 40) : match.start()]
+            if re.search(r"\b(?:to|for|from|among)\s+(?:the\s+)?$", prefix, re.IGNORECASE):
+                continue
+            if _SEMI_OWN_ACTIVITY_RE.search(stripped) or re.search(r"\b(?:our|its|their)\s*$", prefix, re.IGNORECASE):
+                affirmative = True
+                break
+        if affirmative:
+            found.append(stripped)
+            if source_index < 2:
+                in_filing_text = True
     excerpt = found[0][:240] if found else ""
     return excerpt, len(found), in_filing_text
 
@@ -1030,16 +1037,14 @@ def _restaurant_own_activity_evidence(revenue: str, business: str, description: 
     """
     found: list[str] = []
     in_filing_text = False
-    for source_index, text in enumerate((revenue, business, description)):
-        for sentence in re.split(r"(?<=[.!?])\s+", str(text or "")):
-            stripped = sentence.strip()
-            if not stripped or stripped in found or not _RESTAURANT_RE.search(stripped):
-                continue
-            affirmative = bool(_RESTAURANT_OWN_OPERATE_RE.search(stripped) or (_RESTAURANT_OWN_SALES_RE.search(stripped) and not _RESTAURANT_CUSTOMER_CHANNEL_RE.search(stripped)))
-            if affirmative:
-                found.append(stripped)
-                if source_index < 2:
-                    in_filing_text = True
+    for source_index, stripped in _iter_source_sentences(revenue, business, description):
+        if stripped in found or not _RESTAURANT_RE.search(stripped):
+            continue
+        affirmative = bool(_RESTAURANT_OWN_OPERATE_RE.search(stripped) or (_RESTAURANT_OWN_SALES_RE.search(stripped) and not _RESTAURANT_CUSTOMER_CHANNEL_RE.search(stripped)))
+        if affirmative:
+            found.append(stripped)
+            if source_index < 2:
+                in_filing_text = True
     return (found[0][:240] if found else ""), len(found), in_filing_text
 
 
@@ -1081,27 +1086,25 @@ def _software_provider_evidence(revenue: str, business: str, description: str) -
     """
     found: list[str] = []
     in_filing_text = False
-    for source_index, text in enumerate((revenue, business, description)):
-        for sentence in re.split(r"(?<=[.!?])\s+", str(text or "")):
-            stripped = sentence.strip()
-            if not stripped or stripped in found:
-                continue
-            if _SOFTWARE_OPERATIONAL_RE.search(stripped) or _NON_BUSINESS_SENTENCE.search(stripped):
-                continue
-            if re.fullmatch(r"(?:software|saas|cloud software|enterprise software|software products?|software services?)", stripped, re.IGNORECASE):
-                # A bare segment/activity name ("Software") is name-label evidence, like the
-                # streaming fullmatch branch below; it carries no operational context.
+    for source_index, stripped in _iter_source_sentences(revenue, business, description):
+        if stripped in found:
+            continue
+        if _SOFTWARE_OPERATIONAL_RE.search(stripped) or _NON_BUSINESS_SENTENCE.search(stripped):
+            continue
+        if re.fullmatch(r"(?:software|saas|cloud software|enterprise software|software products?|software services?)", stripped, re.IGNORECASE):
+            # A bare segment/activity name ("Software") is name-label evidence, like the
+            # streaming fullmatch branch below; it carries no operational context.
+            found.append(stripped)
+            if source_index < 2:
+                in_filing_text = True
+            continue
+        for match in _SOFTWARE_RE.finditer(stripped):
+            window = stripped[max(0, match.start() - 100) : match.end() + 100]
+            if _SOFTWARE_PROVIDER_CONTEXT_RE.search(window):
                 found.append(stripped)
                 if source_index < 2:
                     in_filing_text = True
-                continue
-            for match in _SOFTWARE_RE.finditer(stripped):
-                window = stripped[max(0, match.start() - 100) : match.end() + 100]
-                if _SOFTWARE_PROVIDER_CONTEXT_RE.search(window):
-                    found.append(stripped)
-                    if source_index < 2:
-                        in_filing_text = True
-                    break
+                break
     return len(found), (found[0][:240] if found else ""), in_filing_text
 
 
