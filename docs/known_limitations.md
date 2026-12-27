@@ -97,8 +97,11 @@ regressions and acceptance evidence are preserved in Git history.
   not silently overwritten or averaged). Equibles does not supply preferred stock, minority
   interest or non-operating-investment facts in its financial-facts payload, so those claims can
   remain unresolved.
-- Equibles dividends do not label special dividends; observed history is never extrapolated as a
-  future commitment. Analyst-estimate pages are fetched only post-freeze; full forward consensus
+- Equibles dividends do not label special dividends; only regular monthly/quarterly/semiannual
+  cadences feed the existing distribution DPS/yield path (annual cadence only as a fallback when no
+  annual DPS basis exists), filing-derived interim/anchor values win on overlap, and observed history
+  is never extrapolated as a future commitment. Provider absence in the requested window is not
+  verified non-payer evidence. Analyst-estimate pages are fetched only post-freeze; full forward consensus
   comparison was validated with synthetic/unit fixtures and a limited live sample because the
   shared allowance was exhausted before a full annual-page fetch. Transcript excerpts are management
   testimony and are bounded to targeted excerpts, not full-call analysis or sentiment scoring.

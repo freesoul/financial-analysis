@@ -9,6 +9,7 @@ from pathlib import Path
 from ..artifacts import iso_utc
 from ..config import fixtures_dir
 from .policies import DEFAULT_PROVIDER_POLICIES
+from .resilience import shared_quota_path
 
 
 @dataclass(frozen=True)
@@ -293,6 +294,11 @@ def build_provider_status_report(
     today = now.astimezone(UTC).date().isoformat()
     metrics_by_provider = metrics_payload.get("providers", {}) if metrics_payload.get("date") == today else {}
     quota_payload = _load_json(http_dir / "quotas.json")
+    shared_equibles_path = shared_quota_path("equibles", cache_base=cache)
+    if shared_equibles_path is not None and shared_equibles_path != http_dir / "quotas.json":
+        shared_payload = _load_json(shared_equibles_path)
+        if isinstance(shared_payload.get("equibles"), dict):
+            quota_payload = {**quota_payload, "equibles": shared_payload["equibles"]}
     esef_issue = _recorded_esef_issue(fixtures_dir())
     rows = [
         _build_provider_row(

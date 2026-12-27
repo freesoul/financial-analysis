@@ -1866,6 +1866,118 @@ def _kpi_evidence_records(
     return records, limitations
 
 
+def _dividend_distribution_events(dividends: dict) -> dict:
+    """Normalise regular-cadence provider dividend rows into canonical DPS event records.
+
+    The endpoint does not label special dividends, so only regular monthly/quarterly/semiannual
+    cadences are converted to annualisable interim DPS records. Annual-cadence rows are converted
+    only as a fallback annual DPS basis. Downstream distribution logic applies split adjustments,
+    cutoffs and filing-derived deduplication.
+    """
+    rows = dividends.get("rows") or []
+    frequency = str(dividends.get("observed_frequency") or "")
+    cadence_days = {"monthly": 30, "quarterly": 91, "semiannual": 182}
+    valid = []
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            continue
+        ex_date = _clean_date(row.get("ex_date"))
+        raw_amount = row.get("amount_per_share")
+        amount = float(raw_amount) if isinstance(raw_amount, (int, float)) and not isinstance(raw_amount, bool) else None
+        currency = str(row.get("currency") or "").strip().upper() or None
+        if ex_date is None or amount is None or amount <= 0 or currency is None:
+            continue
+        valid.append({"index": index, "ex_date": ex_date, "amount": amount, "currency": currency})
+    valid.sort(key=lambda item: item["ex_date"])
+    limitations = []
+    events = []
+    annual_events = []
+    if not valid:
+        return {
+            "distribution_events": events,
+            "distribution_annual_events": annual_events,
+            "event_rows_observed": 0,
+            "event_rows_excluded": len(rows),
+            "event_conversion_limitations": limitations,
+        }
+    latest_currency = valid[-1]["currency"]
+    filtered = []
+    for row in valid:
+        if row["currency"] != latest_currency:
+            continue
+        filtered.append(row)
+    excluded = len(rows) - len(filtered)
+    if frequency in cadence_days:
+        nominal = cadence_days[frequency]
+        for idx, row in enumerate(filtered):
+            previous = filtered[idx - 1]["ex_date"] if idx > 0 else None
+            gap = (row["ex_date"] - previous).days if previous is not None else None
+            regular_gap = gap is not None and int(nominal * 0.5) <= gap <= int(nominal * 1.75)
+            period_start = previous if regular_gap else row["ex_date"] - timedelta(days=nominal)
+            events.append(
+                {
+                    "concept": "ordinary_dps_provider_reported_interim",
+                    "value_kind": "provider_reported_per_share_event_unlabelled_special",
+                    "value": row["amount"],
+                    "raw_value": row["amount"],
+                    "unit": f"{row['currency']}/shares",
+                    "currency": row["currency"],
+                    "period_end": row["ex_date"].isoformat(),
+                    "period_start": period_start.isoformat(),
+                    "form": "provider dividend history",
+                    "filed": row["ex_date"].isoformat(),
+                    "accession": None,
+                    "fp": None,
+                    "tag": "provider:dividends",
+                    "taxonomy": None,
+                    "source_type": "provider_dividend_event_history",
+                    "source_locator": f"provider_dividend_events.rows[{row['index']}]",
+                    "annual_period": False,
+                    "provider_special_dividend_labeling": "not_provided",
+                    "provider_observed_frequency": frequency,
+                }
+            )
+    elif frequency == "annual":
+        for idx, row in enumerate(filtered):
+            previous = filtered[idx - 1]["ex_date"] if idx > 0 else None
+            gap = (row["ex_date"] - previous).days if previous is not None else None
+            period_start = previous if gap is not None and 300 <= gap <= 430 else row["ex_date"] - timedelta(days=365)
+            annual_events.append(
+                {
+                    "concept": "ordinary_dps_provider_reported_annual_event",
+                    "value_kind": "provider_reported_per_share_event_unlabelled_special",
+                    "value": row["amount"],
+                    "raw_value": row["amount"],
+                    "unit": f"{row['currency']}/shares",
+                    "currency": row["currency"],
+                    "period_end": row["ex_date"].isoformat(),
+                    "period_start": period_start.isoformat(),
+                    "form": "provider dividend history",
+                    "filed": row["ex_date"].isoformat(),
+                    "accession": None,
+                    "fp": "FY",
+                    "tag": "provider:dividends",
+                    "taxonomy": None,
+                    "source_type": "provider_dividend_event_history",
+                    "source_locator": f"provider_dividend_events.rows[{row['index']}]",
+                    "annual_period": True,
+                    "provider_special_dividend_labeling": "not_provided",
+                    "provider_observed_frequency": frequency,
+                }
+            )
+    elif filtered:
+        limitations.append(f"observed cadence {frequency or 'unknown'} is irregular; provider dividend events are not converted to an annualisable DPS forecast")
+    if len(filtered) < len(valid):
+        limitations.append("provider dividend events in a different currency than the latest event were not converted")
+    return {
+        "distribution_events": events,
+        "distribution_annual_events": annual_events,
+        "event_rows_observed": len(valid),
+        "event_rows_excluded": excluded,
+        "event_conversion_limitations": limitations,
+    }
+
+
 def normalise_dividend_history(payload: dict, *, as_of: datetime | date | str | None) -> dict:
     """Normalize dividend observations without inferring future recurrence."""
     cutoff = _as_of_date(as_of)
@@ -1902,7 +2014,7 @@ def normalise_dividend_history(payload: dict, *, as_of: datetime | date | str | 
         frequency = "annual"
     else:
         frequency = "irregular"
-    return {
+    result = {
         "provider": "Equibles",
         "as_of": cutoff.isoformat(),
         "rows": rows,
@@ -1916,6 +2028,10 @@ def normalise_dividend_history(payload: dict, *, as_of: datetime | date | str | 
         "special_dividend_identification": "not_available_from_endpoint; historical totals may include specials and are never extrapolated",
         "limitations": (["no dividends recorded in the requested window"] if not rows else []) + ["endpoint does not label special dividends; special amounts are not assumed to recur"],
     }
+    result.update(_dividend_distribution_events(result))
+    if result["event_conversion_limitations"]:
+        result["limitations"].extend(result["event_conversion_limitations"])
+    return result
 
 
 def merge_equibles_buybacks_history(
@@ -1944,7 +2060,7 @@ def merge_equibles_buybacks_history(
         period_key = period_end.isoformat()
         history_row = next((item for item in history if isinstance(item, dict) and str(item.get("period_end")) == period_key), None)
         if history_row is None:
-            history_row = {"period_end": period_key, "metrics": {}, "sources": {}}
+            history_row = {"period_end": period_key, "metrics": {}, "sources": {}, "annual_period": True}
             history.append(history_row)
         metrics = history_row.setdefault("metrics", {})
         sources = history_row.setdefault("sources", {})
@@ -2126,6 +2242,13 @@ def _shareholder_evidence(
                 "provider_endpoint": "/stocks/{ticker}/dividends",
                 "provider_sha256": provenance_dividends.get("sha256"),
                 "verified_zero_distributions": dividends.get("verified_zero_distributions_in_window"),
+                "provider_observed_frequency": dividends.get("observed_frequency"),
+                "provider_event_rows_observed": dividends.get("event_rows_observed"),
+                "provider_event_rows_excluded": dividends.get("event_rows_excluded"),
+                "provider_event_conversion_limitations": dividends.get("event_conversion_limitations") or [],
+                "provider_special_dividend_labeling": "not_provided" if rows else None,
+                "distribution_events": dividends.get("distribution_events") or [],
+                "distribution_annual_events": dividends.get("distribution_annual_events") or [],
             }
         )
     if buybacks is not None:

@@ -62,9 +62,12 @@ per day shared with MCP usage, resetting at 00:00 UTC. Automated project activit
 local budget of **80 requests/day** (`INVEST_EQUIBLES_DAILY_BUDGET`, clamped to 0–100), preserving
 roughly 20 requests for interactive use. Provider `X-RateLimit-Remaining`/`X-RateLimit-Limit`/
 `X-RateLimit-Reset` headers are persisted with the cross-process quota ledger and enforced before
-the next request. A 429 daily exhaustion is distinguished from a parallel-request throttle; neither
-triggers automatic retry storms. Requests are served through the shared `CachedHttpClient` cache,
-circuit breaker, negative-cache and offline transport.
+the next request. The Equibles ledger defaults to `$INVEST_CACHE_DIR/http/quotas.json` (or
+`.cache/invest/http/quotas.json`) so per-ticker analyze cache directories, CLI commands and parallel
+workers share one account-wide counter; `INVEST_EQUIBLES_QUOTA_PATH` can override the path. A 429
+daily exhaustion is distinguished from a parallel-request throttle; neither triggers automatic retry
+storms. Requests are served through the shared `CachedHttpClient` cache, circuit breaker,
+negative-cache and offline transport.
 
 **Verified capability ledger (2026-12-27).** "Live verified" means a real Free-account HTTP 200 with
 useful payload was observed during this milestone; documented endpoints not probed live are marked
@@ -83,7 +86,7 @@ deferred due to the shared daily quota being exhausted by account activity.
 | Non-GAAP reconciliation | Yes | `GET /stocks/{ticker}/non-gaap-bridge` | Yes | Yes | Deferred (evidence available on demand) | Probe payload present |
 | Earnings-call transcripts | Yes | `GET /stocks/{ticker}/investor-events` + `/earnings-calls/{fy}/{fq}/speakers` | Yes (ADBE) | Yes | Targeted `earnings_call_transcript_excerpt` evidence | Management testimony, not independently verified fact; compact excerpts only |
 | Earnings briefs | Yes | `GET /stocks/{ticker}/earnings-briefs` | Yes | Yes | Deep-depth evidence summary | Uses provider summary text only |
-| Dividends | Yes | `GET /stocks/{ticker}/dividends` | Yes (KO, ADBE) | Yes | Dividend history/evidence and frequency observations | Special dividends not separately labelled; no recurrence inference |
+| Dividends | Yes | `GET /stocks/{ticker}/dividends` | Yes (KO, ADBE) | Yes | Dividend evidence plus existing distribution/expected-return inputs | Regular-cadence events feed DPS/yield classification when filing-derived DPS is absent; filing-derived interim/anchor values take precedence; specials unlabelled and never assumed recurrent |
 | Stock splits | Yes | `GET /stocks/{ticker}/splits` | Yes (KO) | Yes | Existing `corporate_actions` input for distribution share adjustment | Respects `priceHistoryAdjusted` limitation |
 | Buyback programs / ATM | Yes | `GET /stocks/{ticker}/buyback-programs`, `/atm-programs` | Buybacks yes; ATM documented only | Yes | Program authorization evidence + executed history merge | Authorizations distinguished from executed repurchases |
 | Insider transactions | Yes | `GET /stocks/{ticker}/insider-transactions` | Yes | Yes | Existing governance scope / insider red-flag inputs | Rule 10b5-1 and non-open-market flags preserved; no misconduct inference |

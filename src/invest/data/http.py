@@ -27,7 +27,7 @@ from ..errors import (
     TransientProviderError,
 )
 from .policies import ProviderPolicy, get_policy, resolve_provider
-from .resilience import CircuitBreaker, HttpMetrics, QuotaStore, RateLimiter
+from .resilience import CircuitBreaker, HttpMetrics, QuotaStore, RateLimiter, shared_quota_path
 
 
 def _utc_now() -> datetime:
@@ -326,8 +326,15 @@ class CachedHttpClient:
         # Hermetic offline replay is read-only for cache metadata: metrics stay in-memory and quota counters
         # are not persisted/consumed (no external call is possible).
         offline_replay = isinstance(self.transport, OfflineTransport)
+        self._explicit_quota_path = quota_path is not None
         self.quota_path = None if offline_replay else (quota_path or (cache_dir / "quotas.json" if cache_dir is not None else None))
         self.quotas = QuotaStore(self.quota_path)
+        self._provider_quotas: dict[str, QuotaStore] = {}
+        if not offline_replay and not self._explicit_quota_path:
+            for provider in ("equibles",):
+                shared_path = shared_quota_path(provider)
+                if shared_path is not None:
+                    self._provider_quotas[provider] = QuotaStore(shared_path)
         if metrics_path is None and cache_dir is not None and not offline_replay:
             metrics_path = cache_dir / "metrics.json"
         self.metrics_path = None if offline_replay else metrics_path
@@ -340,6 +347,10 @@ class CachedHttpClient:
         self._semaphores_lock = threading.Lock()
         self._inflight: dict[str, Future] = {}
         self._inflight_lock = threading.Lock()
+
+    def quota_store(self, provider: str) -> QuotaStore:
+        """Return the quota store for a provider (account-wide for shared providers)."""
+        return self._provider_quotas.get(provider, self.quotas)
 
     @property
     def external_calls(self) -> int:
@@ -599,7 +610,7 @@ class CachedHttpClient:
                 return fallback
             raise exc from None
         try:
-            self.quotas.consume(provider, policy, self.clock())
+            self.quota_store(provider).consume(provider, policy, self.clock())
         except QuotaExhaustedError as exc:
             self.metrics_collector.increment(provider, "quota_rejections")
             self.metrics_collector.record_error(provider, "QuotaExhaustedError")
@@ -729,7 +740,7 @@ class CachedHttpClient:
         if remaining is None and limit is None and reset is None:
             return
         with contextlib.suppress(OSError):
-            self.quotas.observe_provider_remaining(
+            self.quota_store(provider).observe_provider_remaining(
                 provider,
                 remaining=remaining,
                 limit=limit,

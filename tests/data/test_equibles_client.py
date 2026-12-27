@@ -11,9 +11,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 from invest.data.equibles import EquiblesClient
-from invest.data.http import CachedHttpClient
+from invest.data.http import CachedHttpClient, OfflineTransport
 from invest.data.policies import get_policy
-from invest.data.resilience import QuotaStore
+from invest.data.resilience import QuotaStore, shared_quota_path
 from invest.errors import (
     AuthenticationError,
     EntitlementError,
@@ -247,6 +247,69 @@ class CacheAndQuotaTests(unittest.TestCase):
             self.assertTrue(replayed.from_cache)
             self.assertEqual(replayed.json(), _CANNED_FACTS)
             self.assertEqual(replay_http.external_calls - before, 0)
+
+    def test_offline_replay_serves_stale_recorded_response_without_external_request(self):
+        with tempfile.TemporaryDirectory() as raw:
+            tmp = Path(raw)
+            transport = _Transport(lambda *_a: (200, "application/json", _CANNED_FACTS))
+            live_http = CachedHttpClient(
+                transport=transport,
+                cache_dir=tmp / "http",
+                quota_path=tmp / "quotas.json",
+                metrics_path=tmp / "metrics.json",
+                min_interval_seconds=0,
+                clock=lambda: FIXED_NOW,
+            )
+            EquiblesClient(live_http, api_key=SECRET).financial_facts("ADBE")
+            offline_http = CachedHttpClient(
+                transport=OfflineTransport(),
+                cache_dir=tmp / "http",
+                quota_path=tmp / "quotas.json",
+                metrics_path=tmp / "metrics.json",
+                min_interval_seconds=0,
+                clock=lambda: FIXED_NOW + timedelta(days=30),
+            )
+            response = EquiblesClient(offline_http, api_key=SECRET).financial_facts("ADBE")
+            self.assertTrue(response.from_cache)
+            self.assertTrue(response.stale)
+            self.assertEqual(response.json(), _CANNED_FACTS)
+            self.assertEqual(offline_http.external_calls, 0)
+
+    def test_shared_quota_ledger_spans_distinct_cache_directories(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            shared_path = root / "account_quotas.json"
+            env = {
+                "INVEST_EQUIBLES_DAILY_BUDGET": "2",
+                "INVEST_EQUIBLES_QUOTA_PATH": str(shared_path),
+            }
+            with patch.dict(os.environ, env, clear=False):
+                self.assertEqual(shared_quota_path("equibles"), shared_path)
+                first_transport = _Transport(lambda *_a: (200, "application/json", {"data": []}))
+                second_transport = _Transport(lambda *_a: (200, "application/json", {"data": []}))
+                first_http = CachedHttpClient(
+                    transport=first_transport,
+                    cache_dir=root / "analyze" / "adbe",
+                    min_interval_seconds=0,
+                    clock=lambda: FIXED_NOW,
+                )
+                second_http = CachedHttpClient(
+                    transport=second_transport,
+                    cache_dir=root / "analyze" / "ko",
+                    min_interval_seconds=0,
+                    clock=lambda: FIXED_NOW,
+                )
+                first_client = EquiblesClient(first_http, api_key=SECRET)
+                second_client = EquiblesClient(second_http, api_key=SECRET)
+                first_client.stock("ADBE")
+                first_client.kpis("ADBE")
+                self.assertEqual(first_client.remaining_budget(), 0)
+                self.assertEqual(second_client.remaining_budget(), 0)
+                with self.assertRaises(QuotaExhaustedError):
+                    second_client.stock("KO")
+                self.assertEqual(second_transport.calls, [])
+                self.assertEqual(QuotaStore(shared_path).snapshot()["equibles"]["day_count"], 2)
+                self.assertFalse((root / "analyze" / "ko" / "quotas.json").exists())
 
     def test_endpoint_specific_freshness_and_stale_revalidation(self):
         with tempfile.TemporaryDirectory() as raw:

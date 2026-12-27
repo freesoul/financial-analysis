@@ -10,12 +10,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
 
+from invest.analysis.distributions import extract_distribution_evidence
 from invest.analysis.equibles import (
     attach_equibles_revenue_breakdown,
     build_equibles_guidance_evidence,
     build_risk_evidence,
     build_transcript_evidence,
     compare_forward_consensus,
+    merge_equibles_buybacks_history,
     merge_equibles_facts,
     normalise_analyst_estimates,
     normalise_dividend_history,
@@ -495,6 +497,106 @@ class GuidanceTranscriptGovernanceTests(unittest.TestCase):
 
 
 class EstimatesAndDividendTests(unittest.TestCase):
+    def _dividend_evidence_record(self, dividends):
+        rows = dividends.get("rows") or []
+        return {
+            "evidence_id": "equ-dividends-test",
+            "kind": "shareholder_distribution_observation",
+            "provider": "Equibles",
+            "published_at": f"{dividends.get('as_of')}T00:00:00+00:00",
+            "available_at": f"{dividends.get('as_of')}T00:00:00+00:00",
+            "source_locator": "Equibles dividends",
+            "verified_zero_distributions": dividends.get("verified_zero_distributions_in_window"),
+            "provider_observed_frequency": dividends.get("observed_frequency"),
+            "provider_event_rows_observed": dividends.get("event_rows_observed"),
+            "provider_event_rows_excluded": dividends.get("event_rows_excluded"),
+            "provider_event_conversion_limitations": dividends.get("event_conversion_limitations") or [],
+            "provider_special_dividend_labeling": "not_provided" if rows else None,
+            "distribution_events": dividends.get("distribution_events") or [],
+            "distribution_annual_events": dividends.get("distribution_annual_events") or [],
+        }
+
+    def _quarterly_dividend_document(self):
+        payload = {
+            "data": [
+                {"exDate": "2026-12-01", "amountPerShare": 0.50, "currency": "USD"},
+                {"exDate": "2026-09-01", "amountPerShare": 0.50, "currency": "USD"},
+                {"exDate": "2026-06-01", "amountPerShare": 0.50, "currency": "USD"},
+                {"exDate": "2026-03-01", "amountPerShare": 0.50, "currency": "USD"},
+                {"exDate": "2025-12-01", "amountPerShare": 0.50, "currency": "USD"},
+            ]
+        }
+        dividends = normalise_dividend_history(payload, as_of=AS_OF)
+        self.assertEqual(len(dividends["distribution_events"]), 5)
+        self.assertEqual(dividends["distribution_annual_events"], [])
+        return {
+            "as_of": AS_OF.isoformat(),
+            "market": {"price": 100.0, "price_currency": "USD"},
+            "valuation": {"price": 100.0, "valuation_currency": "USD"},
+            "financial_package": {
+                "company_inputs": {
+                    "company_id": "test",
+                    "ticker": "TEST",
+                    "reporting_currency": "USD",
+                    "unit": "millions",
+                    "actuals": {},
+                    "facts": {},
+                    "history": [],
+                }
+            },
+            "evidence": [self._dividend_evidence_record(dividends)],
+        }
+
+    def test_equibles_dividends_transmit_to_distribution_classification_and_yield(self):
+        document = self._quarterly_dividend_document()
+        evidence = extract_distribution_evidence(document, cache_root="/nonexistent")
+        self.assertEqual(evidence["state"], "payer_with_forecast_evidence")
+        self.assertEqual(evidence["classification_basis"], "interim_dividend_continuity_conditional_hold_current_dps")
+        self.assertAlmostEqual(evidence["forecast"]["annual_ordinary_dps"], 2.0, places=6)
+        self.assertAlmostEqual(evidence["forecast"]["annual_yield_on_initial_price"], 0.02, places=6)
+        self.assertFalse(evidence["forecast"]["special_dividends_excluded"])
+        source = evidence["sources"]["dividend_event_evidence"]
+        self.assertEqual(source["providers"], ["Equibles"])
+        self.assertEqual(source["interim_records_used"], 5)
+        self.assertTrue(any("not label special dividends" in str(item) for item in source["limitations"]))
+        # Counterfactual: removing provider dividend evidence restores the prior missing-evidence state.
+        document["evidence"] = []
+        without = extract_distribution_evidence(document, cache_root="/nonexistent")
+        self.assertEqual(without["state"], "missing_evidence")
+        self.assertIsNone(without["forecast"])
+
+    def test_equibles_dividends_do_not_override_filing_derived_interim_and_verified_zero_absence(self):
+        document = self._quarterly_dividend_document()
+        inputs = document["financial_package"]["company_inputs"]
+        inputs["history"] = [
+            {
+                "period_end": "2026-12-31",
+                "metrics": {"dividends_paid": 0.0, "revenue": 100.0, "net_income": 10.0, "operating_cash_flow": 20.0},
+                "sources": {"dividends_paid": {"tag": "us-gaap:PaymentsOfDividends"}},
+            }
+        ]
+        empty = normalise_dividend_history({"data": []}, as_of=AS_OF)
+        document["evidence"] = [self._dividend_evidence_record(empty)]
+        evidence = extract_distribution_evidence(document, cache_root="/nonexistent")
+        self.assertNotEqual(evidence["state"], "verified_non_payer")
+        source = evidence["sources"]["dividend_event_evidence"]
+        self.assertTrue(source["present"])
+        self.assertEqual(source["interim_records_used"], 0)
+        self.assertTrue(any("not treated as verified non-payer" in str(item) for item in source["limitations"]))
+
+    def test_equibles_solo_buyback_history_row_is_consumed(self):
+        package = _package()
+        payload = {
+            "annualHistory": [{"periodEnd": "2025-12-31", "filedDate": "2026-01-15", "dollarsRepurchased": 100_000_000, "form": "10-K"}],
+            "programs": [],
+        }
+        merged = merge_equibles_buybacks_history(package, payload, PROV, as_of=AS_OF)
+        self.assertEqual(merged["executed_history_added"], 1)
+        document = {"as_of": AS_OF.isoformat(), "financial_package": package}
+        evidence = extract_distribution_evidence(document, cache_root="/nonexistent")
+        periods = [row.get("period_end") for row in evidence["buybacks_and_shares"]["buyback_records"]]
+        self.assertIn("2025-12-31", periods)
+
     def test_estimates_consensus_grouping_basis_cutoff_and_forward_comparison(self):
         payload = {
             "data": [
@@ -722,6 +824,7 @@ class AcquisitionOrchestrationTests(unittest.TestCase):
             self.assertIn("equibles_operating_kpi", kinds)
             self.assertIn("earnings_release_excerpt", kinds)
             self.assertIn("segment_revenue_observation", kinds)
+            self.assertIn("shareholder_distribution_observation", kinds)
 
             # Warm replay with a transport that would fail proves zero additional provider requests.
             class _Boom:
@@ -748,8 +851,11 @@ class AcquisitionOrchestrationTests(unittest.TestCase):
 
             # Component stage parity: offline stage recomputes production consumption from frozen evidence.
             document["governance"] = {"insider_covered": True}
+            document["evidence"] = result["evidence"]
             stage = stage_equibles_evidence(document)
             self.assertNotEqual(stage["validation"]["status"], "fail")
+            self.assertTrue(stage["outputs"]["downstream_changes"]["dividend_event_evidence_present"])
+            self.assertGreaterEqual(stage["outputs"]["downstream_changes"]["dividend_event_rows_observed"], 1)
             direct_counts = {
                 "segments": sum(1 for g in package["segment_financials"] if g.get("source") == "equibles_revenue_breakdown"),
                 "kpi_points": len(document["equibles"]["kpis"]["points"]),

@@ -2,6 +2,7 @@
 
 import contextlib
 import json
+import os
 import threading
 from collections import deque
 from datetime import UTC, datetime
@@ -20,6 +21,25 @@ from .policies import ProviderPolicy
 def _utc_now() -> datetime:
     """Return the current UTC time."""
     return datetime.now(UTC)
+
+
+_SHARED_PROVIDER_QUOTA_PATHS = {
+    # Equibles Free is a single account-wide daily allowance shared by CLI commands,
+    # parallel workers and per-ticker analyze cache directories.
+    "equibles": "INVEST_EQUIBLES_QUOTA_PATH",
+}
+
+
+def shared_quota_path(provider: str, *, cache_base: Path | None = None) -> Path | None:
+    """Return the account-wide quota ledger path for providers whose allowance is shared globally."""
+    env_name = _SHARED_PROVIDER_QUOTA_PATHS.get(provider)
+    if env_name is None:
+        return None
+    override = os.environ.get(env_name)
+    if override:
+        return Path(override)
+    base = cache_base or Path(os.environ.get("INVEST_CACHE_DIR") or ".cache/invest")
+    return base / "http" / "quotas.json"
 
 
 class QuotaStore:

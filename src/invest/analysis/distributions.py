@@ -85,14 +85,8 @@ _COMPLETENESS_TAGS = tuple(_DISTRIBUTION_RULES["completeness_tags"])
 # ~273 days and must NOT be treated as annual periods.  340 separates the two.
 _ANNUAL_MIN_DAYS = 340
 
-_NO_DIVIDEND_PATTERNS = tuple(
-    re.compile(row["pattern"], re.IGNORECASE) if row.get("ignore_case") else re.compile(row["pattern"])
-    for row in _DISTRIBUTION_RULES["no_dividend_patterns"]
-)
-_CONTINUE_PATTERNS = tuple(
-    re.compile(row["pattern"], re.IGNORECASE) if row.get("ignore_case") else re.compile(row["pattern"])
-    for row in _DISTRIBUTION_RULES["continue_patterns"]
-)
+_NO_DIVIDEND_PATTERNS = tuple(re.compile(row["pattern"], re.IGNORECASE) if row.get("ignore_case") else re.compile(row["pattern"]) for row in _DISTRIBUTION_RULES["no_dividend_patterns"])
+_CONTINUE_PATTERNS = tuple(re.compile(row["pattern"], re.IGNORECASE) if row.get("ignore_case") else re.compile(row["pattern"]) for row in _DISTRIBUTION_RULES["continue_patterns"])
 _DIVIDEND_REFERENCE_PATTERN = re.compile(
     r"(dividends?\b[^.]{0,70}\b(pay|paid|payable|declared|per share|policy|distribution))|"
     r"(\b(pay|paid|paying|declare|declared|quarterly|annual|regular)\b[^.]{0,70}\bdividends?\b)",
@@ -503,7 +497,7 @@ def _history_records(inputs):
         metrics = entry.get("metrics") if isinstance(entry.get("metrics"), dict) else {}
         sources = entry.get("sources") if isinstance(entry.get("sources"), dict) else {}
         period_end = entry.get("period_end")
-        is_annual = bool(annual_metric_keys.intersection(metrics.keys())) and len(metrics) > 1
+        is_annual = (bool(annual_metric_keys.intersection(metrics.keys())) and len(metrics) > 1) or entry.get("annual_period") is True
         if is_annual and period_end:
             out["annual_periods"].append(period_end)
         for metric, (bucket, concept) in metric_map.items():
@@ -571,6 +565,105 @@ def _history_records(inputs):
         )
     out["fact_records"] = fact_records
     return out
+
+
+def _dividend_event_records(document, cutoff, splits):
+    """Collect canonical provider dividend-event evidence for distribution logic.
+
+    Provider adapters (for example Equibles) normalise their payload into
+    ``shareholder_distribution_observation`` evidence records carrying
+    ``distribution_events`` / ``distribution_annual_events`` in the existing
+    DPS record shape.  This module remains provider-agnostic: it applies the
+    analytical cutoff, evidence provenance and split adjustment, then lets the
+    existing distribution classifier decide whether the events are usable.
+    """
+    meta = {
+        "present": False,
+        "providers": [],
+        "rows_observed": 0,
+        "rows_excluded": 0,
+        "interim_records": [],
+        "annual_records": [],
+        "frequency": None,
+        "as_of": None,
+        "verified_zero_in_window": False,
+        "limitations": [],
+    }
+    if not isinstance(document, dict):
+        return meta
+    evidence = document.get("evidence") if isinstance(document.get("evidence"), list) else []
+    for record in evidence:
+        if not isinstance(record, dict) or record.get("kind") != "shareholder_distribution_observation":
+            continue
+        if "distribution_events" not in record and "distribution_annual_events" not in record:
+            continue
+        meta["present"] = True
+        provider = str(record.get("provider") or "").strip()
+        if provider and provider not in meta["providers"]:
+            meta["providers"].append(provider)
+        if record.get("provider_observed_frequency"):
+            meta["frequency"] = record.get("provider_observed_frequency")
+        if record.get("published_at"):
+            meta["as_of"] = str(record.get("published_at"))[:10]
+        if record.get("verified_zero_distributions"):
+            meta["verified_zero_in_window"] = True
+        observed = record.get("provider_event_rows_observed")
+        if observed is None:
+            observed = len(record.get("distribution_events") or []) + len(record.get("distribution_annual_events") or [])
+        meta["rows_observed"] += int(_num(observed) or 0)
+        meta["rows_excluded"] += int(_num(record.get("provider_event_rows_excluded")) or 0)
+        for limitation in record.get("provider_event_conversion_limitations") or []:
+            if limitation not in meta["limitations"]:
+                meta["limitations"].append(limitation)
+        for source_key, target_key in (("distribution_events", "interim_records"), ("distribution_annual_events", "annual_records")):
+            for raw in record.get(source_key) or []:
+                if not isinstance(raw, dict):
+                    continue
+                rec = dict(raw)
+                period_end = _parse_date(rec.get("period_end"))
+                if cutoff is not None and period_end is not None and period_end > cutoff:
+                    meta["rows_excluded"] += 1
+                    continue
+                if record.get("source_url") and not rec.get("source_url"):
+                    rec["source_url"] = record.get("source_url")
+                if provider and not rec.get("provider"):
+                    rec["provider"] = provider
+                if record.get("evidence_id"):
+                    rec["evidence_id"] = record.get("evidence_id")
+                if rec.get("provider_special_dividend_labeling") == "not_provided":
+                    limitation = "provider does not label special dividends; special distributions are not assumed to recur"
+                    if limitation not in meta["limitations"]:
+                        meta["limitations"].append(limitation)
+                _annotate_split_adjustment(rec, splits)
+                meta[target_key].append(rec)
+    return meta
+
+
+def _dividend_event_duplicate(record, existing_interim):
+    """Classify a provider interim event against filing-derived interim DPS records."""
+    rec_date = _parse_date(record.get("period_end"))
+    rec_value = _dps_effective_value(record)
+    rec_currency = str(record.get("currency") or "").upper()
+    if rec_date is None or rec_value is None:
+        return None
+    near_match = False
+    for existing in existing_interim:
+        if "interim" not in str(existing.get("concept") or ""):
+            continue
+        ex_date = _parse_date(existing.get("period_end"))
+        if ex_date is None or abs((rec_date - ex_date).days) > 45:
+            continue
+        ex_currency = str(existing.get("currency") or "").upper()
+        if rec_currency and ex_currency and rec_currency != ex_currency:
+            continue
+        near_match = True
+        ex_value = _dps_effective_value(existing)
+        if ex_value is None:
+            continue
+        tolerance = max(0.01, 0.02 * max(abs(rec_value), abs(ex_value)))
+        if abs(rec_value - ex_value) <= tolerance:
+            return "duplicate"
+    return "conflict" if near_match else None
 
 
 _ISSUER_SOURCE_TOKENS = ("filing", "issuer", "company_disclosure", "annual_report", "sec_edgar", "edgar", "board_statement")
@@ -792,6 +885,11 @@ def extract_distribution_evidence(document, *, cache_root=".cache/invest/analyze
         }
     )
     hist = _history_records(inputs)
+    dividend_events = _dividend_event_records(document, cutoff, splits)
+    dividend_event_summary = {key: value for key, value in dividend_events.items() if key not in {"interim_records", "annual_records"}}
+    dividend_event_summary.update({"interim_records_used": 0, "annual_records_used": 0, "duplicates_excluded": 0, "conflicts": []})
+    if dividend_events.get("present") and not dividend_events.get("rows_observed"):
+        dividend_event_summary["limitations"].append("provider absence in the requested dividend window is not treated as verified non-payer evidence")
     if cutoff is not None:
         # History/facts filed after the cutoff are likewise never used.
         for bucket in ("ordinary_totals", "buybacks", "sbc", "shares_basic", "shares_diluted", "shares_outstanding"):
@@ -947,6 +1045,17 @@ def extract_distribution_evidence(document, *, cache_root=".cache/invest/analyze
     for _rec in derived_dps:
         _annotate_split_adjustment(_rec, splits)
 
+    # Equibles annual dividend events are a fallback per-share basis only when no
+    # canonical reported or derived annual DPS exists; filing-derived values win.
+    dividend_annual_used = 0
+    if dividend_events.get("annual_records") and not annual_dps and not derived_dps and not cf["dps_declared"] and not cf["dps_cash_paid"]:
+        for rec in dividend_events["annual_records"]:
+            key = _period_key(rec)
+            if key and key not in dps_by_period:
+                dps_by_period[key] = rec
+                dividend_annual_used += 1
+        annual_dps = [dps_by_period[k] for k in sorted(dps_by_period)]
+
     # --- Buybacks / issuance / SBC / share counts (evidence only).
     buyback_records = list(cf["buybacks"])
     for rec in hist["buybacks"]:
@@ -988,8 +1097,29 @@ def extract_distribution_evidence(document, *, cache_root=".cache/invest/analyze
 
     # --- Interim DPS evidence (declared preferred; single-period rows preferred
     # over year-to-date cumulative rows for the same period end).
+    filing_interim = [r for r in cf["dps_declared"] if "interim" in r["concept"]] + [r for r in cf["dps_cash_paid"] if "interim" in r["concept"]]
+    accepted_provider_interim = []
+    for rec in dividend_events.get("interim_records") or []:
+        duplicate = _dividend_event_duplicate(rec, filing_interim)
+        if duplicate == "duplicate":
+            dividend_event_summary["duplicates_excluded"] += 1
+            continue
+        if duplicate == "conflict":
+            dividend_event_summary["conflicts"].append(
+                {
+                    "provider_period_end": rec.get("period_end"),
+                    "provider_value": rec.get("value"),
+                    "currency": rec.get("currency"),
+                    "provider": rec.get("provider") or "provider",
+                    "resolution": "filing_derived_interim_dps_retained; provider event excluded",
+                }
+            )
+            continue
+        accepted_provider_interim.append(rec)
+    dividend_event_summary["interim_records_used"] = len(accepted_provider_interim)
+    dividend_event_summary["annual_records_used"] = dividend_annual_used
     interim_by_period: dict[str, dict] = {}
-    _interim_candidates = [r for r in cf["dps_declared"] if "interim" in r["concept"]] + [r for r in cf["dps_cash_paid"] if "interim" in r["concept"]]
+    _interim_candidates = filing_interim + accepted_provider_interim
     for rec in _interim_candidates:
         key = _period_key(rec)
         if not key:
@@ -1179,6 +1309,7 @@ def extract_distribution_evidence(document, *, cache_root=".cache/invest/analyze
                 basis = "interim_dividend_continuity_conditional_hold_current_dps"
             else:
                 basis = "multi_year_ordinary_dividend_history_conditional_hold_current_dps"
+            special_labeling_uncertain = forecast_dps_record.get("provider_special_dividend_labeling") == "not_provided"
             forecast = {
                 "annual_ordinary_dps": dps_listing,
                 "annual_ordinary_dps_currency": dps_ccy,
@@ -1197,7 +1328,12 @@ def extract_distribution_evidence(document, *, cache_root=".cache/invest/analyze
                 "forecast_kind": "conditional_scenario_hold_current_dps_not_continuity_proof",
                 "growth_assumption": None,
                 "growth_note": "No dividend growth is extrapolated; the current annual ordinary DPS is held flat conditionally. Three positive years (or interim continuity) define an explicitly conditional scenario only — they do not prove dividend continuity.",  # noqa: E501
-                "special_dividends_excluded": True,
+                "special_dividends_excluded": not special_labeling_uncertain,
+                "special_dividend_labeling": (
+                    "provider does not label special dividends; the held-flat DPS may include a special distribution and is not assumed to recur"
+                    if special_labeling_uncertain
+                    else "specials excluded where evidenced"
+                ),
                 "special_dividend_records": cf["special_totals"][:10],
                 "special_adjustments_to_broad_totals": special_adjustments,
                 "buybacks_included_in_yield": False,
@@ -1366,6 +1502,7 @@ def extract_distribution_evidence(document, *, cache_root=".cache/invest/analyze
             "companyfacts_cache_file": str(body_path) if body_path else None,
             "companyfacts_cik": int(_num(body.get("cik"))) if body is not None and _num(body.get("cik")) is not None else None,
             "document_cik": cik,
+            "dividend_event_evidence": dividend_event_summary,
             "history_source": "financial_package.company_inputs.history",
             "facts_source": "financial_package.company_inputs.facts",
             "completeness_annual_periods_in_companyfacts": cf["completeness_annual_periods"],

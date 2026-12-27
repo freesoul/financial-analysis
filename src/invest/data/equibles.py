@@ -14,7 +14,7 @@ from __future__ import annotations
 # pylint: disable=too-many-public-methods
 import json
 import urllib.parse
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 from ..config import env, load_dotenv
@@ -116,7 +116,8 @@ class EquiblesClient:
     def remaining_budget(self) -> int | None:
         """Return the remaining local/provider daily request allowance for today, if known."""
         try:
-            snapshot = self.http.quotas.snapshot().get("equibles") or {}
+            quota_store = self.http.quota_store("equibles") if hasattr(self.http, "quota_store") else self.http.quotas
+            snapshot = quota_store.snapshot().get("equibles") or {}
         except OSError:
             return None
         now = self.http.clock() if hasattr(self.http, "clock") else datetime.now(UTC)
@@ -153,18 +154,13 @@ class EquiblesClient:
         if clean:
             url += "?" + urllib.parse.urlencode(clean, doseq=True)
         freshness = float(FRESHNESS_SECONDS.get(freshness_key, 86400))
-        # Offline mode must never count blocked requests as external calls. Serve fresh cached
-        # Equibles responses and fail missing/stale entries before the transport metrics increment.
+        # Offline mode must never count blocked requests as external calls. Missing entries fail
+        # before the transport metrics increment; recorded responses remain replayable even when
+        # their normal freshness window has elapsed (the shared HTTP client marks them stale).
         if isinstance(self.http.transport, OfflineTransport):
             cached = self.http.store.load(ResponseStore.cache_key("GET", url, None)) if self.http.store is not None else None
             if cached is None:
                 raise OfflineViolation(f"offline: Equibles cache miss for {sanitize_url(url)}")
-            fresh_until = cached.fresh_until or (cached.retrieved_at + timedelta(seconds=freshness))
-            endpoint_fresh_until = cached.retrieved_at + timedelta(seconds=freshness)
-            if not cached.negative_cache:
-                fresh_until = min(fresh_until, endpoint_fresh_until)
-            if fresh_until < self.http.clock():
-                raise OfflineViolation(f"offline: Equibles cached response stale for {sanitize_url(url)}")
         response = self.http.get(
             url,
             headers=self._authorization_headers(),

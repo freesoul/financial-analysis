@@ -14,7 +14,7 @@ remain intentionally disabled by publication/allocation safeguards.
 | Capability | Status | Authority / notes |
 |---|---|---|
 | Company research and evidence acquisition | Implemented | Staged pipeline; SEC/ESEF/macro/news routing, point-in-time cutoffs, bounded acquisitions; see `docs/architecture.md`, `docs/research_and_evidence.md` |
-| Equibles structured evidence enrichment | Implemented (quota-aware) | Shared CachedHttpClient adapter and quota ledger; canonical facts/history merge, segments/geography, KPI observations for operating history/forecast, guidance evidence/promise ledger, transcripts, dividends/buybacks/splits, insiders, risk disclosures, customer-concentration red-flag scope, post-freeze estimates comparison; source-lineage and conflict handling; `EQUIBLES_API_KEY`, 80/day automated budget |
+| Equibles structured evidence enrichment | Implemented (quota-aware) | Shared CachedHttpClient adapter and account-wide cross-process quota ledger; canonical facts/history merge, segments/geography, KPI observations for operating history/forecast, guidance evidence/promise ledger, transcripts, canonical dividend-event evidence transmitted into existing distribution/expected-return yield logic, buybacks/splits, insiders, risk disclosures, customer-concentration red-flag scope, post-freeze estimates comparison; source-lineage and conflict handling; `EQUIBLES_API_KEY`, 80/day automated budget |
 | Financial statements, reconciliation and capital claims | Implemented | Inline XBRL/company facts + filing text; explicit zero/absence/missing states, equity bridge, no double count; some legacy/international extraction gaps remain |
 | Classification, operating economics, guidance | Implemented with gaps | Generic multi-archetype classification and guidance extraction/reconciliation; KPI/segment coverage and guidance breadth still incomplete |
 | Independent forecasts and valuation | Implemented | Guidance-blind operating identities, versioned templates (industrial/bank/REIT/etc.), economic validation, diagnostic vs publishable states |
@@ -44,9 +44,13 @@ See `docs/known_limitations.md` for current gaps and `docs/*_methodology.md` for
   requests and €0 AI on replay; TSM moved from `partially_complete` to usable financial package with
   29 new actuals and 30 new KPI observations; ADBE added 21 actuals, reconciled segment/geography
   groups, 135 KPI observations, 18 guidance commitments and 4 transcript excerpts; O added 315 KPI
-  observations; 184 unique numerical filing checks matched; 35 material disagreements and rejected
-  stale aliases were preserved for investigation rather than overwritten. Live Free-tier verification
-  used 49 requests before provider-reported remaining quota reached zero (account-shared allowance).
+  observations;   184 unique numerical filing checks matched; 35 material disagreements and rejected
+  stale aliases were preserved for investigation rather than overwritten. Offline replay confirmed
+  Equibles dividend-event evidence reaches the distribution classifier and expected-return yield path
+  (KO corroborated existing filing-derived interim DPS without overriding it; non-payer absence was
+  not promoted to verified zero); offline replay made zero new HTTP or AI calls. Live Free-tier
+  verification used 49 requests before provider-reported remaining quota reached zero
+  (account-shared allowance).
 
 ## Priorities (not started unless noted)
 

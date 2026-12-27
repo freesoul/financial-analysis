@@ -3264,6 +3264,7 @@ stage_event_cache_reuse = _event_pipeline_runner("event_cache_reuse_stage")
 
 def stage_equibles_evidence(document: dict) -> dict:  # pylint: disable=import-outside-toplevel
     """Inspect/recompute Equibles enrichment consumption from frozen production evidence."""
+    from invest.analysis.distributions import extract_distribution_evidence
     from invest.analysis.guidance import build_structured_guidance
     from invest.analysis.operating_history import acquire_operating_history
 
@@ -3302,6 +3303,9 @@ def stage_equibles_evidence(document: dict) -> dict:  # pylint: disable=import-o
         subject_id=_ticker_of(document),
     )
     guidance_from_equibles = [row for row in (guidance.get("commitments") or []) if any(str(eid).startswith("equ-") for eid in (row.get("evidence_ids") or row.get("source_evidence_ids") or []))]
+    distribution = extract_distribution_evidence(document, cache_root=str(_operating_cache_dir_for(document)))
+    equibles_dividends_used = (distribution.get("sources") or {}).get("dividend_event_evidence") or {}
+    distribution_forecast = distribution.get("forecast") if isinstance(distribution.get("forecast"), dict) else {}
     segments = [group for group in (fp.get("segment_financials") or []) + (fp.get("geography_revenue") or []) if isinstance(group, dict) and group.get("source") == "equibles_revenue_breakdown"]
     history_rows_added = sum(
         1
@@ -3340,6 +3344,13 @@ def stage_equibles_evidence(document: dict) -> dict:  # pylint: disable=import-o
         "operating_kpi_observations": equibles_history_observations,
         "operating_kpi_series": equibles_history_series,
         "guidance_commitments_from_equibles": len(guidance_from_equibles),
+        "distribution_state": distribution.get("state"),
+        "distribution_classification_basis": distribution.get("classification_basis"),
+        "dividend_event_evidence_present": bool(equibles_dividends_used.get("present")),
+        "dividend_event_rows_observed": equibles_dividends_used.get("rows_observed") or 0,
+        "equibles_dividend_interim_records_used": equibles_dividends_used.get("interim_records_used") or 0,
+        "equibles_dividend_annual_records_used": equibles_dividends_used.get("annual_records_used") or 0,
+        "distribution_forecast_yield": distribution_forecast.get("annual_yield_on_initial_price"),
         "insider_scope_covered": insiders_covered,
         "analyst_estimates_available": bool(estimates.get("available")),
         "forward_consensus_available": bool(forward.get("available")),
@@ -3424,6 +3435,9 @@ def stage_equibles_evidence(document: dict) -> dict:  # pylint: disable=import-o
             corporate_actions,
             equibles_history_observations,
             len(guidance_from_equibles),
+            equibles_dividends_used.get("present"),
+            equibles_dividends_used.get("interim_records_used"),
+            equibles_dividends_used.get("annual_records_used"),
             insiders_covered,
             estimates.get("available"),
             evidence_records,

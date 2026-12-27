@@ -300,6 +300,59 @@ class PayoutAndBoundsReviewTests(unittest.TestCase):
         self.assertTrue(any("NOI-ratio approximation" in note for note in row["return_limitations"]))
         self.assertTrue(any("does not imply" in note for note in row["return_limitations"]))
 
+    def test_equibles_dividends_transmit_to_expected_return_yield(self):
+        # Milestone 7.5.6.1: structured Equibles dividend events reach the existing
+        # distribution classifier and the production expected-return cash-yield leg.
+        price_only_analysis = _analysis(value_ps=100.0, price=100.0)
+        price_only = investment_return_scenarios(price_only_analysis, cache_root="/nonexistent")
+        self.assertTrue(price_only["distribution_evidence"]["state"] == "missing_evidence")
+        self.assertIsNone(price_only["distribution_yield_used"])
+        from invest.analysis.equibles import normalise_dividend_history
+
+        dividends = normalise_dividend_history(
+            {
+                "data": [
+                    {"exDate": "2026-12-01", "amountPerShare": 0.50, "currency": "USD"},
+                    {"exDate": "2026-09-01", "amountPerShare": 0.50, "currency": "USD"},
+                    {"exDate": "2026-06-01", "amountPerShare": 0.50, "currency": "USD"},
+                    {"exDate": "2026-03-01", "amountPerShare": 0.50, "currency": "USD"},
+                ]
+            },
+            as_of="2026-12-27",
+        )
+        with_dividends = _analysis(value_ps=100.0, price=100.0)
+        with_dividends["as_of"] = "2026-12-27T12:00:00+00:00"
+        with_dividends["evidence"] = [
+            {
+                "evidence_id": "equ-dividends-test",
+                "kind": "shareholder_distribution_observation",
+                "provider": "Equibles",
+                "published_at": "2026-12-27T00:00:00+00:00",
+                "source_locator": "Equibles dividends",
+                "verified_zero_distributions": False,
+                "provider_observed_frequency": dividends["observed_frequency"],
+                "provider_event_rows_observed": dividends["event_rows_observed"],
+                "provider_event_rows_excluded": dividends["event_rows_excluded"],
+                "provider_event_conversion_limitations": dividends["event_conversion_limitations"],
+                "provider_special_dividend_labeling": "not_provided",
+                "distribution_events": dividends["distribution_events"],
+                "distribution_annual_events": dividends["distribution_annual_events"],
+            }
+        ]
+        scenarios = investment_return_scenarios(with_dividends, cache_root="/nonexistent")
+        self.assertEqual(scenarios["distribution_state"], "payer_with_forecast_evidence")
+        self.assertAlmostEqual(scenarios["distribution_yield_used"], 0.02, places=6)
+        self.assertTrue(scenarios["distribution_available"])
+        self.assertIsNone(scenarios["distribution_forecast"]["growth_assumption"])
+        self.assertFalse(scenarios["distribution_forecast"]["special_dividends_excluded"])
+        self.assertEqual(scenarios["distribution_basis"], "evidenced_conditional_dividend_policy")
+        self.assertGreater(scenarios["horizons"]["5"]["total_return_central"], price_only["horizons"]["5"]["total_return_central"])
+        self.assertAlmostEqual(
+            scenarios["horizons"]["5"]["total_return_central"] - price_only["horizons"]["5"]["total_return_central"],
+            0.02 * scenarios["horizons"]["5"]["horizon_years"],
+            places=6,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
