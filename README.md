@@ -4,7 +4,7 @@
 
 `invest` is a Python research engine and command-line toolkit for fundamental equity analysis, valuation and multi-asset portfolio decisions. Start with a company, a macroeconomic question or a set of holdings. Inspect the evidence, change an assumption and see which conclusions survive.
 
-[Try it offline](#try-it-offline) · [Research a company](#research-a-company) · [Analyze a portfolio](#analyze-a-portfolio) · [Inspect the evidence](#inspect-the-evidence) · [Develop offline](#develop-offline)
+[Try it offline](#try-it-offline) · [How to use it](#how-to-use-it-in-practice) · [Research a company](#research-a-company) · [Analyze a portfolio](#analyze-a-portfolio) · [Inspect the evidence](#inspect-the-evidence) · [Develop offline](#develop-offline)
 
 ## One oil shock, two businesses
 
@@ -39,6 +39,281 @@ uv run invest valuation-case --company ferrari --xlsx ferrari.xlsx
 ```
 
 The example commands demonstrate specific stages. The linked oil study includes additional scenario assumptions and a separate reconstruction. For current research on a ticker, use `analyze`.
+
+## How to use it in practice
+
+The project has three layers, and each should be used on a different cadence:
+
+| Layer | Purpose | Cost | Cadence |
+|---|---|---|---|
+| **Evidence and research** (`analyze`, `portfolio analyze`, `news`/`events`, red flags, guidance, thesis) | Acquire and reconcile filings, macro data, events and company valuations | Providers, optional AI; slowest | Initially, then weekly/monthly or when something material happens |
+| **Portfolio accounting** (`portfolio refresh`, `validate`, `overview`, `nav-bridge`, `readiness`) | Keep holdings, cash, restricted assets and FX authoritative | Read-only broker/provider sync | Daily or on any trade/contribution |
+| **Daily briefing** (`briefing`) | Incrementally compare current evidence with the previous briefing, prioritize what matters and point to the next research | Free offline; `--refresh` uses free providers, no paid AI | Daily |
+
+The briefing is a monitoring and coordination layer. It reads the research and
+portfolio evidence produced by the other layers; it does **not** automatically re-run
+full company analysis. Use the cadence below so the briefing has fresh evidence to work
+with.
+
+
+### What `invest briefing --refresh` does and does not refresh
+
+| Evidence | `briefing --refresh` | How to refresh with the full framework |
+|---|---|---|
+| Saved broker snapshot | Yes, bounded read-only sync of selected brokers; preserves last snapshot on failure | `invest portfolio refresh` |
+| Macro and sector conditions | Yes, live production conditions (FRED/ECB/EIA when configured) with explicit fallback/staleness | `invest briefing --refresh`; production conditions also flow through `invest analyze` |
+| Company filings, forecasts and valuations | **No** — reuses cached analyses | `invest analyze TICKER --refresh ...` or `invest portfolio analyze --latest --allow-network --refresh-missing ...` |
+| Event registry / news | **No** — reuses cached registry | `invest news TICKER --live`, `invest events TICKER --live`, and company research refresh |
+| Red flags, guidance ledger, thesis evidence | **No** — reuses cached/stored evidence | `invest red-flags/thesis/guidance-history TICKER` or portfolio red-flags/thesis-changes/guidance-history commands |
+| Market price/FX history file | **No** — reuses recorded market data | Existing portfolio/risk analysis acquisition paths (`--market-data` can supply a refreshed file) |
+| Risk, valuation comparison, opportunities, decisions | Recomputed from available inputs | Periodic `invest portfolio analyze`, `risk-report`, `decision-report`, `rebalance --what-if` |
+
+### Initial setup (one time, 30–60 minutes)
+
+1. **Environment and credentials.** Install dependencies and configure only the
+   providers you use. Never commit `.env`, broker exports or reports.
+
+   ```bash
+   uv sync --extra dev
+   cp .env.example .env          # optional; edit only the providers you use
+   uv run invest providers status
+   uv run invest ai usage --period month --by role
+   ```
+
+2. **Make the portfolio authoritative.** Import a statement or configure read-only
+   brokers, then verify accounting before using any decision feature. See
+   [Analyze a portfolio](#analyze-a-portfolio) for import details.
+
+   ```bash
+   uv run invest portfolio refresh                 # read-only broker sync (if configured)
+   uv run invest portfolio validate --latest
+   uv run invest portfolio overview --latest
+   uv run invest portfolio nav-bridge --latest
+   uv run invest portfolio readiness --latest
+   ```
+
+   If a broker is unavailable, the last valid stored snapshot is preserved. The
+   briefing always discloses snapshot age.
+
+3. **Build initial research coverage.** Preview the research plan first, then fill
+   missing/stale company research through the existing production pipeline. Use
+   `--budget 0` for deterministic/no-paid-AI work; add `--ai --budget 1` only when you
+   explicitly want paid AI research within a cap.
+
+   ```bash
+   uv run invest portfolio analyze --latest --offline --plan-only --format json
+   uv run invest portfolio analyze --latest --allow-network \
+     --refresh-missing --research-depth quick --budget 0 \
+     --format markdown --report .cache/reports/portfolio/initial_analysis.md
+   ```
+
+   Or research individual holdings/watchlist names with separate reports:
+
+   ```bash
+   mkdir -p .cache/reports/research
+   uv run invest analyze ASML --research-depth quick --budget 0 \
+     --report .cache/reports/research/ASML.md \
+     --output .cache/reports/research/ASML.json
+   ```
+
+   `--estimate-only` / `--plan-only` preview cost/scope. `--offline` replays caches
+   with no network.
+
+4. **Create the private watchlist and baseline risk views.** Watchlist entries are
+   local tickers only; keep them out of Git.
+
+   ```bash
+   uv run python - <<'PY'
+   from invest.briefing.watchlist import upsert_entry
+   upsert_entry({"ticker": "ASML", "name": "ASML Holding", "notes": "EUV exposure"})
+   upsert_entry({"ticker": "NVDA", "notes": "AI infrastructure"})
+   PY
+
+   uv run invest portfolio red-flags --latest --offline
+   uv run invest portfolio thesis-changes --latest --offline
+   uv run invest portfolio guidance-history --latest --offline
+   ```
+
+   For individual companies, `invest red-flags TICKER`, `invest thesis TICKER`,
+   `invest guidance-history TICKER`, `invest management TICKER` and
+   `invest capital-allocation TICKER` expose the same production evidence.
+
+5. **Establish the briefing baseline.** The first briefing records the baseline and
+   should not claim existing conditions are new. Run it twice initially: the second
+   run verifies incremental comparison and cache reuse.
+
+   ```bash
+   uv run invest briefing --offline --session morning
+   uv run invest briefing --offline --session morning
+   uv run invest briefing --offline --plan-only   # preview next research priorities
+   ```
+
+6. **Optional: configure policy and allocation preferences** before relying on
+   optimization/rebalancing output: use `invest portfolio policy` (or a preset),
+   `invest portfolio assumptions`, `strategic-allocation`, `tactical-allocation` and
+   `allocation-report`. No command places orders or mutates a broker account.
+
+### Daily routine (2–10 minutes)
+
+1. **Refresh portfolio/conditions and run the briefing.** With network access:
+
+   ```bash
+   uv run invest briefing --refresh --session morning
+   ```
+
+   `--refresh` attempts a bounded read-only broker snapshot sync and live
+   macro/sector conditions refresh. Company research, events and valuation inputs are
+   still reused from cache. Without network (or for zero cost) use:
+
+   ```bash
+   uv run invest briefing --offline --session morning
+   ```
+
+2. **Read the executive output first.** Check in order: Executive assessment → What
+   deserves attention → Portfolio implications → Opportunities → Risks → Upcoming
+   events → Research priorities → Decision assessment → Data freshness & limitations.
+   A quiet day should be short; no developments are manufactured.
+
+   Detailed private reports are written to:
+
+   ```text
+   .cache/reports/briefing/latest_executive.md
+   .cache/reports/briefing/latest.md
+   .cache/reports/briefing/latest.json
+   .cache/reports/briefing/briefings/<date>/
+   ```
+
+3. **Act only on the research priorities that matter.** If the briefing names a
+   stale/missing holding or watchlist name and you want its valuation/thesis updated
+   today, refresh that name selectively through the existing pipeline, then replay
+   the briefing:
+
+   ```bash
+   uv run invest analyze TICKER --refresh-tickers TICKER --research-depth quick \
+     --budget 0 --report .cache/reports/research/TICKER.md \
+     --output .cache/reports/research/TICKER.json
+   uv run invest briefing --offline --changes-only
+   ```
+
+   This is intentionally selective; do not re-run the full portfolio pipeline every
+   morning.
+
+4. **Check events only when relevant.** Bounded live public news/event research is
+   available per ticker (explicit `--live`; default is offline/cache-only):
+
+   ```bash
+   uv run invest news TICKER --live --depth quick --format markdown \
+     --output .cache/reports/research/TICKER_news.md
+   uv run invest events TICKER --live --format markdown \
+     --output .cache/reports/research/TICKER_events.md
+   ```
+
+   Review the detected events and applicability before treating a headline as an
+   established company fact.
+
+5. **After market close (optional).**
+
+   ```bash
+   uv run invest briefing --refresh --session close
+   ```
+
+6. **If you are busy:** at minimum run `uv run invest briefing --refresh` in the
+   morning and read the executive section. Do deeper research on a weekly cadence.
+
+### Weekly routine (30–60 minutes)
+
+```bash
+# 1. Longer-window comparison
+uv run invest briefing --offline --since 7d --format markdown \
+  --output .cache/reports/briefing/weekly_$(date +%F).md
+
+# 2. Portfolio risk, thesis and guidance review on the latest snapshot
+uv run invest portfolio risk-report --latest --format json \
+  --report .cache/reports/portfolio/risk_weekly.json
+uv run invest portfolio red-flags --latest --offline --format markdown \
+  --report .cache/reports/portfolio/redflags_weekly.md
+uv run invest portfolio thesis-changes --latest --offline --format markdown \
+  --report .cache/reports/portfolio/thesis_weekly.md
+uv run invest portfolio guidance-history --latest --offline --format markdown \
+  --report .cache/reports/portfolio/guidance_weekly.md
+
+# 3. Refresh research for the highest-value priorities or watchlist names
+uv run invest analyze TICKER --refresh-tickers TICKER --research-depth quick \
+  --budget 0 --report .cache/reports/research/TICKER.md \
+  --output .cache/reports/research/TICKER.json
+```
+
+Review the watchlist, preserve/update investor-authored theses, and archive private
+reports locally. Do not commit private outputs or watchlists.
+
+### Monthly and periodic routine (after results seasons or when decisions matter)
+
+For full analytical depth, use the existing integrated portfolio and decision tools
+rather than expecting the daily briefing to re-run everything:
+
+```bash
+# Preview the research/analysis plan and scope
+uv run invest portfolio analyze --latest --offline --plan-only --format json
+
+# Refresh stale/missing research selectively, then run the integrated analysis
+uv run invest portfolio analyze --latest --allow-network --refresh-missing \
+  --research-depth standard --budget 0 --format markdown \
+  --report .cache/reports/portfolio/analysis_monthly.md
+
+# Read-only decision support and rebalancing simulation (never submits orders)
+uv run invest portfolio decision-report --latest --offline --format markdown \
+  --report .cache/reports/portfolio/decisions_monthly.md
+uv run invest portfolio rebalance --latest --offline --what-if \
+  --format markdown --report .cache/reports/portfolio/rebalance_monthly.md
+
+# Refresh the briefing after the research update
+uv run invest briefing --offline --since 30d
+```
+
+Use `--ai --budget N` only when you explicitly authorize paid AI and have checked
+`uv run invest ai estimate TICKER` / `invest ai usage`. Provider requests and AI
+spending are separate; `--offline` forbids both.
+
+For a results-season or full refresher of all holdings, preview first and then use
+`--refresh-all` with a deliberate provider/AI budget:
+
+```bash
+uv run invest portfolio analyze --latest --allow-network --refresh-all \
+  --research-depth standard --budget 0 --plan-only
+```
+
+Then review `decision-report`, `optimize` / `rebalance --what-if`,
+`allocation-report` and `allocation-stress` when you are considering portfolio
+changes. These tools may withhold conclusions when research/accounting is
+insufficient; that is a finding, not a default "do nothing" recommendation.
+
+
+### Minimum viable routine
+
+- **Daily:** `uv run invest briefing --refresh` → read `latest_executive.md`; investigate only flagged priorities.
+- **Weekly:** `uv run invest briefing --offline --since 7d` → review risk/thesis/red-flag reports → selectively refresh research for the few names that matter.
+- **Monthly / results season:** `invest portfolio analyze --latest --offline --plan-only` → selective refresh → `invest portfolio analyze` → `decision-report` / `rebalance --what-if` → rerun briefing.
+- **Always:** no orders are submitted; stale or missing evidence is disclosed; decision support with insufficient research is withheld, not treated as a default no-change recommendation.
+
+### Housekeeping and privacy
+
+```bash
+uv run invest providers status
+uv run invest ai usage --period month --by role
+```
+
+- Keep `.cache/` (caches, state, reports) private and out of Git. Never delete the
+  briefing state or shared evidence caches during normal operation; use a fresh
+  scoped path for experiments.
+- The daily terminal/executive briefing is sanitized (no absolute portfolio
+  amounts, quantities or account ids). Detailed private reports contain full figures.
+- Failed, dry-run, plan-only, historical and partial briefing runs do not advance
+  the authoritative baseline. Authoritative briefing state is scoped to the
+  portfolio source/brokers/currency; changing scope establishes a new baseline.
+- Boundaries worth remembering: a market price decline is not evidence of thesis
+  failure; a cheap valuation is not automatically an opportunity; a withheld
+  decision is not proof that the current portfolio is optimal; a discovery headline
+  is not an established fact.
 
 ## Research a company
 
