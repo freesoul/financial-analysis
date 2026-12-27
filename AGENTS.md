@@ -10,15 +10,41 @@ Rules for agents working in this repository:
 - Do not read large files (roughly >100 KB) or generated JSON artifacts unless
   the user explicitly asks for that file or the task strictly requires its
   content.
-- Prefer the small Markdown reports, summaries, scripts, and source code next
-  to the artifact.
+- Prefer source code, executable tests, methodology documentation and small
+  summaries next to the artifact. Docs live under `docs/`; temporary/generated
+  outputs belong in gitignored `.cache/`.
 - When a large JSON file is genuinely needed, query only the required fields
   with Python/jq-style code instead of dumping the whole file.
 - `.rgignore` excludes the main large evidence artifacts from repository-wide
   search. If a search result is missing from `fixtures/` or `benchmarks/`, check
   there explicitly rather than broadening the search blindly.
-- Audit artifacts are historical evidence. Do not delete or rewrite them unless
-  the user explicitly requests cleanup.
+- Permanent fixtures and frozen benchmarks under `fixtures/`, `tests/fixtures/`,
+  `benchmarks/` and `tests/validation/` are curated evidence. Preserve them,
+  keep them reachable by tests, and prune only proven unused historical artifacts
+  when explicitly requested. Generated historical reports are not production
+  dependencies; retrieve prior committed audits from Git history when needed.
+
+# Context and repository hygiene (permanent)
+
+- Read only the documentation relevant to the task. Never automatically read all
+  historical audits or milestone documents; they are available in Git history if
+  provenance is needed.
+- Never load large JSON artifacts into context wholesale. Use targeted field
+  extraction (Python/jq-style queries) for the minimum required fields.
+- Prefer source code and executable tests as the authority for implemented
+  behavior. Methodology docs under `docs/` describe the current rules; source and
+  tests win when they disagree.
+- Store temporary experiments, generated reports and acceptance outputs in
+  gitignored `.cache/` directories. Do not commit generated reports by default.
+- Persist permanent regression fixtures only where justified by a concrete test,
+  reproducible financial evidence or labelled benchmark purpose.
+- Do not automatically create large audit reports for every milestone. Update
+  existing methodology documentation instead of appending chronological reports.
+- Keep milestone completion summaries concise (current state, evidence, limits).
+- Do not treat generated historical reports as permanent production dependencies.
+- Do not run full analyses when isolated component tests suffice.
+- Prefer `docs/development.md` for validation tiers, fixtures, benchmarks and
+  independent validation utilities; update it when paths or workflows change.
 
 Test dependency: `tests/risk/test_portfolio_risk.py` loads
 `fixtures/real/dependencies/wp_a_dependency_results_v2.json`. Keep that file present.
@@ -88,7 +114,7 @@ Test dependency: `tests/risk/test_portfolio_risk.py` loads
 - Follow the project's shared test locking requirements.
 
 
-# Development and validation workflow (Milestone 7.3.5)
+# Development and validation workflow
 
 Development and validation must be fast and cheap: validate offline by default, run live inference only when it
 answers a specific question offline evidence cannot, and never repeat paid work that is already recorded.
@@ -102,7 +128,8 @@ answers a specific question offline evidence cannot, and never repeat paid work 
 - **L3 full offline pipeline replay** — the real `invest analyze` pipeline against a recorded dev cache:
   `INVEST_OFFLINE=1 python -m invest analyze TICKER --offline --cache-dir .cache/invest/dev/analyze --as-of <ISO> --research-depth <quick|standard|deep>`;
   target <15s (measured ~2s for ADBE standard / NFLX deep).
-- **L4 full regression** — `scripts/run-tests.sh -j 8` (136 modules, ~8s) at meaningful boundaries and before completion.
+- **L4 full regression** — `scripts/run-tests.sh -j 8` (~200 modules; target under a few minutes depending on host) at
+  meaningful boundaries and before completion.
 - **L5 live acceptance** — only for uncertainty offline validation cannot resolve. Record ONCE into a persistent
   dev cache (`.cache/invest/dev/analyze`) and replay offline afterwards for every subsequent iteration.
 

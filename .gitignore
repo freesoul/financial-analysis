@@ -20,3 +20,14 @@ private-broker-data/
 *.p12
 *.jks
 vertx.jks*
+
+# Generated development/audit outputs: temporary work belongs in .cache/.
+# Permanent fixtures live under fixtures/, tests/fixtures/ and benchmarks/.
+docs/audit/
+/benchmarks/results/
+*.xlsx
+*.svg
+!fixtures/**/*.xlsx
+!fixtures/**/*.svg
+!tests/**/*.xlsx
+!tests/**/*.svg
