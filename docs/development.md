@@ -42,7 +42,24 @@ Useful stages include `financials`, `debt`, `cash_flow`, `financial_reconciliati
 `forecast`, `reinvestment_validation`, `valuation`, `valuation_eligibility`, `expected_return`,
 `capital_allocation`, `business_model`, `guidance_document_acquisition`, `operating_forecast`,
 `valuation_attribution`, `dependency_transmission`, `worker_*`/event and portfolio stages. See
-`python scripts/dev.py run-stage --help` and `data/dev/dev_stage_aliases.json` for aliases.
+`equibles_evidence`, `equibles_estimate_comparison`, `python scripts/dev.py run-stage --help` and
+`data/dev/dev_stage_aliases.json` for aliases.
+
+Equibles isolated stages:
+
+- `equibles_evidence` (alias `equibles`): inspects a frozen report's Equibles facts merge, provider
+  calls/cache hits, accepted/rejected/conflicting observations, segment reconciliation, KPI
+  observations consumed by operating history, Equibles guidance commitments, governance/disclosure
+  evidence and credential redaction. It performs no network calls.
+- `equibles_estimate_comparison` (alias `estimate_comparison`): recomputes the post-freeze
+  independent-forecast vs Equibles consensus comparison and verifies the forecast payload contains
+  no leaked consensus fields.
+
+Equibles configuration: `EQUIBLES_API_KEY` (`.env`, never committed), `EQUIBLES_ENABLED` (default
+true), `INVEST_EQUIBLES_DAILY_BUDGET` (default 80/day; provider free tier 100/day shared with MCP)
+and optional `INVEST_EQUIBLES_ENRICHMENTS` (comma-separated capability override for controlled
+experiments). Offline replay serves fresh Equibles responses from the shared cache even when the
+live quota is zero; cache misses are skipped without external requests or negative-cache poisoning.
 
 - Frozen regression reports for ADBE/ASML/DE/TSM and NFLX live under
   `fixtures/real/research/`; `resolve_evidence_path` finds them automatically when `--evidence` is

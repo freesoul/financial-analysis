@@ -7,8 +7,8 @@ methodology documents describe the intended rules.
 
 ## Layers
 
-- `src/invest/data/` — HTTP/SEC/provider clients, offline transport, caching, quotas and market
-  reference data. Provider calls are confined to this layer.
+- `src/invest/data/` — HTTP/SEC/provider clients (including the Equibles REST adapter), offline
+  transport, caching, quotas and market reference data. Provider calls are confined to this layer.
 - `src/invest/statements/`, `src/invest/analysis/` — filing and statement extraction, reconciliation,
   classification, operating economics, guidance, forecasts, dependencies, events, peer comparison
   and adversarial validation.
@@ -39,7 +39,13 @@ methodology documents describe the intended rules.
 1. **Acquire** filings, statements, market data, macro series and news under an explicit `as_of`
    cutoff and budget. Acquisition is cached and bounded.
 2. **Normalize / reconcile** statements and claims into a financial package with units, periods,
-   currencies, provenance and explicit missing/verified states.
+   currencies, provenance and explicit missing/verified states. Optional structured enrichment
+   (Equibles) is normalized in `analysis/equibles.py`: facts fill missing canonical metrics/history
+   before reconciliation, reconciled segment/geography groups reuse the inline dimensional model,
+   KPI points feed the existing operating-history observations, guidance uses the existing promise
+   ledger, and analyst estimates are fetched only after the independent forecast/valuation freeze
+   for comparison. Equibles is a complement to authoritative filings, never a parallel financial,
+   valuation, guidance, peer or red-flag engine.
 3. **Understand the business** — issuer/instrument/listing identity, business archetypes, segments,
    geography, operating KPIs, management evidence and guidance.
 4. **Forecast** operating economics from reported drivers (guidance-blind) and compare guidance

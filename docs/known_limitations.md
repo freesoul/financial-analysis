@@ -84,6 +84,27 @@ regressions and acceptance evidence are preserved in Git history.
 - Provider entitlements/free tiers have rate limits, missing fields and occasional outages; EIA/GDELT
   may require credentials or back off. ESEF/UK structured coverage is incomplete. Paid tiers are not
   assumed to solve coverage gaps.
+- Equibles Free is a scarce shared allowance (100 requests/day including MCP, reset 00:00 UTC; local
+  automated budget defaults to 80). Live verification was quota-limited: listings/identity search,
+  financial statements by period, insider ownership, executive compensation, shareholder votes,
+  ATM programs, non-GAAP bridge, valuation multiples and prices/screening were documented but not
+  all exercised live; `XETR:RHM` profile resolved while its financial facts returned 404 and
+  `ADS:HERMES` was not a valid ticker format, so Hermès/Leonardo ordinary-share routing was deferred.
+- Equibles financial facts are filing-derived, not independent corroboration of SEC/ESEF facts; they
+  can contain stale concept aliases (rejected for current actuals), provider share-count scale
+  inconsistencies (inferred only when corroborated by an existing canonical observation, otherwise
+  rejected), and disagreements with existing packages (recorded as conflicts; existing values are
+  not silently overwritten or averaged). Equibles does not supply preferred stock, minority
+  interest or non-operating-investment facts in its financial-facts payload, so those claims can
+  remain unresolved.
+- Equibles dividends do not label special dividends; observed history is never extrapolated as a
+  future commitment. Analyst-estimate pages are fetched only post-freeze; full forward consensus
+  comparison was validated with synthetic/unit fixtures and a limited live sample because the
+  shared allowance was exhausted before a full annual-page fetch. Transcript excerpts are management
+  testimony and are bounded to targeted excerpts, not full-call analysis or sentiment scoring.
+- Non-SEC primary listings resolved through Equibles can produce canonical financial packages via
+  `acquire_financials`/peer research, but full `invest analyze` remains SEC-filing-centric for
+  non-SEC ordinary shares (identity/submissions and filing evidence still depend on SEC/ESEF routes).
 - Offline testing cannot prove live provider or live AI quality; those require controlled live
   acceptance with explicit cost and scope.
 
