@@ -40,6 +40,45 @@ uv run invest valuation-case --company ferrari --xlsx ferrari.xlsx
 
 The example commands demonstrate specific stages. The linked oil study includes additional scenario assumptions and a separate reconstruction. For current research on a ticker, use `analyze`.
 
+## CLI progress output
+
+Long-running and shorter CLI commands report what they are doing on **stderr**, without
+polluting stdout or `--format json` output. Each task shows numbered current steps, elapsed
+times and a periodic heartbeat for long steps:
+
+```text
+[invest] analyze > starting
+[invest] analyze > research depth=standard, budget EUR 0.00, offline=False, tickers=1
+[invest] ASML (1/1) > starting
+[invest] ASML (1/1) > [1] 1/19 identity and market profile ...
+[invest] ASML (1/1) > [1] 1/19 identity and market profile — done (0.3s)
+[invest] ASML (1/1) > [2] 2/19 financial statements, reconciliation and claims ...
+...
+[invest] ASML (1/1) > [19] 19/19 assemble research report — done (0.1s)
+[invest] ASML (1/1) > done (12.4s)
+[invest] analyze > done (12.5s)
+```
+
+Coverage includes `analyze` (19 pipeline stages per ticker), `portfolio analyze`,
+`portfolio refresh`, `portfolio` risk/security commands, `briefing`, `brokers sync`,
+`news`/`events`, red-flag/thesis/guidance commands, and AI calls/cache hits inside longer
+research runs. Progress lines never include credentials, prompts, portfolio amounts or
+provider payloads.
+
+Progress is enabled automatically when stderr is an interactive terminal. Control it via
+environment variables (shell examples):
+
+```bash
+INVEST_PROGRESS=always uv run invest analyze ASML --research-depth quick --budget 0   # show in logs/pipes too
+INVEST_PROGRESS=never  uv run invest briefing --offline                              # disable
+INVEST_PROGRESS=auto   uv run invest portfolio analyze --latest --offline            # default
+INVEST_PROGRESS_HEARTBEAT_SECONDS=10 uv run invest analyze ASML --research-depth standard --budget 1
+INVEST_QUIET=1 uv run invest ...                                                     # disable all progress
+```
+
+`--offline`, `--format json`, and `--output` behavior remain unchanged; progress is written
+only to stderr.
+
 ## How to use it in practice
 
 The project has three layers, and each should be used on a different cadence:
