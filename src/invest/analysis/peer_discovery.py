@@ -15,163 +15,27 @@ import json
 import math
 import re
 
+from ..resources import config_json
 from .economic_profile import build_economic_profile
 from .peers import _overlap_ratio, _revenue_model_signals, _tokens
 
-BASKET_NAMES = {
-    "A": "direct_competitors",
-    "B": "economic_comparables",
-    "C": "segment_peers",
-    "D": "relative_valuation_comparables",
-    "E": "cost_of_capital_peers",
-    "F": "operating_benchmark_peers",
-    "G": "adjacent_substitute_businesses",
-}
-LEGACY_BASKET_ALIASES = {
-    "direct_competitors": "direct_operating_competitors",
-    "economic_comparables": "economic_analogues",
-    "segment_peers": "segment_specific",
-    "relative_valuation_comparables": "valuation_comparables",
-    "cost_of_capital_peers": "cost_of_capital_comparables",
-}
+# Pure-data peer-discovery tables live in config/peer_product_categories.json.
+_PEER_PRODUCT_DATA = config_json("peer_product_categories.json")
+
+BASKET_NAMES = dict(_PEER_PRODUCT_DATA["basket_names"])
+LEGACY_BASKET_ALIASES = dict(_PEER_PRODUCT_DATA["legacy_basket_aliases"])
 
 # Dimension weights are configured per analytical purpose/archetype, never one universal formula.
-DEFAULT_DIMENSION_WEIGHTS = {
-    "product_overlap": 1.4,
-    "customer_overlap": 1.0,
-    "revenue_model_similarity": 1.2,
-    "segment_composition": 1.0,
-    "revenue_growth": 0.6,
-    "gross_margin": 0.7,
-    "operating_margin": 0.9,
-    "recurring_revenue": 0.8,
-    "roic_reinvestment": 0.7,
-    "asset_capital_intensity": 0.7,
-    "geographic_exposure": 0.4,
-    "size_maturity": 0.4,
-    "leverage": 0.4,
-    "cyclicality": 0.5,
-    "regulatory_exposure": 0.4,
-    "commodity_exposure": 0.5,
-    "risk_factor_overlap": 0.5,
-    "industry_value_chain_support": 0.5,
-    "brand_pricing_power": 0.6,
-    "specific_product_overlap": 1.0,
-}
-_GENERIC_OVERLAP_TOKENS = {
-    "company",
-    "companies",
-    "business",
-    "businesses",
-    "products",
-    "product",
-    "services",
-    "service",
-    "market",
-    "markets",
-    "global",
-    "international",
-    "worldwide",
-    "leading",
-    "provider",
-    "providers",
-    "customer",
-    "customers",
-    "consumer",
-    "consumers",
-    "brand",
-    "brands",
-    "luxury",
-    "premium",
-    "performance",
-    "manufacturing",
-    "manufacturer",
-    "manufacturers",
-    "operating",
-    "operations",
-    "financial",
-    "commercial",
-    "portfolio",
-    "offering",
-    "offerings",
-    "solutions",
-    "platform",
-}
-_PRICE_TIERS = {
-    "ultra_luxury": ("ultra-luxury", "ultra luxury", "haute couture", "hypercar", "exclusive luxury"),
-    "luxury": ("luxury", "prestige", "prestigious", "exclusive", "premium"),
-    "performance": ("performance", "sports car", "racing", "supercar"),
-    "mass_market": ("mass-market", "mass market", "economy", "budget", "low-cost", "entry-level"),
-}
-_CUSTOMER_GROUPS = {
-    "affluent_discretionary": ("luxury", "affluent", "high-net-worth", "discretionary", "prestige"),
-    "enterprise_business": ("enterprise", "business customers", "corporate", "commercial customers", "smb"),
-    "mass_consumer": ("consumers", "retail customers", "mass market", "households"),
-    "government": ("government", "public sector", "municipal"),
-    "passenger_traveler": ("passenger", "travelers", "air travel"),
-    "industrial_customer": ("industrial customers", "manufacturers", "utilities", "semiconductor manufacturers"),
-}
-_PRODUCT_CATEGORIES = {
-    "automotive": ("automobile", "automobiles", "automotive", "car", "cars", "vehicle", "vehicles", "motorcycle", "motorcycles", "supercar", "sports car", "suv", "truck"),
-    "luxury_goods": (
-        "leather goods",
-        "handbags",
-        "handbag",
-        "fashion",
-        "apparel",
-        "jewelry",
-        "jewellery",
-        "watches",
-        "watchmaking",
-        "perfumery",
-        "perfume",
-        "silk",
-        "ready-to-wear",
-        "haute couture",
-        "wines",
-        "cosmetics",
-    ),
-    "software": ("software", "saas", "application", "applications", "cloud platform", "software platform"),
-    "streaming_video": ("streaming", "streaming service", "subscription video", "video content", "television series", "streaming entertainment"),
-    "semiconductor": ("semiconductor", "semiconductors", "wafer", "wafers", "lithography", "foundry", "chip", "chips"),
-    "airline": ("airline", "airlines", "air travel", "air transportation", "scheduled air", "air carrier", "network carrier", "low-cost carrier", "ultra low-cost", "passenger airline", "aircraft"),
-    "energy": ("oil", "natural gas", "crude oil", "refining", "refinery", "upstream", "downstream", "petroleum"),
-    "banking": ("bank", "banking", "deposits", "loans", "lending", "commercial bank"),
-    "reit": ("real estate investment trust", "reit", "net lease", "net-lease", "commercial properties", "commercial property"),
-}
+DEFAULT_DIMENSION_WEIGHTS = dict(_PEER_PRODUCT_DATA["default_dimension_weights"])
+_GENERIC_OVERLAP_TOKENS = frozenset(_PEER_PRODUCT_DATA["generic_overlap_tokens"])
+_PRICE_TIERS = {name: tuple(needles) for name, needles in _PEER_PRODUCT_DATA["price_tiers"].items()}
+_CUSTOMER_GROUPS = {name: tuple(needles) for name, needles in _PEER_PRODUCT_DATA["customer_groups"].items()}
+_PRODUCT_CATEGORIES = {name: tuple(needles) for name, needles in _PEER_PRODUCT_DATA["product_categories"].items()}
 
-_CHARACTERISTIC_KEYWORDS = {
-    "recurring_revenue": ("subscription", "recurring", "renewal", "installed base", "long-term lease", "net lease", "rent"),
-    "advertising_exposure": ("advertising", "ad-supported"),
-    "commodity_exposure": ("commodity", "crude", "oil price", "natural gas", "fuel"),
-    "cyclicality": ("cyclical", "economic cycle", "semiconductor cycle", "macroeconomic"),
-    "brand_pricing_power": ("luxury", "prestige", "pricing power", "scarcity", "exclusive", "heritage", "brand"),
-    "regulatory_environment": ("regulated", "regulation", "regulatory", "compliance", "bank capital"),
-    "geographic_exposure": ("international", "global", "north america", "europe", "asia", "china"),
-    "capital_intensity": ("capital intensive", "manufacturing", "fabrication", "fleet", "property", "equipment", "capex"),
-    "content_investment": ("content", "film", "series", "production", "licensing"),
-}
+_CHARACTERISTIC_KEYWORDS = {name: tuple(needles) for name, needles in _PEER_PRODUCT_DATA["characteristic_keywords"].items()}
 
-ARCHETYPE_DIMENSION_OVERRIDES = {
-    "bank": {"revenue_model_similarity": 1.5, "regulatory_exposure": 1.2, "leverage": 0.8, "asset_capital_intensity": 0.0, "gross_margin": 0.0, "operating_margin": 0.6, "commodity_exposure": 0.0},
-    "reit": {"asset_capital_intensity": 1.2, "leverage": 0.9, "recurring_revenue": 1.1, "gross_margin": 0.0, "commodity_exposure": 0.0},
-    "bank_like": {"leverage": 0.4},
-    "luxury": {"product_overlap": 1.2, "customer_overlap": 1.0, "gross_margin": 1.0, "operating_margin": 0.7, "asset_capital_intensity": 0.6, "brand_pricing_power": 1.2},
-    "airline": {"asset_capital_intensity": 1.2, "leverage": 0.9, "cyclicality": 0.8, "commodity_exposure": 0.8},
-    "semiconductor_foundry": {"asset_capital_intensity": 1.4, "cyclicality": 0.8, "geographic_exposure": 0.6, "gross_margin": 0.9},
-    "semiconductor_equipment": {"asset_capital_intensity": 0.9, "cyclicality": 0.8, "gross_margin": 0.8},
-    "integrated_energy": {"commodity_exposure": 1.5, "asset_capital_intensity": 1.2, "cyclicality": 1.0},
-    "streaming": {"recurring_revenue": 1.1, "customer_overlap": 1.0, "revenue_model_similarity": 1.3, "asset_capital_intensity": 0.5},
-}
-SIMILARITY_THRESHOLDS = {
-    "direct_competitors": {"score": 0.05, "coverage": 0.10},
-    "economic_comparables": {"score": 0.25, "coverage": 0.25},
-    "segment_peers": {"score": 0.0, "coverage": 0.0},
-    "relative_valuation_comparables": {"score": 0.28, "coverage": 0.30},
-    "cost_of_capital_peers": {"score": 0.25, "coverage": 0.25},
-    "operating_benchmark_peers": {"score": 0.25, "coverage": 0.28},
-    "adjacent_substitute_businesses": {"score": 0.30, "coverage": 0.30},
-}
+ARCHETYPE_DIMENSION_OVERRIDES = {name: dict(weights) for name, weights in _PEER_PRODUCT_DATA["archetype_dimension_overrides"].items()}
+SIMILARITY_THRESHOLDS = {name: dict(values) for name, values in _PEER_PRODUCT_DATA["similarity_thresholds"].items()}
 
 
 def canonical_issuer_key(candidate: dict) -> str:

@@ -34,6 +34,7 @@ import re
 from datetime import UTC, datetime
 
 from ..analysis.evidence_scope import SUBJECT, classify_evidence_scope, subject_evidence
+from ..resources import config_json
 from .ledger import accounting_basis_compatible, evaluate_commitments, normalise_accounting_basis
 
 # Guidance phrases -> (metric key, period kind). Metric keys are the canonical context keys
@@ -41,55 +42,10 @@ from .ledger import accounting_basis_compatible, evaluate_commitments, normalise
 # (revenue_growth, operating_income_growth, operating_margin, capex, revenue, eps, fcf,
 # operating_cash_flow, operating_income). Specific patterns come before the generic ones so a
 # consumer iterating the mapping sees "operating income growth" before "operating income".
+# Pure data lives in config/promise_ledger_tables.json.
+_PROMISE_LEDGER_DATA = config_json("promise_ledger_tables.json")
 GUIDANCE_CUES = {
-    "earnings_growth_amount": (r"\bearnings\s+growth\b", "absolute"),
-    "revenue_growth": (r"revenue\s+growth|sales\s+growth|top[- ]line\s+growth", "growth"),
-    "cloud_revenue": (r"cloud\s+revenue", "absolute"),
-    "cloud_and_software_revenue": (r"cloud\s+and\s+software\s+revenue", "absolute"),
-    "net_interest_income": (r"\bnii\b|net\s+interest\s+income", "absolute"),
-    "operating_expense": (r"(?:adjusted|non-gaap|total)?\s*operating\s+expenses?|adjusted\s+expense", "absolute"),
-    "net_charge_off_rate": (r"net\s+charge[ -]?off\s+rate", "level"),
-    "affo": (r"\baffo\b|adjusted\s+funds\s+from\s+operations?", "absolute"),
-    "affo_per_share": (r"\baffo\b[^.]{0,30}per\s+(?:diluted\s+)?share|adjusted\s+funds\s+from\s+operations?\s+per\s+(?:diluted\s+)?share", "absolute"),
-    "ffo": (r"\bffo\b|funds\s+from\s+operations?", "absolute"),
-    "ffo_per_share": (r"\bffo\b[^.]{0,30}per\s+(?:diluted\s+)?share|funds\s+from\s+operations?\s+per\s+(?:diluted\s+)?share", "absolute"),
-    "same_store_rent_growth": (r"same[- ]store\s+rent\s+(?:growth|revenue\s+growth)", "growth"),
-    "investment_volume": (r"investment\s+volume", "absolute"),
-    "production_volume": (r"\bproduction\b", "absolute"),
-    "fuel_price": (r"(?:all-in\s+)?fuel\s+price", "absolute"),
-    "share_repurchases": (r"(?:share\s+repurchases?|buybacks?|repurchases?\s+of\s+(?:common\s+)?stock)", "absolute"),
-    "dividends": (r"\bdividends?\b", "absolute"),
-    "occupancy": (r"\boccupancy\b", "level"),
-    "cash_ga_to_gross_asset_value": (r"cash\s+g&a|cash\s+general\s+and\s+administrative", "level"),
-    "property_expenses_to_revenue": (r"property\s+expenses", "level"),
-    "income_tax_expense": (r"income\s+tax\s+expenses?", "absolute"),
-    "lease_termination_income": (r"lease\s+termination\s+income", "absolute"),
-    "gross_leverage": (r"(?:gross|net)\s+leverage", "level"),
-    "operating_income_growth": (r"operating\s+(?:income|profit)\s+growth|\bebit\s+growth\b", "growth"),
-    "arr_growth": (r"(?:annualized recurring revenue|annualised recurring revenue|\barr\b)\s+growth", "growth"),
-    "subscription_revenue_growth": (r"subscription\s+revenue\s+growth", "growth"),
-    "current_remaining_performance_obligations_growth": (r"current\s+remaining\s+performance\s+obligations?\s+growth|\bcrpo\b\s+growth", "growth"),
-    "remaining_performance_obligations_growth": (r"(?:remaining\s+performance\s+obligations?|\brpo\b)\s+growth", "growth"),
-    "bookings_growth": (r"bookings?\s+growth", "growth"),
-    "segment_revenue_growth": (r"segment\s+revenues?\s+growth", "growth"),
-    "gross_margin": (r"gross\s+margin", "level"),
-    "operating_margin": (r"(?:operating\s+)?margin(?:\s+(?:guidance|outlook|target|range))?", "level"),
-    "tax_rate": (r"(?:effective\s+)?tax\s+rate", "level"),
-    "current_remaining_performance_obligations": (r"current\s+remaining\s+performance\s+obligations?|\bcrpo\b", "absolute"),
-    "remaining_performance_obligations": (r"remaining\s+performance\s+obligations?|\brpo\b", "absolute"),
-    "arr": (r"\barr\b|annualized recurring revenue|annualised recurring revenue", "absolute"),
-    "net_new_arr": (r"net[- ]new\s+(?:arr|annualized recurring revenue|annualised recurring revenue)|(?:arr|annualized recurring revenue|annualised recurring revenue)\s+net[- ]new", "absolute"),
-    "subscription_revenue": (r"subscription\s+revenue", "absolute"),
-    "segment_revenue": (r"segment\s+revenues?", "absolute"),
-    "bookings": (r"\bbookings?\b", "absolute"),
-    "diluted_share_count": (r"diluted\s+(?:share\s+count|shares(?:\s+outstanding)?|weighted[- ]average\s+shares)", "absolute"),
-    "share_count": (r"share\s+count|shares\s+outstanding|weighted[- ]average\s+shares", "absolute"),
-    "fcf": (r"(?:free\s+cash\s+flow|fcf)", "absolute"),
-    "operating_cash_flow": (r"(?:operating\s+cash\s+flow|cash\s+flow\s+from\s+operations)", "absolute"),
-    "capex": (r"(?:capital\s+expenditures?|capex)", "absolute"),
-    "eps": (r"(?:earnings\s+per\s+share|\beps\b)", "absolute"),
-    "operating_income": (r"(?:operating\s+(?:income|profit)|\bebit\b)", "absolute"),
-    "revenue": (r"(?:net\s+sales|revenue|total\s+revenue)", "absolute"),
+    metric: (pattern, kind) for metric, (pattern, kind) in _PROMISE_LEDGER_DATA["guidance_cues"].items()
 }
 
 _FUTURE_CUES = (
@@ -178,76 +134,9 @@ _PERIOD_SETTING_RE = re.compile(r"(?:guidance|outlook)\s+(?:for|is)\s+(?:its|the
 # Ordered metric rules: (label, required patterns, forbidden patterns). Rule order is the
 # precedence order (specific growth metrics before the generic labels they contain, per-share
 # variants before their bases); every pattern is searched in the lowercased text.
-_METRIC_RULE_SPECS = (
-    # Level/ratio metrics first: margin, occupancy and rate labels are percentages.
-    ("gross_margin", (r"gross\s+(?:profit\s+)?margin",), ()),
-    ("occupancy", (r"\boccupancy\b",), ()),
-    ("cash_ga_to_gross_asset_value", (r"cash\s+g&a|cash\s+general\s+and\s+administrative",), ()),
-    ("property_expenses_to_revenue", (r"property\s+expenses",), ()),
-    ("income_tax_expense", (r"income\s+tax\s+expenses?",), ()),
-    ("lease_termination_income", (r"lease\s+termination\s+income",), ()),
-    ("gross_leverage", (r"(?:gross|net)\s+leverage",), ()),
-    ("eps", (r"net\s+income\s+(?:available\s+to\s+common\s+stockholders?\s+)?(?:per|per diluted)\s+share|net\s+income\s+per\s+share",), ()),
-    # Year-over-year revenue/sales phrasing is growth even without the word "growth".
-    ("revenue_growth", (r"\byoy\b|year[- ]over[- ]year", r"revenue|sales"), ()),
-    # Specific growth metrics must win over the generic revenue-growth label they contain
-    # ("subscription revenue growth" is not generic revenue, "ARR growth" is not revenue).
-    ("arr_growth", (r"(?:annualized recurring revenue|annualised recurring revenue|\barr\b)\s+growth",), ()),
-    ("subscription_revenue_growth", (r"subscription\s+revenue\s+growth",), ()),
-    ("current_remaining_performance_obligations_growth", (r"current\s+remaining\s+performance\s+obligations?\s+growth|\bcrpo\b\s+growth",), ()),
-    ("remaining_performance_obligations_growth", (r"(?:remaining\s+performance\s+obligations?|\brpo\b)\s+growth",), ()),
-    ("segment_revenue_growth", (r"segment\s+revenues?\s+growth",), ()),
-    ("bookings_growth", (r"\bbookings?\s+growth",), ()),
-    ("same_store_rent_growth", (r"same[- ]store\s+rent\s+(?:growth|revenue\s+growth)",), ()),
-    # Absolute specific revenue streams before generic revenue.
-    ("cloud_and_software_revenue", (r"cloud\s+and\s+software\s+revenue",), ()),
-    ("cloud_revenue", (r"cloud\s+revenue",), ()),
-    ("net_interest_income", (r"\bnii\b|net\s+interest\s+income",), ()),
-    ("net_charge_off_rate", (r"net\s+charge[ -]?off\s+rate",), ()),
-    # Per-share variants win over their absolute bases.
-    ("ffo_per_share", (r"\b(?:ffo|funds\s+from\s+operations?)\b", r"per\s+(?:diluted\s+)?share"), ()),
-    ("ffo", (r"\b(?:ffo|funds\s+from\s+operations?)\b",), ()),
-    ("affo_per_share", (r"\baffo\b|adjusted\s+funds\s+from\s+operations?", r"per\s+(?:diluted\s+)?share"), ()),
-    ("affo", (r"\baffo\b|adjusted\s+funds\s+from\s+operations?",), ()),
-    ("earnings_growth_amount", (r"\bearnings\s+growth\b|\bnet\s+income\s+growth\b",), ()),
-    ("investment_volume", (r"investment\s+volume",), ()),
-    ("fuel_price", (r"(?:all-in\s+)?fuel\s+price",), ()),
-    ("share_repurchases", (r"(?:share\s+repurchases?|\bbuybacks?\b|repurchases?\s+of\s+(?:common\s+)?stock)",), ()),
-    ("dividends", (r"\bdividends?\b",), ()),
-    # Growth before absolute: revenue/operating-income growth must not be read as absolutes.
-    ("revenue_growth", (r"revenue\s+growth|sales\s+growth|(?:top|revenue)[- ]line\s+growth",), ()),
-    ("operating_income_growth", (r"operating\s+(?:income|profit)\s+growth|\bebit\s+growth\b",), ()),
-    ("operating_expense_growth", (r"(?:total\s+)?(?:adjusted\s+|non-gaap\s+)?operating\s+expenses?\s+growth|adjusted\s+expense\s+growth",), ()),
-    ("operating_expense", (r"(?:adjusted\s+expenses?|operating\s+expenses?)",), ()),
-    ("operating_margin", (r"operating\s+margin",), ()),
-    ("gross_margin", (r"gross\s+margin",), ()),
-    ("tax_rate", (r"(?:effective\s+)?tax\s+rate",), ()),
-    # "2026 margin guidance includes ..." is operating-margin guidance; gross margin was matched
-    # above and must not be reclassified.
-    ("operating_margin", (r"(?:operating\s+)?margin\s+(?:guidance|outlook|target|range|expectation)|\b(?:operating|profit)\s+margin\b",), ()),
-    # Absolute specific streams (after their growth variants above).
-    ("current_remaining_performance_obligations", (r"current\s+remaining\s+performance\s+obligations?|\bcrpo\b",), ()),
-    ("subscription_revenue", (r"subscription\s+revenue",), ()),
-    ("remaining_performance_obligations", (r"remaining\s+performance\s+obligations?|\brpo\b",), ()),
-    (
-        "net_new_arr",
-        (r"net[- ]new\s+(?:arr|annualized\s+recurring\s+revenue|annualised\s+recurring\s+revenue)|(?:arr|annualized\s+recurring\s+revenue|annualised\s+recurring\s+revenue)\s+net[- ]new",),
-        (),
-    ),
-    ("arr", (r"\barr\b|annualized\s+recurring\s+revenue|annualised\s+recurring\s+revenue",), ()),
-    ("production_volume", (r"\bproduction\b",), ()),
-    ("segment_revenue", (r"segment\s+revenues?",), ()),
-    ("diluted_share_count", (r"diluted\s+(?:share\s+count|shares(?:\s+outstanding)?|weighted[- ]average\s+shares)",), ()),
-    ("share_count", (r"share\s+count|shares\s+outstanding|weighted[- ]average\s+shares",), ()),
-    ("bookings", (r"\bbookings?\b",), ()),
-    ("eps", (r"earnings\s+per\s+share|\beps\b",), ()),
-    ("fcf", (r"free\s+cash\s+flow|\bfcf\b",), ()),
-    ("operating_cash_flow", (r"operating\s+cash\s+flow|cash\s+flow\s+from\s+operations",), ()),
-    ("capex", (r"capital\s+expenditures?|\bcapex\b",), ()),
-    # Absolute net income only when no growth verb is present (growth was handled above).
-    ("net_income", (r"\bnet\s+(?:income|earnings|profit)\b",), (r"\b(?:growth|grow|grows|growing)\b",)),
-    ("operating_income", (r"operating\s+(?:income|profit)|\bebit\b",), ()),
-    ("revenue", (r"\brevenue\b|net\s+sales|total\s+revenue",), ()),
+_METRIC_RULE_SPECS = tuple(
+    (label, tuple(required), tuple(forbidden))
+    for label, required, forbidden in _PROMISE_LEDGER_DATA["metric_rule_specs"]
 )
 _METRIC_RULES = tuple(
     (label, tuple(re.compile(pattern) for pattern in required), tuple(re.compile(pattern) for pattern in forbidden))

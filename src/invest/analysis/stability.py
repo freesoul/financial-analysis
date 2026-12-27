@@ -14,18 +14,14 @@ import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ..coercion import mean, median
 from ..company.ai import OpenAIClient
 from ..config import env, sec_user_agent
 from ..data.http import CachedHttpClient
 from ..valuation.engine import value_company
 from ..valuation.forecast_ai import propose_forecast_assumptions
 from ..valuation.methods import build_base_assumptions, build_frozen_valuation_payload
-from .economic_validation import _median, validate_economic_forecast
-
-
-def _mean(values):
-    clean = [float(v) for v in values if v is not None]
-    return sum(clean) / len(clean) if clean else None
+from .economic_validation import validate_economic_forecast
 
 
 def _correlation(xs, ys):
@@ -64,9 +60,9 @@ def _metrics_from_run(assumptions_rows: list[dict], assumptions_fixture: dict) -
         "revenue_growth_end": (amap.get("revenue_growth") or [None])[-1],
         "ebit_margin_start": (amap.get("ebit_margin") or [None])[0],
         "ebit_margin_end": (amap.get("ebit_margin") or [None])[-1],
-        "capex_pct_revenue_mean": _mean(amap.get("capex_pct_revenue") or []),
-        "dep_amort_pct_revenue_mean": _mean(amap.get("dep_amort_pct_revenue") or []),
-        "nwc_pct_incremental_mean": _mean(amap.get("nwc_pct_incremental_revenue") or []),
+        "capex_pct_revenue_mean": mean(amap.get("capex_pct_revenue") or []),
+        "dep_amort_pct_revenue_mean": mean(amap.get("dep_amort_pct_revenue") or []),
+        "nwc_pct_incremental_mean": mean(amap.get("nwc_pct_incremental_revenue") or []),
         "terminal_growth": assumptions_fixture.get("terminal_growth"),
         "terminal_roi": assumptions_fixture.get("terminal_roi"),
         "terminal_margin": assumptions_fixture.get("terminal_margin"),
@@ -199,17 +195,17 @@ def _dispersion(values: list) -> dict:
     clean = [float(v) for v in values if v is not None]
     if not clean:
         return {"mean": None, "median": None, "std": None, "min": None, "max": None, "range": None, "coefficient_of_variation": None, "relative_range_to_mean": None}
-    mean = sum(clean) / len(clean)
+    mean_value = mean(clean)
     std = statistics.pstdev(clean) if len(clean) > 1 else 0.0
     return {
-        "mean": mean,
-        "median": _median(clean),
+        "mean": mean_value,
+        "median": median(clean),
         "std": std,
         "min": min(clean),
         "max": max(clean),
         "range": max(clean) - min(clean),
-        "coefficient_of_variation": (std / abs(mean)) if mean else None,
-        "relative_range_to_mean": ((max(clean) - min(clean)) / abs(mean)) if mean else None,
+        "coefficient_of_variation": (std / abs(mean_value)) if mean_value else None,
+        "relative_range_to_mean": ((max(clean) - min(clean)) / abs(mean_value)) if mean_value else None,
     }
 
 

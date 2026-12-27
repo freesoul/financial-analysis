@@ -1,0 +1,777 @@
+{
+  "sectors": [
+    "Technology",
+    "Health Care",
+    "Consumer Discretionary",
+    "Consumer Staples",
+    "Communication Services",
+    "Financials",
+    "Industrials",
+    "Energy",
+    "Materials",
+    "Utilities",
+    "Real Estate",
+    "Funds & ETFs",
+    "Commodities",
+    "Digital Assets",
+    "Cash & Money Market",
+    "Unknown"
+  ],
+  "sic_division": {
+    "01": [
+      "Agriculture, Forestry & Fishing",
+      "Materials"
+    ],
+    "02": [
+      "Agriculture, Forestry & Fishing",
+      "Materials"
+    ],
+    "07": [
+      "Agriculture, Forestry & Fishing",
+      "Materials"
+    ],
+    "08": [
+      "Agriculture, Forestry & Fishing",
+      "Materials"
+    ],
+    "09": [
+      "Mining",
+      "Energy"
+    ],
+    "10": [
+      "Mining",
+      "Materials"
+    ],
+    "11": [
+      "Mining",
+      "Energy"
+    ],
+    "12": [
+      "Mining",
+      "Energy"
+    ],
+    "13": [
+      "Oil & Gas Extraction",
+      "Energy"
+    ],
+    "14": [
+      "Mining",
+      "Materials"
+    ],
+    "15": [
+      "Construction",
+      "Industrials"
+    ],
+    "16": [
+      "Construction",
+      "Industrials"
+    ],
+    "17": [
+      "Construction",
+      "Industrials"
+    ],
+    "20": [
+      "Food & Kindred Products",
+      "Consumer Staples"
+    ],
+    "21": [
+      "Tobacco Products",
+      "Consumer Staples"
+    ],
+    "22": [
+      "Textile Mill Products",
+      "Consumer Discretionary"
+    ],
+    "23": [
+      "Apparel",
+      "Consumer Discretionary"
+    ],
+    "24": [
+      "Lumber & Wood",
+      "Materials"
+    ],
+    "25": [
+      "Furniture",
+      "Consumer Discretionary"
+    ],
+    "26": [
+      "Paper & Allied Products",
+      "Materials"
+    ],
+    "27": [
+      "Printing & Publishing",
+      "Communication Services"
+    ],
+    "28": [
+      "Chemicals & Pharmaceuticals",
+      "Health Care"
+    ],
+    "29": [
+      "Petroleum Refining",
+      "Energy"
+    ],
+    "30": [
+      "Rubber & Plastics",
+      "Materials"
+    ],
+    "31": [
+      "Leather",
+      "Consumer Discretionary"
+    ],
+    "32": [
+      "Stone, Clay & Glass",
+      "Materials"
+    ],
+    "33": [
+      "Primary Metal Industries",
+      "Materials"
+    ],
+    "34": [
+      "Fabricated Metal Products",
+      "Industrials"
+    ],
+    "35": [
+      "Industrial & Commercial Machinery",
+      "Industrials"
+    ],
+    "36": [
+      "Electronic & Other Electrical Equipment",
+      "Technology"
+    ],
+    "37": [
+      "Transportation Equipment",
+      "Industrials"
+    ],
+    "38": [
+      "Measuring & Controlling Instruments",
+      "Technology"
+    ],
+    "39": [
+      "Miscellaneous Manufacturing",
+      "Consumer Discretionary"
+    ],
+    "40": [
+      "Railroad Transportation",
+      "Industrials"
+    ],
+    "41": [
+      "Local & Suburban Transit",
+      "Industrials"
+    ],
+    "42": [
+      "Trucking & Warehousing",
+      "Industrials"
+    ],
+    "43": [
+      "United States Postal Service",
+      "Industrials"
+    ],
+    "44": [
+      "Water Transportation",
+      "Industrials"
+    ],
+    "45": [
+      "Air Transportation",
+      "Industrials"
+    ],
+    "46": [
+      "Pipelines",
+      "Energy"
+    ],
+    "47": [
+      "Transportation Services",
+      "Industrials"
+    ],
+    "48": [
+      "Communications",
+      "Communication Services"
+    ],
+    "49": [
+      "Electric, Gas & Sanitary Services",
+      "Utilities"
+    ],
+    "50": [
+      "Wholesale Trade — Durable Goods",
+      "Industrials"
+    ],
+    "51": [
+      "Wholesale Trade — Nondurable Goods",
+      "Consumer Staples"
+    ],
+    "52": [
+      "Building Materials & Garden Supplies",
+      "Consumer Discretionary"
+    ],
+    "53": [
+      "General Merchandise Stores",
+      "Consumer Discretionary"
+    ],
+    "54": [
+      "Food Stores",
+      "Consumer Staples"
+    ],
+    "55": [
+      "Automotive Dealers & Service Stations",
+      "Consumer Discretionary"
+    ],
+    "56": [
+      "Apparel & Accessory Stores",
+      "Consumer Discretionary"
+    ],
+    "57": [
+      "Home Furniture & Furnishings",
+      "Consumer Discretionary"
+    ],
+    "58": [
+      "Eating & Drinking Places",
+      "Consumer Discretionary"
+    ],
+    "59": [
+      "Miscellaneous Retail",
+      "Consumer Discretionary"
+    ],
+    "60": [
+      "Depository Institutions",
+      "Financials"
+    ],
+    "61": [
+      "Nondepository Credit Institutions",
+      "Financials"
+    ],
+    "62": [
+      "Security & Commodity Brokers",
+      "Financials"
+    ],
+    "63": [
+      "Insurance Carriers",
+      "Financials"
+    ],
+    "64": [
+      "Insurance Agents & Brokers",
+      "Financials"
+    ],
+    "65": [
+      "Real Estate",
+      "Real Estate"
+    ],
+    "67": [
+      "Holding & Investment Offices",
+      "Financials"
+    ],
+    "70": [
+      "Hotels & Other Lodging",
+      "Consumer Discretionary"
+    ],
+    "72": [
+      "Personal Services",
+      "Consumer Discretionary"
+    ],
+    "73": [
+      "Business Services",
+      "Technology"
+    ],
+    "75": [
+      "Auto Repair & Parking",
+      "Consumer Discretionary"
+    ],
+    "76": [
+      "Miscellaneous Repair Services",
+      "Consumer Discretionary"
+    ],
+    "78": [
+      "Motion Pictures",
+      "Communication Services"
+    ],
+    "79": [
+      "Amusement & Recreation",
+      "Consumer Discretionary"
+    ],
+    "80": [
+      "Health Services",
+      "Health Care"
+    ],
+    "82": [
+      "Educational Services",
+      "Consumer Discretionary"
+    ],
+    "83": [
+      "Social Services",
+      "Health Care"
+    ],
+    "87": [
+      "Engineering & Management Services",
+      "Industrials"
+    ],
+    "89": [
+      "Services — Miscellaneous",
+      "Industrials"
+    ]
+  },
+  "sic_specific": {
+    "6798": [
+      "REITs",
+      "Real Estate"
+    ],
+    "6792": [
+      "Oil Royalty Traders",
+      "Energy"
+    ],
+    "7372": [
+      "Prepackaged Software",
+      "Technology"
+    ],
+    "7389": [
+      "Business Services",
+      "Industrials"
+    ],
+    "2834": [
+      "Pharmaceutical Preparations",
+      "Health Care"
+    ],
+    "2836": [
+      "Biological Products",
+      "Health Care"
+    ],
+    "2911": [
+      "Petroleum Refining",
+      "Energy"
+    ],
+    "3674": [
+      "Semiconductors",
+      "Technology"
+    ],
+    "3711": [
+      "Motor Vehicles",
+      "Consumer Discretionary"
+    ],
+    "4813": [
+      "Telephone Communications",
+      "Communication Services"
+    ],
+    "6021": [
+      "National Commercial Banks",
+      "Financials"
+    ],
+    "6331": [
+      "Fire, Marine & Casualty Insurance",
+      "Financials"
+    ],
+    "6552": [
+      "Land Subdividers & Developers",
+      "Real Estate"
+    ],
+    "6512": [
+      "Operators of Apartment Buildings",
+      "Real Estate"
+    ]
+  },
+  "countries": {
+    "FR": "France",
+    "DE": "Germany",
+    "IT": "Italy",
+    "NL": "Netherlands",
+    "ES": "Spain",
+    "GB": "United Kingdom",
+    "CH": "Switzerland",
+    "US": "United States",
+    "CA": "Canada",
+    "DK": "Denmark",
+    "IE": "Ireland",
+    "LU": "Luxembourg",
+    "JE": "Jersey",
+    "TW": "Taiwan",
+    "JP": "Japan",
+    "CN": "China",
+    "BR": "Brazil",
+    "AR": "Argentina",
+    "RU": "Russia",
+    "KY": "Cayman Islands",
+    "MC": "Monaco",
+    "MT": "Malta"
+  },
+  "curated": {
+    "AVGO": {
+      "name": "Broadcom Inc",
+      "sector": "Technology",
+      "industry": "Semiconductors",
+      "country": "United States",
+      "asset_class": "equity",
+      "isin": "US11135F1012"
+    },
+    "MU": {
+      "name": "Micron Technology Inc",
+      "sector": "Technology",
+      "industry": "Semiconductors",
+      "country": "United States",
+      "asset_class": "equity",
+      "isin": "US5951121038"
+    },
+    "SNDK": {
+      "name": "Sandisk Corp",
+      "sector": "Technology",
+      "industry": "Memory & Storage",
+      "country": "United States",
+      "asset_class": "equity",
+      "isin": "US80004C2008"
+    },
+    "GOOG": {
+      "name": "Alphabet Inc Class C",
+      "sector": "Communication Services",
+      "industry": "Interactive Media",
+      "country": "United States",
+      "asset_class": "equity",
+      "isin": "US02079K1079"
+    },
+    "ASML": {
+      "name": "ASML Holding NV",
+      "sector": "Technology",
+      "industry": "Semiconductor Equipment",
+      "country": "Netherlands",
+      "asset_class": "equity",
+      "isin": "USN070592100"
+    },
+    "RR": {
+      "name": "Rolls-Royce Holdings plc",
+      "sector": "Industrials",
+      "industry": "Aerospace & Defense",
+      "country": "United Kingdom",
+      "asset_class": "equity",
+      "isin": "GB00B63H8491"
+    },
+    "RHM": {
+      "name": "Rheinmetall AG",
+      "sector": "Industrials",
+      "industry": "Aerospace & Defense",
+      "country": "Germany",
+      "asset_class": "equity",
+      "isin": "DE0007030009"
+    },
+    "NVTK": {
+      "name": "NOVATEK OAO",
+      "sector": "Energy",
+      "industry": "Oil & Gas Production",
+      "country": "Russia",
+      "asset_class": "equity",
+      "isin": "US6698881090",
+      "tradability_note": "delisted/sanctioned stub; price stale"
+    },
+    "PPFB": {
+      "name": "iShares Physical Gold ETC",
+      "sector": "Commodities",
+      "industry": "Physical Gold ETC",
+      "country": "Ireland",
+      "asset_class": "listed_precious_metal",
+      "fund_structure": "etc",
+      "isin": "IE00B4ND3602"
+    },
+    "WGLD": {
+      "name": "WisdomTree Core Physical Gold ETC EUR",
+      "sector": "Commodities",
+      "industry": "Physical Gold ETC",
+      "country": "Jersey",
+      "asset_class": "listed_precious_metal",
+      "fund_structure": "etc",
+      "isin": "JE00BN2CJ301"
+    },
+    "IGLD": {
+      "name": "iShares Physical Gold EUR Hedged ETC",
+      "sector": "Commodities",
+      "industry": "Physical Gold ETC",
+      "country": "Ireland",
+      "asset_class": "listed_precious_metal",
+      "fund_structure": "etc",
+      "isin": "IE0009JOT9U1"
+    },
+    "XEON": {
+      "name": "Xtrackers II EUR Overnight Rate Swap UCITS ETF 1C",
+      "sector": "Cash & Money Market",
+      "industry": "EUR Overnight Rate",
+      "country": "Luxembourg",
+      "asset_class": "overnight_rate_etf",
+      "fund_structure": "etf",
+      "isin": "LU0290358497"
+    },
+    "SPYL": {
+      "name": "SPDR S&P 500 UCITS ETF (Acc)",
+      "sector": "Funds & ETFs",
+      "industry": "US Large-Cap Equity ETF",
+      "country": "Ireland",
+      "asset_class": "equity_etf",
+      "fund_structure": "etf",
+      "isin": "IE000XZSV718"
+    },
+    "EXUS": {
+      "name": "Xtrackers MSCI World ex USA UCITS ETF 1C",
+      "sector": "Funds & ETFs",
+      "industry": "Global ex-US Equity ETF",
+      "country": "Ireland",
+      "asset_class": "equity_etf",
+      "fund_structure": "etf",
+      "isin": "IE0006WW1TQ4"
+    },
+    "CBUF": {
+      "name": "iShares MSCI World Health Care Sector ESG UCITS ETF",
+      "sector": "Funds & ETFs",
+      "industry": "Health Care Equity ETF",
+      "country": "Ireland",
+      "asset_class": "equity_etf",
+      "fund_structure": "etf",
+      "isin": "IE00BJ5JNZ06"
+    },
+    "CEMF": {
+      "name": "iShares $ Treasury Bond 7-10yr UCITS ETF EUR Hedged",
+      "sector": "Funds & ETFs",
+      "industry": "US Treasury Bond ETF",
+      "country": "Ireland",
+      "asset_class": "government_bond",
+      "fund_structure": "etf",
+      "isin": "IE000K1VI152"
+    },
+    "OM3G": {
+      "name": "iShares $ Ultrashort Bond UCITS ETF (OM3G)",
+      "sector": "Funds & ETFs",
+      "industry": "USD Ultra-Short Credit ETF",
+      "country": "Ireland",
+      "asset_class": "corporate_bond",
+      "fund_structure": "etf",
+      "isin": "IE00BGCSB447",
+      "tradability_note": "Gettex/Munich distribution line; verified ISIN IE00BGCSB447"
+    },
+    "BTC": {
+      "name": "Bitcoin",
+      "sector": "Digital Assets",
+      "industry": "Cryptoasset",
+      "country": "Unknown",
+      "asset_class": "crypto"
+    },
+    "ETH": {
+      "name": "Ethereum",
+      "sector": "Digital Assets",
+      "industry": "Cryptoasset",
+      "country": "Unknown",
+      "asset_class": "crypto"
+    }
+  },
+  "sector_lookup": {
+    "ADBE": [
+      "Technology",
+      "Software",
+      "United States",
+      "equity"
+    ],
+    "ADC": [
+      "Real Estate",
+      "Retail REIT",
+      "United States",
+      "reit"
+    ],
+    "CNQ": [
+      "Energy",
+      "Oil & Gas Production",
+      "Canada",
+      "equity"
+    ],
+    "KO": [
+      "Consumer Staples",
+      "Beverages",
+      "United States",
+      "equity"
+    ],
+    "FSLR": [
+      "Technology",
+      "Solar Energy Equipment",
+      "United States",
+      "equity"
+    ],
+    "HSY": [
+      "Consumer Staples",
+      "Confectionery",
+      "United States",
+      "equity"
+    ],
+    "MCD": [
+      "Consumer Discretionary",
+      "Restaurants",
+      "United States",
+      "equity"
+    ],
+    "MELI": [
+      "Consumer Discretionary",
+      "E-commerce",
+      "Argentina",
+      "equity"
+    ],
+    "NFLX": [
+      "Communication Services",
+      "Streaming Media",
+      "United States",
+      "equity"
+    ],
+    "PEP": [
+      "Consumer Staples",
+      "Beverages",
+      "United States",
+      "equity"
+    ],
+    "O": [
+      "Real Estate",
+      "Retail REIT",
+      "United States",
+      "reit"
+    ],
+    "VICI": [
+      "Real Estate",
+      "Specialty REIT",
+      "United States",
+      "reit"
+    ],
+    "WPC": [
+      "Real Estate",
+      "Diversified REIT",
+      "United States",
+      "reit"
+    ],
+    "AAPL": [
+      "Technology",
+      "Consumer Electronics",
+      "United States",
+      "equity"
+    ],
+    "MSFT": [
+      "Technology",
+      "Software",
+      "United States",
+      "equity"
+    ],
+    "NVDA": [
+      "Technology",
+      "Semiconductors",
+      "United States",
+      "equity"
+    ],
+    "AMZN": [
+      "Consumer Discretionary",
+      "E-commerce",
+      "United States",
+      "equity"
+    ],
+    "META": [
+      "Communication Services",
+      "Interactive Media",
+      "United States",
+      "equity"
+    ],
+    "TSLA": [
+      "Consumer Discretionary",
+      "Automobiles",
+      "United States",
+      "equity"
+    ],
+    "JPM": [
+      "Financials",
+      "Diversified Banks",
+      "United States",
+      "equity"
+    ],
+    "LLY": [
+      "Health Care",
+      "Pharmaceuticals",
+      "United States",
+      "equity"
+    ],
+    "JNJ": [
+      "Health Care",
+      "Pharmaceuticals",
+      "United States",
+      "equity"
+    ],
+    "ABBV": [
+      "Health Care",
+      "Biotechnology",
+      "United States",
+      "equity"
+    ],
+    "MRK": [
+      "Health Care",
+      "Pharmaceuticals",
+      "United States",
+      "equity"
+    ],
+    "NVS": [
+      "Health Care",
+      "Pharmaceuticals",
+      "Switzerland",
+      "equity"
+    ],
+    "GOOGL": [
+      "Communication Services",
+      "Interactive Media",
+      "United States",
+      "equity"
+    ],
+    "UNH": [
+      "Health Care",
+      "Managed Care",
+      "United States",
+      "equity"
+    ],
+    "BNP": [
+      "Financials",
+      "Diversified Banks",
+      "France",
+      "equity"
+    ],
+    "DG": [
+      "Consumer Discretionary",
+      "Home Improvement Retail",
+      "France",
+      "equity"
+    ],
+    "RMS": [
+      "Consumer Discretionary",
+      "Luxury Goods",
+      "France",
+      "equity"
+    ],
+    "RACE": [
+      "Consumer Discretionary",
+      "Luxury Automobiles",
+      "Italy",
+      "equity"
+    ],
+    "NOV": [
+      "Energy",
+      "Oil & Gas Equipment",
+      "United States",
+      "equity"
+    ]
+  },
+  "fund_name_hints": [
+    " UCITS ETF",
+    " ETF",
+    "ISHARES",
+    "XTRACKERS",
+    "SPDR ",
+    "WISDOMTREE",
+    "INVESCO ",
+    "VANGUARD ",
+    "AMUNDI ",
+    "FUND"
+  ],
+  "etc_name_hints": [
+    " ETC",
+    "PHYSICAL GOLD",
+    "PHYSICAL SILVER",
+    "PHYSICAL PLATINUM",
+    "PHYSICAL PALLADIUM",
+    "PHYSICAL METALS"
+  ],
+  "bond_name_hints": [
+    "TREASURY BOND",
+    "GOVT BOND",
+    "GOVERNMENT BOND",
+    "CORPORATE BOND",
+    "AGGREGATE BOND",
+    "HIGH YIELD"
+  ]
+}

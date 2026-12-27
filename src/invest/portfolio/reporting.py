@@ -4,20 +4,16 @@
 
 from __future__ import annotations
 
+from ..formatting import format_number, format_percent_points
+
 
 def _fmt(value, digits=2, suffix=""):
-    if value is None:
-        return "n/a"
-    try:
-        return f"{float(value):,.{digits}f}{suffix}"
-    except (TypeError, ValueError):
-        return str(value)
+    return format_number(value, digits, suffix)
 
 
 def _pct(value, digits=2):
-    if value is None:
-        return "n/a"
-    return f"{float(value):,.{digits}f}%"
+    # Raises on malformed input, matching the previous local implementation.
+    return format_percent_points(value, digits, thousands=True, on_error="raise")
 
 
 def render_portfolio_overview(report: dict) -> str:

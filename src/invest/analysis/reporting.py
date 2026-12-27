@@ -6,24 +6,16 @@
 from __future__ import annotations
 
 from ..coercion import to_float
+from ..formatting import format_number, format_percent_points
+from ..markdown import markdown_table
 
 
 def _fmt(value, digits=2, suffix=""):
-    if value is None:
-        return "n/a"
-    try:
-        return f"{float(value):,.{digits}f}{suffix}"
-    except (TypeError, ValueError):
-        return str(value)
+    return format_number(value, digits, suffix)
 
 
 def _pct(value, digits=1):
-    if value is None:
-        return "n/a"
-    try:
-        return f"{float(value):.{digits}f}%"
-    except (TypeError, ValueError):
-        return str(value)
+    return format_percent_points(value, digits, thousands=False, on_error="str")
 
 
 def _claim_lines(claims, limit=6):
@@ -2086,12 +2078,12 @@ def render_run_status_banner(results: list[dict], errors: list[dict] | None = No
         lines.append("")
     if results:
         lines.append("## Per-ticker status")
-        lines.append("| Ticker | Status | Reason | Independent research sections |")
-        lines.append("|---|---|---|---|")
+        status_rows = []
         for r in results:
             status = r.get("analysis_status") or {}
             sections = status.get("sections_present") or []
-            lines.append(f"| {r.get('ticker')} | {status.get('label') or status.get('status') or 'unknown'} | {status.get('reason') or ''} | {', '.join(sections) or 'none'} |")
+            status_rows.append([r.get("ticker"), status.get("label") or status.get("status") or "unknown", status.get("reason") or "", ", ".join(sections) or "none"])
+        lines.extend(markdown_table(["Ticker", "Status", "Reason", "Independent research sections"], status_rows))
         lines.append("")
         for r in results:
             md = r.get("market_data") or {}

@@ -13,24 +13,9 @@ from __future__ import annotations
 from .context import pct_change, safe_div
 from .diagnostics import accrual_ratios, altman_z_score, beneish_m_score, piotroski_f_score
 from .models import ClaimCategory, Confidence, Materiality, RuleDefinition, RuleResult, Severity, Status
+from .rule_support import build_result, evidence_for, materiality_for_score, materiality_for_status, severity_for_status, status_for, trend, unknown_result
 
 CATEGORY = "accounting_and_financial_quality"
-
-
-def _ev(ctx, *names):
-    """Build evidence refs from fact evidence ids for the given fact names."""
-    ids = ctx.evidence_ids(*names)
-    return [ctx.evidence[i] for i in ids if i in ctx.evidence]
-
-
-def _materiality(score: float) -> Materiality:
-    if score >= 0.15:
-        return Materiality.HIGH
-    if score >= 0.07:
-        return Materiality.MEDIUM
-    if score > 0:
-        return Materiality.LOW
-    return Materiality.IMMATERIAL
 
 
 # ---- earnings quality ----------------------------------------------------------------
@@ -39,27 +24,25 @@ def _materiality(score: float) -> Materiality:
 def cash_conversion(ctx, th):
     ocf, ni = ctx.fact("operating_cash_flow"), ctx.fact("net_income")
     if ocf is None or ni is None or ni <= 0:
-        return RuleResult(status=Status.UNKNOWN, statement="OCF or positive net income unavailable.", claim_category=ClaimCategory.MISSING_EVIDENCE)
+        return unknown_result("OCF or positive net income unavailable.")
     ratio = ocf / ni
     flagged = ratio < th["min_ratio"]
     conversions = {"ocf_over_ni": round(ratio, 4)}
-    return RuleResult(
-        status=Status.SERIOUS if ratio < th["critical_ratio"] else (Status.WARNING if flagged else Status.CLEAR),
-        severity=Severity.HIGH if ratio < th["critical_ratio"] else (Severity.MEDIUM if flagged else Severity.NONE),
-        confidence=Confidence.MEDIUM,
-        materiality=_materiality(max(0.0, th["min_ratio"] - ratio)),
-        claim_category=ClaimCategory.CONFIRMED_FACT if flagged else ClaimCategory.ESTIMATE,
-        statement=f"Operating cash flow / net income = {ratio:.2f} (min {th['min_ratio']:.2f}).",
-        calculations=conversions,
+    return build_result(
+        Status.SERIOUS if ratio < th["critical_ratio"] else (Status.WARNING if flagged else Status.CLEAR),
+        f"Operating cash flow / net income = {ratio:.2f} (min {th['min_ratio']:.2f}).",
+        conversions,
+        materiality=materiality_for_score(max(0.0, th["min_ratio"] - ratio)),
+        claim=ClaimCategory.CONFIRMED_FACT if flagged else ClaimCategory.ESTIMATE,
         input_facts={"operating_cash_flow": ocf, "net_income": ni},
-        trend=_trend(ctx, "ocf_over_ni"),
+        trend=trend(ctx, "ocf_over_ni"),
         consequences=["Weak cash conversion can signal aggressive revenue recognition or receivables build."],
-        innocent_explanations=["Rapid growth ties cash into working capital", "One-off tax or litigation cash outflow"],
-        counterevidence=[f"FCF conversion {ctx.metric('fcf_conversion')}"] if ctx.metric("fcf_conversion") is not None else [],
-        recommended_investigation=["Decompose OCF into NI, D&A, working-capital and non-cash lines", "Inspect receivables ageing"],
-        resolution_conditions=[f"OCF/NI recovers above {th['min_ratio']:.2f} for two periods"],
-        invalidation_conditions=["A verified explanation (e.g., disclosed seasonal build) accounts for the gap"],
-        evidence=_ev(ctx, "operating_cash_flow", "net_income"),
+        innocent=["Rapid growth ties cash into working capital", "One-off tax or litigation cash outflow"],
+        counter=[f"FCF conversion {ctx.metric('fcf_conversion')}"] if ctx.metric("fcf_conversion") is not None else [],
+        investigation=["Decompose OCF into NI, D&A, working-capital and non-cash lines", "Inspect receivables ageing"],
+        resolution=[f"OCF/NI recovers above {th['min_ratio']:.2f} for two periods"],
+        invalidation=["A verified explanation (e.g., disclosed seasonal build) accounts for the gap"],
+        evidence=evidence_for(ctx, "operating_cash_flow", "net_income"),
     )
 
 
@@ -68,23 +51,20 @@ def fcf_conversion(ctx, th):
     if fcf is None and ctx.fact("operating_cash_flow") is not None and ctx.fact("capex") is not None:
         fcf = ctx.fact("operating_cash_flow") - ctx.fact("capex")
     if fcf is None or ni is None or ni <= 0:
-        return RuleResult(status=Status.UNKNOWN, statement="FCF or positive net income unavailable.", claim_category=ClaimCategory.MISSING_EVIDENCE)
+        return unknown_result("FCF or positive net income unavailable.")
     conv = fcf / ni
     flagged = conv < th["min_ratio"]
-    return RuleResult(
-        status=Status.WARNING if flagged else Status.CLEAR,
-        severity=Severity.MEDIUM if flagged else Severity.NONE,
-        confidence=Confidence.MEDIUM,
-        materiality=_materiality(max(0.0, th["min_ratio"] - conv)),
-        claim_category=ClaimCategory.ESTIMATE,
-        statement=f"Free-cash-flow conversion (FCF/NI) = {conv:.2f}.",
-        calculations={"fcf_over_ni": round(conv, 4)},
+    return build_result(
+        Status.WARNING if flagged else Status.CLEAR,
+        f"Free-cash-flow conversion (FCF/NI) = {conv:.2f}.",
+        {"fcf_over_ni": round(conv, 4)},
+        materiality=materiality_for_score(max(0.0, th["min_ratio"] - conv)),
         input_facts={"free_cash_flow": fcf, "net_income": ni},
         consequences=["Low FCF conversion limits reinvestment and dividend capacity."],
-        innocent_explanations=["Heavy growth capex", "Cyclical inventory build"],
-        recommended_investigation=["Separate maintenance vs growth capex"],
-        resolution_conditions=[f"FCF conversion above {th['min_ratio']:.2f}"],
-        invalidation_conditions=["Disclosed one-off capex fully explains the shortfall"],
+        innocent=["Heavy growth capex", "Cyclical inventory build"],
+        investigation=["Separate maintenance vs growth capex"],
+        resolution=[f"FCF conversion above {th['min_ratio']:.2f}"],
+        invalidation=["Disclosed one-off capex fully explains the shortfall"],
     )
 
 
@@ -92,23 +72,21 @@ def accruals_rule(ctx, th):
     acc = accrual_ratios(ctx.facts, ctx.prior_facts)
     ratio = acc["cash_flow_accrual_ratio"]
     if ratio is None:
-        return RuleResult(status=Status.UNKNOWN, statement="Accrual inputs unavailable.", claim_category=ClaimCategory.MISSING_EVIDENCE)
+        return unknown_result("Accrual inputs unavailable.")
     flagged = ratio > th["max_accrual"]
-    return RuleResult(
-        status=Status.WARNING if flagged else Status.CLEAR,
-        severity=Severity.MEDIUM if flagged else Severity.NONE,
-        confidence=Confidence.MEDIUM,
-        materiality=_materiality(max(0.0, ratio) if flagged else 0.0),
-        claim_category=ClaimCategory.STATISTICAL_ANOMALY if flagged else ClaimCategory.ESTIMATE,
-        statement=f"Cash-flow accrual ratio (NI-CFO)/TA = {ratio:.3f} (max {th['max_accrual']:.3f}).",
-        calculations=acc,
+    return build_result(
+        Status.WARNING if flagged else Status.CLEAR,
+        f"Cash-flow accrual ratio (NI-CFO)/TA = {ratio:.3f} (max {th['max_accrual']:.3f}).",
+        acc,
+        materiality=materiality_for_score(max(0.0, ratio) if flagged else 0.0),
+        claim=ClaimCategory.STATISTICAL_ANOMALY if flagged else ClaimCategory.ESTIMATE,
         input_facts={"net_income": ctx.fact("net_income"), "operating_cash_flow": ctx.fact("operating_cash_flow"), "total_assets": ctx.fact("total_assets")},
         consequences=["High positive accruals have historically preceded weaker earnings persistence."],
-        innocent_explanations=["Revenue growth on credit", "Non-cash gains (fair-value, FX)"],
-        counterevidence=[f"Balance-sheet accrual {acc['balance_sheet_accrual_ratio']}"] if acc["balance_sheet_accrual_ratio"] is not None else [],
-        recommended_investigation=["Review the accrual composition (receivables, inventory, deferred items)"],
-        resolution_conditions=[f"Accrual ratio below {th['max_accrual']:.3f}"],
-        invalidation_conditions=["Accruals traced to disclosed non-recurring non-cash items"],
+        innocent=["Revenue growth on credit", "Non-cash gains (fair-value, FX)"],
+        counter=[f"Balance-sheet accrual {acc['balance_sheet_accrual_ratio']}"] if acc["balance_sheet_accrual_ratio"] is not None else [],
+        investigation=["Review the accrual composition (receivables, inventory, deferred items)"],
+        resolution=[f"Accrual ratio below {th['max_accrual']:.3f}"],
+        invalidation=["Accruals traced to disclosed non-recurring non-cash items"],
     )
 
 
@@ -121,47 +99,42 @@ def receivables_outpacing_revenue(ctx, th):
     rc_g = pct_change(rc, rp)
     rev_g = pct_change(sc, sp)
     if rc_g is None or rev_g is None:
-        return RuleResult(status=Status.UNKNOWN, statement="Receivables/revenue history unavailable.", claim_category=ClaimCategory.MISSING_EVIDENCE)
+        return unknown_result("Receivables/revenue history unavailable.")
     gap = rc_g - rev_g
     flagged = gap > th["max_gap"]
-    return RuleResult(
-        status=Status.WARNING if flagged else Status.CLEAR,
-        severity=Severity.MEDIUM if flagged else Severity.NONE,
-        confidence=Confidence.MEDIUM,
-        materiality=_materiality(max(0.0, gap)),
-        claim_category=ClaimCategory.CONFIRMED_FACT if flagged else ClaimCategory.ESTIMATE,
-        statement=f"Receivables grew {rc_g:+.1%} vs revenue {rev_g:+.1%} (gap {gap:+.1%}).",
-        calculations={"receivables_growth": round(rc_g, 4), "revenue_growth": round(rev_g, 4), "gap": round(gap, 4)},
+    return build_result(
+        Status.WARNING if flagged else Status.CLEAR,
+        f"Receivables grew {rc_g:+.1%} vs revenue {rev_g:+.1%} (gap {gap:+.1%}).",
+        {"receivables_growth": round(rc_g, 4), "revenue_growth": round(rev_g, 4), "gap": round(gap, 4)},
+        materiality=materiality_for_score(max(0.0, gap)),
+        claim=ClaimCategory.CONFIRMED_FACT if flagged else ClaimCategory.ESTIMATE,
         input_facts={"receivables": rc, "prior_receivables": rp, "revenue": sc, "prior_revenue": sp},
         consequences=["Faster receivables growth can indicate channel stuffing or looser credit terms."],
-        innocent_explanations=["Sales mix shift to longer-terms customers", "New large enterprise contracts"],
-        recommended_investigation=["Compute DSO", "Check allowance for credit losses"],
-        resolution_conditions=["Receivables growth returns in line with revenue"],
-        invalidation_conditions=["Disclosed customer/geography mix explains the rise"],
-        evidence=_ev(ctx, "receivables", "revenue"),
+        innocent=["Sales mix shift to longer-terms customers", "New large enterprise contracts"],
+        investigation=["Compute DSO", "Check allowance for credit losses"],
+        resolution=["Receivables growth returns in line with revenue"],
+        invalidation=["Disclosed customer/geography mix explains the rise"],
+        evidence=evidence_for(ctx, "receivables", "revenue"),
     )
 
 
 def cash_conversion_cycle(ctx, th):
     dso, dio, dpo = ctx.metric("dso"), ctx.metric("dio"), ctx.metric("dpo")
     if None in (dso, dio, dpo):
-        return RuleResult(status=Status.UNKNOWN, statement="DSO/DIO/DPO unavailable.", claim_category=ClaimCategory.MISSING_EVIDENCE)
+        return unknown_result("DSO/DIO/DPO unavailable.")
     ccc = dso + dio - dpo
     prior_ccc = ctx.metric("prior_cash_conversion_cycle")
     worsening = prior_ccc is not None and (ccc - prior_ccc) > th["max_deterioration"]
-    return RuleResult(
-        status=Status.WARNING if worsening else Status.CLEAR,
-        severity=Severity.MEDIUM if worsening else Severity.NONE,
-        confidence=Confidence.MEDIUM,
-        materiality=_materiality((ccc - prior_ccc) if (worsening and prior_ccc is not None) else 0.0),
-        claim_category=ClaimCategory.ESTIMATE,
-        statement=f"Cash conversion cycle = {ccc:.0f} days" + (f"; deteriorated {ccc - prior_ccc:+.0f} days." if prior_ccc is not None else "."),
-        calculations={"dso": dso, "dio": dio, "dpo": dpo, "ccc": round(ccc, 2), "prior_ccc": prior_ccc},
+    return build_result(
+        Status.WARNING if worsening else Status.CLEAR,
+        f"Cash conversion cycle = {ccc:.0f} days" + (f"; deteriorated {ccc - prior_ccc:+.0f} days." if prior_ccc is not None else "."),
+        {"dso": dso, "dio": dio, "dpo": dpo, "ccc": round(ccc, 2), "prior_ccc": prior_ccc},
+        materiality=materiality_for_score((ccc - prior_ccc) if (worsening and prior_ccc is not None) else 0.0),
         consequences=["A lengthening CCC consumes cash and can mask operating stress."],
-        innocent_explanations=["Seasonal timing", "Deliberate inventory build for demand"],
-        recommended_investigation=["Trend DSO/DIO/DPO over 3 periods"],
-        resolution_conditions=["CCC stabilises or improves"],
-        invalidation_conditions=["Seasonality explains the shift"],
+        innocent=["Seasonal timing", "Deliberate inventory build for demand"],
+        investigation=["Trend DSO/DIO/DPO over 3 periods"],
+        resolution=["CCC stabilises or improves"],
+        invalidation=["Seasonality explains the shift"],
     )
 
 
@@ -172,24 +145,23 @@ def leverage(ctx, th):
     nd, ebitda = ctx.metric("net_debt"), ctx.metric("ebitda")
     ratio = safe_div(nd, ebitda) if nd is not None else ctx.metric("net_debt_over_ebitda")
     if ratio is None:
-        return RuleResult(status=Status.UNKNOWN, statement="Net debt / EBITDA unavailable.", claim_category=ClaimCategory.MISSING_EVIDENCE)
+        return unknown_result("Net debt / EBITDA unavailable.")
     limit = th["max_net_debt_over_ebitda"] * th.get("industry_multiplier", 1.0)
     flagged = ratio > limit
-    return RuleResult(
-        status=Status.SERIOUS if ratio > limit * 1.5 else (Status.WARNING if flagged else Status.CLEAR),
-        severity=Severity.HIGH if ratio > limit * 1.5 else (Severity.MEDIUM if flagged else Severity.NONE),
+    return build_result(
+        Status.SERIOUS if ratio > limit * 1.5 else (Status.WARNING if flagged else Status.CLEAR),
+        f"Net debt / EBITDA = {ratio:.2f}x (limit {limit:.2f}x for industry).",
+        {"net_debt_over_ebitda": round(ratio, 3), "limit": round(limit, 3)},
         confidence=Confidence.HIGH,
-        materiality=_materiality(max(0.0, (ratio - limit) / max(limit, 1e-9)) / 4),
-        claim_category=ClaimCategory.CONFIRMED_FACT,
-        statement=f"Net debt / EBITDA = {ratio:.2f}x (limit {limit:.2f}x for industry).",
-        calculations={"net_debt_over_ebitda": round(ratio, 3), "limit": round(limit, 3)},
+        materiality=materiality_for_score(max(0.0, (ratio - limit) / max(limit, 1e-9)) / 4),
+        claim=ClaimCategory.CONFIRMED_FACT,
         input_facts={"net_debt": nd, "ebitda": ebitda},
-        trend=_trend(ctx, "net_debt_over_ebitda"),
+        trend=trend(ctx, "net_debt_over_ebitda"),
         consequences=["High leverage magnifies down-cycle stress and refinancing risk."],
-        innocent_explanations=["Recently funded value-accretive acquisition", "Leveraged but contracted revenue"],
-        recommended_investigation=["Inspect debt maturity profile and covenants"],
-        resolution_conditions=["Leverage falls below the industry limit"],
-        invalidation_conditions=["Contractual deleveraging path on track"],
+        innocent=["Recently funded value-accretive acquisition", "Leveraged but contracted revenue"],
+        investigation=["Inspect debt maturity profile and covenants"],
+        resolution=["Leverage falls below the industry limit"],
+        invalidation=["Contractual deleveraging path on track"],
     )
 
 
@@ -197,21 +169,21 @@ def interest_coverage(ctx, th):
     ebit, interest = ctx.fact("ebit"), ctx.fact("interest_expense")
     cov = safe_div(ebit, interest) if interest else None
     if cov is None:
-        return RuleResult(status=Status.UNKNOWN, statement="EBIT / interest unavailable.", claim_category=ClaimCategory.MISSING_EVIDENCE)
+        return unknown_result("EBIT / interest unavailable.")
     flagged = cov < th["min_coverage"]
-    return RuleResult(
-        status=Status.SERIOUS if cov < th["critical_coverage"] else (Status.WARNING if flagged else Status.CLEAR),
-        severity=Severity.HIGH if cov < th["critical_coverage"] else (Severity.MEDIUM if flagged else Severity.NONE),
+    return build_result(
+        Status.SERIOUS if cov < th["critical_coverage"] else (Status.WARNING if flagged else Status.CLEAR),
+        f"EBIT / interest = {cov:.1f}x (min {th['min_coverage']:.1f}x).",
+        {"interest_coverage": round(cov, 2)},
         confidence=Confidence.HIGH,
-        claim_category=ClaimCategory.CONFIRMED_FACT,
-        statement=f"EBIT / interest = {cov:.1f}x (min {th['min_coverage']:.1f}x).",
-        calculations={"interest_coverage": round(cov, 2)},
+        materiality=Materiality.UNKNOWN,  # preserves the original RuleResult default
+        claim=ClaimCategory.CONFIRMED_FACT,
         input_facts={"ebit": ebit, "interest_expense": interest},
         consequences=["Thin interest coverage raises refinancing and going-concern risk."],
-        innocent_explanations=["Temporary low-rate fixed debt", "Cyclical EBIT trough"],
-        recommended_investigation=["Check covenant headroom"],
-        resolution_conditions=[f"Coverage above {th['min_coverage']:.1f}x"],
-        invalidation_conditions=["EBIT TTM recovered above threshold"],
+        innocent=["Temporary low-rate fixed debt", "Cyclical EBIT trough"],
+        investigation=["Check covenant headroom"],
+        resolution=[f"Coverage above {th['min_coverage']:.1f}x"],
+        invalidation=["EBIT TTM recovered above threshold"],
     )
 
 
@@ -219,22 +191,20 @@ def goodwill_concentration(ctx, th):
     gw, ta = ctx.fact("goodwill_and_intangibles"), ctx.fact("total_assets")
     share = safe_div(gw, ta)
     if share is None:
-        return RuleResult(status=Status.UNKNOWN, statement="Goodwill/intangibles or assets unavailable.", claim_category=ClaimCategory.MISSING_EVIDENCE)
+        return unknown_result("Goodwill/intangibles or assets unavailable.")
     flagged = share > th["max_share"]
-    return RuleResult(
-        status=Status.WARNING if flagged else Status.CLEAR,
-        severity=Severity.MEDIUM if flagged else Severity.NONE,
-        confidence=Confidence.MEDIUM,
-        materiality=_materiality(max(0.0, share)),
-        claim_category=ClaimCategory.CONFIRMED_FACT,
-        statement=f"Goodwill & intangibles / assets = {share:.1%} (max {th['max_share']:.0%}).",
-        calculations={"goodwill_share": round(share, 4)},
+    return build_result(
+        Status.WARNING if flagged else Status.CLEAR,
+        f"Goodwill & intangibles / assets = {share:.1%} (max {th['max_share']:.0%}).",
+        {"goodwill_share": round(share, 4)},
+        materiality=materiality_for_score(max(0.0, share)),
+        claim=ClaimCategory.CONFIRMED_FACT,
         input_facts={"goodwill_and_intangibles": gw, "total_assets": ta},
         consequences=["Large intangible balances raise impairment and overpayment risk."],
-        innocent_explanations=["Organic-developed software capitalised", "Recently acquired high-quality brand"],
-        recommended_investigation=["Review impairment testing assumptions and acquisition history"],
-        resolution_conditions=[f"Share falls below {th['max_share']:.0%}"],
-        invalidation_conditions=["Cash-generating-unit headroom disclosed as comfortable"],
+        innocent=["Organic-developed software capitalised", "Recently acquired high-quality brand"],
+        investigation=["Review impairment testing assumptions and acquisition history"],
+        resolution=[f"Share falls below {th['max_share']:.0%}"],
+        invalidation=["Cash-generating-unit headroom disclosed as comfortable"],
     )
 
 
@@ -244,24 +214,21 @@ def goodwill_concentration(ctx, th):
 def roic_below_wacc(ctx, th):
     roic, wacc = ctx.metric("roic"), ctx.metric("wacc")
     if roic is None or wacc is None:
-        return RuleResult(status=Status.UNKNOWN, statement="ROIC or WACC unavailable.", claim_category=ClaimCategory.MISSING_EVIDENCE)
+        return unknown_result("ROIC or WACC unavailable.")
     spread = roic - wacc
     flagged = spread < 0
-    return RuleResult(
-        status=Status.WARNING if flagged else Status.CLEAR,
-        severity=Severity.MEDIUM if flagged else Severity.NONE,
-        confidence=Confidence.MEDIUM,
-        materiality=_materiality(max(0.0, -spread)),
-        claim_category=ClaimCategory.ESTIMATE,
-        statement=f"ROIC {roic:.1%} vs WACC {wacc:.1%} (spread {spread:+.1%}).",
-        calculations={"roic": round(roic, 4), "wacc": round(wacc, 4), "spread": round(spread, 4)},
+    return build_result(
+        Status.WARNING if flagged else Status.CLEAR,
+        f"ROIC {roic:.1%} vs WACC {wacc:.1%} (spread {spread:+.1%}).",
+        {"roic": round(roic, 4), "wacc": round(wacc, 4), "spread": round(spread, 4)},
+        materiality=materiality_for_score(max(0.0, -spread)),
         input_facts={"roic": roic, "wacc": wacc},
-        trend=_trend(ctx, "roic"),
+        trend=trend(ctx, "roic"),
         consequences=["Persistent returns below cost of capital destroy value."],
-        innocent_explanations=["Cyclical trough", "Investor-supported loss-leader phase"],
-        recommended_investigation=["Check incremental ROIC and reinvestment runway"],
-        resolution_conditions=["ROIC exceeds WACC"],
-        invalidation_conditions=["Spread turns positive on a sustained basis"],
+        innocent=["Cyclical trough", "Investor-supported loss-leader phase"],
+        investigation=["Check incremental ROIC and reinvestment runway"],
+        resolution=["ROIC exceeds WACC"],
+        invalidation=["Spread turns positive on a sustained basis"],
     )
 
 
@@ -270,27 +237,24 @@ def margin_deterioration(ctx, th):
     om, om_p = ctx.metric("operating_margin"), ctx.metric("prior_operating_margin")
     deltas = [d for d in ((gm - gm_p) if None not in (gm, gm_p) else None, (om - om_p) if None not in (om, om_p) else None) if d is not None]
     if not deltas:
-        return RuleResult(status=Status.UNKNOWN, statement="Margin history unavailable.", claim_category=ClaimCategory.MISSING_EVIDENCE)
+        return unknown_result("Margin history unavailable.")
     worst = min(deltas)
     flagged = worst < -th["max_decline"]
-    return RuleResult(
-        status=Status.WARNING if flagged else Status.CLEAR,
-        severity=Severity.MEDIUM if flagged else Severity.NONE,
-        confidence=Confidence.MEDIUM,
-        materiality=_materiality(max(0.0, -worst)),
-        claim_category=ClaimCategory.ESTIMATE,
-        statement=f"Worst year-over-year margin decline = {worst:+.1%} (max allowed decline {th['max_decline']:.1%}).",
-        calculations={
+    return build_result(
+        Status.WARNING if flagged else Status.CLEAR,
+        f"Worst year-over-year margin decline = {worst:+.1%} (max allowed decline {th['max_decline']:.1%}).",
+        {
             "worst_margin_delta": round(worst, 4),
             "gross_margin_delta": round(gm - gm_p, 4) if None not in (gm, gm_p) else None,
             "operating_margin_delta": round(om - om_p, 4) if None not in (om, om_p) else None,
         },
-        trend=_trend(ctx, "operating_margin"),
+        materiality=materiality_for_score(max(0.0, -worst)),
+        trend=trend(ctx, "operating_margin"),
         consequences=["Margin erosion can signal pricing pressure or cost inflation."],
-        innocent_explanations=["Input-cost inflation", "One-off product-mix shift"],
-        recommended_investigation=["Separate price vs volume vs cost effects"],
-        resolution_conditions=["Margins stabilise"],
-        invalidation_conditions=["Cost inflation proven temporary and passed through"],
+        innocent=["Input-cost inflation", "One-off product-mix shift"],
+        investigation=["Separate price vs volume vs cost effects"],
+        resolution=["Margins stabilise"],
+        invalidation=["Cost inflation proven temporary and passed through"],
     )
 
 
@@ -389,19 +353,19 @@ def restatement(ctx, th):
 
     if active_financial:
         matters = Materiality.HIGH
-        return RuleResult(
-            status=Status.CRITICAL,
+        return build_result(
+            Status.CRITICAL,
+            f"Active financial-statement restatement / confirmed misstatement on record; latest: {latest.get('summary', 'restatement')[:160]}.",
+            {"active_financial": len(active_financial), "categories": sorted(set(active_financial)), "lifecycle_state": "active"},
             severity=Severity.CRITICAL,
             confidence=Confidence.HIGH,
             materiality=matters,
-            claim_category=ClaimCategory.CONFIRMED_FACT,
-            statement=f"Active financial-statement restatement / confirmed misstatement on record; latest: {latest.get('summary', 'restatement')[:160]}.",
-            calculations={"active_financial": len(active_financial), "categories": sorted(set(active_financial)), "lifecycle_state": "active"},
+            claim=ClaimCategory.CONFIRMED_FACT,
             consequences=["A financial-statement restatement or confirmed misstatement undermines confidence in the reported numbers."],
-            innocent_explanations=["Proactive correction of a technical error", "Immaterial reclassification"],
-            recommended_investigation=["Review the restatement cause, affected periods and corrective filings"],
-            resolution_conditions=["Restated statements filed and controls remediated"],
-            invalidation_conditions=["Restatement determined immaterial and fully remediated"],
+            innocent=["Proactive correction of a technical error", "Immaterial reclassification"],
+            investigation=["Review the restatement cause, affected periods and corrective filings"],
+            resolution=["Restated statements filed and controls remediated"],
+            invalidation=["Restatement determined immaterial and fully remediated"],
             evidence=evidence,
         )
     if active_control:
@@ -409,53 +373,50 @@ def restatement(ctx, th):
         # financial restatement and never blocks initiative on its own.
         kinds = sorted(set(active_control))
         statement = "Active control-integrity concern(s): " + "; ".join(kinds) + f". Latest: {latest.get('summary', '')[:160]}"
-        return RuleResult(
-            status=Status.SERIOUS,
-            severity=Severity.HIGH,
+        return build_result(
+            Status.SERIOUS,
+            statement,
+            {"active_control": len(active_control), "categories": kinds, "lifecycle_state": "active"},
             confidence=Confidence.HIGH,
             materiality=Materiality.MEDIUM,
-            claim_category=ClaimCategory.CONFIRMED_FACT,
-            statement=statement,
-            calculations={"active_control": len(active_control), "categories": kinds, "lifecycle_state": "active"},
+            claim=ClaimCategory.CONFIRMED_FACT,
             consequences=["An internal-control weakness or ICFR non-reliance that did not misstate the financial statements is a confidence/controls concern, not a proven misstatement."],
-            innocent_explanations=["Control deficiency identified and being remediated", "No misstatement resulted"],
-            recommended_investigation=["Review the remediation plan, the investigation and whether any misstatement is subsequently confirmed"],
-            resolution_conditions=["Weaknesses remediated and ICFR found effective"],
-            invalidation_conditions=["Remediation confirmed and no misstatement identified"],
+            innocent=["Control deficiency identified and being remediated", "No misstatement resulted"],
+            investigation=["Review the remediation plan, the investigation and whether any misstatement is subsequently confirmed"],
+            resolution=["Weaknesses remediated and ICFR found effective"],
+            invalidation=["Remediation confirmed and no misstatement identified"],
             evidence=evidence,
         )
     # otherwise: historical / remediated
     if old_events or all(_is_remediated(e) for e, _, _ in dated):
         gold = old_events[-1][0] if old_events else events[-1]
-        return RuleResult(
-            status=Status.WARNING,
-            severity=Severity.MEDIUM,
+        return build_result(
+            Status.WARNING,
+            f"Historical control/restatement matter on record, subsequently corrected or remediated (latest: {gold.get('summary', 'restatement')[:120]}); no active recurrence.",
+            {"old": len(old_events), "categories": sorted(set(categories)), "lifecycle_state": "resolved_historical"},
             confidence=Confidence.HIGH,
             materiality=Materiality.LOW,
-            claim_category=ClaimCategory.CONFIRMED_FACT,
-            statement=(f"Historical control/restatement matter on record, subsequently corrected or remediated (latest: {gold.get('summary', 'restatement')[:120]}); no active recurrence."),
-            calculations={"old": len(old_events), "categories": sorted(set(categories)), "lifecycle_state": "resolved_historical"},
+            claim=ClaimCategory.CONFIRMED_FACT,
             consequences=["A resolved historical matter is a modest control-quality note, not a current restriction."],
-            innocent_explanations=["Fully corrected/remediated in later filings"],
-            recommended_investigation=["Confirm no recurrence since the corrective filing"],
-            resolution_conditions=["Resolved historical issue; remains noted"],
-            invalidation_conditions=["Superseded by a newer active event"],
+            innocent=["Fully corrected/remediated in later filings"],
+            investigation=["Confirm no recurrence since the corrective filing"],
+            resolution=["Resolved historical issue; remains noted"],
+            invalidation=["Superseded by a newer active event"],
             evidence=evidence,
         )
     # Recent but remediated -> serious watch, not a hard block.
-    return RuleResult(
-        status=Status.SERIOUS,
-        severity=Severity.HIGH,
+    return build_result(
+        Status.SERIOUS,
+        f"Recently disclosed control/restatement matter, remediated within the active window; monitor. Latest: {latest.get('summary', '')[:160]}",
+        {"categories": sorted(set(categories)), "lifecycle_state": "recent_remediated"},
         confidence=Confidence.HIGH,
         materiality=Materiality.MEDIUM,
-        claim_category=ClaimCategory.CONFIRMED_FACT,
-        statement=f"Recently disclosed control/restatement matter, remediated within the active window; monitor. Latest: {latest.get('summary', '')[:160]}",
-        calculations={"categories": sorted(set(categories)), "lifecycle_state": "recent_remediated"},
+        claim=ClaimCategory.CONFIRMED_FACT,
         consequences=["A recent control matter warrants review of remediation even if corrected."],
-        innocent_explanations=["Proactive correction"],
-        recommended_investigation=["Confirm remediation and no recurrence"],
-        resolution_conditions=["No recurrence for the active window"],
-        invalidation_conditions=["Controls confirmed effective"],
+        innocent=["Proactive correction"],
+        investigation=["Confirm remediation and no recurrence"],
+        resolution=["No recurrence for the active window"],
+        invalidation=["Controls confirmed effective"],
         evidence=evidence,
     )
 
@@ -465,64 +426,60 @@ def auditor_change(ctx, th):
     change = info.get("changed_recently")
     reason = (info.get("change_reason") or "").lower()
     if change is None:
-        return RuleResult(status=Status.UNKNOWN, statement="Auditor history unavailable.", claim_category=ClaimCategory.MISSING_EVIDENCE)
+        return unknown_result("Auditor history unavailable.")
     if not change:
         return RuleResult(status=Status.CLEAR, statement="No recent auditor change.", claim_category=ClaimCategory.CONFIRMED_FACT)
     resignation = "resign" in reason or "dismiss" in reason
-    return RuleResult(
-        status=Status.SERIOUS if resignation else Status.WARNING,
-        severity=Severity.HIGH if resignation else Severity.MEDIUM,
-        confidence=Confidence.MEDIUM,
+    return build_result(
+        Status.SERIOUS if resignation else Status.WARNING,
+        f"Auditor change: {info.get('change_reason', 'reason not disclosed')}.",
+        {},
         materiality=Materiality.MEDIUM,
-        claim_category=ClaimCategory.CONFIRMED_FACT,
-        statement=f"Auditor change: {info.get('change_reason', 'reason not disclosed')}.",
-        calculations={},
+        claim=ClaimCategory.CONFIRMED_FACT,
         consequences=["Auditor turnover — especially resignation — can precede control issues."],
-        innocent_explanations=["Mandatory audit-firm rotation", "Fee dispute"],
-        recommended_investigation=["Read the auditor-change disclosure and any disagreements"],
-        resolution_conditions=["New auditor issues an unqualified opinion"],
-        invalidation_conditions=["Routine rotation with no disagreements"],
+        innocent=["Mandatory audit-firm rotation", "Fee dispute"],
+        investigation=["Read the auditor-change disclosure and any disagreements"],
+        resolution=["New auditor issues an unqualified opinion"],
+        invalidation=["Routine rotation with no disagreements"],
     )
 
 
 def material_weakness(ctx, th):
     events = _sorted_by_date(ctx.governance.get("internal_control_weaknesses") or [])
     if not events and not ctx.extra.get("filings_complete"):
-        return RuleResult(status=Status.UNKNOWN, statement="Internal-control coverage unavailable.", claim_category=ClaimCategory.MISSING_EVIDENCE)
+        return unknown_result("Internal-control coverage unavailable.")
     if not events:
         return RuleResult(status=Status.CLEAR, statement="No material weakness reported.", claim_category=ClaimCategory.CONFIRMED_FACT)
     today = _as_of_date(ctx)
     dated = [(e, _entry_age_days(e, today)) for e in events]
     recent_open = [e for e, a in dated if (a is None or a <= _ACTIVE_WINDOW_DAYS) and not _is_remediated(e)]
     if recent_open:
-        return RuleResult(
-            status=Status.SERIOUS,
-            severity=Severity.HIGH,
+        return build_result(
+            Status.SERIOUS,
+            f"{len(recent_open)} current material/internal-control weakness(es) reported.",
+            {"recent_open": len(recent_open), "lifecycle_state": "active"},
             confidence=Confidence.HIGH,
             materiality=Materiality.MEDIUM,
-            claim_category=ClaimCategory.CONFIRMED_FACT,
-            statement=f"{len(recent_open)} current material/internal-control weakness(es) reported.",
-            calculations={"recent_open": len(recent_open), "lifecycle_state": "active"},
+            claim=ClaimCategory.CONFIRMED_FACT,
             consequences=["Weaknesses raise the risk that reported numbers are unreliable."],
-            innocent_explanations=["Recently adopted new system"],
-            recommended_investigation=["Review remediation plan and status"],
-            resolution_conditions=["Weakness remediated per management"],
-            invalidation_conditions=["Independent remediation confirmed"],
+            innocent=["Recently adopted new system"],
+            investigation=["Review remediation plan and status"],
+            resolution=["Weakness remediated per management"],
+            invalidation=["Independent remediation confirmed"],
         )
     # all weaknesses are old and/or evidenced as remediated -> historical, not an active restriction
-    return RuleResult(
-        status=Status.WARNING,
-        severity=Severity.MEDIUM,
+    return build_result(
+        Status.WARNING,
+        f"Historical internal-control weakness(es) on record, remediated and/or outside the active window (n={len(events)}).",
+        {"historical": len(events), "lifecycle_state": "resolved_historical"},
         confidence=Confidence.HIGH,
         materiality=Materiality.LOW,
-        claim_category=ClaimCategory.CONFIRMED_FACT,
-        statement=f"Historical internal-control weakness(es) on record, remediated and/or outside the active window (n={len(events)}).",
-        calculations={"historical": len(events), "lifecycle_state": "resolved_historical"},
+        claim=ClaimCategory.CONFIRMED_FACT,
         consequences=["A remediated historical weakness is a modest control-quality note, not a current restriction."],
-        innocent_explanations=["Remediated in a later period"],
-        recommended_investigation=["Confirm remediation disclosure"],
-        resolution_conditions=["Resolved historical issue; remains noted"],
-        invalidation_conditions=["Superseded by a newer weakness"],
+        innocent=["Remediated in a later period"],
+        investigation=["Confirm remediation disclosure"],
+        resolution=["Resolved historical issue; remains noted"],
+        invalidation=["Superseded by a newer weakness"],
     )
 
 
@@ -534,11 +491,12 @@ def _diag_result(model_out, *, name, band=None, band_levels=None, extra=None):
         return RuleResult(status=Status.UNKNOWN, statement=f"{name} refused: {model_out['reason']}", claim_category=ClaimCategory.MISSING_EVIDENCE, calculations={"model": model_out})
     level = model_out.get("band")
     severe = level in (band_levels or ["possible_manipulator", "distress"]) if band_levels else False
+    status = status_for(severe, False)
     return RuleResult(
-        status=Status.WARNING if severe else Status.CLEAR,
-        severity=Severity.MEDIUM if severe else Severity.NONE,
+        status=status,
+        severity=severity_for_status(status),
         confidence=Confidence.LOW,  # model outputs are indicative, not decisive
-        materiality=Materiality.MEDIUM if severe else Materiality.IMMATERIAL,
+        materiality=materiality_for_status(status),
         claim_category=ClaimCategory.STATISTICAL_ANOMALY,
         statement=f"{name}: {model_out.get('score')} -> {level}." + (f" {model_out['interpretation']}" if model_out.get("interpretation") else ""),
         calculations={"model": model_out},
@@ -552,16 +510,6 @@ def _diag_result(model_out, *, name, band=None, band_levels=None, extra=None):
 
 
 # ---- pack registration ---------------------------------------------------------------
-
-
-def _trend(ctx, metric_name):
-    series = ctx.series(metric_name)
-    if len(series) < 2:
-        return {}
-    vals = [v for _, v in series if v is not None]
-    if len(vals) < 2:
-        return {}
-    return {"direction": "up" if vals[-1] > vals[0] else ("down" if vals[-1] < vals[0] else "flat"), "first": vals[0], "last": vals[-1], "n": len(vals)}
 
 
 def register_accounting_rules(registry) -> None:

@@ -11,6 +11,7 @@ evidence-backed diagnostic proposal identifying coverage gaps.
 from __future__ import annotations
 
 from .models import ClaimCategory, Confidence, Materiality, RuleDefinition, RuleResult, Severity, Status
+from .rule_support import build_result, unknown_result
 
 CATEGORY = "business_and_competitive"
 
@@ -18,22 +19,18 @@ def market_share_loss(ctx, th):
     b = ctx.business or {}
     share_now, share_prev = b.get("market_share"), b.get("prior_market_share")
     if share_now is None or share_prev is None:
-        return RuleResult(status=Status.UNKNOWN, statement="Market-share data unavailable.", claim_category=ClaimCategory.MISSING_EVIDENCE)
+        return unknown_result("Market-share data unavailable.")
     change = share_now - share_prev
     flag = change < -th["max_loss"]
-    return RuleResult(
-        status=Status.WARNING if flag else Status.CLEAR,
-        severity=Severity.MEDIUM if flag else Severity.NONE,
-        confidence=Confidence.MEDIUM,
-        materiality=Materiality.MEDIUM if flag else Materiality.IMMATERIAL,
-        claim_category=ClaimCategory.ESTIMATE,
-        statement=f"Market share {share_prev:.1%} -> {share_now:.1%} ({change:+.1%}).",
-        calculations={"market_share_change": round(change, 4), "cyclical": ctx.business.get("cyclical")},
+    return build_result(
+        Status.WARNING if flag else Status.CLEAR,
+        f"Market share {share_prev:.1%} -> {share_now:.1%} ({change:+.1%}).",
+        {"market_share_change": round(change, 4), "cyclical": ctx.business.get("cyclical")},
         consequences=["Share loss can erode pricing power and long-term returns."],
-        innocent_explanations=["Cyclical industry-wide volume drop", "Deliberate mix shift to higher-margin segments"],
-        recommended_investigation=["Compare share vs industry volumes to separate cyclical from structural"],
-        resolution_conditions=["Share stabilises or recovers"],
-        invalidation_conditions=["Loss attributable to a temporary industry downcycle"],
+        innocent=["Cyclical industry-wide volume drop", "Deliberate mix shift to higher-margin segments"],
+        investigation=["Compare share vs industry volumes to separate cyclical from structural"],
+        resolution=["Share stabilises or recovers"],
+        invalidation=["Loss attributable to a temporary industry downcycle"],
     )
 
 
@@ -42,21 +39,19 @@ def pricing_power(ctx, th):
     pricing = b.get("pricing_change")
     volume = b.get("volume_change")
     if pricing is None:
-        return RuleResult(status=Status.UNKNOWN, statement="Pricing data unavailable.", claim_category=ClaimCategory.MISSING_EVIDENCE)
+        return unknown_result("Pricing data unavailable.")
     flag = pricing < th["min_pricing"] and (volume is None or volume < th["min_volume"])
-    return RuleResult(
-        status=Status.WARNING if flag else Status.CLEAR,
-        severity=Severity.MEDIUM if flag else Severity.NONE,
+    return build_result(
+        Status.WARNING if flag else Status.CLEAR,
+        f"Pricing change {pricing:+.1%}" + (f", volume {volume:+.1%}" if volume is not None else "") + ".",
+        {"pricing_change": pricing, "volume_change": volume},
         confidence=Confidence.LOW,
-        materiality=Materiality.MEDIUM if flag else Materiality.IMMATERIAL,
-        claim_category=ClaimCategory.HYPOTHESIS if flag else ClaimCategory.ESTIMATE,
-        statement=f"Pricing change {pricing:+.1%}" + (f", volume {volume:+.1%}" if volume is not None else "") + ".",
-        calculations={"pricing_change": pricing, "volume_change": volume},
+        claim=ClaimCategory.HYPOTHESIS if flag else ClaimCategory.ESTIMATE,
         consequences=["Weak pricing with weak volume can signal eroding competitive advantage."],
-        innocent_explanations=["Promotional pricing to defend share in a downturn"],
-        recommended_investigation=["Decompose revenue into price vs volume vs mix"],
-        resolution_conditions=["Pricing recovers with stable volumes"],
-        invalidation_conditions=["Pricing weakness explained by a temporary promotional cycle"],
+        innocent=["Promotional pricing to defend share in a downturn"],
+        investigation=["Decompose revenue into price vs volume vs mix"],
+        resolution=["Pricing recovers with stable volumes"],
+        invalidation=["Pricing weakness explained by a temporary promotional cycle"],
     )
 
 
@@ -64,21 +59,18 @@ def customer_concentration(ctx, th):
     b = ctx.business or {}
     top_share = b.get("top_customer_share")
     if top_share is None:
-        return RuleResult(status=Status.UNKNOWN, statement="Customer-concentration data unavailable.", claim_category=ClaimCategory.MISSING_EVIDENCE)
+        return unknown_result("Customer-concentration data unavailable.")
     flag = top_share > th["max_top_share"]
-    return RuleResult(
-        status=Status.WARNING if flag else Status.CLEAR,
-        severity=Severity.MEDIUM if flag else Severity.NONE,
-        confidence=Confidence.MEDIUM,
-        materiality=Materiality.MEDIUM if flag else Materiality.IMMATERIAL,
-        claim_category=ClaimCategory.CONFIRMED_FACT,
-        statement=f"Top customer share {top_share:.0%} (max {th['max_top_share']:.0%}).",
-        calculations={"top_customer_share": round(top_share, 4)},
+    return build_result(
+        Status.WARNING if flag else Status.CLEAR,
+        f"Top customer share {top_share:.0%} (max {th['max_top_share']:.0%}).",
+        {"top_customer_share": round(top_share, 4)},
+        claim=ClaimCategory.CONFIRMED_FACT,
         consequences=["Customer concentration increases revenue volatility and bargaining risk."],
-        innocent_explanations=["B2B model with a few large strategic accounts"],
-        recommended_investigation=["Check contract durations and renewal history"],
-        resolution_conditions=["Concentration reduced through diversification"],
-        invalidation_conditions=["Long-term contracted revenue with strong switching costs"],
+        innocent=["B2B model with a few large strategic accounts"],
+        investigation=["Check contract durations and renewal history"],
+        resolution=["Concentration reduced through diversification"],
+        invalidation=["Long-term contracted revenue with strong switching costs"],
     )
 
 
@@ -88,7 +80,7 @@ def structural_decline(ctx, th):
     tags = b.get("decline_signals") or []
     industry = (ctx.industry or "").strip().lower()
     if not tags and ctx.conditions.get("cyclical") is not None and not b:
-        return RuleResult(status=Status.UNKNOWN, statement="No business/condition decline signals supplied.", claim_category=ClaimCategory.MISSING_EVIDENCE)
+        return unknown_result("No business/condition decline signals supplied.")
     structural = [t for t in tags if t.get("structural")]
     cyclical_ctx = b.get("cyclical") or ctx.conditions.get("cyclical")
     if not structural:
@@ -98,19 +90,16 @@ def structural_decline(ctx, th):
             claim_category=ClaimCategory.ESTIMATE,
             calculations={"cyclical": cyclical_ctx},
         )
-    return RuleResult(
-        status=Status.WARNING,
-        severity=Severity.MEDIUM,
-        confidence=Confidence.MEDIUM,
-        materiality=Materiality.MEDIUM,
-        claim_category=ClaimCategory.HYPOTHESIS,
-        statement=f"Possible structural decline: {', '.join(t.get('name', str(t)) for t in structural)}.",
-        calculations={"structural_signals": [t.get("name") for t in structural], "industry": industry, "cyclical": cyclical_ctx},
+    return build_result(
+        Status.WARNING,
+        f"Possible structural decline: {', '.join(t.get('name', str(t)) for t in structural)}.",
+        {"structural_signals": [t.get("name") for t in structural], "industry": industry, "cyclical": cyclical_ctx},
+        claim=ClaimCategory.HYPOTHESIS,
         consequences=["Structural decline can permanently impair earnings power and terminal value."],
-        innocent_explanations=["Categorised as structural by an optimistic self-report"],
-        recommended_investigation=["Test each signal against multi-year data and peer trends"],
-        resolution_conditions=["Decline shown to be cyclical and reversing"],
-        invalidation_conditions=["Industry-level recovery confirms cyclicality"],
+        innocent=["Categorised as structural by an optimistic self-report"],
+        investigation=["Test each signal against multi-year data and peer trends"],
+        resolution=["Decline shown to be cyclical and reversing"],
+        invalidation=["Industry-level recovery confirms cyclicality"],
     )
 
 
@@ -120,33 +109,30 @@ def industry_template(ctx, th):
     industry = (ctx.industry or "").strip().lower()
     if templates is None:
         supported = ctx.business.get("supported_industries") or []
-        return RuleResult(
-            status=Status.INFORMATIONAL,
+        return build_result(
+            Status.INFORMATIONAL,
+            f"No industry template applied for {industry or 'unknown'} industry; diagnostic proposal emitted.",
+            {"proposed_diagnostic": _propose_diagnostic(industry), "supported_industries": supported},
             severity=Severity.LOW,
             confidence=Confidence.LOW,
             materiality=Materiality.UNKNOWN,
-            claim_category=ClaimCategory.UNKNOWN,
-            statement=f"No industry template applied for {industry or 'unknown'} industry; diagnostic proposal emitted.",
-            calculations={"proposed_diagnostic": _propose_diagnostic(industry), "supported_industries": supported},
+            claim=ClaimCategory.UNKNOWN,
             consequences=["Unmodelled industry-specific economics leave a coverage gap."],
-            recommended_investigation=[f"Apply {industry} template when available", "Use AI investigation with sector peers"],
-            resolution_conditions=["A matching industry template is applied"],
-            invalidation_conditions=["Industry determined to match a supported template"],
+            investigation=[f"Apply {industry} template when available", "Use AI investigation with sector peers"],
+            resolution=["A matching industry template is applied"],
+            invalidation=["Industry determined to match a supported template"],
         )
     status = Status.WARNING if templates.get("flagged") else Status.CLEAR
-    return RuleResult(
-        status=status,
-        severity=Severity.MEDIUM if templates.get("flagged") else Severity.NONE,
-        confidence=Confidence.MEDIUM,
-        materiality=Materiality.MEDIUM if templates.get("flagged") else Materiality.IMMATERIAL,
-        claim_category=ClaimCategory.CONFIRMED_FACT,
-        statement=f"{templates.get('template')}: {'flagged' if templates.get('flagged') else 'no concern'} ({templates.get('detail', '')}).",
-        calculations={"template_result": templates},
+    return build_result(
+        status,
+        f"{templates.get('template')}: {'flagged' if templates.get('flagged') else 'no concern'} ({templates.get('detail', '')}).",
+        {"template_result": templates},
+        claim=ClaimCategory.CONFIRMED_FACT,
         consequences=["Industry-specific economics can mask or reveal deterioration."],
-        innocent_explanations=["Industry-specific accounting/norm"],
-        recommended_investigation=["Compare to industry peers"],
-        resolution_conditions=["Industry metric normalises"],
-        invalidation_conditions=["Normal for the industry cycle"],
+        innocent=["Industry-specific accounting/norm"],
+        investigation=["Compare to industry peers"],
+        resolution=["Industry metric normalises"],
+        invalidation=["Normal for the industry cycle"],
     )
 
 

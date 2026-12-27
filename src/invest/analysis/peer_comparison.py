@@ -7,9 +7,8 @@ import copy
 import hashlib
 import json
 import math
-import statistics
 
-from ..coercion import linear_percentile
+from ..coercion import linear_percentile, mean, median
 from ..errors import ModelValidationError
 from ..valuation.cost_of_capital import bottom_up_beta
 from .financial_reconciliation import UNRESOLVED_CLAIM_STATUSES
@@ -47,17 +46,17 @@ def robust_statistics(values: list[float]) -> dict:
             "leave_one_out_sensitivity": None,
             "small_sample": True,
         }
-    median = statistics.median(clean)
+    median_value = median(clean)
     q1, q3 = linear_percentile(clean, 0.25), linear_percentile(clean, 0.75)
-    loo_medians = [statistics.median(clean[:i] + clean[i + 1 :]) for i in range(n)] if n >= 2 else [median]
-    sensitivity = (max(loo_medians) - min(loo_medians)) / abs(median) if median else None
+    loo_medians = [median(clean[:i] + clean[i + 1 :]) for i in range(n)] if n >= 2 else [median_value]
+    sensitivity = (max(loo_medians) - min(loo_medians)) / abs(median_value) if median_value else None
     return {
         "n": n,
-        "median": median,
+        "median": median_value,
         "q1": q1,
         "q3": q3,
         "iqr": (q3 - q1) if q1 is not None and q3 is not None else None,
-        "dispersion": (q3 - q1) / abs(median) if q1 is not None and q3 is not None and median else None,
+        "dispersion": (q3 - q1) / abs(median_value) if q1 is not None and q3 is not None and median_value else None,
         "minimum": clean[0],
         "maximum": clean[-1],
         "leave_one_out_median_range": [min(loo_medians), max(loo_medians)],
@@ -87,78 +86,55 @@ def _eligible_peer_rows(rows: list[dict], basket: str, metric: str | None = None
     return eligible
 
 
-def _median(values):
-    clean = sorted(float(v) for v in values if isinstance(v, (int, float)) and math.isfinite(float(v)))
-    return statistics.median(clean) if clean else None
+# Direct-key aliases: the container holding the metric is keyed by the canonical
+# name, while every fallback container below is keyed by the requested metric.
+_METRIC_ALIASES = {"revenue_growth": "revenue_cagr", "ebit_margin": "operating_margin"}
+# Ordered fallback sources as (container_key, unwrap_row_value).
+# ``unwrap_row_value`` reads ``row["value"]`` from dict rows and passes scalar
+# rows through; plain sources take the stored value as-is.  A ``None`` key is
+# the numeric ``f"{metric}_m"`` scalar on the container itself (subject only).
+_PEER_METRIC_SOURCES = (
+    ("metrics", True),
+    ("flat_metrics", False),
+    ("metrics_detail", True),
+    ("operating_metrics", True),
+)
+_SUBJECT_METRIC_SOURCES = (
+    ("flat_metrics", False),
+    ("metrics", True),
+    ("reported_values", False),
+    (None, False),
+    ("operating_metrics", True),
+)
+
+
+def _extract_metric_value(container: dict, metric: str, sources) -> float | None:
+    """Direct alias lookup, then each ordered fallback source while no value is found."""
+    value = container.get(_METRIC_ALIASES.get(metric, metric))
+    for key, unwrap in sources:
+        if value is not None:
+            break
+        if key is None:
+            candidate = container.get(f"{metric}_m")
+            if isinstance(candidate, (int, float)):
+                value = candidate
+            continue
+        sub = container.get(key)
+        if not isinstance(sub, dict):
+            continue
+        candidate = sub.get(metric)
+        value = candidate.get("value") if unwrap and isinstance(candidate, dict) else candidate
+    return float(value) if isinstance(value, (int, float)) and math.isfinite(float(value)) else None
 
 
 def _peer_metric_value(peer: dict, metric: str):
-    if metric == "revenue_cagr":
-        value = peer.get("revenue_cagr")
-    elif metric == "operating_margin":
-        value = peer.get("operating_margin")
-    elif metric == "gross_margin":
-        value = peer.get("gross_margin")
-    elif metric == "fcf_margin":
-        value = peer.get("fcf_margin")
-    elif metric == "capex_pct_revenue":
-        value = peer.get("capex_pct_revenue")
-    elif metric == "roic_equivalent":
-        value = peer.get("roic_equivalent")
-    elif metric == "revenue_growth":
-        value = peer.get("revenue_cagr")
-    elif metric == "ebit_margin":
-        value = peer.get("operating_margin")
-    else:
-        value = peer.get(metric)
-    if value is None and isinstance(peer.get("metrics"), dict):
-        row = peer["metrics"].get(metric)
-        value = row.get("value") if isinstance(row, dict) else row
-    if value is None and isinstance(peer.get("flat_metrics"), dict):
-        value = peer["flat_metrics"].get(metric)
-    if value is None and isinstance(peer.get("metrics_detail"), dict):
-        row = peer["metrics_detail"].get(metric)
-        value = row.get("value") if isinstance(row, dict) else row
-    if value is None and isinstance(peer.get("operating_metrics"), dict):
-        row = peer["operating_metrics"].get(metric)
-        value = row.get("value") if isinstance(row, dict) else row
-    return float(value) if isinstance(value, (int, float)) and math.isfinite(float(value)) else None
+    return _extract_metric_value(peer, metric, _PEER_METRIC_SOURCES)
 
 
 def _subject_value(subject_metrics: dict, metric: str):
     if not isinstance(subject_metrics, dict):
         return None
-    if metric == "revenue_cagr":
-        value = subject_metrics.get("revenue_cagr")
-    elif metric == "operating_margin":
-        value = subject_metrics.get("operating_margin")
-    elif metric == "gross_margin":
-        value = subject_metrics.get("gross_margin")
-    elif metric == "fcf_margin":
-        value = subject_metrics.get("fcf_margin")
-    elif metric == "capex_pct_revenue":
-        value = subject_metrics.get("capex_pct_revenue")
-    elif metric == "roic_equivalent":
-        value = subject_metrics.get("roic_equivalent")
-    elif metric == "revenue_growth":
-        value = subject_metrics.get("revenue_cagr")
-    elif metric == "ebit_margin":
-        value = subject_metrics.get("operating_margin")
-    else:
-        value = subject_metrics.get(metric)
-    if value is None and isinstance(subject_metrics.get("flat_metrics"), dict):
-        value = subject_metrics["flat_metrics"].get(metric)
-    if value is None and isinstance(subject_metrics.get("metrics"), dict):
-        row = subject_metrics["metrics"].get(metric)
-        value = row.get("value") if isinstance(row, dict) else row
-    if value is None and isinstance(subject_metrics.get("reported_values"), dict):
-        value = subject_metrics["reported_values"].get(metric)
-    if value is None and isinstance(subject_metrics.get(f"{metric}_m"), (int, float)):
-        value = subject_metrics.get(f"{metric}_m")
-    if value is None and isinstance(subject_metrics.get("operating_metrics"), dict):
-        row = subject_metrics["operating_metrics"].get(metric)
-        value = row.get("value") if isinstance(row, dict) else row
-    return float(value) if isinstance(value, (int, float)) and math.isfinite(float(value)) else None
+    return _extract_metric_value(subject_metrics, metric, _SUBJECT_METRIC_SOURCES)
 
 
 def compare_peer_performance(  # pylint: disable=too-many-branches
@@ -261,7 +237,7 @@ def compare_peer_performance(  # pylint: disable=too-many-branches
                 keys = sorted(years)
                 peer_changes.append(years[keys[-1]] - years[keys[-2]])
     if margin_change is not None and peer_changes:
-        peer_change_median = statistics.median(peer_changes)
+        peer_change_median = median(peer_changes)
         delta = margin_change - peer_change_median
         relative_margin_change = {
             "subject_margin_change": margin_change,
@@ -454,7 +430,7 @@ def _growth_history_summary(subject_growth_history) -> dict:
                     gaps.append(float(gap))
     if not gaps:
         return {"periods_available": 0, "median_relative_gap": None, "mean_relative_gap": None, "persistent_outperformance": False, "persistent_underperformance": False, "consistent": False}
-    median_gap = float(statistics.median(gaps))
+    median_gap = float(median(gaps))
     positive = sum(1 for gap in gaps if gap > 0.01)
     negative = sum(1 for gap in gaps if gap < -0.01)
     persistent_outperformance = len(gaps) >= 2 and median_gap >= 0.02 and positive >= max(2, math.ceil(len(gaps) / 2))
@@ -1773,7 +1749,7 @@ def review_beta_and_cost_of_capital(  # pylint: disable=too-many-branches,too-ma
             sim_conf = str(peer.get("economic_similarity_confidence") or "medium").lower()
             sim_quality = {"high": 1.0, "medium": 0.7, "low": 0.4}.get(sim_conf, 0.7)
             quality_values.append(corr_quality * sim_quality)
-        quality = statistics.mean(quality_values) if quality_values else 0.0
+        quality = mean(quality_values) if quality_values else 0.0
         peer_weight = 0.30 * count_factor * dispersion_factor * quality
         if peer_weight >= 0.01 and isinstance(own_beta, (int, float)) and isinstance(peer_derived, (int, float)):
             peer_influence_applied = True

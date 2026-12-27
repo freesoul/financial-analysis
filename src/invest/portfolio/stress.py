@@ -10,6 +10,7 @@ from datetime import date
 from pathlib import Path
 
 from ..errors import EvidenceError, ValidationError
+from ..resources import config_json
 from .factors import economic_factor_exposure_analysis
 from .risk_market import (
     DEFAULT_RISK_CONFIG,
@@ -25,104 +26,11 @@ DEFAULT_STRESS_CONFIG = {
     "stress_scenarios": {},
 }
 
+_STRESS_SCENARIOS_DATA = config_json("stress_scenarios.json")
+
 
 def default_stress_scenarios() -> dict:
-    scenarios = {
-        "dotcom_collapse": {"label": "Dot-com collapse (historical 2000-2002)", "mode": "historical", "stress_period": "dotcom_2000_2002", "methodology": "A_immediate_mark_to_market"},
-        "global_financial_crisis_2008": {
-            "label": "Global financial crisis (historical 2007-2009)",
-            "mode": "historical",
-            "stress_period": "gfc_2007_2009",
-            "methodology": "A_immediate_mark_to_market",
-        },
-        "european_sovereign_debt_crisis": {
-            "label": "European sovereign debt crisis (historical 2010-2012)",
-            "mode": "historical",
-            "stress_period": "euro_sovereign_2010_2012",
-            "methodology": "A_immediate_mark_to_market",
-        },
-        "covid_crash_2020": {"label": "COVID crash (historical 2020)", "mode": "historical", "stress_period": "covid_2020", "methodology": "A_immediate_mark_to_market"},
-        "inflation_rate_shock_2022": {
-            "label": "2022 inflation and interest-rate shock (historical)",
-            "mode": "historical",
-            "stress_period": "inflation_rates_2022",
-            "methodology": "A_immediate_mark_to_market",
-        },
-        "equity_decline_10": {"label": "Global equity decline 10%", "mode": "hypothetical", "asset_shocks": {"equity": -0.10}, "factor_shocks": {}, "methodology": "A_immediate_mark_to_market"},
-        "equity_decline_20": {"label": "Global equity decline 20%", "mode": "hypothetical", "asset_shocks": {"equity": -0.20}, "factor_shocks": {}, "methodology": "A_immediate_mark_to_market"},
-        "equity_decline_35": {"label": "Global equity decline 35%", "mode": "hypothetical", "asset_shocks": {"equity": -0.35}, "factor_shocks": {}, "methodology": "A_immediate_mark_to_market"},
-        "equity_decline_50": {"label": "Global equity decline 50%", "mode": "hypothetical", "asset_shocks": {"equity": -0.50}, "factor_shocks": {}, "methodology": "A_immediate_mark_to_market"},
-        "semiconductor_decline_40": {
-            "label": "Semiconductor sector decline 40%",
-            "mode": "hypothetical",
-            "factor_shocks": {"semiconductor_demand_capacity": -0.40},
-            "methodology": "A_immediate_mark_to_market",
-        },
-        "ai_capex_contraction": {
-            "label": "AI capital expenditure contraction",
-            "mode": "hypothetical",
-            "factor_shocks": {"ai_infrastructure_capex": -0.35, "semiconductor_demand_capacity": -0.20},
-            "methodology": "A_immediate_mark_to_market",
-        },
-        "taiwan_supply_chain_disruption": {
-            "label": "Taiwan supply-chain disruption",
-            "mode": "hypothetical",
-            "factor_shocks": {"semiconductor_demand_capacity": -0.30, "supply_chain_disruptions": -0.25, "geopolitical_concentration": -0.20},
-            "methodology": "A_immediate_mark_to_market",
-        },
-        "oil_increase_25": {"label": "Oil price increase 25%", "mode": "hypothetical", "factor_shocks": {"oil_energy": 0.25}, "methodology": "B_fundamental_intrinsic_value"},
-        "oil_increase_50": {"label": "Oil price increase 50%", "mode": "hypothetical", "factor_shocks": {"oil_energy": 0.50}, "methodology": "B_fundamental_intrinsic_value"},
-        "oil_increase_100": {"label": "Oil price increase 100%", "mode": "hypothetical", "factor_shocks": {"oil_energy": 1.00}, "methodology": "B_fundamental_intrinsic_value"},
-        "oil_collapse": {"label": "Oil price collapse -50%", "mode": "hypothetical", "factor_shocks": {"oil_energy": -0.50}, "methodology": "B_fundamental_intrinsic_value"},
-        "rates_up_100bp": {"label": "Interest rates +100bp", "mode": "hypothetical", "factor_shocks": {"interest_rates": 0.01}, "methodology": "A_immediate_mark_to_market"},
-        "rates_down_100bp": {"label": "Interest rates -100bp", "mode": "hypothetical", "factor_shocks": {"interest_rates": -0.01}, "methodology": "A_immediate_mark_to_market"},
-        "credit_spread_widening_200bp": {"label": "Credit spreads widen 200bp", "mode": "hypothetical", "factor_shocks": {"credit_spreads": 0.02}, "methodology": "A_immediate_mark_to_market"},
-        "global_recession": {
-            "label": "Global recession",
-            "mode": "hypothetical",
-            "asset_shocks": {"equity": -0.25},
-            "factor_shocks": {"consumer_demand": -0.15, "credit_spreads": 0.015, "interest_rates": -0.005},
-            "methodology": "A_immediate_mark_to_market",
-        },
-        "stagflation": {
-            "label": "Stagflation",
-            "mode": "hypothetical",
-            "asset_shocks": {"equity": -0.15},
-            "factor_shocks": {"inflation": 0.05, "interest_rates": 0.015, "credit_spreads": 0.01},
-            "methodology": "A_immediate_mark_to_market",
-        },
-        "eur_appreciation_10": {"label": "EUR appreciation 10%", "mode": "hypothetical", "fx_shocks": {"EUR": 0.10}, "methodology": "A_immediate_mark_to_market"},
-        "eur_depreciation_10": {"label": "EUR depreciation 10%", "mode": "hypothetical", "fx_shocks": {"EUR": -0.10}, "methodology": "A_immediate_mark_to_market"},
-        "gold_correction_15": {
-            "label": "Gold price correction -15%",
-            "mode": "hypothetical",
-            "asset_shocks": {"physical_precious_metal": -0.15, "listed_precious_metal": -0.15, "gold_miner": -0.25},
-            "methodology": "A_immediate_mark_to_market",
-        },
-        "crypto_collapse_60": {"label": "Cryptocurrency collapse -60%", "mode": "hypothetical", "asset_shocks": {"crypto": -0.60}, "methodology": "A_immediate_mark_to_market"},
-        "simultaneous_equity_bond_decline": {
-            "label": "Simultaneous equity and bond decline",
-            "mode": "hypothetical",
-            "asset_shocks": {"equity": -0.20, "government_bond": -0.05, "corporate_bond": -0.08},
-            "factor_shocks": {"interest_rates": 0.015, "credit_spreads": 0.01},
-            "methodology": "A_immediate_mark_to_market",
-        },
-        "correlation_liquidity_breakdown": {
-            "label": "Correlation and liquidity breakdown",
-            "mode": "hypothetical",
-            "asset_shocks": {"equity": -0.20, "government_bond": -0.03, "corporate_bond": -0.07, "crypto": -0.35},
-            "factor_shocks": {"credit_spreads": 0.02, "interest_rates": 0.01},
-            "liquidity_haircut_extra_bps": 1000,
-            "forced_sale_discount": 0.05,
-            "methodology": "A_immediate_mark_to_market",
-        },
-        "cashflow_dividend_cut": {
-            "label": "Dividend/distribution cut -50% for 2 years",
-            "mode": "hypothetical",
-            "cashflow_shock": {"distribution_cut": 0.5, "years": 2, "discount_rate": 0.08},
-            "methodology": "C_multi_period_cashflow",
-        },
-    }
+    scenarios = copy.deepcopy(_STRESS_SCENARIOS_DATA)
 
     for scenario in scenarios.values():
         if scenario.get("methodology") == "B_fundamental_intrinsic_value":

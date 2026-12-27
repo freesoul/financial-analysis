@@ -20,6 +20,8 @@ silently applying generic industrial ratios to an unmodelled business.
 
 from __future__ import annotations
 
+from ..resources import config_json
+
 INDUSTRY_TAGS = frozenset(
     {
         "software",
@@ -71,38 +73,7 @@ _KEYWORD_ORDER = (
     "industrials",
 )
 
-_KEYWORDS = {
-    "reit": ("reit", "real estate investment trust", "real estate", "property trust", "landlord"),
-    "bank": ("bank", "banking", "depository", "credit union", "savings institution", "mortgage finance", "thrift"),
-    "insurance": ("insurance", "insurer", "reinsurance", "underwriting"),
-    "software": ("software", "saas", "software as a service", "application software", "enterprise software"),
-    "semiconductors": ("semiconductor", "semiconductors", "foundry", "chipmaker", "microchip", "integrated circuit", "wafer"),
-    "pharma": ("pharmaceutical", "pharmaceuticals", "pharma", "biotech", "biotechnology", "therapeutics", "drugmaker", "drug maker", "generic drugs", "vaccines"),
-    "luxury": (
-        "luxury",
-        "lvmh",
-        "louis vuitton",
-        "moet",
-        "hennessy",
-        "hermes",
-        "hermès",
-        "kering",
-        "richemont",
-        "chanel",
-        "cartier",
-        "gucci",
-        "prada",
-        "burberry",
-        "rolex",
-        "premium brand",
-        "branded goods",
-    ),
-    "utilities": ("utilit", "electric utility", "regulated utility", "power generation", "water utility", "electricity"),
-    "airlines": ("airline", "airlines", "air transport", "scheduled passenger"),
-    "energy": ("oil", "petroleum", "natural gas", "upstream", "e and p", "exploration and production", "refining", "oilfield"),
-    "retail": ("retail", "e-commerce", "ecommerce", "e commerce", "grocer", "supermarket", "department store", "specialty store"),
-    "industrials": ("industrial", "manufactur", "machinery", "aerospace", "defense", "chemicals", "building products", "capital goods", "conglomerate"),
-}
+_KEYWORDS = {tag: tuple(keywords) for tag, keywords in config_json("redflag_industry_keywords.json").items()}
 
 # SIC ranges are mapped only where the industry template is unambiguous.
 _SIC_RANGES = (

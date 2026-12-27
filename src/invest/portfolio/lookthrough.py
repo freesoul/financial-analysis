@@ -29,66 +29,13 @@ import json
 from datetime import date
 from pathlib import Path
 
+from ..resources import config_json
+
 # Curated top holdings for funds/wrappers held in this portfolio. Weights are
 # share of fund NAV taken from the fund fact sheet and recorded with the date;
 # they are top-holdings snapshots (often the top 10), not the full portfolio, so
 # the look-through coverage is explicitly incomplete for these.
-CURATED_FUND_HOLDINGS = {
-    "SPYL": {
-        "fund_name": "SPDR S&P 500 UCITS ETF (Acc)",
-        "source": "SPDR fund fact sheet (top holdings)",
-        "as_of": "2026-11-30",
-        "is_top_holdings_only": True,
-        "holdings": [
-            {"ticker": "NVDA", "name": "NVIDIA Corporation", "weight": 0.078},
-            {"ticker": "AAPL", "name": "Apple Inc", "weight": 0.069},
-            {"ticker": "MSFT", "name": "Microsoft Corporation", "weight": 0.064},
-            {"ticker": "AMZN", "name": "Amazon.com Inc", "weight": 0.038},
-            {"ticker": "META", "name": "Meta Platforms Inc", "weight": 0.033},
-            {"ticker": "AVGO", "name": "Broadcom Inc", "weight": 0.027},
-            {"ticker": "GOOGL", "name": "Alphabet Inc Class A", "weight": 0.024},
-            {"ticker": "GOOG", "name": "Alphabet Inc Class C", "weight": 0.020},
-            {"ticker": "TSLA", "name": "Tesla Inc", "weight": 0.020},
-            {"ticker": "JPM", "name": "JPMorgan Chase & Co", "weight": 0.013},
-        ],
-    },
-    "EXUS": {
-        "fund_name": "Xtrackers MSCI World ex USA UCITS ETF 1C",
-        "source": "Xtrackers fund factsheet (top holdings)",
-        "as_of": "2026-11-30",
-        "is_top_holdings_only": True,
-        "holdings": [
-            {"ticker": "ASML", "name": "ASML Holding NV", "weight": 0.032},
-            {"ticker": "NOVO", "name": "Novo Nordisk A/S", "weight": 0.021},
-            {"ticker": "SAP", "name": "SAP SE", "weight": 0.018},
-            {"ticker": "NESN", "name": "Nestlé SA", "weight": 0.016},
-            {"ticker": "CFR", "name": "Compagnie Financière Richemont", "weight": 0.013},
-        ],
-    },
-    "CBUF": {
-        "fund_name": "iShares MSCI World Health Care Sector ESG UCITS ETF",
-        "source": "iShares fund factsheet (top holdings)",
-        "as_of": "2026-11-30",
-        "is_top_holdings_only": True,
-        "holdings": [
-            {"ticker": "LLY", "name": "Eli Lilly and Company", "weight": 0.085},
-            {"ticker": "JNJ", "name": "Johnson & Johnson", "weight": 0.055},
-            {"ticker": "ABBV", "name": "AbbVie Inc", "weight": 0.050},
-            {"ticker": "MRK", "name": "Merck & Co Inc", "weight": 0.040},
-            {"ticker": "NVS", "name": "Novartis AG", "weight": 0.035},
-        ],
-    },
-    "CEMF": {
-        "fund_name": "iShares $ Treasury Bond 7-10yr UCITS ETF EUR Hedged",
-        "source": "iShares fund factsheet (duration summary)",
-        "as_of": "2026-11-30",
-        "is_top_holdings_only": True,
-        "holdings": [
-            {"ticker": "UST-7Y", "name": "US Treasury 7-10y (aggregate bucket)", "weight": 1.0},
-        ],
-        "note": "USD government bond fund; look-through is a duration/credit bucket, not issuer equity.",
-    },
-}
+CURATED_FUND_HOLDINGS = config_json("curated_fund_holdings.json")
 
 # Commodity / cash wrappers are not equity funds: look-through N/A.
 NON_EQUITY_FUND_STRUCTURES = {"etc", "overnight_rate_etf"}

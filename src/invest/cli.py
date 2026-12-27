@@ -69,6 +69,7 @@ from .data.http import CachedHttpClient
 from .data.provider_status import build_provider_status_report
 from .dependencies.model import DiscoveryConfig
 from .errors import EvidenceError, InvestError, ProviderError, ValidationError
+from .formatting import format_ratio_percent
 from .market.identity import IdentityRegistry
 from .portfolio.accounting import compute_portfolio, load_analysis_results, load_portfolio, merge_fx_rates, merge_import, new_portfolio, save_portfolio
 from .portfolio.factors import economic_factor_exposure_analysis
@@ -1376,10 +1377,7 @@ def _handle_allocation(command: str, args, portfolio: dict, computed: dict, mark
 
 
 def _fmt_pct(value) -> str:
-    try:
-        return f"{float(value):.1%}"
-    except (TypeError, ValueError):
-        return "n/a"
+    return format_ratio_percent(value, digits=1)
 
 
 def _render_policy_text(profile: dict) -> str:

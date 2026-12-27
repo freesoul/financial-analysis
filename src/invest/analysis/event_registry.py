@@ -17,6 +17,7 @@ from pathlib import Path
 
 from ..artifacts import sha256_text
 from ..coercion import canonical_url as _canonical_url
+from ..resources import config_json
 from .event_sources import assess_claim, get_source, sourced_locator
 from .event_understanding import NON_EVENT_KINDS, assess_substantive_evidence, classify_event_kind, strip_document_boilerplate
 
@@ -86,60 +87,13 @@ EVENT_CATEGORIES = (
 
 # Open taxonomy: category rules are keyword heuristics used only when the claim does not already
 # carry an explicit, trustworthy category. Unfamiliar events remain representable as unclassified.
-CATEGORY_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("sanctions", ("sanction", "ofac", "designat", "embargo")),
-    ("export_control", ("export control", "export license", "export licensing", "foreign direct product", "entity list", "bis ")),
-    ("tariff", ("tariff", "duty", "duties", "customs duty", "section 232", "section 301")),
-    ("trade_restriction", ("trade restriction", "import ban", "export ban", "quota", "trade remedy", "anti-dumping", "countervailing")),
-    ("trade_route_disruption", ("red sea", "suez", "panama canal", "strait of hormuz", "shipping route", "port closure", "blockade", "tanker")),
-    ("interest_rate_decision", ("interest rate", "rate decision", "federal funds rate", "policy rate", "rate hike", "rate cut", "basis points", "fomc")),
-    ("monetary_policy", ("monetary policy", "quantitative easing", "quantitative tightening", "central bank", "ecb ", "bank of japan")),
-    ("inflation_employment_surprise", ("cpi", "inflation", "unemployment", "nonfarm payroll", "jobs report", "pce")),
-    ("recession_financial_stress", ("recession", "financial stress", "bank failure", "credit crunch", "liquidity crisis")),
-    ("armed_conflict_geopolitical_escalation", ("war", "military", "airstrike", "invasion", "ceasefire", "armed conflict", "troops", "missile", "defense spending", "defence spending")),
-    ("supply_disruption", ("supply disruption", "supply chain", "shortage", "outage", "plant fire", "port strike", "factory halt")),
-    ("commodity_supply_or_demand_change", ("oil production", "opec", "crude supply", "natural gas supply", "inventory build", "inventory draw", "production quota", "commodity output")),
-    ("industrial_subsidy", ("subsidy", "chips act", "inflation reduction act", "grant program", "tax credit", "industrial policy")),
-    ("government_procurement", ("procurement", "contract award", "tender", "defense contract", "defence contract", "purchase order")),
-    ("infrastructure_investment", ("infrastructure", "grid", "highway", "airport expansion", "data center", "power plant")),
-    ("competition_ruling", ("antitrust", "competition authority", "merger review", "blocked merger", "abuse of dominance", "cartel")),
-    ("litigation", ("lawsuit", "litigation", "class action", "settlement", "court ruling", "verdict", "sued", "complaint filed")),
-    ("regulatory_change", ("regulation", "regulatory", "final rule", "proposed rule", "new rule", "rulemaking", "directive", "compliance requirement", "licensing requirement", "supervisory")),
-    ("fiscal_policy", ("fiscal", "budget", "tax reform", "government spending", "stimulus")),
-    ("divestiture", ("divest", "spin-off", "spin off", "sale of unit", "sell its")),
-    ("mergers_acquisitions", ("acquisition", "merger", "acquire", "takeover", "stake acquisition", "merger agreement")),
-    ("debt_refinancing", ("refinanc", "bond issuance", "notes due", "notes offering", "senior notes", "debt offering", "credit facility", "loan agreement")),
-    ("major_contract", ("contract", "order", "award", "agreement", "supply deal", "broadcast rights", "broadcasting rights", "streaming rights", "media rights", "sports rights")),
-    ("contract_loss", ("contract loss", "order cancellation", "cancelled order", "contract terminated", "lost contract")),
-    ("exceptional_payment", ("impairment", "restructuring charge", "settlement payment", "write-off", "write down", "write-down")),
-    ("earnings_revision", ("earnings revision", "raises outlook", "cuts outlook", "profit warning", "earnings estimate")),
-    ("guidance_change", ("guidance", "outlook", "profit warning", "raises outlook", "cuts outlook", "expects full-year", "earnings estimate")),
-    ("management_change", ("chief executive", "ceo", "cfo", "resign", "stepping down", "appointed", "departure")),
-    ("accounting_control_disclosure", ("material weakness", "restatement", "internal control", "auditor", "accounting error")),
-    ("credit_rating_change", ("credit rating", "downgrade", "upgrade", "rating outlook")),
-    ("customer_supplier_development", ("customer", "supplier", "key supplier", "major customer")),
-    ("product_launch", ("launch", "unveils", "launches", "introduces new")),
-    ("technological_breakthrough", ("breakthrough", "technology transition", "next-generation", "patent", "innovation")),
-    ("competitive_disruption", ("competitor", "price war", "market share", "disruption", "substitute")),
+# Pure rule tables live in config/event_registry_rules.json; ordering is preserved exactly.
+_EVENT_REGISTRY_RULES_DATA = config_json("event_registry_rules.json")
+CATEGORY_RULES: tuple[tuple[str, tuple[str, ...]], ...] = tuple(
+    (category, tuple(keywords)) for category, keywords in _EVENT_REGISTRY_RULES_DATA["category_rules"]
 )
-
-_LIFECYCLE_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("superseded", ("superseded", "replaces the previous", "replaced by")),
-    ("reversed", ("reversed", "repealed", "rescinded", "withdrawn", "struck down", "overturned")),
-    ("expired", ("expired", "lapsed", "sunset")),
-    ("extended", ("extended", "renewed", "extension")),
-    ("suspended", ("suspended", "temporary pause", "paused", "halted")),
-    ("delayed", ("delayed", "postponed", "deferred")),
-    ("amended", ("amended", "amendment", "revised rule", "modified")),
-    ("challenged", ("challenged", "lawsuit challenging", "legal challenge", "appeal filed", "court challenge")),
-    ("resolved", ("resolved", "settled", "concluded", "dismissed")),
-    ("partially_implemented", ("partially implemented", "phased implementation", "partial exemption")),
-    ("effective", ("effective", "in force", "takes effect", "entered into force", "implemented")),
-    ("enacted", ("enacted", "signed into law", "signed an executive order", "promulgated")),
-    ("formally_adopted", ("formally adopted", "adopted by", "approved by", "final approval")),
-    ("announced", ("announced", "unveiled", "statement", "press conference", "proposal outlined")),
-    ("proposed", ("proposed", "proposal", "draft", "consultation", "seeks comment")),
-    ("rumored", ("rumor", "rumour", "reportedly", "sources say", "speculation", "unconfirmed")),
+_LIFECYCLE_RULES: tuple[tuple[str, tuple[str, ...]], ...] = tuple(
+    (status, tuple(keywords)) for status, keywords in _EVENT_REGISTRY_RULES_DATA["lifecycle_rules"]
 )
 
 _CORRECTION_RE = re.compile(r"\b(corrected|correction|retract\w*|revised figure|clarif\w*)\b", re.IGNORECASE)

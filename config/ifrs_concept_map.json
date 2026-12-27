@@ -1,0 +1,483 @@
+{
+  "ifrs_concept_to_metric": {
+    "revenue": [
+      "Revenue",
+      "RevenueFromContractsWithCustomers",
+      "SalesRevenueNet",
+      "RevenuesFromContinuingActivities"
+    ],
+    "cost_of_revenue": [
+      "CostOfSales",
+      "CostOfRevenue",
+      "CostOfGoodsAndServicesSold"
+    ],
+    "gross_profit": [
+      "GrossProfit",
+      "GrossProfitLoss"
+    ],
+    "operating_income": [
+      "ProfitLossFromOperatingActivities",
+      "OperatingProfitLoss",
+      "ProfitLossBeforeFinancingAndTaxation"
+    ],
+    "interest_expense": [
+      "FinanceCosts",
+      "InterestExpense",
+      "FinanceCostsExpense"
+    ],
+    "pretax_income": [
+      "ProfitLossBeforeTax"
+    ],
+    "income_tax_expense": [
+      "IncomeTaxExpenseContinuingOperations",
+      "IncomeTaxExpenseBenefit",
+      "TaxExpense"
+    ],
+    "net_income": [
+      "ProfitLoss"
+    ],
+    "net_income_attributable": [
+      "ProfitLossAttributableToOwnersOfParent"
+    ],
+    "eps_basic": [
+      "BasicEarningsLossPerShare",
+      "BasicEarningsLossPerShareFromContinuingOperations"
+    ],
+    "eps_diluted": [
+      "DilutedEarningsLossPerShare",
+      "DilutedEarningsLossPerShareFromContinuingOperations"
+    ],
+    "diluted_shares": [
+      "WeightedAverageNumberOfDilutedSharesOutstanding",
+      "WeightedAverageNumberOfSharesOutstandingDiluted"
+    ],
+    "shares_outstanding": [
+      "NumberOfSharesOutstanding",
+      "OrdinarySharesOutstanding",
+      "NumberOfSharesIssued"
+    ],
+    "cash_and_equivalents": [
+      "CashAndCashEquivalents",
+      "CashAndCashEquivalentsIfDifferentFromStatementOfFinancialPosition"
+    ],
+    "short_term_investments": [
+      "ShortTermInvestments",
+      "OtherCurrentFinancialAssets",
+      "CurrentFinancialAssetsAtFairValueThroughProfitOrLoss"
+    ],
+    "receivables": [
+      "TradeAndOtherCurrentReceivables",
+      "CurrentTradeReceivables",
+      "TradeReceivables"
+    ],
+    "inventory": [
+      "Inventories",
+      "Inventory"
+    ],
+    "current_assets": [
+      "CurrentAssets"
+    ],
+    "ppe": [
+      "PropertyPlantAndEquipment"
+    ],
+    "right_of_use_assets": [
+      "RightofuseAssets",
+      "RightOfUseAssets"
+    ],
+    "intangible_assets": [
+      "IntangibleAssetsOtherThanGoodwill",
+      "IntangibleAssets"
+    ],
+    "goodwill": [
+      "Goodwill"
+    ],
+    "assets": [
+      "Assets"
+    ],
+    "current_liabilities": [
+      "CurrentLiabilities"
+    ],
+    "current_debt_and_leases": [
+      "CurrentBorrowingsAndLeaseLiabilities",
+      "CurrentBorrowings",
+      "ShortTermBorrowings"
+    ],
+    "noncurrent_debt_and_leases": [
+      "NoncurrentBorrowingsAndLeaseLiabilities",
+      "NoncurrentBorrowings",
+      "LongTermBorrowings"
+    ],
+    "total_debt": [
+      "Borrowings",
+      "TotalBorrowings",
+      "FinancialDebt"
+    ],
+    "lease_liabilities": [
+      "LeaseLiabilities"
+    ],
+    "liabilities": [
+      "Liabilities"
+    ],
+    "minority_interest": [
+      "NoncontrollingInterests",
+      "MinorityInterests"
+    ],
+    "equity": [
+      "Equity",
+      "EquityAndLiabilities"
+    ],
+    "equity_attributable_to_parent": [
+      "EquityAttributableToOwnersOfParent"
+    ],
+    "operating_cash_flow": [
+      "CashFlowsFromUsedInOperatingActivities"
+    ],
+    "depreciation_amortization": [
+      "DepreciationDepletionAndAmortization",
+      "DepreciationDepletionAndAmortisationExpense",
+      "DepreciationAndAmortization",
+      "DepreciationAndAmortisationExpense"
+    ],
+    "depreciation_amortization_intangible_assets": [
+      "AdjustmentsForAmortisationAndImpairmentOfIntangibleAssets",
+      "AdjustmentsForAmortizationAndImpairmentOfIntangibleAssets"
+    ],
+    "depreciation_amortization_ppe": [
+      "AdjustmentsForDepreciationAndImpairmentOfPropertyPlantAndEquipment"
+    ],
+    "depreciation_amortization_right_of_use_assets": [
+      "AdjustmentsForDepreciationAndImpairmentOfRightOfUseAssets"
+    ],
+    "capex": [
+      "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
+      "PurchaseOfPropertyPlantAndEquipment",
+      "AcquisitionOfPropertyPlantAndEquipment"
+    ],
+    "capitalized_intangibles": [
+      "PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities",
+      "PurchaseOfIntangibleAssets"
+    ],
+    "share_repurchases": [
+      "PaymentsToAcquireOrRedeemEntitysShares",
+      "PurchaseOfTreasuryShares",
+      "PaymentsToAcquireTreasuryShares"
+    ],
+    "share_issuance": [
+      "ProceedsFromIssuingShares",
+      "ProceedsFromIssueOfEquity"
+    ],
+    "dividends_paid": [
+      "DividendsPaidClassifiedAsFinancingActivities",
+      "DividendsPaid"
+    ],
+    "debt_issuance": [
+      "ProceedsFromBorrowingsClassifiedAsFinancingActivities",
+      "ProceedsFromBorrowings"
+    ],
+    "debt_repayment": [
+      "RepaymentsOfBorrowingsClassifiedAsFinancingActivities",
+      "RepaymentsOfBorrowings"
+    ],
+    "lease_principal_payments": [
+      "PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities"
+    ],
+    "acquisitions": [
+      "PaymentsToAcquireBusinessesNetOfCashAcquired",
+      "PaymentsToAcquireBusinesses"
+    ],
+    "divestitures": [
+      "ProceedsFromDisposalOfBusinesses",
+      "ProceedsFromDisposalOfNoncurrentAssets"
+    ],
+    "working_capital_change": [
+      "AdjustmentsForMovementInTradeReceivablesPayablesAndOtherAssetsLiabilities",
+      "IncreaseDecreaseInWorkingCapital"
+    ],
+    "sbc": [
+      "AdjustmentsForSharebasedPayments",
+      "ShareBasedPaymentExpense"
+    ]
+  },
+  "core_categories": {
+    "income": [
+      "revenue",
+      "operating_income",
+      "net_income"
+    ],
+    "balance": [
+      "cash_and_equivalents",
+      "assets",
+      "liabilities",
+      "equity"
+    ],
+    "cash_flow": [
+      "operating_cash_flow",
+      "capex"
+    ],
+    "share_basis": [
+      "shares_outstanding"
+    ]
+  },
+  "instant_metrics": [
+    "assets",
+    "cash_and_equivalents",
+    "current_assets",
+    "current_debt_and_leases",
+    "current_liabilities",
+    "equity",
+    "equity_attributable_to_parent",
+    "goodwill",
+    "intangible_assets",
+    "inventory",
+    "lease_liabilities",
+    "liabilities",
+    "minority_interest",
+    "noncurrent_debt_and_leases",
+    "ppe",
+    "receivables",
+    "right_of_use_assets",
+    "shares_outstanding",
+    "short_term_investments",
+    "total_debt"
+  ],
+  "bank_metrics": {
+    "net_interest_income": [
+      "NetInterestIncome",
+      "InterestRevenueNet",
+      "NetInterestIncomeExpense"
+    ],
+    "interest_income": [
+      "RevenueFromInterest",
+      "InterestRevenue",
+      "InterestIncome"
+    ],
+    "interest_expense": [
+      "InterestExpense",
+      "FinanceCosts"
+    ],
+    "fee_commission_income": [
+      "FeeAndCommissionIncome"
+    ],
+    "fee_commission_expense": [
+      "FeeAndCommissionExpense"
+    ],
+    "revenues_from_continuing_activities": [
+      "RevenuesFromContinuingActivities"
+    ],
+    "gross_operating_income_from_continuing_activities": [
+      "GrossOperatingIncomeFromContinuingActivities"
+    ],
+    "customer_deposits": [
+      "CustomerDeposits",
+      "DepositsFromCustomers",
+      "FinancialLiabilitiesAtAmortisedCostDepositsFromCustomersNoninsuranceActivities"
+    ],
+    "loans_and_advances_to_customers": [
+      "LoansAndAdvancesToCustomers",
+      "CustomerLoans",
+      "LoansToCustomers",
+      "FinancialAssetsAtAmortisedCostLoansAndAdvancesToCustomersNoninsuranceActivities"
+    ],
+    "debt_securities": [
+      "FinancialLiabilitiesAtAmortisedCostDebtSecuritiesNoninsuranceActivities",
+      "DebtSecuritiesIssued"
+    ],
+    "subordinated_debt": [
+      "FinancialLiabilitiesAtAmortisedCostSubordinatedDebtNoninsuranceActivities",
+      "SubordinatedDebt"
+    ],
+    "insurance_contract_liabilities": [
+      "InsuranceContractsIssuedThatAreLiabilities"
+    ]
+  },
+  "business_model_requirements": {
+    "industrial": {
+      "income": [
+        [
+          "revenue"
+        ],
+        [
+          "operating_income"
+        ],
+        [
+          "net_income"
+        ]
+      ],
+      "balance": [
+        [
+          "assets"
+        ],
+        [
+          "liabilities"
+        ],
+        [
+          "equity"
+        ]
+      ],
+      "cash_flow": [
+        [
+          "operating_cash_flow"
+        ],
+        [
+          "capex",
+          "capital_expenditure"
+        ],
+        [
+          "depreciation_amortization"
+        ]
+      ],
+      "financial_debt": [
+        [
+          "total_debt"
+        ]
+      ],
+      "conventional_fcff_applicable": true,
+      "specialized": []
+    },
+    "bank": {
+      "income": [
+        [
+          "revenue",
+          "revenues_from_continuing_activities",
+          "net_interest_income"
+        ],
+        [
+          "operating_income",
+          "gross_operating_income_from_continuing_activities",
+          "pretax_income"
+        ],
+        [
+          "net_income"
+        ]
+      ],
+      "balance": [
+        [
+          "assets"
+        ],
+        [
+          "liabilities"
+        ],
+        [
+          "equity"
+        ]
+      ],
+      "cash_flow": [
+        [
+          "operating_cash_flow"
+        ]
+      ],
+      "financial_debt": [
+        [
+          "total_debt"
+        ]
+      ],
+      "conventional_fcff_applicable": false,
+      "specialized": [
+        [
+          "customer_deposits"
+        ],
+        [
+          "loans_and_advances_to_customers",
+          "loans_to_customers"
+        ],
+        [
+          "debt_securities"
+        ],
+        [
+          "interest_income",
+          "net_interest_income",
+          "fee_commission_income"
+        ]
+      ]
+    },
+    "reit": {
+      "income": [
+        [
+          "revenue"
+        ],
+        [
+          "operating_income"
+        ],
+        [
+          "net_income"
+        ]
+      ],
+      "balance": [
+        [
+          "assets"
+        ],
+        [
+          "liabilities"
+        ],
+        [
+          "equity"
+        ]
+      ],
+      "cash_flow": [
+        [
+          "operating_cash_flow"
+        ],
+        [
+          "depreciation_amortization"
+        ]
+      ],
+      "financial_debt": [
+        [
+          "total_debt"
+        ]
+      ],
+      "conventional_fcff_applicable": false,
+      "specialized": [
+        [
+          "ffo",
+          "affo",
+          "net_operating_income"
+        ]
+      ]
+    },
+    "insurer": {
+      "income": [
+        [
+          "revenue",
+          "insurance_revenue"
+        ],
+        [
+          "operating_income",
+          "net_income"
+        ]
+      ],
+      "balance": [
+        [
+          "assets"
+        ],
+        [
+          "liabilities"
+        ],
+        [
+          "equity"
+        ]
+      ],
+      "cash_flow": [
+        [
+          "operating_cash_flow"
+        ]
+      ],
+      "financial_debt": [
+        [
+          "total_debt"
+        ]
+      ],
+      "conventional_fcff_applicable": false,
+      "specialized": [
+        [
+          "insurance_contract_liabilities"
+        ],
+        [
+          "investment_income",
+          "net_investment_income",
+          "insurance_revenue"
+        ]
+      ]
+    }
+  }
+}

@@ -29,43 +29,17 @@ import re
 from typing import Any
 
 from ..artifacts import sha256_text
+from ..resources import config_json
+
+# Pure-data role/generic keyword tables live in config/role_keywords.json.
+_ROLE_KEYWORDS_DATA = config_json("role_keywords.json")
 
 DEFAULT_SHARED_BUDGET_CHARS = 22_000
 DEFAULT_TAIL_BUDGET_CHARS = 2_800
 
-GENERIC_KEYWORDS = (
-    "revenue",
-    "operating income",
-    "margin",
-    "cash flow",
-    "guidance",
-    "outlook",
-    "segment",
-    "customer",
-    "competition",
-    "debt",
-    "liquidity",
-    "capex",
-    "dividend",
-    "repurchase",
-    "buyback",
-    "risk",
-    "litigation",
-    "regulat",
-    "content",
-    "subscri",
-    "pricing",
-)
+GENERIC_KEYWORDS = tuple(_ROLE_KEYWORDS_DATA["generic_keywords"])
 
-ROLE_KEYWORDS: dict[str, tuple[str, ...]] = {
-    "business_model": ("business", "revenue", "segment", "subscri", "customer", "product", "service", "pricing", "platform", "advert"),
-    "segments_and_moat": ("segment", "competition", "competitor", "moat", "market share", "brand", "content", "advantage", "licens"),
-    "financials_management_guidance": ("guidance", "outlook", "margin", "operating income", "cash flow", "capital allocation", "buyback", "dividend", "repurchase", "expect", "full year", "full-year"),
-    "red_flags": ("risk", "litigation", "regulat", "investigation", "impair", "lawsuit", "penalt", "cyber", "covenant", "going concern", "decline", "uncertaint"),
-    "peer_discovery": ("peer", "competitor", "industry", "similar", "markets"),
-    "news_and_conditions": ("announce", "acquir", "regulat", "inflation", "interest rate", "tariff", "press", "macro", "policy"),
-    "synthesis": ("guidance", "margin", "revenue", "risk", "segment", "outlook", "strategy", "growth", "cash flow"),
-}
+ROLE_KEYWORDS: dict[str, tuple[str, ...]] = {role: tuple(keywords) for role, keywords in _ROLE_KEYWORDS_DATA["role_keywords"].items()}
 
 _CHARS_RE = re.compile(r"\s*chars\s+(\d+)-(\d+)")
 
@@ -121,23 +95,7 @@ def compact_facts(facts: dict | None) -> dict:
     return out
 
 
-_MACRO_INDICATOR_FIELDS = (
-    "value",
-    "date",
-    "yoy",
-    "unit",
-    "status",
-    "previous_value",
-    "previous_date",
-    "change",
-    "change_basis",
-    "percentile",
-    "percentile_sufficient",
-    "sample_size",
-    "freshness",
-    "stale",
-    "uncertainty",
-)
+_MACRO_INDICATOR_FIELDS = tuple(_ROLE_KEYWORDS_DATA["macro_indicator_fields"])
 
 
 def _compact_indicator(indicator: dict) -> dict:

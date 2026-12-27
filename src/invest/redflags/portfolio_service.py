@@ -24,6 +24,7 @@ from pathlib import Path
 
 from ..coercion import as_text_or_empty as as_text
 from ..coercion import to_float
+from ..markdown import markdown_table
 from ..reporting.render import report_to_json
 from ..valuation.workbook import write_xlsx
 from .context_builder import _apply_governance_block, _fetch_governance, build_payload_from_analysis
@@ -2384,15 +2385,8 @@ def render_portfolio_text(report: dict, *, view: str = "red-flags") -> str:
     return "\n".join(lines) + "\n"
 
 
-def _md_cell(value) -> str:
-    return as_text(value).replace("|", "\\|")
-
-
 def _md_table(headers: list[str], rows: list[list]) -> list[str]:
-    lines = ["| " + " | ".join(headers) + " |", "|" + "|".join("---" for _ in headers) + "|"]
-    for row in rows:
-        lines.append("| " + " | ".join(_md_cell(value) for value in row) + " |")
-    return lines
+    return markdown_table(headers, rows, formatter=as_text, pipe_replacement="\\|")
 
 
 def render_portfolio_markdown(report: dict, *, view: str = "red-flags") -> str:

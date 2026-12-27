@@ -25,6 +25,7 @@ import re
 import time
 from pathlib import Path
 
+from ..resources import config_json
 from .resolution_outcomes import (
     _STOP_TOKENS,
     AMBIGUOUS,
@@ -42,9 +43,12 @@ from .resolution_outcomes import (
     normalise_name,
 )
 
+# Pure-data venue/name tables live in config/issuer_resolution_venues.json.
+_ISSUER_VENUE_DATA = config_json("issuer_resolution_venues.json")
+
 # European local-listing suffixes to probe when only a bare broker code is available. The exchange
 # is a trading venue only — it does not imply the company's domicile or that a US ADR exists.
-_LOCAL_SUFFIXES = (".DE", ".PA", ".MI", ".AS", ".L", ".SW", ".MC")
+_LOCAL_SUFFIXES = tuple(_ISSUER_VENUE_DATA["local_suffixes"])
 
 #: Gentle spacing between successive Finnhub queries in one resolution (free tier is 60/min; bulk
 #: portfolio resolutions stay well under that while still resolving quickly).
@@ -54,97 +58,10 @@ FINNHUB_RETRY_BACKOFF_SECONDS = 3.0
 
 #: ISO 10383 MIC codes for the venues this portfolio actually carries. Used to *label* a venue
 #: precisely; a wrong/unknown venue is recorded as unverified rather than guessed.
-VENUE_MICS = {
-    "IBIS": "XETR",
-    "IBIS2": "XETR",
-    "XETRA": "XETR",
-    "FWB": "XFRA",
-    "FWB2": "XFRA",
-    "FRANKFURT": "XFRA",
-    "GETTEX": "XGAT",
-    "GETTEX2": "XGAT",
-    "MUNICH": "XMUN",
-    "MU": "XMUN",
-    "STUTTGART": "XSTU",
-    "SBF": "XPAR",
-    "PARIS": "XPAR",
-    "PA": "XPAR",
-    "AEB": "XAMS",
-    "AS": "XAMS",
-    "AMSTERDAM": "XAMS",
-    "BVME": "XMIL",
-    "MI": "XMIL",
-    "MILAN": "XMIL",
-    "LSE": "XLON",
-    "L": "XLON",
-    "LONDON": "XLON",
-    "SIX": "XSWX",
-    "SW": "XSWX",
-    "EBS": "XSWX",
-    "VIE": "XWBO",
-    "VI": "XWBO",
-    "OSL": "XOSL",
-    "STO": "XSTO",
-    "CPH": "XCSE",
-    "HEL": "XHEL",
-    "TSE": "XTKS",
-    "T": "XTKS",
-    "TOKYO": "XTKS",
-    "JPX": "XTKS",
-    "KRX": "XKRX",
-    "KS": "XKRX",
-    "KOSPI": "XKRX",
-    "KOSDAQ": "XKOS",
-    "KQ": "XKOS",
-    "HKEX": "XHKG",
-    "HK": "XHKG",
-    "HONG KONG": "XHKG",
-    "TWSE": "XTAI",
-    "TW": "XTAI",
-    "TAIPEI": "XTAI",
-    "TPEX": "XTAI",
-    "NYSE": "XNYS",
-    "NASDAQ": "XNAS",
-    "US": "XNAS",
-    "TSX": "XTSE",
-    "TO": "XTSE",
-    "ASX": "XASX",
-    "AX": "XASX",
-    "NSE": "XNSE",
-    "BSE": "XBOM",
-    "GR": "XETR",
-    "IM": "XMIL",
-    "LN": "XLON",
-}
+VENUE_MICS = dict(_ISSUER_VENUE_DATA["venue_mics"])
 
 #: Suffix → (country-hint, venue label, venue MIC). The suffix is a *trading venue* hint only.
-_SUFFIX_VENUES = {
-    ".DE": ("DE", "XETRA", "XETR"),
-    ".F": ("DE", "Frankfurt", "XFRA"),
-    ".SG": ("DE", "Stuttgart", "XSTU"),
-    ".MU": ("DE", "Munich", "XMUN"),
-    ".DU": ("DE", "Dusseldorf", "XDUS"),
-    ".PA": ("FR", "Euronext Paris", "XPAR"),
-    ".AS": ("NL", "Euronext Amsterdam", "XAMS"),
-    ".BR": ("BE", "Euronext Brussels", "XBRU"),
-    ".MI": ("IT", "Borsa Italiana", "XMIL"),
-    ".L": ("GB", "London Stock Exchange", "XLON"),
-    ".SW": ("CH", "SIX Swiss", "XSWX"),
-    ".MC": ("ES", "BME Madrid", "XMAD"),
-    ".ST": ("SE", "Nasdaq Stockholm", "XSTO"),
-    ".HE": ("FI", "Nasdaq Helsinki", "XHEL"),
-    ".OL": ("NO", "Oslo Bors", "XOSL"),
-    ".CO": ("DK", "Nasdaq Copenhagen", "XCSE"),
-    ".T": ("JP", "Tokyo Stock Exchange", "XTKS"),
-    ".KS": ("KR", "KRX KOSPI", "XKRX"),
-    ".KQ": ("KR", "KRX KOSDAQ", "XKOS"),
-    ".HK": ("HK", "Hong Kong Exchange", "XHKG"),
-    ".TW": ("TW", "Taiwan Stock Exchange", "XTAI"),
-    ".TO": ("CA", "Toronto Stock Exchange", "XTSE"),
-    ".AX": ("AU", "Australian Securities Exchange", "XASX"),
-    ".NS": ("IN", "National Stock Exchange", "XNSE"),
-    ".BO": ("IN", "BSE India", "XBOM"),
-}
+_SUFFIX_VENUES = {suffix: tuple(values) for suffix, values in _ISSUER_VENUE_DATA["suffix_venues"].items()}
 
 def normalise_venue_to_mic(venue: str | None) -> str | None:
     """Return the MIC for a broker venue label, or ``None`` when it cannot be verified."""
@@ -769,59 +686,7 @@ class IssuerResolutionService:
         return ResolutionOutcome(key=query, status=NO_MATCH)
 
 
-_NAME_NOISE = {
-    "inc",
-    "corp",
-    "corporation",
-    "plc",
-    "nv",
-    "sa",
-    "ag",
-    "se",
-    "ltd",
-    "limited",
-    "company",
-    "group",
-    "holdings",
-    "spa",
-    "co",
-    "the",
-    "systems",
-    "de",
-    "n",
-    "v",
-    "s",
-    "a",
-    "cl",
-    "class",
-    "b",
-    "c",
-    "ads",
-    "adr",
-    "sp",
-    "spons",
-    "reg",
-    "shs",
-    "share",
-    "stock",
-    "common",
-    # corporate-domicile / venue noise that would otherwise dilute the brand-token overlap
-    "cayman",
-    "isl",
-    "islands",
-    "lux",
-    "luxembourg",
-    "ireland",
-    "irish",
-    "jersey",
-    "guernsey",
-    "bermuda",
-    "delaware",
-    "swiss",
-    "intl",
-    "international",
-    "global",
-}
+_NAME_NOISE = frozenset(_ISSUER_VENUE_DATA["name_noise"])
 
 
 def _distinctive_tokens(name: str | None) -> set[str]:
@@ -860,7 +725,7 @@ def _is_fund_like_name(name: str | None) -> bool:
 
 #: Two-letter brand tokens that collide with legal-suffix stop tokens (``NU`` = Nu Holdings). These
 #: are re-admitted to the distinctive-token set so a truncated "NU HOLDINGS LTD" still matches.
-_BRAND_OVERRIDES = {"nu": "nu", "bn": "bn", "hk": None}
+_BRAND_OVERRIDES = dict(_ISSUER_VENUE_DATA["brand_overrides"])
 
 
 def _is_company(name: str | None) -> bool:

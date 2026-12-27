@@ -3,6 +3,7 @@
 from datetime import date, datetime
 
 from ..artifacts import iso_utc
+from ..resources import config_json
 from .model import (
     average,
     classify_operating_cycle,
@@ -14,98 +15,14 @@ from .model import (
 )
 from .series import eur_adjusted_returns, rows_available_as_of, summarize_series, yoy_series
 
-SERIES_INDICATOR_META = {
-    "PPIACO": ("Producer price changes affect materials pricing and demand", "United States", "price_proxy"),
-    "IPG331S": ("Primary metals production volume", "United States", "production_activity"),
-    "CES5051700001": ("Telecommunications employment activity", "United States", "employment_proxy"),
-    "CES5051100001": ("Publishing industries employment activity", "United States", "employment_proxy"),
-    "DCOILWTICO": (
-        "WTI crude price affects energy revenue/cost environment",
-        "United States / global benchmark",
-        "market_price_proxy",
-    ),
-    "DHHNGSP": ("Henry Hub gas price affects energy revenue/cost environment", "United States", "market_price_proxy"),
-    "T10Y2Y": ("Yield curve slope affects bank net interest margin and credit cycle", "United States", "rates_proxy"),
-    "DRTSCILM": (
-        "Banks tightening C&I standards indicates credit supply conditions",
-        "United States",
-        "lending_survey",
-    ),
-    "BAMLH0A0HYM2": ("High-yield spread reflects corporate credit conditions", "United States", "credit_spread"),
-    "INDPRO": ("Industrial production volume", "United States", "production_activity"),
-    "AMTMNO": ("Manufacturers' new orders demand signal", "United States", "orders_activity"),
-    "IPG3344S": ("Semiconductor industrial production volume", "United States", "production_activity"),
-    "IPG311S": ("Food manufacturing production volume", "United States", "production_activity"),
-    "RSXFS": ("Retail trade sales demand", "United States", "demand_proxy"),
-    "HOUST": ("Housing starts construction activity", "United States", "construction_activity"),
-    "MORTGAGE30US": ("Mortgage rate affects housing affordability (inverted)", "United States", "rates_proxy"),
-    "IPG2211S": ("Electric power production volume", "United States", "production_activity"),
-    "CES4422000001": ("Utilities employment activity", "United States", "employment_proxy"),
-    "IPG3254S": ("Pharmaceutical production volume", "United States", "production_activity"),
-    "CES6562000101": ("Health care employment activity", "United States", "employment_proxy"),
-    "PCEC96": ("Real consumer spending demand", "United States", "demand_activity"),
-}
+# Pure-data sector/FRED metadata lives in config/condition_sector_meta.json.
+_SECTOR_META_DATA = config_json("condition_sector_meta.json")
 
-SECTOR_PROXIES = [
-    ("XLB.US", "XLB", "Materials", "materials"),
-    ("XLC.US", "XLC", "Communication Services", "communication_services"),
-    ("XLE.US", "XLE", "Energy", "energy"),
-    ("XLF.US", "XLF", "Financials", "financials"),
-    ("XLI.US", "XLI", "Industrials", "industrials"),
-    ("XLK.US", "XLK", "Information Technology", "information_technology"),
-    ("XLP.US", "XLP", "Consumer Staples", "consumer_staples"),
-    ("XLRE.US", "XLRE", "Real Estate", "real_estate"),
-    ("XLU.US", "XLU", "Utilities", "utilities"),
-    ("XLV.US", "XLV", "Health Care", "health_care"),
-    ("XLY.US", "XLY", "Consumer Discretionary", "consumer_discretionary"),
-]
+SERIES_INDICATOR_META = {series_id: tuple(values) for series_id, values in _SECTOR_META_DATA["series_indicator_meta"].items()}
 
-SECTOR_OPERATING_SERIES = {
-    "materials": [
-        ("PPIACO", "yoy", 1, "All commodities PPI"),
-        ("IPG331S", "yoy", 1, "Primary metals industrial production"),
-    ],
-    "communication_services": [
-        ("CES5051700001", "yoy", 1, "Telecommunications employment"),
-        ("CES5051100001", "yoy", 1, "Publishing industries employment"),
-    ],
-    "energy": [
-        ("DCOILWTICO", "level", 1, "WTI crude price proxy"),
-        ("DHHNGSP", "level", 1, "Henry Hub natural gas price proxy"),
-    ],
-    "financials": [
-        ("T10Y2Y", "level", 1, "10Y-2Y Treasury slope"),
-        ("DRTSCILM", "level", -1, "C&I lending standards tightening (inverted)"),
-        ("BAMLH0A0HYM2", "level", -1, "High-yield credit spread (inverted)"),
-    ],
-    "industrials": [
-        ("INDPRO", "yoy", 1, "Industrial production"),
-        ("AMTMNO", "yoy", 1, "Manufacturers' new orders"),
-    ],
-    "information_technology": [
-        ("IPG3344S", "yoy", 1, "Semiconductor industrial production"),
-    ],
-    "consumer_staples": [
-        ("IPG311S", "yoy", 1, "Food manufacturing production"),
-        ("RSXFS", "yoy", 1, "Retail trade sales proxy"),
-    ],
-    "real_estate": [
-        ("HOUST", "yoy", 1, "Housing starts"),
-        ("MORTGAGE30US", "level", -1, "30-year mortgage rate (inverted)"),
-    ],
-    "utilities": [
-        ("IPG2211S", "yoy", 1, "Electric power industrial production"),
-        ("CES4422000001", "yoy", 1, "Utilities employment"),
-    ],
-    "health_care": [
-        ("IPG3254S", "yoy", 1, "Pharmaceutical production"),
-        ("CES6562000101", "yoy", 1, "Health care employment"),
-    ],
-    "consumer_discretionary": [
-        ("PCEC96", "yoy", 1, "Real personal consumption expenditures"),
-        ("RSXFS", "yoy", 1, "Retail trade sales"),
-    ],
-}
+SECTOR_PROXIES = [tuple(row) for row in _SECTOR_META_DATA["sector_proxies"]]
+
+SECTOR_OPERATING_SERIES = {sector: [tuple(row) for row in rows] for sector, rows in _SECTOR_META_DATA["sector_operating_series"].items()}
 
 
 def _orientation_score(percentile: float | None, orientation: int) -> float | None:

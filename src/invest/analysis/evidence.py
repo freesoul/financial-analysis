@@ -14,6 +14,7 @@ from ..data.http import CachedHttpClient
 from ..dependencies.agent import plan_research
 from ..dependencies.research import ResearchConfig, ResearchExecutor
 from ..errors import ProviderError
+from ..formatting import format_ratio_percent
 
 FRED_SERIES_ALLOWED = {
     "DCOILBRENTEU": {"title": "Brent crude spot price", "units": "USD per barrel", "frequency": "daily"},
@@ -183,10 +184,7 @@ def _fmt_num(value, spec: str) -> str:
 
 
 def _fmt_pct(value) -> str:
-    try:
-        return f"{float(value):.2%}"
-    except (TypeError, ValueError):
-        return "n/a"
+    return format_ratio_percent(value, digits=2)
 
 
 def _peer_evidence(peers: dict) -> list[dict]:

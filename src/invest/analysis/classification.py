@@ -24,6 +24,11 @@ from ..coercion import to_float as _as_float
 from ..company.ai import CitationError, validate_citations
 from ..company.analysis import _automotive_affirmative_signal_count, _classify_business_model, _tag_text
 from ..errors import AuthenticationError, ProviderError
+from ..resources import config_json
+
+# Pure-data classification taxonomy tables live in config/business_classification_taxonomy.json;
+# phrase patterns are recompiled below with _phrase_pattern once it is defined.
+_BUSINESS_TAXONOMY = config_json("business_classification_taxonomy.json")
 
 # Sections/headers that describe what the company *does* (as opposed to what could hurt it).
 _BUSINESS_HEADER = re.compile(
@@ -176,23 +181,7 @@ def is_boilerplate_or_cover(text: str) -> bool:
     return len(sample) >= 40 and letters / len(sample) < 0.45
 
 
-_CANONICAL_LABEL_TAGS = {
-    "media_streaming": {"media"},
-    "semiconductor_foundry": {"semiconductor"},
-    "industrial_equipment": {"manufacturing"},
-    "consumer_staples": {"consumer_goods"},
-    "consumer_services_restaurant": {"food_beverage"},
-    "pharmaceuticals": {"pharmaceuticals"},
-    "bank": {"banking"},
-    "insurer": {"insurance"},
-    "reit": {"reit"},
-    "utility": {"utilities"},
-    "commodity_producer": {"oil_gas"},
-    "managed_care": {"healthcare"},
-    "airline": {"airlines"},
-    "railroad": {"transportation"},
-    "diversified": {"conglomerate"},
-}
+_CANONICAL_LABEL_TAGS = {label: frozenset(tags) for label, tags in _BUSINESS_TAXONOMY["canonical_label_tags"].items()}
 
 
 def _canonical_derived_label(canonical_archetype: str, tags=()) -> str:
@@ -485,33 +474,12 @@ def classify_business(
 # Canonical economic concepts the framework already understands. A classification
 # may map to one of these, or introduce a new free-text concept (flagged), but it
 # must not fabricate an alias that duplicates an existing factor.
-CANONICAL_CONCEPTS = (
-    "interest_rates",
-    "inflation",
-    "credit",
-    "oil_energy",
-    "semiconductor_demand_capacity",
-    "software_demand",
-    "consumer_demand",
-    "fx",
-    "tariffs",
-    "supply_chain",
-    "geopolitical",
-    "regulatory",
-)
+CANONICAL_CONCEPTS = tuple(_BUSINESS_TAXONOMY["canonical_concepts"])
 
 # Valuation template ids that exist in the registry (kept in sync at runtime by
 # classification callers passing ``available_templates``; this tuple is only the
 # offline default used to sanity-check an AI proposal in isolation).
-KNOWN_ARCHETYPES = (
-    "operating company",
-    "bank",
-    "insurer",
-    "equity REIT",
-    "commodity producer",
-    "regulated utility",
-    "high-growth company",
-)
+KNOWN_ARCHETYPES = tuple(_BUSINESS_TAXONOMY["known_archetypes"])
 
 SYSTEM_PROMPT = (
     "You classify companies for a valuation engine. Do not restrict yourself to a fixed taxonomy; "
@@ -595,18 +563,7 @@ class CompanyClassification:
 # The regexes describe generic economic mechanisms (what is produced/sold/made, to whom), never
 # company names or tickers.
 
-_ACTIVITY_ARCHETYPE_ORDER = (
-    "managed care",
-    "bank",
-    "insurer",
-    "equity REIT",
-    "regulated utility",
-    "railroad",
-    "airline",
-    "semiconductor foundry",
-    "commodity producer",
-    "operating company",
-)
+_ACTIVITY_ARCHETYPE_ORDER = tuple(_BUSINESS_TAXONOMY["activity_archetype_order"])
 
 
 def _phrase_pattern(*phrases: str) -> re.Pattern:
@@ -621,156 +578,7 @@ def _phrase_pattern(*phrases: str) -> re.Pattern:
 
 # Specialized activity mechanisms. A match means the text describes the issuer (or the provider
 # industry/segment) performing this activity, not merely naming the sector.
-_ACTIVITY_PATTERNS = (
-    (
-        "bank",
-        _phrase_pattern(
-            "bank holding",
-            "banking group",
-            "commercial bank",
-            "retail bank",
-            "investment bank",
-            "universal bank",
-            "mortgage finance",
-            "mortgage lending",
-            "depository",
-            "depository institution",
-            "credit union",
-            "savings bank",
-            "accepts deposits",
-            "accept deposits",
-            "takes deposits",
-            "deposit-taking",
-            "net interest income",
-            "lending activities",
-            "extends loans",
-            "loan portfolio",
-            "bank and financial holding",
-            "financial holding company",
-        ),
-    ),
-    (
-        "managed care",
-        _phrase_pattern(
-            "managed care",
-            "health maintenance organization",
-            "medical loss ratio",
-            "medical care ratio",
-            "health benefits",
-            "health care benefits",
-            "healthcare benefits",
-            "health care coverage",
-            "healthcare coverage",
-            "medical coverage",
-            "medicare advantage",
-            "people served",
-            "individuals served",
-            "members served",
-            "medical claims",
-            "health plan",
-            "health plans",
-            "healthcare plans",
-            "medical service plans",
-            "hospital and medical service plans",
-        ),
-    ),
-    (
-        "railroad",
-        _phrase_pattern(
-            "railroad",
-            "railroads",
-            "rail transportation",
-            "freight railroad",
-            "freight rail",
-            "rail network",
-            "line-haul",
-            "intermodal",
-            "carload",
-            "trainload",
-        ),
-    ),
-    (
-        "airline",
-        _phrase_pattern(
-            "airline",
-            "airlines",
-            "air transportation",
-            "scheduled air transportation",
-            "passenger airline",
-            "passenger airlines",
-            "available seat miles",
-            "revenue passenger miles",
-            "load factor",
-            "aircraft fleet",
-            "airfare",
-            "commercial aviation",
-        ),
-    ),
-    (
-        "semiconductor foundry",
-        _phrase_pattern(
-            "semiconductor foundry",
-            "semiconductor wafer fabrication",
-            "wafer fabrication",
-            "wafer foundry",
-            "semiconductor manufacturing",
-            "semiconductor manufacturer",
-            "semiconductor production",
-            "chip manufacturing",
-            "integrated circuit manufacturing",
-            "contract chipmaker",
-            "pure-play foundry",
-            "process technologies",
-        ),
-    ),
-    (
-        "insurer",
-        _phrase_pattern(
-            "insurance premiums",
-            "premium income",
-            "gross premiums",
-            "net premiums",
-            "underwriting income",
-            "underwriting profit",
-            "policyholder",
-            "underwrites insurance",
-            "underwrites policies",
-            "writes insurance",
-            "insurance product",
-            "reinsurance",
-        ),
-    ),
-    (
-        "equity REIT",
-        _phrase_pattern(
-            "reit",
-            "real estate investment trust",
-            "rental income",
-            "rent revenue",
-            "property rentals",
-            "rents properties",
-            "rents its properties",
-        ),
-    ),
-    (
-        "regulated utility",
-        _phrase_pattern(
-            "regulated utility",
-            "electric utility",
-            "gas utility",
-            "water utility",
-            "rate base",
-            "regulated rates",
-            "power distribution",
-            "electricity distribution",
-            "natural gas distribution",
-            "electric power generation",
-            "independent power producer",
-            "public utility",
-            "investor-owned utility",
-        ),
-    ),
-)
+_ACTIVITY_PATTERNS = tuple((name, _phrase_pattern(*phrases)) for name, phrases in _BUSINESS_TAXONOMY["activity_patterns"])
 
 # STRONG constituents: phrases that by themselves describe the specialized economic mechanism, as
 # opposed to weak/ambiguous mentions ("offers insurance products", "writes insurance", a narrative
@@ -778,105 +586,10 @@ _ACTIVITY_PATTERNS = (
 # downgraded when provider metadata affirmatively describes a generic operating business; a strong
 # one is kept and the provider conflict is disclosed instead. Commodity producers are always strong
 # when matched, because _commodity_excerpts already requires production/sale context.
-_STRONG_ACTIVITY_PATTERNS = {
-    "bank": _phrase_pattern(
-        "bank holding",
-        "commercial bank",
-        "accepts deposits",
-        "accept deposits",
-        "deposits",
-        "net interest income",
-        "lending",
-        "loan portfolio",
-        "depositor",
-    ),
-    "insurer": _phrase_pattern("insurance premiums", "premium income", "underwriting", "policyholder", "reinsur"),
-    "managed care": _phrase_pattern(
-        "managed care",
-        "medical loss ratio",
-        "medical care ratio",
-        "health benefits",
-        "health care benefits",
-        "healthcare benefits",
-        "health care coverage",
-        "healthcare coverage",
-        "medicare advantage",
-        "medical service plans",
-        "hospital and medical service plans",
-    ),
-    "railroad": _phrase_pattern(
-        "railroad",
-        "railroads",
-        "rail transportation",
-        "freight railroad",
-        "freight rail",
-        "rail network",
-        "line-haul",
-        "intermodal",
-    ),
-    "airline": _phrase_pattern(
-        "airline",
-        "air transportation",
-        "scheduled air transportation",
-        "passenger airline",
-        "available seat miles",
-        "revenue passenger miles",
-        "aircraft fleet",
-        "commercial aviation",
-    ),
-    "semiconductor foundry": _phrase_pattern(
-        "semiconductor foundry",
-        "semiconductor wafer fabrication",
-        "wafer fabrication",
-        "wafer foundry",
-        "semiconductor manufacturing",
-        "semiconductor manufacturer",
-        "semiconductor production",
-        "chip manufacturing",
-        "integrated circuit manufacturing",
-        "contract chipmaker",
-        "pure-play foundry",
-    ),
-    "equity REIT": _phrase_pattern("reit", "real estate investment trust", "rental income", "rent revenue", "property rentals", "rents properties", "rents its properties"),
-    "regulated utility": _phrase_pattern(
-        "regulated utility",
-        "electric utility",
-        "gas utility",
-        "water utility",
-        "rate base",
-        "regulated rates",
-        "power distribution",
-        "electricity distribution",
-        "natural gas distribution",
-        "public utility",
-        "investor-owned utility",
-    ),
-}
+_STRONG_ACTIVITY_PATTERNS = {name: _phrase_pattern(*phrases) for name, phrases in _BUSINESS_TAXONOMY["strong_activity_patterns"].items()}
 
 # Commodity terms only imply a producer when the text ties them to production/sale by the issuer.
-_COMMODITY_TERM_RE = _phrase_pattern(
-    "crude oil",
-    "natural gas",
-    "oil",
-    "gas",
-    "coal",
-    "lithium",
-    "copper",
-    "gold",
-    "silver",
-    "minerals",
-    "mineral",
-    "metals",
-    "metal",
-    "mining",
-    "iron ore",
-    "commodities",
-    "commodity",
-    "refined products",
-    "petroleum",
-    "oil and gas",
-    "oil & gas",
-)
+_COMMODITY_TERM_RE = _phrase_pattern(*_BUSINESS_TAXONOMY["commodity_term_phrases"])
 _PRODUCTION_CONTEXT_RE = re.compile(
     r"\b(?:produc(?:e|es|ed|ing|tion)|producers?|extract(?:s|ed|ing|ion)|min(?:e|es|ed|ing)|miners?|drill(?:s|ed|ing)?|refin(?:e|es|ed|ing)|"
     r"sell(?:s|ing)?|sold|sale(?:s)? of|exploration (?:and|&) production|e&p|upstream|midstream|downstream)\b",
@@ -973,17 +686,7 @@ def _mentions_as_exposure(text: str, start: int, end: int) -> bool:
 # "Media - Content") where the noun itself is the whole description. These are admitted ONLY in
 # noun_phrases mode (provider/segment labels), never in free-text narrative where an incidental mention
 # ("self-insurance", "customer deposits invoiced") would contaminate classification.
-_PROVIDER_NOUN_PATTERNS = (
-    ("bank", _phrase_pattern("bank", "banks", "banking")),
-    ("managed care", _phrase_pattern("managed care", "healthcare plans", "health plans", "medical service plans", "hospital and medical service plans")),
-    ("railroad", _phrase_pattern("railroad", "railroads", "rail transportation", "line-haul operating", "line-haul")),
-    ("airline", _phrase_pattern("airline", "airlines", "air transportation", "scheduled air transportation")),
-    ("semiconductor foundry", _phrase_pattern("semiconductor foundry", "semiconductor manufacturing", "semiconductors and related devices")),
-    ("insurer", _phrase_pattern("insurance", "insurer", "insurers", "reinsurance")),
-    ("equity REIT", _phrase_pattern("reit", "real estate investment trust")),
-    ("regulated utility", _phrase_pattern("utilities", "electric utility", "gas utility", "water utility", "regulated utility")),
-    ("commodity producer", _phrase_pattern("oil & gas integrated", "oil & gas e&p", "oil & gas production", "petroleum refining", "mining", "metals", "commodities")),
-)
+_PROVIDER_NOUN_PATTERNS = tuple((name, _phrase_pattern(*phrases)) for name, phrases in _BUSINESS_TAXONOMY["provider_noun_patterns"])
 
 
 def _commodity_excerpts(text: str, *, noun_phrases: bool) -> list[str]:
@@ -1152,57 +855,13 @@ def _segment_classifications(raw) -> list[dict]:
 # archetype, and an AI proposal may only confirm it or refine an otherwise-unknown result
 # to a compatible, evidence-supported archetype. An incompatible AI claim is recorded as a
 # conflict, never applied.
-CANONICAL_BUSINESS_ARCHETYPES = (
-    "media_streaming",
-    "software_saas",
-    "consumer_staples",
-    "consumer_services_restaurant",
-    "pharmaceuticals",
-    "industrial_equipment",
-    "commodity_producer",
-    "bank",
-    "managed_care",
-    "railroad",
-    "airline",
-    "semiconductor_foundry",
-    "insurer",
-    "reit",
-    "utility",
-    "diversified",
-    "other",
-)
+CANONICAL_BUSINESS_ARCHETYPES = tuple(_BUSINESS_TAXONOMY["canonical_business_archetypes"])
 
 # Fixed precedence when several mechanisms are present. Specialized financial/real-asset
 # mechanisms first, then recurring-revenue models, then product/consumer models.
-_CANONICAL_PRIORITY = (
-    "managed_care",
-    "bank",
-    "railroad",
-    "insurer",
-    "reit",
-    "utility",
-    "airline",
-    "semiconductor_foundry",
-    "commodity_producer",
-    "media_streaming",
-    "software_saas",
-    "pharmaceuticals",
-    "consumer_services_restaurant",
-    "industrial_equipment",
-    "consumer_staples",
-)
+_CANONICAL_PRIORITY = tuple(_BUSINESS_TAXONOMY["canonical_priority"])
 
-_RECONCILE_TO_CANONICAL = {
-    "bank": "bank",
-    "managed care": "managed_care",
-    "railroad": "railroad",
-    "airline": "airline",
-    "semiconductor foundry": "semiconductor_foundry",
-    "insurer": "insurer",
-    "equity REIT": "reit",
-    "regulated utility": "utility",
-    "commodity producer": "commodity_producer",
-}
+_RECONCILE_TO_CANONICAL = dict(_BUSINESS_TAXONOMY["reconcile_to_canonical"])
 
 _STREAMING_MEDIA_RE = re.compile(
     r"\b(?:streaming (?:content|service|services|platform|video|entertainment|subscribers?)|"
@@ -1263,24 +922,7 @@ _EQUIPMENT_INDUSTRY_RE = re.compile(
     re.IGNORECASE,
 )
 
-_AI_ARCHETYPE_PATTERNS = (
-    ("bank", _phrase_pattern("bank", "banking", "lender", "deposit-taking", "depositary")),
-    ("managed_care", _phrase_pattern("managed care", "health insurer", "health insurance", "health benefits", "health plan")),
-    ("railroad", _phrase_pattern("railroad", "railroads", "rail transportation", "freight rail")),
-    ("insurer", _phrase_pattern("insurer", "insurance", "underwriter", "reinsurance")),
-    ("reit", _phrase_pattern("reit", "real estate investment trust")),
-    ("utility", _phrase_pattern("utility", "regulated utility", "electric utility", "gas utility")),
-    ("airline", _phrase_pattern("airline", "airlines", "air transportation", "passenger airline")),
-    ("semiconductor_foundry", _phrase_pattern("semiconductor foundry", "semiconductor manufacturer", "wafer fabrication", "semiconductor manufacturing")),
-    ("commodity_producer", _phrase_pattern("commodity producer", "oil and gas producer", "oil and gas production", "mining company", "upstream oil")),
-    ("media_streaming", _phrase_pattern("streaming", "media", "entertainment", "content business", "content production")),
-    ("software_saas", _phrase_pattern("software", "saas", "cloud")),
-    ("pharmaceuticals", _phrase_pattern("pharmaceutical", "pharma", "biotech", "drug")),
-    ("consumer_services_restaurant", _phrase_pattern("restaurant", "fast food", "food service")),
-    ("industrial_equipment", _phrase_pattern("equipment", "machinery", "industrial manufacturer")),
-    ("consumer_staples", _phrase_pattern("consumer goods", "consumer staples", "packaged food", "beverage")),
-    ("diversified", _phrase_pattern("diversified", "conglomerate")),
-)
+_AI_ARCHETYPE_PATTERNS = tuple((name, _phrase_pattern(*phrases)) for name, phrases in _BUSINESS_TAXONOMY["ai_archetype_patterns"])
 
 
 def _pattern_excerpt(pattern: re.Pattern, text: str) -> str:
@@ -2040,183 +1682,16 @@ def canonical_business_archetype(
 # ---------------------------------------------------------------------------
 # Archetype consistency (canonical / open-vocabulary / valuation template)
 # ---------------------------------------------------------------------------
-_CANONICAL_VALUATION_FAMILY = {
-    "bank": "bank",
-    "insurer": "insurer",
-    "reit": "reit",
-    "utility": "utility",
-    "commodity_producer": "commodity",
-}
+_CANONICAL_VALUATION_FAMILY = dict(_BUSINESS_TAXONOMY["canonical_valuation_family"])
 
-_TEMPLATE_VALUATION_FAMILY = {
-    "bank_residual_income": "bank",
-    "insurer_valuation": "insurer",
-    "reit_nav_affo": "reit",
-    "regulated_utility_valuation": "utility",
-    "commodity_normalized_cycle": "commodity",
-    "finite_resource_valuation": "commodity",
-}
+_TEMPLATE_VALUATION_FAMILY = dict(_BUSINESS_TAXONOMY["template_valuation_family"])
 
-_SPECIALIZED_OPEN_TOKENS = {
-    "bank": {"bank", "banks", "banking", "lender", "lending", "depository", "deposits", "financial"},
-    "insurer": {"insurer", "insurers", "insurance", "underwriting", "underwriter", "reinsurance", "policyholder"},
-    "reit": {"reit", "reits", "rental", "real estate", "property", "properties"},
-    "utility": {"utility", "utilities", "regulated", "rate base", "power", "electric", "electricity", "water", "gas distribution"},
-    "commodity_producer": {"commodity", "commodities", "oil", "gas", "mining", "miner", "miners", "extraction", "upstream", "e&p", "metals", "energy", "production"},
-}
+_SPECIALIZED_OPEN_TOKENS = {name: frozenset(tokens) for name, tokens in _BUSINESS_TAXONOMY["specialized_open_tokens"].items()}
 
-_GENERIC_OPERATING_LABELS = {"operating company", "high-growth company", "diversified company", "diversified", "conglomerate", "other", "unknown"}
+_GENERIC_OPERATING_LABELS = frozenset(_BUSINESS_TAXONOMY["generic_operating_labels"])
 
 # canonical -> (compatible label tokens, conflicting label phrases)
-_OPERATING_OPEN_TOKENS = {
-    "media_streaming": (
-        {"media", "streaming", "entertainment", "content", "broadcast", "broadcasting", "film", "television", "publishing", "subscription", "advertising"},
-        (
-            "consumer goods",
-            "consumer staples",
-            "retail",
-            "bank",
-            "banking",
-            "software",
-            "saas",
-            "cloud",
-            "pharmaceutical",
-            "pharma",
-            "restaurant",
-            "commodity",
-            "oil and gas",
-            "mining",
-            "reit",
-            "utility",
-            "insurance",
-            "equipment",
-            "machinery",
-        ),
-    ),
-    "software_saas": (
-        {"software", "saas", "cloud", "platform", "subscription", "technology", "internet", "enterprise", "digital"},
-        (
-            "media",
-            "streaming",
-            "entertainment",
-            "film",
-            "television",
-            "consumer goods",
-            "consumer staples",
-            "retail",
-            "bank",
-            "pharmaceutical",
-            "restaurant",
-            "commodity",
-            "oil and gas",
-            "mining",
-            "reit",
-            "utility",
-            "insurance",
-        ),
-    ),
-    "pharmaceuticals": (
-        {
-            "pharmaceutical",
-            "pharmaceuticals",
-            "pharma",
-            "biotech",
-            "biotechnology",
-            "drug",
-            "drugs",
-            "medicine",
-            "medicines",
-            "healthcare",
-            "health",
-            "life sciences",
-            "pipeline",
-            "vaccine",
-            "vaccines",
-        },
-        (
-            "media",
-            "streaming",
-            "software",
-            "consumer goods",
-            "consumer staples",
-            "retail",
-            "bank",
-            "restaurant",
-            "commodity",
-            "oil and gas",
-            "mining",
-            "reit",
-            "utility",
-            "insurance",
-            "equipment",
-            "machinery",
-        ),
-    ),
-    "consumer_services_restaurant": (
-        {"restaurant", "restaurants", "food", "beverage", "beverages", "food service", "fast food", "hospitality", "dining", "consumer services", "franchise"},
-        (
-            "consumer goods",
-            "consumer staples",
-            "media",
-            "software",
-            "bank",
-            "pharmaceutical",
-            "commodity",
-            "oil and gas",
-            "mining",
-            "reit",
-            "utility",
-            "insurance",
-            "equipment",
-            "machinery",
-        ),
-    ),
-    "industrial_equipment": (
-        {
-            "industrial",
-            "equipment",
-            "machinery",
-            "manufacturing",
-            "manufacturer",
-            "components",
-            "systems",
-            "automation",
-            "tools",
-            "engines",
-            "turbines",
-            "vehicles",
-            "machines",
-            "semiconductor",
-            "semiconductors",
-            "chip",
-            "chips",
-            "lithography",
-            "wafer",
-            "foundry",
-        },
-        ("media", "software", "bank", "insurance", "reit", "utility", "pharmaceutical", "restaurant", "consumer goods", "consumer staples"),
-    ),
-    "consumer_staples": (
-        {"consumer", "consumer goods", "consumer staples", "food", "foods", "beverage", "beverages", "household", "personal care", "retail", "brand", "branded", "grocery", "supermarket", "tobacco"},
-        ("media", "streaming", "software", "bank", "insurance", "reit", "utility", "pharmaceutical", "restaurant", "commodity", "oil and gas", "mining", "equipment", "machinery"),
-    ),
-    "managed_care": (
-        {"managed care", "health", "healthcare", "health care", "medical", "benefits", "insurance", "health plan", "health plans", "medicare", "medicaid"},
-        ("bank", "banking", "equipment", "machinery", "semiconductor", "airline", "reit", "utility", "commodity", "oil and gas", "mining"),
-    ),
-    "airline": (
-        {"airline", "airlines", "aviation", "air transportation", "passenger", "flight", "aircraft", "travel"},
-        ("bank", "insurance", "reit", "utility", "semiconductor", "software", "pharmaceutical", "restaurant", "commodity", "mining", "equipment", "machinery"),
-    ),
-    "railroad": (
-        {"railroad", "railroads", "rail", "freight", "line-haul", "intermodal", "locomotive", "carload", "transportation"},
-        ("bank", "insurance", "reit", "utility", "semiconductor", "software", "pharmaceutical", "restaurant", "commodity", "mining", "equipment", "machinery"),
-    ),
-    "semiconductor_foundry": (
-        {"semiconductor", "semiconductors", "foundry", "wafer", "chip", "chips", "integrated circuit", "manufacturing", "technology"},
-        ("bank", "insurance", "reit", "utility", "airline", "restaurant", "consumer goods", "consumer staples", "pharmaceutical", "software"),
-    ),
-}
+_OPERATING_OPEN_TOKENS = {name: (frozenset(compatible), tuple(conflicts)) for name, (compatible, conflicts) in _BUSINESS_TAXONOMY["operating_open_tokens"].items()}
 
 
 def _label_contains(label: str, token: str) -> bool:

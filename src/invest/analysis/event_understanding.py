@@ -19,6 +19,7 @@ import re
 from datetime import UTC, date, datetime
 
 from ..coercion import parse_date as _coercion_parse_date
+from ..resources import config_json
 
 EVENT_KINDS = (
     "document_publication",
@@ -288,75 +289,10 @@ _REGULATORY_SCOPE_RE = re.compile(
     re.IGNORECASE,
 )
 
-_STOP_TOKENS = frozenset(
-    {
-        "a",
-        "an",
-        "the",
-        "and",
-        "or",
-        "of",
-        "to",
-        "in",
-        "on",
-        "for",
-        "with",
-        "by",
-        "at",
-        "from",
-        "as",
-        "is",
-        "are",
-        "was",
-        "were",
-        "be",
-        "been",
-        "being",
-        "this",
-        "that",
-        "these",
-        "those",
-        "its",
-        "their",
-        "his",
-        "her",
-        "it",
-        "new",
-        "says",
-        "said",
-        "after",
-        "before",
-        "amid",
-        "into",
-        "about",
-        "over",
-        "under",
-        "up",
-        "down",
-        "form",
-        "filed",
-        "filing",
-        "report",
-        "primary",
-        "document",
-        "excerpt",
-        "announces",
-        "announced",
-        "update",
-        "news",
-        "inc",
-        "corp",
-        "corporation",
-        "company",
-        "ltd",
-        "plc",
-        "nv",
-        "co",
-        "group",
-        "holdings",
-        "llc",
-    }
-)
+# Pure data for the event-kind rules and token stop list lives in
+# config/event_kind_rules.json.
+_EVENT_KIND_DATA = config_json("event_kind_rules.json")
+_STOP_TOKENS = frozenset(_EVENT_KIND_DATA["stop_tokens"])
 
 
 def _normalize(text: object) -> str:
@@ -982,74 +918,9 @@ def _as_of_date(value: object) -> date:
 # (statistical observations, claim types, politician trades, filing shells, discovery-only
 # leads, publication-only, commentary, historical, regulatory stages, guidance/results,
 # supply events, speculation, corporate announcements, substantive fallback).
-_EVENT_KIND_RULES = (
-    # 1. Statistical observations and commodity prices are facts about market conditions, not events.
-    ("commodity_price_movement", ("statistical_commodity",), ()),
-    ("economic_observation", ("statistical",), ()),
-    # 2. Explicit opinion/speculation claim types take precedence when they are the source's nature.
-    ("market_commentary", ("claim_commentary_type",), ()),
-    ("speculation", ("claim_rumor_type",), ()),
-    ("unverified_claim", ("claim_unverified_type",), ()),
-    # 3. Individual politician/insider trade headlines are not company-specific economic events.
-    ("unverified_claim", ("politician_trade_unsupported",), ()),
-    # 4. Formal primary filing cover pages are publication events, not the substantive event inside.
-    ("document_publication", ("header_shell", "header_form"), ()),
-    ("unverified_claim", ("header_shell",), ()),
-    # 5. Discovery-only/inaccessible items are leads: classified by clear headline wording
-    #    only, never gaining substantive verification from an inaccessible body.
-    ("unverified_claim", ("lead", "lead_politician"), ()),
-    ("market_commentary", ("lead", "commentary_title_or_summary"), ()),
-    ("market_commentary", ("lead", "historical_title"), ()),
-    ("speculation", ("lead", "lead_speculation"), ()),
-    ("regulatory_proposal", ("lead", "lead_proposal"), ()),
-    ("effective_restriction", ("lead", "lead_final_rule", "title_effective"), ()),
-    ("enacted_regulation", ("lead", "lead_final_rule"), ()),
-    ("guidance_revision", ("lead", "lead_guidance_revision"), ()),
-    ("reported_financial_result", ("lead", "lead_result"), ()),
-    ("underlying_supply_demand_event", ("lead", "lead_supply"), ()),
-    ("corporate_announcement", ("lead", "lead_corporate"), ()),
-    ("material_economic_development", ("lead", "lead_distress_scope"), ()),
-    ("document_publication", ("lead", "lead_filed"), ()),
-    ("unverified_claim", ("lead",), ()),
-    # Publication-only headers (no substantive body/summary), unless the headline itself
-    # carries a corporate action, result, proposal or final rule.
-    ("document_publication", ("publication_only",), ("publication_corporate_blocker",)),
-    # 6. Commentary/opinion without a substantive official action.
-    ("market_commentary", ("commentary_title_or_summary",), ("official_action",)),
-    # 7. Historical discussion/recap without a new development.
-    ("market_commentary", ("historical_title",), ()),
-    ("market_commentary", ("recap_title",), ()),
-    # 8. Regulatory stages distinguished by actual legal text and explicit metadata. The
-    #    enacted entry covers both scope branches of the original final-rule check (the
-    #    effective entry above it has already claimed due-and-not-easing rules).
-    ("regulatory_proposal", ("proposed_metadata",), ()),
-    ("regulatory_proposal", ("proposal_text",), ()),
-    ("effective_restriction", ("final_scope_effective",), ()),
-    ("enacted_regulation", ("final_rule_text",), ()),
-    # 9. Corporate financial results, guidance revisions and new guidance are distinct.
-    #    Statistical/energy outlooks and government policy notices are not company guidance.
-    ("guidance_revision", ("guidance_guard", "guidance_revision_headline"), ()),
-    ("reported_financial_result", ("guidance_guard", "result_detected"), ("guidance_issuance_title",)),
-    ("guidance_revision", ("guidance_guard", "guidance_condition", "guidance_revision_combined"), ()),
-    ("guidance_issuance", ("guidance_guard", "guidance_condition"), ()),
-    ("guidance_issuance", ("guidance_guard", "guidance_issuance_text"), ()),
-    # 10. Underlying supply/demand event versus a price/observation.
-    ("underlying_supply_demand_event", ("supply_event",), ()),
-    # 11. Speculation/rumour patterns when no established official action is present.
-    ("speculation", ("title_speculation",), ()),
-    ("speculation", ("summary_speculation",), ()),
-    # 12. Corporate announcements and disclosed policy impacts.
-    ("corporate_announcement", ("corporate_detected",), ()),
-    ("effective_restriction", ("distress_scope", "distress_established", "effective_on_due"), ()),
-    ("enacted_regulation", ("distress_scope", "distress_established"), ()),
-    ("material_economic_development", ("distress_scope",), ()),
-    # Substantive verified developments, then announced/reported headlines, then unverified.
-    ("material_economic_development", ("subst_supports", "scope_detected"), ()),
-    ("material_economic_development", ("subst_supports", "official_family"), ()),
-    ("corporate_announcement", ("subst_supports",), ()),
-    ("corporate_announcement", ("announce_title", "accessible"), ()),
-    ("unverified_claim", ("announce_title",), ("accessible",)),
-    ("unverified_claim", (), ()),
+_EVENT_KIND_RULES = tuple(
+    (kind, tuple(required), tuple(forbidden))
+    for kind, required, forbidden in _EVENT_KIND_DATA["event_kind_rules"]
 )
 
 

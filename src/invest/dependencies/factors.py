@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import copy
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from ..artifacts import iso_utc
 from ..errors import ValidationError
+from ..resources import config_json
 
 _SUBJECT_ALIASES = {
     "brent": "brent crude",
@@ -54,6 +56,10 @@ _BASIS_ALIAS_EXCLUDED_TOKENS = {
     "gasoline",
     "heating oil",
 }
+
+# Pure data: Milestone 3 condition factor definitions live in
+# config/dependency_factor_definitions.json.
+_CONDITION_DEFINITIONS_DATA = config_json("dependency_factor_definitions.json")
 
 
 def _basis_alias_eligible(subject: str, metric: str, unit: str, basis: str) -> bool:
@@ -529,129 +535,7 @@ class EconomicFactorRegistry:
         cutoff = as_of or conditions_report.get("as_of") or iso_utc(datetime.now(UTC))
         cutoff_text = cutoff if isinstance(cutoff, str) else iso_utc(cutoff)
         structured = conditions_report.get("structured_inputs", {})
-        definitions = {
-            "us.inflation.headline_cpi_yoy": {
-                "key": {
-                    "subject": "us consumer price inflation",
-                    "metric": "headline cpi yoy",
-                    "geography": "united states",
-                    "unit": "percent",
-                    "currency": "none",
-                    "basis": "yoy",
-                    "time_bucket": "monthly",
-                },
-                "name": "US headline CPI inflation YoY",
-                "category": "macro",
-            },
-            "us.inflation.core_pce_yoy": {
-                "key": {
-                    "subject": "us consumer price inflation",
-                    "metric": "core pce yoy",
-                    "geography": "united states",
-                    "unit": "percent",
-                    "currency": "none",
-                    "basis": "yoy",
-                    "time_bucket": "monthly",
-                },
-                "name": "US core PCE inflation YoY",
-                "category": "macro",
-            },
-            "us.employment.unemployment_rate": {
-                "key": {"subject": "us unemployment rate", "metric": "rate", "geography": "united states", "unit": "percent", "currency": "none", "basis": "level", "time_bucket": "monthly"},
-                "name": "US unemployment rate",
-                "category": "labor",
-            },
-            "us.employment.initial_claims": {
-                "key": {
-                    "subject": "us initial jobless claims",
-                    "metric": "level",
-                    "geography": "united states",
-                    "unit": "count",
-                    "currency": "none",
-                    "basis": "level",
-                    "time_bucket": "weekly",
-                },
-                "name": "US initial jobless claims",
-                "category": "labor",
-            },
-            "us.activity.industrial_production_yoy": {
-                "key": {
-                    "subject": "us industrial production",
-                    "metric": "yoy growth",
-                    "geography": "united states",
-                    "unit": "percent",
-                    "currency": "none",
-                    "basis": "yoy",
-                    "time_bucket": "monthly",
-                },
-                "name": "US industrial production YoY",
-                "category": "activity",
-            },
-            "us.rates.slope_10y_2y": {
-                "key": {"subject": "us yield curve", "metric": "10y 2y slope", "geography": "united states", "unit": "percentage_point", "currency": "none", "basis": "slope", "time_bucket": "daily"},
-                "name": "US 10Y-2Y yield curve slope",
-                "category": "rates",
-            },
-            "us.rates.ten_year_real_yield": {
-                "key": {"subject": "us ten year real yield", "metric": "level", "geography": "united states", "unit": "percent", "currency": "none", "basis": "real", "time_bucket": "daily"},
-                "name": "US 10Y TIPS real yield",
-                "category": "rates",
-            },
-            "us.credit.hy_oas": {
-                "key": {"subject": "us high yield credit spread", "metric": "oas", "geography": "united states", "unit": "percent", "currency": "none", "basis": "spread", "time_bucket": "daily"},
-                "name": "US high-yield credit spread",
-                "category": "credit",
-            },
-            "us.stress.nfci": {
-                "key": {
-                    "subject": "us financial conditions",
-                    "metric": "nfci",
-                    "geography": "united states",
-                    "unit": "index",
-                    "currency": "none",
-                    "basis": "index",
-                    "time_bucket": "weekly",
-                },
-                "name": "Chicago Fed NFCI",
-                "category": "financial_conditions",
-            },
-            "us.recession.sahm": {
-                "key": {"subject": "us sahm rule", "metric": "value", "geography": "united states", "unit": "percentage_point", "currency": "none", "basis": "rule", "time_bucket": "monthly"},
-                "name": "Sahm recession indicator",
-                "category": "macro",
-            },
-            "europe.policy_rate": {
-                "key": {
-                    "subject": "euro area policy rate",
-                    "metric": "policy rate",
-                    "geography": "euro area",
-                    "unit": "percent",
-                    "currency": "none",
-                    "basis": "deposit facility",
-                    "time_bucket": "daily",
-                },
-                "name": "ECB deposit facility rate",
-                "category": "rates",
-            },
-            "europe.hicp_selected": {
-                "key": {
-                    "subject": "euro area consumer price inflation",
-                    "metric": "hicp yoy",
-                    "geography": "euro area",
-                    "unit": "percent",
-                    "currency": "none",
-                    "basis": "yoy",
-                    "time_bucket": "monthly",
-                },
-                "name": "Euro area HICP inflation YoY",
-                "category": "macro",
-            },
-            "vix_close": {
-                "key": {"subject": "cboe vix", "metric": "close", "geography": "united states", "unit": "index", "currency": "none", "basis": "spot", "time_bucket": "daily"},
-                "name": "Cboe VIX close",
-                "category": "market_risk",
-            },
-        }
+        definitions = copy.deepcopy(_CONDITION_DEFINITIONS_DATA)
         integrated = []
         values = structured.get("condition_ids", {})
         for condition_id, value in values.items():

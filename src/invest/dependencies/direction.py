@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from ..resources import config_json
+
 POSITIVE_TOKENS = {"1", "+1", "positive", "positive_effect", "increase", "increases", "higher", "+"}
 NEGATIVE_TOKENS = {"-1", "negative", "negative_effect", "decrease", "decreases", "lower", "-"}
 UNKNOWN_TOKENS = {"", "unknown", "unresolved", "not_established", "none", "n/a", "na", "undetermined"}
@@ -67,18 +69,19 @@ _EXPENSE_RULES = (
     (("raw_decided",), (), "raw", "raw", "reported_direction_used_for_non_cost_expense_exposure", "unspecified"),
     ((), (), 0, "raw_or_ambiguous", "expense_direction_not_economically_determined", "unspecified"),
 )
-_OPERATING_PROFIT_RULES = (
-    (("fuel_cost_factor",), ("explicit_offset",), -1, "negative", "higher_fuel_or_input_cost_reduces_operating_profit", "consumer_cost"),
-    (("fuel_cost_factor",), (), 0, "ambiguous", "fuel_cost_exposure_explicitly_hedged_or_offset", "offset_or_hedged"),
-    (("commodity_price", "producer_signal"), ("consumer_signal",), 1, "positive", "higher_realized_selling_price_increases_producer_operating_profit_at_unchanged_volume", "producer_price"),
-    (("commodity_price", "consumer_signal"), ("producer_signal",), -1, "negative", "higher_commodity_input_cost_reduces_consumer_operating_profit", "consumer_cost"),
-    (("commodity_price",), (), 0, "ambiguous", "commodity_price_role_not_established_producer_vs_consumer", "ambiguous"),
-    (("borrowing_factor",), (), -1, "negative", "higher_borrowing_cost_reduces_operating_or_pretax_profit", "borrower_cost"),
-    (("profit_demand",), ("explicit_offset", "profit_demand_blocked"), 1, "positive", "higher_demand_or_realized_selling_price_increases_profit_at_unchanged_cost_offsets", "demand_or_price_driver"),
-    (("cost_index_factor",), (), -1, "negative", "higher_operating_expense_reduces_operating_profit_unless_pass_through", "cost_driver"),
-    (("mechanism_ambiguous",), (), 0, "ambiguous", "mechanism_explicitly_says_net_direction_not_established", "ambiguous"),
-    (("raw_decided",), (), "raw", "raw", "reported_direction_used_no_generic_monotonicity_conflict", "unspecified"),
-    ((), (), 0, "raw_or_ambiguous", "operating_profit_direction_not_economically_determined", "unspecified"),
+_OPERATING_PROFIT_RULES_DATA = config_json("dependency_direction_rules.json")
+_OPERATING_PROFIT_RULES = tuple(
+    (
+        tuple(required),
+        tuple(forbidden),
+        direction,
+        status,
+        basis,
+        role,
+    )
+    for required, forbidden, direction, status, basis, role in _OPERATING_PROFIT_RULES_DATA[
+        "operating_profit_rules"
+    ]
 )
 _CAPEX_RULES = (
     (("capex_driver",), (), 1, "positive", "higher_capex_price_or_intensity_increases_capex_outflow", "capex_driver"),

@@ -22,6 +22,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..coercion import parse_date, to_float
+from ..formatting import format_number
+from ..markdown import markdown_table
 from ..redflags.portfolio_service import (
     DEFAULT_ANALYSES_DIR,
     DEFAULT_CACHE_DIR,
@@ -1466,15 +1468,12 @@ def _cell(value):
 
 
 def _table(headers: list[str], rows: list[list]) -> list[str]:
-    out = ["| " + " | ".join(headers) + " |", "|" + "|".join("---" for _ in headers) + "|"]
-    for row in rows:
-        out.append("| " + " | ".join(_cell(value) for value in row) + " |")
-    return out
+    return markdown_table(headers, rows, formatter=_cell)
 
 
 def _nav_text(value) -> str:
     value = _num(value)
-    return "n/a" if value is None else f"{value:,.2f}"
+    return "n/a" if value is None else format_number(value, 2)
 
 
 def render_decision_markdown(report: dict, *, view: str = "decision-report") -> str:
@@ -1634,28 +1633,25 @@ def render_decision_text(report: dict) -> str:
 
 def render_security_assessment_markdown(report: dict) -> str:
     lines = [f"# Security assessment — {report.get('portfolio_id')} ({report.get('as_of')})", ""]
-    lines.extend(["| Issuer | Coverage | Intrinsic | Market | Exp. return | Confidence | Purchase |", "|---|---|---|---|---|---|---|"])
+    assessment_rows = []
     for assessment in report.get("security_assessments") or []:
         components = assessment.get("components") or {}
         intrinsic = components.get("intrinsic_valuation") or {}
         expected = assessment.get("expected_return_bounded") or {}
         perm = ((report.get("eligibility") or {}).get("permissions") or {}).get(str(assessment.get("issuer_id"))) or {}
         purchase = (perm.get("actions") or {}).get("increase_existing_position") or {}
-        lines.append(
-            "| "
-            + " | ".join(
-                [
-                    str(assessment.get("ticker")),
-                    _cell((assessment.get("coverage") or {}).get("ratio")),
-                    _cell(intrinsic.get("base_value_per_share")),
-                    _cell((components.get("listing_price") or {}).get("price")),
-                    _cell(expected.get("expected_return")),
-                    _cell(expected.get("confidence")),
-                    _cell(purchase.get("permission")),
-                ]
-            )
-            + " |"
+        assessment_rows.append(
+            [
+                str(assessment.get("ticker")),
+                _cell((assessment.get("coverage") or {}).get("ratio")),
+                _cell(intrinsic.get("base_value_per_share")),
+                _cell((components.get("listing_price") or {}).get("price")),
+                _cell(expected.get("expected_return")),
+                _cell(expected.get("confidence")),
+                _cell(purchase.get("permission")),
+            ]
         )
+    lines.extend(_table(["Issuer", "Coverage", "Intrinsic", "Market", "Exp. return", "Confidence", "Purchase"], assessment_rows))
     lines.extend(["", "## Calibration of frequently-triggered rules", ""])
     calibration = (report.get("eligibility") or {}).get("calibration") or {}
     for row in calibration.get("frequently_triggered_rules") or []:
@@ -1670,7 +1666,7 @@ def render_opportunities_markdown(report: dict) -> str:
         expected = assessment.get("expected_return_bounded") or {}
         rows.append(
             [
-                assessment.get("ticker"),
+                str(assessment.get("ticker")),
                 _cell((assessment.get("coverage") or {}).get("ratio")),
                 _cell(expected.get("expected_return")),
                 _cell(expected.get("downside")),
@@ -1680,8 +1676,7 @@ def render_opportunities_markdown(report: dict) -> str:
             ]
         )
     rows.sort(key=lambda row: row[2] if row[2] != "n/a" else "-1", reverse=True)
-    lines.extend(["| Issuer | Coverage | Exp. return | Downside | Upside | Fundamental | Convergence |", "|---|---|---|---|---|---|---|"])
-    lines.extend("| " + " | ".join(row) + " |" for row in rows)
+    lines.extend(_table(["Issuer", "Coverage", "Exp. return", "Downside", "Upside", "Fundamental", "Convergence"], rows))
     lines.extend(["", "Opportunities are ranked by expected return; fundamentals versus convergence decomposition is shown so a valuation-gap bet is visible."])
     return "\n".join(lines)
 
@@ -1692,48 +1687,42 @@ def render_optimize_markdown(report: dict) -> str:
     optimizer = construction.get("optimizer") or {}
     lines.append(f"Recommended method: **{(optimizer.get('recommended_method') or {}).get('method') or 'none'}** — {(optimizer.get('recommended_method') or {}).get('reason')}")
     lines.append(f"Convergence: **{optimizer.get('convergence')}**")
-    lines.extend(["", "| Method | Exp. return | Volatility | Cash | Turnover | Feasible |", "|---|---|---|---|---|---|"])
-    for method, row in (optimizer.get("methods") or {}).items():
-        lines.append(
-            "| "
-            + " | ".join(
-                [
-                    method,
-                    _cell(row.get("expected_return")),
-                    _cell(row.get("volatility")),
-                    _cell(row.get("cash_weight")),
-                    _cell(row.get("turnover_vs_current")),
-                    _cell((row.get("constraints") or {}).get("feasible")),
-                ]
-            )
-            + " |"
-        )
-    lines.extend(["", "| Asset | Current w. | Target w. | Delta |", "|---|---|---|---|"])
-    for row in (report.get("rebalance") or {}).get("targets") or []:
-        lines.append("| " + " | ".join([str(row.get("symbol")), _cell(row.get("current_weight")), _cell(row.get("target_weight")), _cell(row.get("delta_value_base"))]) + " |")
+    method_rows = [
+        [
+            method,
+            _cell(row.get("expected_return")),
+            _cell(row.get("volatility")),
+            _cell(row.get("cash_weight")),
+            _cell(row.get("turnover_vs_current")),
+            _cell((row.get("constraints") or {}).get("feasible")),
+        ]
+        for method, row in (optimizer.get("methods") or {}).items()
+    ]
+    lines.extend(["", *_table(["Method", "Exp. return", "Volatility", "Cash", "Turnover", "Feasible"], method_rows)])
+    target_rows = [
+        [str(row.get("symbol")), _cell(row.get("current_weight")), _cell(row.get("target_weight")), _cell(row.get("delta_value_base"))]
+        for row in (report.get("rebalance") or {}).get("targets") or []
+    ]
+    lines.extend(["", *_table(["Asset", "Current w.", "Target w.", "Delta"], target_rows)])
     return "\n".join(lines)
 
 
 def render_actions_markdown(report: dict) -> str:
     lines = [f"# Prioritised actions — {report.get('portfolio_id')} ({report.get('as_of')})", ""]
     decisions = (report.get("decisions") or {}).get("decisions") or []
-    lines.extend(["| Issuer | Action | Weight | Capital | Cost | Funded |", "|---|---|---|---|---|---|"])
-    for d in decisions:
-        if d.get("classification") in {"increase", "reduce", "exit"}:
-            lines.append(
-                "| "
-                + " | ".join(
-                    [
-                        str(d.get("ticker")),
-                        d.get("classification"),
-                        _cell(d.get("proposed_weight")),
-                        _cell(d.get("capital_change_base")),
-                        _cell(d.get("estimated_costs_base")),
-                        str(bool(d.get("funding"))),
-                    ]
-                )
-                + " |"
-            )
+    action_rows = [
+        [
+            str(d.get("ticker")),
+            d.get("classification"),
+            _cell(d.get("proposed_weight")),
+            _cell(d.get("capital_change_base")),
+            _cell(d.get("estimated_costs_base")),
+            str(bool(d.get("funding"))),
+        ]
+        for d in decisions
+        if d.get("classification") in {"increase", "reduce", "exit"}
+    ]
+    lines.extend(_table(["Issuer", "Action", "Weight", "Capital", "Cost", "Funded"], action_rows))
     return "\n".join(lines)
 
 

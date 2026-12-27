@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from ..coercion import mean as _coercion_mean
 from ..coercion import safe_divide
 
 
@@ -94,5 +95,4 @@ def cagr(first, last, years):
 
 
 def mean(values):
-    vals = [v for v in values if v is not None]
-    return sum(vals) / len(vals) if vals else None
+    return _coercion_mean(values)

@@ -17,6 +17,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..coercion import to_float
+from ..formatting import format_number, format_ratio_percent
+from ..markdown import markdown_table
 from ..redflags.portfolio_service import DEFAULT_ANALYSES_DIR, DEFAULT_CACHE_DIR
 from ..reporting.render import report_to_json
 from ..valuation.workbook import write_xlsx
@@ -1105,20 +1107,17 @@ def _cell(value):
 
 
 def _table(headers: list[str], rows: list[list]) -> list[str]:
-    out = ["| " + " | ".join(str(h) for h in headers) + " |", "|" + "|".join("---" for _ in headers) + "|"]
-    for row in rows:
-        out.append("| " + " | ".join(_cell(value).replace("|", "/") for value in row) + " |")
-    return out
+    return markdown_table(headers, rows, formatter=_cell, pipe_replacement="/")
 
 
 def _pct(value):
     number = _num(value)
-    return "n/a" if number is None else f"{number:.2%}"
+    return "n/a" if number is None else format_ratio_percent(number, digits=2)
 
 
 def _nav(value):
     number = _num(value)
-    return "n/a" if number is None else f"{number:,.2f}"
+    return "n/a" if number is None else format_number(number, 2)
 
 
 def _render_executive_summary_section(lines, integrated, summary):

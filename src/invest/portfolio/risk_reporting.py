@@ -8,6 +8,7 @@ from datetime import date
 from pathlib import Path
 
 from ..brokers.nav_bridge import build_nav_bridge
+from ..formatting import format_percent_points
 from ..valuation.workbook import write_xlsx
 from .accounting import compute_portfolio
 from .factors import economic_factor_exposure_analysis
@@ -24,12 +25,7 @@ from .stress import default_stress_scenarios, liquidity_analysis, stress_test
 
 
 def _pct(value, precision=2):
-    if value is None:
-        return "n/a"
-    try:
-        return f"{float(value):,.{precision}f}%"
-    except (TypeError, ValueError):
-        return str(value)
+    return format_percent_points(value, precision, thousands=True, on_error="str")
 
 
 def visualizations_svg(report: dict) -> dict:

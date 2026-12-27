@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import math
+import statistics
 import urllib.parse
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import date, datetime
 from typing import Any
 
@@ -103,6 +104,23 @@ def safe_divide(
         return 0.0 if allow_zero_denominator else default
     result = num / den
     return result if math.isfinite(result) else default
+
+
+def finite_values(values: Iterable[Any]) -> list[float]:
+    """Return the finite numeric values among ``values`` as floats."""
+    return [number for value in values if (number := to_float(value)) is not None]
+
+
+def mean(values: Iterable[Any]) -> float | None:
+    """Return the arithmetic mean of finite numeric values, or None when none are present."""
+    clean = finite_values(values)
+    return sum(clean) / len(clean) if clean else None
+
+
+def median(values: Iterable[Any]) -> float | None:
+    """Return the median of finite numeric values, or None when none are present."""
+    clean = sorted(finite_values(values))
+    return float(statistics.median(clean)) if clean else None
 
 
 def linear_percentile(sorted_values: Sequence[float], fraction: float) -> float | None:

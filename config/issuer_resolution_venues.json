@@ -1,0 +1,257 @@
+{
+  "local_suffixes": [
+    ".DE",
+    ".PA",
+    ".MI",
+    ".AS",
+    ".L",
+    ".SW",
+    ".MC"
+  ],
+  "venue_mics": {
+    "IBIS": "XETR",
+    "IBIS2": "XETR",
+    "XETRA": "XETR",
+    "FWB": "XFRA",
+    "FWB2": "XFRA",
+    "FRANKFURT": "XFRA",
+    "GETTEX": "XGAT",
+    "GETTEX2": "XGAT",
+    "MUNICH": "XMUN",
+    "MU": "XMUN",
+    "STUTTGART": "XSTU",
+    "SBF": "XPAR",
+    "PARIS": "XPAR",
+    "PA": "XPAR",
+    "AEB": "XAMS",
+    "AS": "XAMS",
+    "AMSTERDAM": "XAMS",
+    "BVME": "XMIL",
+    "MI": "XMIL",
+    "MILAN": "XMIL",
+    "LSE": "XLON",
+    "L": "XLON",
+    "LONDON": "XLON",
+    "SIX": "XSWX",
+    "SW": "XSWX",
+    "EBS": "XSWX",
+    "VIE": "XWBO",
+    "VI": "XWBO",
+    "OSL": "XOSL",
+    "STO": "XSTO",
+    "CPH": "XCSE",
+    "HEL": "XHEL",
+    "TSE": "XTKS",
+    "T": "XTKS",
+    "TOKYO": "XTKS",
+    "JPX": "XTKS",
+    "KRX": "XKRX",
+    "KS": "XKRX",
+    "KOSPI": "XKRX",
+    "KOSDAQ": "XKOS",
+    "KQ": "XKOS",
+    "HKEX": "XHKG",
+    "HK": "XHKG",
+    "HONG KONG": "XHKG",
+    "TWSE": "XTAI",
+    "TW": "XTAI",
+    "TAIPEI": "XTAI",
+    "TPEX": "XTAI",
+    "NYSE": "XNYS",
+    "NASDAQ": "XNAS",
+    "US": "XNAS",
+    "TSX": "XTSE",
+    "TO": "XTSE",
+    "ASX": "XASX",
+    "AX": "XASX",
+    "NSE": "XNSE",
+    "BSE": "XBOM",
+    "GR": "XETR",
+    "IM": "XMIL",
+    "LN": "XLON"
+  },
+  "suffix_venues": {
+    ".DE": [
+      "DE",
+      "XETRA",
+      "XETR"
+    ],
+    ".F": [
+      "DE",
+      "Frankfurt",
+      "XFRA"
+    ],
+    ".SG": [
+      "DE",
+      "Stuttgart",
+      "XSTU"
+    ],
+    ".MU": [
+      "DE",
+      "Munich",
+      "XMUN"
+    ],
+    ".DU": [
+      "DE",
+      "Dusseldorf",
+      "XDUS"
+    ],
+    ".PA": [
+      "FR",
+      "Euronext Paris",
+      "XPAR"
+    ],
+    ".AS": [
+      "NL",
+      "Euronext Amsterdam",
+      "XAMS"
+    ],
+    ".BR": [
+      "BE",
+      "Euronext Brussels",
+      "XBRU"
+    ],
+    ".MI": [
+      "IT",
+      "Borsa Italiana",
+      "XMIL"
+    ],
+    ".L": [
+      "GB",
+      "London Stock Exchange",
+      "XLON"
+    ],
+    ".SW": [
+      "CH",
+      "SIX Swiss",
+      "XSWX"
+    ],
+    ".MC": [
+      "ES",
+      "BME Madrid",
+      "XMAD"
+    ],
+    ".ST": [
+      "SE",
+      "Nasdaq Stockholm",
+      "XSTO"
+    ],
+    ".HE": [
+      "FI",
+      "Nasdaq Helsinki",
+      "XHEL"
+    ],
+    ".OL": [
+      "NO",
+      "Oslo Bors",
+      "XOSL"
+    ],
+    ".CO": [
+      "DK",
+      "Nasdaq Copenhagen",
+      "XCSE"
+    ],
+    ".T": [
+      "JP",
+      "Tokyo Stock Exchange",
+      "XTKS"
+    ],
+    ".KS": [
+      "KR",
+      "KRX KOSPI",
+      "XKRX"
+    ],
+    ".KQ": [
+      "KR",
+      "KRX KOSDAQ",
+      "XKOS"
+    ],
+    ".HK": [
+      "HK",
+      "Hong Kong Exchange",
+      "XHKG"
+    ],
+    ".TW": [
+      "TW",
+      "Taiwan Stock Exchange",
+      "XTAI"
+    ],
+    ".TO": [
+      "CA",
+      "Toronto Stock Exchange",
+      "XTSE"
+    ],
+    ".AX": [
+      "AU",
+      "Australian Securities Exchange",
+      "XASX"
+    ],
+    ".NS": [
+      "IN",
+      "National Stock Exchange",
+      "XNSE"
+    ],
+    ".BO": [
+      "IN",
+      "BSE India",
+      "XBOM"
+    ]
+  },
+  "name_noise": [
+    "inc",
+    "corp",
+    "corporation",
+    "plc",
+    "nv",
+    "sa",
+    "ag",
+    "se",
+    "ltd",
+    "limited",
+    "company",
+    "group",
+    "holdings",
+    "spa",
+    "co",
+    "the",
+    "systems",
+    "de",
+    "n",
+    "v",
+    "s",
+    "a",
+    "cl",
+    "class",
+    "b",
+    "c",
+    "ads",
+    "adr",
+    "sp",
+    "spons",
+    "reg",
+    "shs",
+    "share",
+    "stock",
+    "common",
+    "cayman",
+    "isl",
+    "islands",
+    "lux",
+    "luxembourg",
+    "ireland",
+    "irish",
+    "jersey",
+    "guernsey",
+    "bermuda",
+    "delaware",
+    "swiss",
+    "intl",
+    "international",
+    "global"
+  ],
+  "brand_overrides": {
+    "nu": "nu",
+    "bn": "bn",
+    "hk": null
+  }
+}

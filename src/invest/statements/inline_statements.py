@@ -25,138 +25,29 @@ from typing import Any
 
 from ..analysis.inline_xbrl import extract_inline_xbrl_facts
 from ..coercion import parse_date
+from ..resources import config_json
 
-# Canonical metric ← IFRS/ESEF concept local-name candidates. Order is preference order.
+# Canonical metric <- IFRS/ESEF concept local-name candidates. Pure data lives in
+# config/ifrs_concept_map.json; candidate order is preference order.
+_INLINE_TABLE_DATA = config_json("ifrs_concept_map.json")
 _IFRS_CONCEPT_TO_METRIC: dict[str, tuple[str, ...]] = {
-    "revenue": ("Revenue", "RevenueFromContractsWithCustomers", "SalesRevenueNet", "RevenuesFromContinuingActivities"),
-    "cost_of_revenue": ("CostOfSales", "CostOfRevenue", "CostOfGoodsAndServicesSold"),
-    "gross_profit": ("GrossProfit", "GrossProfitLoss"),
-    "operating_income": ("ProfitLossFromOperatingActivities", "OperatingProfitLoss", "ProfitLossBeforeFinancingAndTaxation"),
-    "interest_expense": ("FinanceCosts", "InterestExpense", "FinanceCostsExpense"),
-    "pretax_income": ("ProfitLossBeforeTax",),
-    "income_tax_expense": ("IncomeTaxExpenseContinuingOperations", "IncomeTaxExpenseBenefit", "TaxExpense"),
-    "net_income": ("ProfitLoss",),
-    "net_income_attributable": ("ProfitLossAttributableToOwnersOfParent",),
-    "eps_basic": ("BasicEarningsLossPerShare", "BasicEarningsLossPerShareFromContinuingOperations"),
-    "eps_diluted": ("DilutedEarningsLossPerShare", "DilutedEarningsLossPerShareFromContinuingOperations"),
-    "diluted_shares": ("WeightedAverageNumberOfDilutedSharesOutstanding", "WeightedAverageNumberOfSharesOutstandingDiluted"),
-    "shares_outstanding": ("NumberOfSharesOutstanding", "OrdinarySharesOutstanding", "NumberOfSharesIssued"),
-    "cash_and_equivalents": ("CashAndCashEquivalents", "CashAndCashEquivalentsIfDifferentFromStatementOfFinancialPosition"),
-    "short_term_investments": ("ShortTermInvestments", "OtherCurrentFinancialAssets", "CurrentFinancialAssetsAtFairValueThroughProfitOrLoss"),
-    "receivables": ("TradeAndOtherCurrentReceivables", "CurrentTradeReceivables", "TradeReceivables"),
-    "inventory": ("Inventories", "Inventory"),
-    "current_assets": ("CurrentAssets",),
-    "ppe": ("PropertyPlantAndEquipment",),
-    "right_of_use_assets": ("RightofuseAssets", "RightOfUseAssets"),
-    "intangible_assets": ("IntangibleAssetsOtherThanGoodwill", "IntangibleAssets"),
-    "goodwill": ("Goodwill",),
-    "assets": ("Assets",),
-    "current_liabilities": ("CurrentLiabilities",),
-    "current_debt_and_leases": ("CurrentBorrowingsAndLeaseLiabilities", "CurrentBorrowings", "ShortTermBorrowings"),
-    "noncurrent_debt_and_leases": ("NoncurrentBorrowingsAndLeaseLiabilities", "NoncurrentBorrowings", "LongTermBorrowings"),
-    "total_debt": ("Borrowings", "TotalBorrowings", "FinancialDebt"),
-    "lease_liabilities": ("LeaseLiabilities",),
-    "liabilities": ("Liabilities",),
-    "minority_interest": ("NoncontrollingInterests", "MinorityInterests"),
-    "equity": ("Equity", "EquityAndLiabilities"),
-    "equity_attributable_to_parent": ("EquityAttributableToOwnersOfParent",),
-    "operating_cash_flow": ("CashFlowsFromUsedInOperatingActivities",),
-    "depreciation_amortization": (
-        "DepreciationDepletionAndAmortization",
-        "DepreciationDepletionAndAmortisationExpense",
-        "DepreciationAndAmortization",
-        "DepreciationAndAmortisationExpense",
-    ),
-    "depreciation_amortization_intangible_assets": (
-        "AdjustmentsForAmortisationAndImpairmentOfIntangibleAssets",
-        "AdjustmentsForAmortizationAndImpairmentOfIntangibleAssets",
-    ),
-    "depreciation_amortization_ppe": ("AdjustmentsForDepreciationAndImpairmentOfPropertyPlantAndEquipment",),
-    "depreciation_amortization_right_of_use_assets": ("AdjustmentsForDepreciationAndImpairmentOfRightOfUseAssets",),
-    "capex": (
-        "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
-        "PurchaseOfPropertyPlantAndEquipment",
-        "AcquisitionOfPropertyPlantAndEquipment",
-    ),
-    "capitalized_intangibles": (
-        "PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities",
-        "PurchaseOfIntangibleAssets",
-    ),
-    "share_repurchases": (
-        "PaymentsToAcquireOrRedeemEntitysShares",
-        "PurchaseOfTreasuryShares",
-        "PaymentsToAcquireTreasuryShares",
-    ),
-    "share_issuance": ("ProceedsFromIssuingShares", "ProceedsFromIssueOfEquity"),
-    "dividends_paid": ("DividendsPaidClassifiedAsFinancingActivities", "DividendsPaid"),
-    "debt_issuance": ("ProceedsFromBorrowingsClassifiedAsFinancingActivities", "ProceedsFromBorrowings"),
-    "debt_repayment": ("RepaymentsOfBorrowingsClassifiedAsFinancingActivities", "RepaymentsOfBorrowings"),
-    "lease_principal_payments": ("PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities",),
-    "acquisitions": ("PaymentsToAcquireBusinessesNetOfCashAcquired", "PaymentsToAcquireBusinesses"),
-    "divestitures": ("ProceedsFromDisposalOfBusinesses", "ProceedsFromDisposalOfNoncurrentAssets"),
-    "working_capital_change": (
-        "AdjustmentsForMovementInTradeReceivablesPayablesAndOtherAssetsLiabilities",
-        "IncreaseDecreaseInWorkingCapital",
-    ),
-    "sbc": ("AdjustmentsForSharebasedPayments", "ShareBasedPaymentExpense"),
+    metric: tuple(concepts) for metric, concepts in _INLINE_TABLE_DATA["ifrs_concept_to_metric"].items()
 }
 
 _CORE_CATEGORIES: dict[str, tuple[str, ...]] = {
-    "income": ("revenue", "operating_income", "net_income"),
-    "balance": ("cash_and_equivalents", "assets", "liabilities", "equity"),
-    "cash_flow": ("operating_cash_flow", "capex"),
-    "share_basis": ("shares_outstanding",),
+    category: tuple(metrics) for category, metrics in _INLINE_TABLE_DATA["core_categories"].items()
 }
-_INSTANT_METRICS = {
-    "shares_outstanding",
-    "cash_and_equivalents",
-    "short_term_investments",
-    "receivables",
-    "inventory",
-    "current_assets",
-    "ppe",
-    "right_of_use_assets",
-    "intangible_assets",
-    "goodwill",
-    "assets",
-    "current_liabilities",
-    "current_debt_and_leases",
-    "noncurrent_debt_and_leases",
-    "total_debt",
-    "lease_liabilities",
-    "liabilities",
-    "minority_interest",
-    "equity",
-    "equity_attributable_to_parent",
+_INSTANT_METRICS = set(_INLINE_TABLE_DATA["instant_metrics"])
+_BANK_METRICS: dict[str, tuple[str, ...]] = {
+    metric: tuple(concepts) for metric, concepts in _INLINE_TABLE_DATA["bank_metrics"].items()
 }
-_BANK_METRICS = {
-    "net_interest_income": ("NetInterestIncome", "InterestRevenueNet", "NetInterestIncomeExpense"),
-    "interest_income": ("RevenueFromInterest", "InterestRevenue", "InterestIncome"),
-    "interest_expense": ("InterestExpense", "FinanceCosts"),
-    "fee_commission_income": ("FeeAndCommissionIncome",),
-    "fee_commission_expense": ("FeeAndCommissionExpense",),
-    "revenues_from_continuing_activities": ("RevenuesFromContinuingActivities",),
-    "gross_operating_income_from_continuing_activities": ("GrossOperatingIncomeFromContinuingActivities",),
-    "customer_deposits": (
-        "CustomerDeposits",
-        "DepositsFromCustomers",
-        "FinancialLiabilitiesAtAmortisedCostDepositsFromCustomersNoninsuranceActivities",
-    ),
-    "loans_and_advances_to_customers": (
-        "LoansAndAdvancesToCustomers",
-        "CustomerLoans",
-        "LoansToCustomers",
-        "FinancialAssetsAtAmortisedCostLoansAndAdvancesToCustomersNoninsuranceActivities",
-    ),
-    "debt_securities": (
-        "FinancialLiabilitiesAtAmortisedCostDebtSecuritiesNoninsuranceActivities",
-        "DebtSecuritiesIssued",
-    ),
-    "subordinated_debt": (
-        "FinancialLiabilitiesAtAmortisedCostSubordinatedDebtNoninsuranceActivities",
-        "SubordinatedDebt",
-    ),
-    "insurance_contract_liabilities": ("InsuranceContractsIssuedThatAreLiabilities",),
+# Capability requirement groups: each tuple is a group of acceptable alternative concepts.
+_BUSINESS_MODEL_REQUIREMENTS: dict[str, dict] = {
+    model: {
+        key: (tuple(tuple(group) for group in value) if isinstance(value, list) else value)
+        for key, value in requirements.items()
+    }
+    for model, requirements in _INLINE_TABLE_DATA["business_model_requirements"].items()
 }
 
 
@@ -690,52 +581,8 @@ def detect_business_model(
 
 
 # Capability requirement groups: each tuple is a group of acceptable alternative concepts.
-_BUSINESS_MODEL_REQUIREMENTS: dict[str, dict] = {
-    "industrial": {
-        "income": (("revenue",), ("operating_income",), ("net_income",)),
-        "balance": (("assets",), ("liabilities",), ("equity",)),
-        "cash_flow": (("operating_cash_flow",), ("capex", "capital_expenditure"), ("depreciation_amortization",)),
-        "financial_debt": (("total_debt",),),
-        "conventional_fcff_applicable": True,
-        "specialized": (),
-    },
-    "bank": {
-        "income": (
-            ("revenue", "revenues_from_continuing_activities", "net_interest_income"),
-            ("operating_income", "gross_operating_income_from_continuing_activities", "pretax_income"),
-            ("net_income",),
-        ),
-        "balance": (("assets",), ("liabilities",), ("equity",)),
-        "cash_flow": (("operating_cash_flow",),),
-        "financial_debt": (("total_debt",),),
-        "conventional_fcff_applicable": False,
-        "specialized": (
-            ("customer_deposits",),
-            ("loans_and_advances_to_customers", "loans_to_customers"),
-            ("debt_securities",),
-            ("interest_income", "net_interest_income", "fee_commission_income"),
-        ),
-    },
-    "reit": {
-        "income": (("revenue",), ("operating_income",), ("net_income",)),
-        "balance": (("assets",), ("liabilities",), ("equity",)),
-        "cash_flow": (("operating_cash_flow",), ("depreciation_amortization",)),
-        "financial_debt": (("total_debt",),),
-        "conventional_fcff_applicable": False,
-        "specialized": (("ffo", "affo", "net_operating_income"),),
-    },
-    "insurer": {
-        "income": (("revenue", "insurance_revenue"), ("operating_income", "net_income")),
-        "balance": (("assets",), ("liabilities",), ("equity",)),
-        "cash_flow": (("operating_cash_flow",),),
-        "financial_debt": (("total_debt",),),
-        "conventional_fcff_applicable": False,
-        "specialized": (
-            ("insurance_contract_liabilities",),
-            ("investment_income", "net_investment_income", "insurance_revenue"),
-        ),
-    },
-}
+# _BUSINESS_MODEL_REQUIREMENTS is loaded at the top of this module from
+# config/ifrs_concept_map.json (see _INLINE_TABLE_DATA).
 
 
 def _group_missing(actuals: dict, groups: tuple[tuple[str, ...], ...]) -> tuple[list[str], list[str]]:

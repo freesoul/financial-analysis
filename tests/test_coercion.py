@@ -14,6 +14,8 @@ from invest.coercion import (
     clamp01,
     float_or_default,
     linear_percentile,
+    mean,
+    median,
     optional_text,
     parse_date,
     require_date,
@@ -73,6 +75,13 @@ class CoercionTests(unittest.TestCase):
         self.assertIsNone(safe_divide(None, 2))
         self.assertIsNone(safe_divide(1, "bad"))
         self.assertIsNone(safe_divide(1e308, 1e-308))
+
+    def test_mean_and_median_filter_non_numeric(self):
+        self.assertIsNone(mean([None, "bad", float("nan")]))
+        self.assertEqual(mean([1, "3", None, 5]), 3.0)
+        self.assertEqual(median([3, 1, 2]), 2.0)
+        self.assertEqual(median([1, 2, 3, 4]), 2.5)
+        self.assertIsNone(median([]))
 
     def test_linear_percentile(self):
         self.assertIsNone(linear_percentile([], 0.5))

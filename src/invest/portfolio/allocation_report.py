@@ -17,6 +17,7 @@ from __future__ import annotations
 import math
 
 from ..coercion import linear_percentile
+from ..formatting import format_number, format_ratio_percent
 from .allocation import ASSET_ORDER, _portfolio_stats
 from .allocation_sim import (
     allocation_stress,
@@ -38,17 +39,11 @@ COMPARISON_SEED = 20261223  # fixed seed so candidates share identical random pa
 
 
 def _pct(value) -> str:
-    try:
-        return f"{float(value):.1%}"
-    except (TypeError, ValueError):
-        return "n/a"
+    return format_ratio_percent(value, digits=1)
 
 
 def _eur(value) -> str:
-    try:
-        return f"{float(value):,.0f}"
-    except (TypeError, ValueError):
-        return "n/a"
+    return format_number(value, 0, on_error="n/a")
 
 
 def _simulate_report(*, mu_central, vols, model, tactical_weights, current_weights, horizon_years, inflation, max_dd, n_sims):

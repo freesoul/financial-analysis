@@ -87,8 +87,10 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
+from ..coercion import median
 from ..coercion import parse_date as _parse_iso_date
 from ..coercion import to_float as _num
+from ..resources import config_json
 from .evidence_scope import subject_evidence
 
 RECONCILIATION_TOLERANCE = 0.05
@@ -129,80 +131,10 @@ _CURRENCY_CODES = frozenset(
     }
 )
 
-_DRIVER_UNITS = {
-    "subscribers": "subscribers",
-    "members": "members",
-    "arpu": "currency/subscriber",
-    "arm": "currency/member",
-    "units": "units",
-    "volume": "volume",
-    "price": "currency/unit",
-    "occupancy": "fraction",
-    "stores": "stores",
-    "restaurants": "restaurants",
-    "take_rate": "fraction",
-    "backlog": "currency",
-    "revenue": "currency",
-    "revenue_growth": "fraction",
-    "volume_growth": "fraction",
-    "price_growth": "fraction",
-    "fx_neutral_growth": "fraction",
-    "fx": "fraction",
-    "operating_margin": "fraction",
-    "margin_change": "fraction",
-    "same_store_sales": "fraction",
-    "arr": "currency",
-    "rpo": "currency",
-    "reserves": "volume",
-    "nim": "fraction",
-    "loan_growth": "fraction",
-    # 7.3.6 extensions (generic vocabulary, no ticker-specific branches)
-    "streaming_revenue": "currency",
-    "subscription_revenue": "currency",
-    "service_revenue": "currency",
-    "content_spend": "currency",
-    "content_additions": "currency",
-    "content_amortization": "currency",
-    "content_commitments": "currency",
-    "customers": "customers",
-    "deferred_revenue": "currency",
-    "net_retention": "fraction",
-    "sales_efficiency": "ratio",
-    "gross_margin": "fraction",
-    "available_seat_miles": "seat-miles",
-    "revenue_passenger_miles": "passenger-miles",
-    "load_factor": "fraction",
-    "passenger_yield": "currency/passenger-mile",
-    "rasm": "currency/available-seat-mile",
-    "casm": "currency/available-seat-mile",
-    "fuel_consumption": "gallons",
-    "fuel_efficiency": "miles/gallon",
-    "fleet_commitments": "currency",
-    "labor_cost": "currency",
-    "lifting_cost": "currency/barrel",
-    "refining_margin": "currency/barrel",
-    "capex": "currency",
-    "installed_base": "installations",
-    "order_intake": "currency",
-    "customer_concentration": "fraction",
-    "capacity": "units/month",
-    "capacity_utilization": "fraction",
-    "deposits": "currency",
-    "deposit_growth": "fraction",
-    "loan_balances": "currency",
-    "provision_credit_losses": "currency",
-    "cet1_ratio": "fraction",
-    "tangible_book_value_per_share": "currency/share",
-    "rote": "fraction",
-    "ffo": "currency",
-    "affo": "currency",
-    "same_property_noi": "currency",
-    "rent_escalator": "fraction",
-    "tenant_concentration": "fraction",
-    "weighted_average_lease_term": "years",
-    "weighted_average_debt_maturity": "years",
-    "maintenance_capex": "currency",
-}
+# Driver kind -> unit, plus guidance/segment alias maps. Pure data lives in
+# config/operating_driver_units.json.
+_OPERATING_DRIVER_DATA = config_json("operating_driver_units.json")
+_DRIVER_UNITS = _OPERATING_DRIVER_DATA["driver_units"]
 _STOCK_COUNT_KINDS = frozenset({"subscribers", "members", "stores", "restaurants", "customers", "installed_base"})
 _MONETARY_KINDS = frozenset(
     {
@@ -2825,29 +2757,7 @@ def _select_pairs(drivers: dict) -> tuple[list[dict], dict | None]:
 # explicit ``_invalid_reason`` so downstream resolution refuses instead of guessing.
 
 _GUIDANCE_RATE_KINDS_EXTRA = frozenset({"segment_revenue_growth", "segment_revenue"})
-_GUIDANCE_KPI_GROWTH_ALIASES = {
-    "subscriber": "subscribers_growth",
-    "subscribers": "subscribers_growth",
-    "membership": "subscribers_growth",
-    "memberships": "subscribers_growth",
-    "paid_membership": "subscribers_growth",
-    "paid_memberships": "subscribers_growth",
-    "member": "subscribers_growth",
-    "members": "subscribers_growth",
-    "customer": "customers_growth",
-    "customers": "customers_growth",
-    "arr": "arr_growth",
-    "rpo": "rpo_growth",
-    "backlog": "backlog_growth",
-    "volume": "volume_growth",
-    "units": "volume_growth",
-    "shipments": "volume_growth",
-    "shipment": "volume_growth",
-    "price": "price_growth",
-    "pricing": "price_growth",
-    "arpu": "price_growth",
-    "arm": "price_growth",
-}
+_GUIDANCE_KPI_GROWTH_ALIASES = _OPERATING_DRIVER_DATA["guidance_kpi_growth_aliases"]
 
 
 def _source_list(forward_guidance) -> list[dict]:
@@ -2869,17 +2779,7 @@ def _slug_key(value) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", str(value or "").lower())).strip()
 
 
-_SEGMENT_ALIASES = {
-    "emea": "europe middle east africa",
-    "europe middle east africa": "europe middle east africa",
-    "apac": "asia pacific",
-    "a pacific": "asia pacific",
-    "asia pacific": "asia pacific",
-    "us": "united states",
-    "u s": "united states",
-    "usa": "united states",
-    "united states": "united states",
-}
+_SEGMENT_ALIASES = _OPERATING_DRIVER_DATA["segment_aliases"]
 
 
 def _segment_key(value) -> str:
@@ -4414,14 +4314,6 @@ _BLOCKING_GUIDANCE_REFUSALS = frozenset(
 _TREND_REVENUE_LEVEL_KINDS = ("revenue", "streaming_revenue", "subscription_revenue", "service_revenue", "arr", "rpo", "backlog")
 
 
-def _median(values: list[float]) -> float:
-    ordered = sorted(values)
-    middle = len(ordered) // 2
-    if len(ordered) % 2:
-        return float(ordered[middle])
-    return (float(ordered[middle - 1]) + float(ordered[middle])) / 2.0
-
-
 def _annual_period_key(driver: dict) -> tuple[int, str] | None:
     period_end = str(driver.get("period_end") or "")
     if len(period_end) < 10 or not period_end[:4].isdigit():
@@ -4505,7 +4397,9 @@ def _consecutive_growths(series: dict) -> list[float]:
 
 
 def _damped_growth_path(observed: list[float], horizon: int) -> list[float]:
-    anchor = _median(observed)
+    anchor = median(observed)
+    if anchor is None:  # callers guarantee a non-empty finite series
+        raise ValueError("median anchor requires at least one observation")
     latest = float(observed[-1])
     low_bound = max(-0.5, min(observed) - 0.05)
     high_bound = min(0.6, max(observed) + 0.05)
@@ -4521,7 +4415,9 @@ def _damped_growth_path(observed: list[float], horizon: int) -> list[float]:
 
 
 def _damped_margin_path(observed: list[float], horizon: int) -> list[float]:
-    anchor = _median(observed)
+    anchor = median(observed)
+    if anchor is None:  # callers guarantee a non-empty finite series
+        raise ValueError("median anchor requires at least one observation")
     latest = float(observed[-1])
     low_bound = max(-1.0, min(observed) - 0.02)
     high_bound = min(1.0, max(observed) + 0.02)
@@ -4545,6 +4441,7 @@ def _trend_candidate_result(
     horizon: int,
     start_year: int,
 ) -> dict:
+    anchor_median = median(observed)
     source = f"validated {label} driver trend ({series.get('kind')}); driver_ids={series.get('driver_ids')}"
     basis_rows = [{"year": start_year + offset, "growth": rates[offset], "growth_kind": "driver_trend", "source": source} for offset in range(horizon)]
     return _growth_result(
@@ -4565,7 +4462,7 @@ def _trend_candidate_result(
             "periods": series.get("periods"),
             "observed_growths": [round(float(value), 10) for value in observed],
             "observed_values": [float(value) for value in series.get("values") or []],
-            "anchor_median": round(_median(observed), 10),
+            "anchor_median": round(anchor_median, 10) if anchor_median is not None else None,
             "definition": {
                 "unit": series.get("unit"),
                 "currency": series.get("currency"),
@@ -4889,6 +4786,7 @@ def _resolve_margin_path(drivers: dict, history: list[dict], horizon: int, forwa
         local_limitations.append(
             f"operating (EBIT) margin is derived from a damped trend of validated operating_margin drivers over {series['periods']} (same definition, >=2 comparable periods); low confidence, not forward guidance"
         )
+        anchor_median = median(observed)
         return (
             {
                 "values": values,
@@ -4901,7 +4799,7 @@ def _resolve_margin_path(drivers: dict, history: list[dict], horizon: int, forwa
                     "kind": "operating_margin_trend",
                     "periods": series.get("periods"),
                     "observed_margins": [round(value, 10) for value in observed],
-                    "anchor_median": round(_median(observed), 10),
+                    "anchor_median": round(anchor_median, 10) if anchor_median is not None else None,
                     "definition": {
                         "unit": series.get("unit"),
                         "currency": series.get("currency"),

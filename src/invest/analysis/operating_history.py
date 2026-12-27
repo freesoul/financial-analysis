@@ -24,115 +24,19 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
+from ..resources import config_json
 from .cutoffs import resolve_analytical_cutoff
 
 SCHEMA = "operating_history_v1"
 
-_MONTHS = {
-    "january": 1,
-    "february": 2,
-    "march": 3,
-    "april": 4,
-    "may": 5,
-    "june": 6,
-    "july": 7,
-    "august": 8,
-    "september": 9,
-    "october": 10,
-    "november": 11,
-    "december": 12,
-    "jan": 1,
-    "feb": 2,
-    "mar": 3,
-    "apr": 4,
-    "jun": 6,
-    "jul": 7,
-    "aug": 8,
-    "sep": 9,
-    "sept": 9,
-    "oct": 10,
-    "nov": 11,
-    "dec": 12,
-}
+# Month names and the ordered (specific first) metric rules. Pure data lives in
+# config/operating_history_metric_rules.json; the canonical metric is generic,
+# with no ticker branching.
+_OPERATING_HISTORY_DATA = config_json("operating_history_metric_rules.json")
+_MONTHS = _OPERATING_HISTORY_DATA["months"]
 
-# Ordered (specific first) metric rules. The canonical metric is generic; no ticker branching.
-_METRIC_RULES: tuple[tuple[str, str, str], ...] = (
-    (r"total\s+adobe\s+ending\s+arr|ending\s+arr|annualized\s+recurring\s+revenue|\barr\b", "arr", "currency"),
-    (r"remaining\s+performance\s+obligations?|\brpo\b", "rpo", "currency"),
-    (r"deferred\s+revenue", "deferred_revenue", "currency"),
-    (r"subscription\s+revenue|subscription\s+and\s+services?\s+revenue", "subscription_revenue", "currency"),
-    (r"product\s+revenue|^product$", "product_revenue", "currency"),
-    (r"services?\s+and\s+other(?:\s+revenue)?|^services?\s+and\s+other$", "services_revenue", "currency"),
-    (r"same[- ]store\s+rental\s+revenue|same[- ]store\s+rent(?:al)?\s+revenue", "same_store_revenue", "currency"),
-    (r"rental\s+revenue|rent\s+revenue", "rental_revenue", "currency"),
-    (r"installed\s+base\s+management(?:\s+sales)?", "service_revenue", "currency"),
-    (r"\bnet\s+bookings\b|^bookings$|order\s+intake", "bookings", "currency"),
-    (r"new\s+lithography\s+systems?\s+sold|systems?\s+sold|units?\s+sold", "units_sold", "count"),
-    (r"paid\s+memberships?|global\s+streaming\s+paid\s+memberships?|ending\s+paid\s+memberships?|^memberships?$", "memberships", "count"),
-    (r"paid\s+net\s+additions?", "memberships_additions", "count"),
-    (r"average\s+revenue\s+per\s+(?:membership|user|subscriber)|revenue\s+per\s+(?:membership|user|subscriber)|\barpu\b", "arpu", "currency_per_unit"),
-    (r"available\s+seat\s+miles|\basm\b", "available_seat_miles", "count"),
-    (r"revenue\s+passenger\s+miles|\brpm\b", "revenue_passenger_miles", "count"),
-    (r"passenger\s+load\s+factor|load\s+factor", "load_factor", "fraction"),
-    (r"passenger\s+(?:mile\s+)?yield|\byield\b", "passenger_yield", "currency_per_unit"),
-    (r"(?:total\s+)?revenue\s+per\s+available\s+seat\s+mile|\brasm\b", "rasm", "currency_per_unit"),
-    (r"(?:total\s+)?cost\s+per\s+available\s+seat\s+mile|\bcasm\b", "casm", "currency_per_unit"),
-    (r"(?:average\s+|all[- ]in\s+)?fuel\s+price|fuel\s+cost\s+per\s+gallon", "fuel_price", "currency_per_unit"),
-    (r"fuel\s+consumption|gallons?\s+of\s+fuel", "fuel_consumption", "count"),
-    (r"occupancy", "occupancy", "fraction"),
-    (r"same[- ]store\s+rent\s+growth|same[- ]store\s+noi\s+growth", "same_store_growth", "fraction"),
-    (
-        r"funds\s+from\s+operations?(?:\s+available\s+to\s+common\s+stockholders?)?\s+per\s+(?:diluted\s+|common\s+|basic\s+and\s+diluted\s+)?shares?|\bffo\s+per\s+(?:diluted\s+|common\s+|basic\s+and\s+diluted\s+)?shares?",
-        "ffo_per_share",
-        "currency_per_share",
-    ),
-    (
-        r"adjusted\s+funds\s+from\s+operations?(?:\s+available\s+to\s+common\s+stockholders?)?\s+per\s+(?:diluted\s+|common\s+|basic\s+and\s+diluted\s+)?shares?|\baffo\s+per\s+(?:diluted\s+|common\s+|basic\s+and\s+diluted\s+)?shares?",
-        "affo_per_share",
-        "currency_per_share",
-    ),
-    (r"adjusted\s+funds\s+from\s+operations?|\baffo\b", "affo", "currency"),
-    (r"funds\s+from\s+operations?|\bffo\b", "ffo", "currency"),
-    (r"net\s+income\s+available\s+to\s+common\s+stockholders?|net\s+income", "net_income", "currency"),
-    (r"operating\s+income|income\s+from\s+operations|operating\s+profit", "operating_income", "currency"),
-    (r"gross\s+profit", "gross_profit", "currency"),
-    (r"cost\s+of\s+revenue|cost\s+of\s+sales", "cost_of_revenue", "currency"),
-    (r"research\s+and\s+development(?:\s+expense)?", "rd_expense", "currency"),
-    (r"sales\s+and\s+marketing(?:\s+expense)?", "sales_marketing_expense", "currency"),
-    (r"general\s+and\s+administrative(?:\s+expense)?", "ga_expense", "currency"),
-    (r"total\s+operating\s+expenses?", "operating_expense", "currency"),
-    (r"income\s+before\s+income\s+taxes|pretax\s+income|pre[- ]tax\s+income", "pretax_income", "currency"),
-    (r"(?:provision\s+for\s+|total\s+)?income\s+tax(?:es)?(?:\s+expense)?", "income_tax_expense", "currency"),
-    (r"diluted\s+(?:net\s+income\s+per\s+share|earnings\s+per\s+share|eps)|\bdiluted\s+eps\b", "eps_diluted", "currency_per_share"),
-    (r"shares?\s+used\s+to\s+compute\s+diluted|diluted\s+(?:weighted[- ]average\s+)?shares", "diluted_share_count", "count"),
-    (r"net\s+cash\s+provided\s+by\s+operating\s+activities|cash\s+flows?\s+from\s+operating\s+activities|operating\s+cash\s+flow", "operating_cash_flow", "currency"),
-    (r"purchases?\s+of\s+property\s+and\s+equipment|capital\s+expenditures?|\bcapex\b", "capex", "currency"),
-    (r"share[- ]based\s+compensation|\bsbc\b", "sbc", "currency"),
-    (r"cash\s+and\s+cash\s+equivalents", "cash_and_equivalents", "currency"),
-    (r"short[- ]term\s+investments?", "short_term_investments", "currency"),
-    (r"total\s+assets", "total_assets", "currency"),
-    (r"total\s+(?:long[- ]term\s+)?debt|long[- ]term\s+debt", "total_debt", "currency"),
-    (r"total\s+stockholders[\u2019']?\s+equity|total\s+shareholders[\u2019']?\s+equity|stockholders[\u2019']?\s+equity", "stockholders_equity", "currency"),
-    (r"accounts?\s+receivable", "accounts_receivable", "currency"),
-    (r"inventor(?:y|ies)", "inventory", "currency"),
-    (
-        (
-            r"^(?:total\s+)?(?:net\s+)?(?:sales|revenues?)(?:\s+and\s+revenues?)?(?:,?\s*(?:adjusted|non[- ]gaap|gaap))?$"
-            r"|^total\s+(?:net\s+)?sales(?:\s+and\s+revenues?)?$"
-            r"|^(?:(?:total|consolidated|net)\s+)*operating\s+revenues?$"
-            r"|^total\s+net\s+revenues?$"
-            r"|^net\s+sales$|^total\s+revenues?$|^revenues?$"
-            r"|^total\s+revenues?\s+from\s+\w.*$"
-            r"|^revenues?\s+from\s+contracts?\s+with\s+customers?$"
-            r"|^(?:consolidated\s+|total\s+|net\s+)*revenues?\s+and\s+financial\s+income$"
-            r"|^total\s+(?:net\s+)?(?:operating\s+)?(?:sales|revenues?)$"
-        ),
-        "revenue",
-        "currency",
-    ),
-    (r"operating\s+margin", "operating_margin", "fraction"),
-    (r"gross\s+margin", "gross_margin", "fraction"),
-    (r"y/y\s*%\s*growth|year[- ]over[- ]year\s+(?:revenue\s+)?growth", "revenue_growth", "fraction"),
+_METRIC_RULES: tuple[tuple[str, str, str], ...] = tuple(
+    (pattern, metric, unit_kind) for pattern, metric, unit_kind in _OPERATING_HISTORY_DATA["metric_rules"]
 )
 
 

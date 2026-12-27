@@ -6,9 +6,10 @@ import json
 import math
 import re
 
-from ..coercion import to_float
+from ..coercion import median, to_float
 from ..company.ai import OpenAIClient
 from ..errors import ProviderError, ValidationError
+from ..resources import config_json
 from ..valuation.forecasting import OPERATING_FORECAST_METRICS, build_fcff_forecast
 
 ADVERSARIAL_SYSTEM_PROMPT = (
@@ -20,14 +21,6 @@ ADVERSARIAL_SYSTEM_PROMPT = (
     "and state that no material challenge is justified; never invent objections to fill a quota. "
     "Do not rewrite the thesis to fit market prices. Return only valid JSON."
 )
-
-
-def _median(values):
-    clean = sorted(float(v) for v in values if v is not None)
-    if not clean:
-        return None
-    n = len(clean)
-    return clean[n // 2] if n % 2 else (clean[n // 2 - 1] + clean[n // 2]) / 2.0
 
 
 def _history_anchors(history: list[dict], actuals: dict) -> dict:
@@ -67,13 +60,13 @@ def _history_anchors(history: list[dict], actuals: dict) -> dict:
             nwc_ratios.append((float(m["receivables"]) + inv - float(m["payables"])) / float(m["revenue"]))
     return {
         "revenue_cagr": growth,
-        "operating_margin_avg": _median(margins),
+        "operating_margin_avg": median(margins),
         "operating_margin_latest": (operating / revenue) if revenue else None,
-        "capex_pct_revenue_median": _median(capex_ratios),
-        "da_pct_revenue_median": _median(da_ratios),
-        "nwc_pct_revenue_median": _median(nwc_ratios),
+        "capex_pct_revenue_median": median(capex_ratios),
+        "da_pct_revenue_median": median(da_ratios),
+        "nwc_pct_revenue_median": median(nwc_ratios),
         "current_roic": roic,
-        "roic_median": _median(roics),
+        "roic_median": median(roics),
         "history_years": len(rows),
     }
 
@@ -110,10 +103,10 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
     assumption_map = {row["metric"]: row for row in assumptions}
     peer_rows = [peer for peer in (peers.get("peer_metrics") or {}).values() if peer.get("included")]
     peer_med = {
-        "revenue_cagr": _median([p.get("revenue_cagr") for p in peer_rows]),
-        "operating_margin": _median([p.get("operating_margin") for p in peer_rows]),
-        "capex_pct_revenue": _median([p.get("capex_pct_revenue") for p in peer_rows]),
-        "ev_ebitda": _median([p.get("ev_ebitda") for p in peer_rows]),
+        "revenue_cagr": median([p.get("revenue_cagr") for p in peer_rows]),
+        "operating_margin": median([p.get("operating_margin") for p in peer_rows]),
+        "capex_pct_revenue": median([p.get("capex_pct_revenue") for p in peer_rows]),
+        "ev_ebitda": median([p.get("ev_ebitda") for p in peer_rows]),
     }
     guidance_evidence = _evidence_text(evidence, ("guidance", "outlook", "expects", "target", "full year", "backlog"))
     capacity_evidence = _evidence_text(evidence, ("capacity", "utilization", "market share", "backlog", "customers", "production", "shipment", "subscribers", "paid members", "volume"))
@@ -249,7 +242,7 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
                 if invested_increment > 0 and nopat > prev_nopat:
                     implied_roics.append((nopat - prev_nopat) / invested_increment)
                 prev_nopat, prev_revenue = nopat, float(row.get("revenue", prev_revenue))
-            avg_roic = _median(implied_roics)
+            avg_roic = median(implied_roics)
             historical_roic = anchors.get("current_roic") or anchors.get("roic_median")
             if avg_roic is not None:
                 implausibly_high = avg_roic > 1.0 and content_base == 0.0
@@ -414,75 +407,8 @@ _MISSING_ONLY_RE = re.compile(
 )
 _EDITORIAL_METRICS = frozenset({"disclosure_style", "management_tone", "presentation_style", "disclosure", "tone"})
 _GENERIC_METRIC_PREFIXES = ("general_", "generic_")
-_SPECIFIC_METRIC_TOKENS = (
-    "revenue",
-    "growth",
-    "ebit",
-    "margin",
-    "cash_tax",
-    "tax_rate",
-    "capex",
-    "dep_amort",
-    "depreciation",
-    "nwc",
-    "working_capital",
-    "share",
-    "dilution",
-    "sbc",
-    "content",
-    "baseline",
-    "starting_base",
-    "forecast_starting",
-    "historical_anchor",
-    "historical_anchors",
-    "valuation",
-    "forecast",
-    "cost",
-    "operating_income",
-    "cash_flow",
-    "customer",
-    "concentration",
-    "churn",
-    "retention",
-    "supplier",
-    "supply_chain",
-    "backlog",
-    "pricing",
-    "volume",
-    "subscriber",
-    "contract",
-    "lease",
-    "debt",
-    "liquidity",
-    "covenant",
-    "regulatory",
-    "litigation",
-    "pension",
-    "currency",
-    "segment",
-    "product",
-    "geographic",
-    "warranty",
-    "legal",
-    "environmental",
-    "headcount",
-    "interest",
-    "leverage",
-    "refinanc",
-    "maturity",
-    "receivable",
-    "payable",
-    "inventory",
-    "pretax",
-    "net_income",
-    "claim",
-    "guarantee",
-    "remediation",
-    "escrow",
-    "covenant",
-    "hedge",
-    "liquidity",
-)
+_SPECIFIC_METRIC_TOKENS_DATA = config_json("economic_validation_tokens.json")
+_SPECIFIC_METRIC_TOKENS = tuple(_SPECIFIC_METRIC_TOKENS_DATA["specific_metric_tokens"])
 _VAGUE_METRIC_TOKENS = frozenset(
     {
         "risk",

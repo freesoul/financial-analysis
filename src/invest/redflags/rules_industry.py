@@ -61,90 +61,17 @@ read canonical facts (``sbc``, ``revenue``, ``capex_intangible``, ``inventory``,
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from .context import pct_change, safe_div
-from .models import ClaimCategory, Confidence, Materiality, RuleDefinition, RuleResult, Severity, Status
+from .models import ClaimCategory, Confidence, RuleDefinition, Status
+from .rule_support import build_result, evidence_for, growth_gap, scope_dict, scope_evidence, status_for, unknown_result
 
 CATEGORY = "business_and_competitive"
 VERSION = "1"
 
 
-# ---- shared helpers ------------------------------------------------------------------
-
-
-def _ev(ctx, *names):
-    ids = ctx.evidence_ids(*names)
-    return [ctx.evidence[i] for i in ids if i in ctx.evidence]
-
-
-def _scope_ev(ctx, scope):
-    if not isinstance(scope, dict):
-        return []
-    return [ctx.evidence[i] for i in scope.get("evidence_ids") or [] if i in ctx.evidence]
-
-
-def _scope(ctx, name) -> dict:
-    return (ctx.business or {}).get(name) or {}
-
-
-def _unknown(statement: str) -> RuleResult:
-    return RuleResult(status=Status.UNKNOWN, statement=statement, claim_category=ClaimCategory.MISSING_EVIDENCE)
-
-
-def _severity(status: Status) -> Severity:
-    if status == Status.SERIOUS:
-        return Severity.HIGH
-    if status == Status.WARNING:
-        return Severity.MEDIUM
-    return Severity.NONE
-
-
-def _materiality(status: Status) -> Materiality:
-    if status == Status.SERIOUS:
-        return Materiality.HIGH
-    if status == Status.WARNING:
-        return Materiality.MEDIUM
-    return Materiality.IMMATERIAL
-
-
-def _status(flagged: bool, serious: bool) -> Status:
-    if serious:
-        return Status.SERIOUS
-    return Status.WARNING if flagged else Status.CLEAR
-
-
-def _result(
-    status: Status,
-    statement: str,
-    calculations: dict,
-    *,
-    claim: ClaimCategory = ClaimCategory.ESTIMATE,
-    confidence: Confidence = Confidence.MEDIUM,
-    consequences=(),
-    innocent=(),
-    counter=(),
-    investigation=(),
-    resolution=(),
-    invalidation=(),
-    evidence=(),
-    input_facts: dict | None = None,
-) -> RuleResult:
-    return RuleResult(
-        status=status,
-        severity=_severity(status),
-        confidence=confidence,
-        materiality=_materiality(status),
-        claim_category=claim,
-        statement=statement,
-        calculations=calculations,
-        input_facts=input_facts or {},
-        consequences=list(consequences),
-        innocent_explanations=list(innocent),
-        counterevidence=list(counter),
-        recommended_investigation=list(investigation),
-        resolution_conditions=list(resolution),
-        invalidation_conditions=list(invalidation),
-        evidence=list(evidence),
-    )
+# ---- shared helpers (rule_support) + industry-local --------------------------------
 
 
 def _year(ctx) -> int | None:
@@ -159,15 +86,15 @@ def _year(ctx) -> int | None:
 
 
 def software_nrr(ctx, th):
-    scope = _scope(ctx, "software")
+    scope = scope_dict(ctx, "software")
     nrr = scope.get("nrr")
     if nrr is None:
-        return _unknown("Net revenue retention (NRR) unavailable; the software scope requires 'nrr'.")
-    status = _status(nrr < th["min_nrr"], nrr < th["serious_nrr"])
+        return unknown_result("Net revenue retention (NRR) unavailable; the software scope requires 'nrr'.")
+    status = status_for(nrr < th["min_nrr"], nrr < th["serious_nrr"])
     gross = scope.get("gross_retention")
     recurring = scope.get("recurring_revenue_share")
     counter = [f"Gross revenue retention {gross:.1%}"] if gross is not None else []
-    return _result(
+    return build_result(
         status,
         f"Net revenue retention {nrr:.1%} (min {th['min_nrr']:.0%}; serious below {th['serious_nrr']:.0%}).",
         {"nrr": nrr, "min_nrr": th["min_nrr"], "serious_nrr": th["serious_nrr"], "gap_to_min": round(nrr - th["min_nrr"], 4), "recurring_revenue_share": recurring},
@@ -177,24 +104,24 @@ def software_nrr(ctx, th):
         investigation=["Split NRR into expansion, contraction and churn", "Check cohort-level retention by vintage"],
         resolution=[f"NRR above {th['min_nrr']:.0%} for two consecutive periods"],
         invalidation=["Weakness explained by a disclosed divestiture or FX with gross retention stable"],
-        evidence=_scope_ev(ctx, scope),
+        evidence=scope_evidence(ctx, scope),
     )
 
 
 def software_rpo(ctx, th):
-    scope = _scope(ctx, "software")
+    scope = scope_dict(ctx, "software")
     rpo_growth = scope.get("rpo_growth")
     if rpo_growth is None:
-        return _unknown("Remaining performance obligation (RPO) growth unavailable; the software scope requires 'rpo_growth'.")
+        return unknown_result("Remaining performance obligation (RPO) growth unavailable; the software scope requires 'rpo_growth'.")
     revenue_growth = scope.get("revenue_growth")
     if revenue_growth is None:
         revenue_growth = pct_change(ctx.fact("revenue"), ctx.prior("revenue"))
     shortfall = revenue_growth is not None and rpo_growth < revenue_growth - th["max_shortfall_vs_revenue"]
     flagged = rpo_growth < th["min_rpo_growth"] or shortfall
-    status = _status(flagged, rpo_growth < th["serious_rpo_growth"])
+    status = status_for(flagged, rpo_growth < th["serious_rpo_growth"])
     bookings = scope.get("bookings_growth")
     counter = [f"Bookings growth {bookings:.1%}"] if bookings is not None else []
-    return _result(
+    return build_result(
         status,
         f"RPO growth {rpo_growth:+.1%}" + (f" vs revenue growth {revenue_growth:+.1%}" if revenue_growth is not None else "") + f" (min {th['min_rpo_growth']:.0%}).",
         {"rpo_growth": rpo_growth, "revenue_growth": round(revenue_growth, 4) if revenue_growth is not None else None, "min_rpo_growth": th["min_rpo_growth"]},
@@ -204,7 +131,7 @@ def software_rpo(ctx, th):
         investigation=["Check RPO duration and FX effects", "Compare billings growth with RPO growth"],
         resolution=["RPO growth resumes at or above revenue growth"],
         invalidation=["Decline explained by a disclosed change in contract duration"],
-        evidence=_scope_ev(ctx, scope),
+        evidence=scope_evidence(ctx, scope),
     )
 
 
@@ -214,13 +141,13 @@ def software_sbc(ctx, th):
     share = safe_div(sbc, revenue)
     prior_share = safe_div(sbc_prior, revenue_prior)
     if share is None or prior_share is None:
-        return _unknown("SBC and revenue (current and prior) unavailable; cannot compute SBC intensity.")
+        return unknown_result("SBC and revenue (current and prior) unavailable; cannot compute SBC intensity.")
     delta = share - prior_share
     flagged = share > th["max_share"] or (delta > th["max_increase"] and share > th["max_share"] / 2)
-    status = _status(flagged, share > th["serious_share"])
+    status = status_for(flagged, share > th["serious_share"])
     net_reduction = (ctx.capital or {}).get("net_share_reduction")
     counter = [f"Net share count change {net_reduction:+.1%}"] if net_reduction is not None else []
-    return _result(
+    return build_result(
         status,
         f"Stock-based compensation {share:.1%} of revenue (prior {prior_share:.1%}, change {delta:+.1%}; max {th['max_share']:.0%}).",
         {
@@ -237,7 +164,7 @@ def software_sbc(ctx, th):
         investigation=["Compare SBC to cash compensation and peer medians", "Check whether buybacks merely offset dilution"],
         resolution=[f"SBC/revenue below {th['max_share']:.0%} and stable"],
         invalidation=["SBC growth offset by revenue growth with a flat net share count"],
-        evidence=_ev(ctx, "sbc", "revenue"),
+        evidence=evidence_for(ctx, "sbc", "revenue"),
         input_facts={"sbc": sbc, "revenue": revenue, "prior_sbc": sbc_prior, "prior_revenue": revenue_prior},
     )
 
@@ -246,9 +173,9 @@ def software_capdev(ctx, th):
     capex_intangible, revenue = ctx.fact("capex_intangible"), ctx.fact("revenue")
     share = safe_div(capex_intangible, revenue)
     if share is None:
-        return _unknown("Capitalised development and revenue unavailable; cannot compute capitalised-development intensity.")
-    status = _status(share > th["max_share"], share > th["serious_share"])
-    return _result(
+        return unknown_result("Capitalised development and revenue unavailable; cannot compute capitalised-development intensity.")
+    status = status_for(share > th["max_share"], share > th["serious_share"])
+    return build_result(
         status,
         f"Capitalised development {share:.1%} of revenue (max {th['max_share']:.0%}).",
         {"capex_intangible": capex_intangible, "revenue": revenue, "capex_intangible_over_revenue": round(share, 4)},
@@ -260,7 +187,7 @@ def software_capdev(ctx, th):
         investigation=["Compare capitalised development to amortisation", "Check useful lives and impairment policy"],
         resolution=[f"Capitalised development below {th['max_share']:.0%} of revenue"],
         invalidation=["Capitalised spend is amortised over conservative useful lives with no conversion drag"],
-        evidence=_ev(ctx, "capex_intangible", "revenue"),
+        evidence=evidence_for(ctx, "capex_intangible", "revenue"),
         input_facts={"capex_intangible": capex_intangible, "revenue": revenue},
     )
 
@@ -268,48 +195,116 @@ def software_capdev(ctx, th):
 # ---- semiconductors ------------------------------------------------------------------
 
 
-def semi_inventory(ctx, th):
-    inventory, revenue = ctx.fact("inventory"), ctx.fact("revenue")
-    inventory_prior, revenue_prior = ctx.prior("inventory"), ctx.prior("revenue")
-    inventory_growth = pct_change(inventory, inventory_prior)
-    revenue_growth = pct_change(revenue, revenue_prior)
-    if inventory_growth is None or revenue_growth is None:
-        return _unknown("Inventory and revenue history unavailable; cannot compare inventory build with demand.")
-    gap = inventory_growth - revenue_growth
-    share = safe_div(inventory, revenue)
-    prior_share = safe_div(inventory_prior, revenue_prior)
-    share_increase = share - prior_share if share is not None and prior_share is not None else None
-    flagged = gap > th["max_growth_gap"] or (share_increase is not None and share_increase > th["max_share_increase"])
-    status = _status(flagged, gap > th["serious_growth_gap"])
-    return _result(
+@dataclass(frozen=True)
+class _GrowthGapSpec:
+    """Data spec for a current-vs-revenue growth-gap rule (inventory/capex build vs demand)."""
+
+    metric: str
+    label: str
+    unknown_statement: str
+    evidence_names: tuple
+    include_prior_share: bool
+    include_dio: bool
+    consequences: tuple
+    innocent: tuple
+    counter_flagged: tuple
+    investigation: tuple
+    resolution: tuple
+    invalidation: tuple
+
+
+def _growth_gap_result(ctx, th, spec: _GrowthGapSpec):
+    current, revenue = ctx.fact(spec.metric), ctx.fact("revenue")
+    prior, revenue_prior = ctx.prior(spec.metric), ctx.prior("revenue")
+    gap_data = growth_gap(current, prior, revenue, revenue_prior)
+    if gap_data is None:
+        return unknown_result(spec.unknown_statement)
+    current_growth, base_growth, gap = gap_data["current_growth"], gap_data["base_growth"], gap_data["gap"]
+    share, prior_share = gap_data["share"], gap_data["prior_share"]
+    flagged = gap > th["max_growth_gap"] or (gap_data["share_increase"] is not None and gap_data["share_increase"] > th["max_share_increase"])
+    status = status_for(flagged, gap > th["serious_growth_gap"])
+    calculations = {
+        f"{spec.metric}_growth": round(current_growth, 4),
+        "revenue_growth": round(base_growth, 4),
+        "growth_gap": round(gap, 4),
+        f"{spec.metric}_over_revenue": round(share, 4) if share is not None else None,
+    }
+    if spec.include_prior_share:
+        calculations[f"prior_{spec.metric}_over_revenue"] = round(prior_share, 4) if prior_share is not None else None
+    if spec.include_dio:
+        calculations["dio"] = ctx.metric("dio")
+    return build_result(
         status,
-        f"Inventory grew {inventory_growth:+.1%} vs revenue {revenue_growth:+.1%} (gap {gap:+.1%}; max {th['max_growth_gap']:.0%}).",
-        {
-            "inventory_growth": round(inventory_growth, 4),
-            "revenue_growth": round(revenue_growth, 4),
-            "growth_gap": round(gap, 4),
-            "inventory_over_revenue": round(share, 4) if share is not None else None,
-            "prior_inventory_over_revenue": round(prior_share, 4) if prior_share is not None else None,
-            "dio": ctx.metric("dio"),
-        },
+        f"{spec.label} grew {current_growth:+.1%} vs revenue {base_growth:+.1%} (gap {gap:+.1%}; max {th['max_growth_gap']:.0%}).",
+        calculations,
         claim=ClaimCategory.STATISTICAL_ANOMALY if flagged else ClaimCategory.ESTIMATE,
-        consequences=["Inventory outgrowing demand can precede write-downs and pricing pressure."],
-        innocent=["Proactive build ahead of a new product ramp", "Foundry lead-time buffer", "Strategic wafer prepayments"],
-        counter=["Bookings and backlog are growing faster than revenue"] if flagged else [],
-        investigation=["Compare inventory turns with lead times and days of supply", "Check obsolete/aged inventory reserves"],
-        resolution=["Inventory growth returns in line with or below revenue growth"],
-        invalidation=["Confirmed demand ramp absorbs the inventory without discounting"],
-        evidence=_ev(ctx, "inventory"),
-        input_facts={"inventory": inventory, "prior_inventory": inventory_prior, "revenue": revenue, "prior_revenue": revenue_prior},
+        consequences=spec.consequences,
+        innocent=spec.innocent,
+        counter=spec.counter_flagged if flagged else (),
+        investigation=spec.investigation,
+        resolution=spec.resolution,
+        invalidation=spec.invalidation,
+        evidence=evidence_for(ctx, *spec.evidence_names),
+        input_facts={spec.metric: current, f"prior_{spec.metric}": prior, "revenue": revenue, "prior_revenue": revenue_prior},
     )
+
+
+_SEMI_INVENTORY_SPEC = _GrowthGapSpec(
+    metric="inventory",
+    label="Inventory",
+    unknown_statement="Inventory and revenue history unavailable; cannot compare inventory build with demand.",
+    evidence_names=("inventory",),
+    include_prior_share=True,
+    include_dio=True,
+    consequences=("Inventory outgrowing demand can precede write-downs and pricing pressure.",),
+    innocent=("Proactive build ahead of a new product ramp", "Foundry lead-time buffer", "Strategic wafer prepayments"),
+    counter_flagged=("Bookings and backlog are growing faster than revenue",),
+    investigation=("Compare inventory turns with lead times and days of supply", "Check obsolete/aged inventory reserves"),
+    resolution=("Inventory growth returns in line with or below revenue growth",),
+    invalidation=("Confirmed demand ramp absorbs the inventory without discounting",),
+)
+
+_LUXURY_INVENTORY_SPEC = _GrowthGapSpec(
+    metric="inventory",
+    label="Inventory",
+    unknown_statement="Inventory and revenue history unavailable; cannot compare inventory build with sales.",
+    evidence_names=("inventory", "revenue"),
+    include_prior_share=False,
+    include_dio=False,
+    consequences=("Inventory outgrowing sales can signal weakening demand and future markdowns.",),
+    innocent=("Boutique openings require display stock", "Hand-crafted production lead times", "Launch pipeline build"),
+    counter_flagged=("Sell-through and aged-inventory levels stable",),
+    investigation=("Check sell-through, markdown and aged inventory", "Compare production plans with demand"),
+    resolution=("Inventory growth returns in line with revenue growth",),
+    invalidation=("Inventory build is matched by confirmed demand or new-store openings",),
+)
+
+_SEMI_CAPEX_SPEC = _GrowthGapSpec(
+    metric="capex",
+    label="Capex",
+    unknown_statement="Capex and revenue history unavailable; cannot test capacity investment against demand.",
+    evidence_names=("capex",),
+    include_prior_share=True,
+    include_dio=False,
+    consequences=("Capacity added ahead of demand can depress utilisation and pricing through the cycle.",),
+    innocent=("New fab construction ahead of a demand ramp", "Government incentives funding capacity", "Node transition requiring new tooling"),
+    counter_flagged=("Capacity is pre-sold under long-term customer commitments",),
+    investigation=("Compare planned capacity with end-market demand and inventory", "Check take-or-pay support"),
+    resolution=("Capex growth converges with revenue growth",),
+    invalidation=("Capacity expansion is matched by contracted demand",),
+)
+
+
+def semi_inventory(ctx, th):
+    return _growth_gap_result(ctx, th, _SEMI_INVENTORY_SPEC)
 
 
 def semi_customer_concentration(ctx, th):
     top_share = (ctx.business or {}).get("top_customer_share")
     if top_share is None:
-        return _unknown("Top-customer share unavailable; the customer_concentration scope requires 'top_customer_share'.")
-    status = _status(top_share > th["max_top_share"], top_share > th["serious_top_share"])
-    return _result(
+        return unknown_result("Top-customer share unavailable; the customer_concentration scope requires 'top_customer_share'.")
+    status = status_for(top_share > th["max_top_share"], top_share > th["serious_top_share"])
+    return build_result(
         status,
         f"Top customer {top_share:.0%} of revenue (max {th['max_top_share']:.0%} for semiconductors).",
         {"top_customer_share": round(top_share, 4), "max_top_share": th["max_top_share"], "serious_top_share": th["serious_top_share"]},
@@ -324,48 +319,17 @@ def semi_customer_concentration(ctx, th):
 
 
 def semi_capex_demand(ctx, th):
-    capex, revenue = ctx.fact("capex"), ctx.fact("revenue")
-    capex_prior, revenue_prior = ctx.prior("capex"), ctx.prior("revenue")
-    capex_growth = pct_change(capex, capex_prior)
-    revenue_growth = pct_change(revenue, revenue_prior)
-    if capex_growth is None or revenue_growth is None:
-        return _unknown("Capex and revenue history unavailable; cannot test capacity investment against demand.")
-    gap = capex_growth - revenue_growth
-    share = safe_div(capex, revenue)
-    prior_share = safe_div(capex_prior, revenue_prior)
-    share_increase = share - prior_share if share is not None and prior_share is not None else None
-    flagged = gap > th["max_growth_gap"] or (share_increase is not None and share_increase > th["max_share_increase"])
-    status = _status(flagged, gap > th["serious_growth_gap"])
-    return _result(
-        status,
-        f"Capex grew {capex_growth:+.1%} vs revenue {revenue_growth:+.1%} (gap {gap:+.1%}; max {th['max_growth_gap']:.0%}).",
-        {
-            "capex_growth": round(capex_growth, 4),
-            "revenue_growth": round(revenue_growth, 4),
-            "growth_gap": round(gap, 4),
-            "capex_over_revenue": round(share, 4) if share is not None else None,
-            "prior_capex_over_revenue": round(prior_share, 4) if prior_share is not None else None,
-        },
-        claim=ClaimCategory.STATISTICAL_ANOMALY if flagged else ClaimCategory.ESTIMATE,
-        consequences=["Capacity added ahead of demand can depress utilisation and pricing through the cycle."],
-        innocent=["New fab construction ahead of a demand ramp", "Government incentives funding capacity", "Node transition requiring new tooling"],
-        counter=["Capacity is pre-sold under long-term customer commitments"] if flagged else [],
-        investigation=["Compare planned capacity with end-market demand and inventory", "Check take-or-pay support"],
-        resolution=["Capex growth converges with revenue growth"],
-        invalidation=["Capacity expansion is matched by contracted demand"],
-        evidence=_ev(ctx, "capex"),
-        input_facts={"capex": capex, "prior_capex": capex_prior, "revenue": revenue, "prior_revenue": revenue_prior},
-    )
+    return _growth_gap_result(ctx, th, _SEMI_CAPEX_SPEC)
 
 
 # ---- banks ---------------------------------------------------------------------------
 
 
 def bank_capital(ctx, th):
-    scope = _scope(ctx, "bank_capital")
+    scope = scope_dict(ctx, "bank_capital")
     cet1, tier1, leverage = scope.get("cet1_ratio"), scope.get("tier1_ratio"), scope.get("leverage_ratio")
     if cet1 is None and tier1 is None and leverage is None:
-        return _unknown("Bank capital ratios unavailable; the bank_capital scope requires cet1_ratio/tier1_ratio/leverage_ratio.")
+        return unknown_result("Bank capital ratios unavailable; the bank_capital scope requires cet1_ratio/tier1_ratio/leverage_ratio.")
     min_cet1 = scope.get("min_cet1")
     min_tier1 = scope.get("min_tier1")
     min_cet1 = th["min_cet1"] if min_cet1 is None else min_cet1
@@ -383,7 +347,7 @@ def bank_capital(ctx, th):
             breaches.append(f"leverage {leverage:.1%} < {th['min_leverage']:.1%}")
         if leverage < th["serious_leverage"]:
             severe.append(f"leverage {leverage:.1%} < {th['serious_leverage']:.1%}")
-    status = _status(bool(breaches), bool(severe))
+    status = status_for(bool(breaches), bool(severe))
     parts = []
     if cet1 is not None:
         parts.append(f"CET1 {cet1:.1%} (min {min_cet1:.1%})")
@@ -391,7 +355,7 @@ def bank_capital(ctx, th):
         parts.append(f"Tier 1 {tier1:.1%} (min {min_tier1:.1%})")
     if leverage is not None:
         parts.append(f"leverage {leverage:.1%} (min {th['min_leverage']:.1%})")
-    return _result(
+    return build_result(
         status,
         "; ".join(parts) + ".",
         {
@@ -412,16 +376,16 @@ def bank_capital(ctx, th):
         investigation=["Read the regulatory capital schedule and buffer requirements", "Check the capital plan and stress-test results"],
         resolution=["CET1 restored above the regulatory requirement plus buffers"],
         invalidation=["Breach driven by a disclosed one-off with an approved capital plan"],
-        evidence=_scope_ev(ctx, scope),
+        evidence=scope_evidence(ctx, scope),
     )
 
 
 def bank_asset_quality(ctx, th):
-    scope = _scope(ctx, "bank_asset_quality")
+    scope = scope_dict(ctx, "bank_asset_quality")
     npl, coverage = scope.get("npl_ratio"), scope.get("npl_coverage_ratio")
     provision, charge_off = scope.get("provision_to_loans"), scope.get("charge_off_ratio")
     if npl is None and charge_off is None:
-        return _unknown("Bank asset-quality data unavailable; requires npl_ratio or charge_off_ratio in the bank_asset_quality scope.")
+        return unknown_result("Bank asset-quality data unavailable; requires npl_ratio or charge_off_ratio in the bank_asset_quality scope.")
     breaches, severe = [], []
     if npl is not None:
         if npl > th["max_npl"]:
@@ -440,7 +404,7 @@ def bank_asset_quality(ctx, th):
             breaches.append(f"charge-offs {charge_off:.2%} > {th['max_charge_off']:.1%}")
         if charge_off > 2 * th["max_charge_off"]:
             severe.append(f"charge-offs {charge_off:.2%} > {2 * th['max_charge_off']:.1%}")
-    status = _status(bool(breaches), bool(severe))
+    status = status_for(bool(breaches), bool(severe))
     parts = []
     if npl is not None:
         parts.append(f"NPL {npl:.1%} (max {th['max_npl']:.1%})")
@@ -450,7 +414,7 @@ def bank_asset_quality(ctx, th):
         parts.append(f"provisions {provision:.2%} of loans (max {th['max_provision']:.1%})")
     if charge_off is not None:
         parts.append(f"charge-offs {charge_off:.2%} (max {th['max_charge_off']:.1%})")
-    return _result(
+    return build_result(
         status,
         "; ".join(parts) + ".",
         {"npl_ratio": npl, "npl_coverage_ratio": coverage, "provision_to_loans": provision, "charge_off_ratio": charge_off, "breaches": breaches},
@@ -461,16 +425,16 @@ def bank_asset_quality(ctx, th):
         investigation=["Review the loan-book mix, NPL formation and coverage policy", "Check sector and geography concentration"],
         resolution=["NPL formation and charge-offs fall back within thresholds"],
         invalidation=["Deterioration explained by a disposed legacy portfolio"],
-        evidence=_scope_ev(ctx, scope),
+        evidence=scope_evidence(ctx, scope),
     )
 
 
 def bank_funding(ctx, th):
-    scope = _scope(ctx, "bank_funding")
+    scope = scope_dict(ctx, "bank_funding")
     ldr, deposit_growth = scope.get("loan_to_deposit"), scope.get("deposit_growth")
     wholesale, uninsured = scope.get("wholesale_funding_share"), scope.get("uninsured_deposit_share")
     if ldr is None:
-        return _unknown("Loan-to-deposit ratio unavailable; the bank_funding scope requires 'loan_to_deposit'.")
+        return unknown_result("Loan-to-deposit ratio unavailable; the bank_funding scope requires 'loan_to_deposit'.")
     breaches, severe = [], []
     if ldr > th["max_loan_to_deposit"]:
         breaches.append(f"loan/deposit {ldr:.2f} > {th['max_loan_to_deposit']:.2f}")
@@ -491,8 +455,8 @@ def bank_funding(ctx, th):
             breaches.append(f"deposit growth {deposit_growth:+.1%} < {th['min_deposit_growth']:.1%}")
         if deposit_growth < th["serious_deposit_growth"]:
             severe.append(f"deposit growth {deposit_growth:+.1%} < {th['serious_deposit_growth']:.1%}")
-    status = _status(bool(breaches), bool(severe))
-    return _result(
+    status = status_for(bool(breaches), bool(severe))
+    return build_result(
         status,
         f"Loan/deposit {ldr:.2f}x (max {th['max_loan_to_deposit']:.2f}x)"
         + (f", wholesale funding {wholesale:.0%}" if wholesale is not None else "")
@@ -507,7 +471,7 @@ def bank_funding(ctx, th):
         investigation=["Review deposit mix, maturity profile and unused liquidity facilities"],
         resolution=["Deposit growth recovers and wholesale reliance falls"],
         invalidation=["Funding shift is temporary and liquidity facilities cover the gap"],
-        evidence=_scope_ev(ctx, scope),
+        evidence=scope_evidence(ctx, scope),
     )
 
 
@@ -515,10 +479,10 @@ def bank_funding(ctx, th):
 
 
 def reit_affo(ctx, th):
-    scope = _scope(ctx, "reit_affo")
+    scope = scope_dict(ctx, "reit_affo")
     affo_ps, dividend_ps = scope.get("affo_ps"), scope.get("dividend_ps")
     if affo_ps is None or dividend_ps is None:
-        return _unknown("AFFO per share or dividend per share unavailable; the reit_affo scope requires both.")
+        return unknown_result("AFFO per share or dividend per share unavailable; the reit_affo scope requires both.")
     if affo_ps <= 0:
         status = Status.SERIOUS
         payout = None
@@ -527,11 +491,11 @@ def reit_affo(ctx, th):
         payout = safe_div(abs(dividend_ps), affo_ps)
         affo_growth = scope.get("affo_growth")
         flagged = payout > th["max_payout"] or (affo_growth is not None and affo_growth < th["min_affo_growth"])
-        status = _status(flagged, payout > th["serious_payout"])
+        status = status_for(flagged, payout > th["serious_payout"])
         statement = f"Dividend/AFFO payout {payout:.0%} (max {th['max_payout']:.0%})" + (f"; AFFO growth {affo_growth:+.1%}" if affo_growth is not None else "") + "."
     ffo_ps = scope.get("ffo_ps")
     ffo_payout = safe_div(abs(dividend_ps), ffo_ps) if ffo_ps else None
-    return _result(
+    return build_result(
         status,
         statement,
         {
@@ -548,22 +512,22 @@ def reit_affo(ctx, th):
         investigation=["Reconcile issuer AFFO to FFO and recurring capex", "Check the dividend policy and funding sources"],
         resolution=["Dividend covered by AFFO with a margin"],
         invalidation=["Shortfall is temporary and funded from retained cash with a credible plan"],
-        evidence=_scope_ev(ctx, scope),
+        evidence=scope_evidence(ctx, scope),
     )
 
 
 def reit_occupancy(ctx, th):
-    scope = _scope(ctx, "reit_occupancy")
+    scope = scope_dict(ctx, "reit_occupancy")
     occupancy = scope.get("occupancy")
     if occupancy is None:
-        return _unknown("Portfolio occupancy unavailable; the reit_occupancy scope requires 'occupancy'.")
+        return unknown_result("Portfolio occupancy unavailable; the reit_occupancy scope requires 'occupancy'.")
     prior = scope.get("prior_occupancy")
     decline = prior - occupancy if prior is not None else None
     noi_growth = scope.get("same_store_noi_growth")
     flagged = occupancy < th["min_occupancy"] or (decline is not None and decline > th["max_decline"]) or (noi_growth is not None and noi_growth < th["min_noi_growth"])
     serious = occupancy < th["serious_occupancy"] or (decline is not None and decline > th["serious_decline"]) or (noi_growth is not None and noi_growth < th["serious_noi_growth"])
-    status = _status(flagged, serious)
-    return _result(
+    status = status_for(flagged, serious)
+    return build_result(
         status,
         f"Occupancy {occupancy:.1%}"
         + (f" (prior {prior:.1%}, change {decline:+.1%})" if decline is not None else "")
@@ -577,16 +541,16 @@ def reit_occupancy(ctx, th):
         investigation=["Check leasing pipeline, tenant bankruptcies and renewal spreads"],
         resolution=["Occupancy and same-store NOI stabilise"],
         invalidation=["Decline is confined to properties under repositioning"],
-        evidence=_scope_ev(ctx, scope),
+        evidence=scope_evidence(ctx, scope),
     )
 
 
 def reit_leases(ctx, th):
-    scope = _scope(ctx, "reit_leases")
+    scope = scope_dict(ctx, "reit_leases")
     wale, expiry = scope.get("wale_years"), scope.get("lease_expiry_next_2y_share")
     tenant, renewal = scope.get("tenant_concentration"), scope.get("renewal_spread")
     if wale is None or expiry is None:
-        return _unknown("WALE and near-term lease-expiry share unavailable; the reit_leases scope requires 'wale_years' and 'lease_expiry_next_2y_share'.")
+        return unknown_result("WALE and near-term lease-expiry share unavailable; the reit_leases scope requires 'wale_years' and 'lease_expiry_next_2y_share'.")
     flagged = (
         (wale is not None and wale < th["min_wale"])
         or (expiry is not None and expiry > th["max_expiry_share_2y"])
@@ -596,7 +560,7 @@ def reit_leases(ctx, th):
     serious = (
         (wale is not None and wale < th["serious_wale"]) or (expiry is not None and expiry > th["serious_expiry_share_2y"]) or (tenant is not None and tenant > th["serious_tenant_concentration"])
     )
-    status = _status(flagged, serious)
+    status = status_for(flagged, serious)
     parts = []
     if wale is not None:
         parts.append(f"WALE {wale:.1f}y (min {th['min_wale']:.1f}y)")
@@ -606,7 +570,7 @@ def reit_leases(ctx, th):
         parts.append(f"top tenant {tenant:.0%} (max {th['max_tenant_concentration']:.0%})")
     if renewal is not None:
         parts.append(f"renewal spread {renewal:+.1%}")
-    return _result(
+    return build_result(
         status,
         "; ".join(parts) + ".",
         {"wale_years": wale, "lease_expiry_next_2y_share": expiry, "tenant_concentration": tenant, "renewal_spread": renewal},
@@ -617,18 +581,18 @@ def reit_leases(ctx, th):
         investigation=["Check the lease expiry schedule and signed renewals", "Review tenant credit quality"],
         resolution=["WALE extended and near-term expiries pre-leased"],
         invalidation=["Expiring leases are already renewed or backfilled at similar rents"],
-        evidence=_scope_ev(ctx, scope),
+        evidence=scope_evidence(ctx, scope),
     )
 
 
 def reit_refinancing(ctx, th):
-    scope = _scope(ctx, "reit_debt")
+    scope = scope_dict(ctx, "reit_debt")
     due, liquidity = scope.get("debt_due_next_2y"), scope.get("liquidity")
     wam = scope.get("weighted_avg_maturity_years")
     leverage, interest_cover = scope.get("net_debt_over_ebitda"), scope.get("interest_coverage")
     coverage = safe_div(liquidity, due) if due else None
     if coverage is None and wam is None:
-        return _unknown("Debt maturity schedule/liquidity or weighted-average maturity unavailable; the reit_debt scope requires debt_due_next_2y+liquidity or weighted_avg_maturity_years.")
+        return unknown_result("Debt maturity schedule/liquidity or weighted-average maturity unavailable; the reit_debt scope requires debt_due_next_2y+liquidity or weighted_avg_maturity_years.")
     flagged = (
         (coverage is not None and coverage < th["min_liquidity_coverage"])
         or (wam is not None and wam < th["min_wam"])
@@ -641,7 +605,7 @@ def reit_refinancing(ctx, th):
         or (leverage is not None and leverage > th["serious_net_debt_over_ebitda"])
         or (interest_cover is not None and interest_cover < th["serious_interest_coverage"])
     )
-    status = _status(flagged, serious)
+    status = status_for(flagged, serious)
     parts = []
     if coverage is not None:
         parts.append(f"liquidity covers {coverage:.2f}x of 2-year maturities (min {th['min_liquidity_coverage']:.1f}x)")
@@ -651,7 +615,7 @@ def reit_refinancing(ctx, th):
         parts.append(f"net debt/EBITDA {leverage:.1f}x (max {th['max_net_debt_over_ebitda']:.1f}x)")
     if interest_cover is not None:
         parts.append(f"interest cover {interest_cover:.1f}x (min {th['min_interest_coverage']:.1f}x)")
-    return _result(
+    return build_result(
         status,
         "; ".join(parts) + ".",
         {
@@ -669,7 +633,7 @@ def reit_refinancing(ctx, th):
         investigation=["Check the debt maturity ladder, covenants and committed facilities"],
         resolution=["Maturity wall reduced or refinanced"],
         invalidation=["Liquidity and committed facilities demonstrably cover near-term maturities"],
-        evidence=_scope_ev(ctx, scope),
+        evidence=scope_evidence(ctx, scope),
     )
 
 
@@ -677,10 +641,10 @@ def reit_refinancing(ctx, th):
 
 
 def luxury_pricing(ctx, th):
-    scope = _scope(ctx, "luxury")
+    scope = scope_dict(ctx, "luxury")
     price_increase, volume_growth = scope.get("price_increase"), scope.get("volume_growth")
     if price_increase is None or volume_growth is None:
-        return _unknown("Pricing and volume data unavailable; the luxury scope requires 'price_increase' and 'volume_growth'.")
+        return unknown_result("Pricing and volume data unavailable; the luxury scope requires 'price_increase' and 'volume_growth'.")
     gross_margin = scope.get("gross_margin", ctx.metric("gross_margin"))
     prior_gross_margin = scope.get("prior_gross_margin", ctx.metric("prior_gross_margin"))
     margin_delta = gross_margin - prior_gross_margin if gross_margin is not None and prior_gross_margin is not None else None
@@ -688,8 +652,8 @@ def luxury_pricing(ctx, th):
     discounting = price_increase < th["min_price_change"]
     flagged = overpricing or discounting
     serious = (price_increase > th["serious_price_increase"] and volume_growth < th["serious_volume_growth"]) or (discounting and margin_delta is not None and margin_delta < -0.03)
-    status = _status(flagged, serious)
-    return _result(
+    status = status_for(flagged, serious)
+    return build_result(
         status,
         f"Price change {price_increase:+.1%} with volume {volume_growth:+.1%}"
         + (f" (gross margin {margin_delta:+.1%})" if margin_delta is not None else "")
@@ -708,55 +672,25 @@ def luxury_pricing(ctx, th):
         investigation=["Split revenue into price, volume and mix", "Check full-price sell-through and promotional intensity"],
         resolution=["Price and volume grow together with stable gross margin"],
         invalidation=["Volume effect attributable to brand investment or launch timing rather than price resistance"],
-        evidence=_scope_ev(ctx, scope),
+        evidence=scope_evidence(ctx, scope),
     )
 
 
 def luxury_inventory(ctx, th):
-    inventory, revenue = ctx.fact("inventory"), ctx.fact("revenue")
-    inventory_prior, revenue_prior = ctx.prior("inventory"), ctx.prior("revenue")
-    inventory_growth = pct_change(inventory, inventory_prior)
-    revenue_growth = pct_change(revenue, revenue_prior)
-    if inventory_growth is None or revenue_growth is None:
-        return _unknown("Inventory and revenue history unavailable; cannot compare inventory build with sales.")
-    gap = inventory_growth - revenue_growth
-    share = safe_div(inventory, revenue)
-    prior_share = safe_div(inventory_prior, revenue_prior)
-    share_increase = share - prior_share if share is not None and prior_share is not None else None
-    flagged = gap > th["max_growth_gap"] or (share_increase is not None and share_increase > th["max_share_increase"])
-    status = _status(flagged, gap > th["serious_growth_gap"])
-    return _result(
-        status,
-        f"Inventory grew {inventory_growth:+.1%} vs revenue {revenue_growth:+.1%} (gap {gap:+.1%}; max {th['max_growth_gap']:.0%}).",
-        {
-            "inventory_growth": round(inventory_growth, 4),
-            "revenue_growth": round(revenue_growth, 4),
-            "growth_gap": round(gap, 4),
-            "inventory_over_revenue": round(share, 4) if share is not None else None,
-        },
-        claim=ClaimCategory.STATISTICAL_ANOMALY if flagged else ClaimCategory.ESTIMATE,
-        consequences=["Inventory outgrowing sales can signal weakening demand and future markdowns."],
-        innocent=["Boutique openings require display stock", "Hand-crafted production lead times", "Launch pipeline build"],
-        counter=["Sell-through and aged-inventory levels stable"] if flagged else [],
-        investigation=["Check sell-through, markdown and aged inventory", "Compare production plans with demand"],
-        resolution=["Inventory growth returns in line with revenue growth"],
-        invalidation=["Inventory build is matched by confirmed demand or new-store openings"],
-        evidence=_ev(ctx, "inventory", "revenue"),
-        input_facts={"inventory": inventory, "prior_inventory": inventory_prior, "revenue": revenue, "prior_revenue": revenue_prior},
-    )
+    return _growth_gap_result(ctx, th, _LUXURY_INVENTORY_SPEC)
 
 
 # ---- energy --------------------------------------------------------------------------
 
 
 def energy_reserves(ctx, th):
-    scope = _scope(ctx, "energy_reserves")
+    scope = scope_dict(ctx, "energy_reserves")
     life, replacement = scope.get("reserve_life_years"), scope.get("replacement_ratio")
     if life is None and replacement is None:
-        return _unknown("Reserve life and replacement ratio unavailable; the energy_reserves scope requires at least one of them.")
+        return unknown_result("Reserve life and replacement ratio unavailable; the energy_reserves scope requires at least one of them.")
     flagged = (life is not None and life < th["min_reserve_life"]) or (replacement is not None and replacement < th["min_replacement_ratio"])
     serious = (life is not None and life < th["serious_reserve_life"]) or (replacement is not None and replacement < th["serious_replacement_ratio"])
-    status = _status(flagged, serious)
+    status = status_for(flagged, serious)
     parts = []
     if life is not None:
         parts.append(f"reserve life {life:.1f}y (min {th['min_reserve_life']:.1f}y)")
@@ -765,7 +699,7 @@ def energy_reserves(ctx, th):
     proved_share = scope.get("proved_share")
     if proved_share is not None:
         parts.append(f"proved share {proved_share:.0%}")
-    return _result(
+    return build_result(
         status,
         "; ".join(parts) + ".",
         {"reserve_life_years": life, "replacement_ratio": replacement, "proved_share": proved_share, "reserve_growth": scope.get("reserve_growth")},
@@ -775,22 +709,22 @@ def energy_reserves(ctx, th):
         investigation=["Check reserve reports, finding costs and acquisition activity"],
         resolution=["Reserve life and replacement recover above thresholds"],
         invalidation=["Replacement restored by a disclosed acquisition or extension"],
-        evidence=_scope_ev(ctx, scope),
+        evidence=scope_evidence(ctx, scope),
     )
 
 
 def energy_production_economics(ctx, th):
-    scope = _scope(ctx, "energy_economics")
+    scope = scope_dict(ctx, "energy_economics")
     realized, lifting = scope.get("realized_price_per_boe"), scope.get("lifting_cost_per_boe")
     if realized is None or lifting is None or realized == 0:
-        return _unknown("Realized price and lifting cost per boe unavailable; the energy_economics scope requires both.")
+        return unknown_result("Realized price and lifting cost per boe unavailable; the energy_economics scope requires both.")
     margin = (realized - lifting) / realized
     breakeven = scope.get("fcf_breakeven_price")
     production_growth = scope.get("production_growth")
     flagged = margin < th["min_margin"] or (breakeven is not None and realized < breakeven) or (production_growth is not None and production_growth < th["min_production_growth"])
     serious = margin < th["serious_margin"] or (breakeven is not None and realized < breakeven * 0.9) or (production_growth is not None and production_growth < th["serious_production_growth"])
-    status = _status(flagged, serious)
-    return _result(
+    status = status_for(flagged, serious)
+    return build_result(
         status,
         f"Realized {realized:.2f}/boe vs lifting cost {lifting:.2f}/boe (margin {margin:.1%}; min {th['min_margin']:.0%})"
         + (f"; FCF breakeven {breakeven:.2f}/boe" if breakeven is not None else "")
@@ -803,18 +737,18 @@ def energy_production_economics(ctx, th):
         investigation=["Check the cost structure, hedges and breakeven sensitivity"],
         resolution=["Margin recovers above threshold"],
         invalidation=["Low margin driven by a temporary price trough with hedges in place"],
-        evidence=_scope_ev(ctx, scope),
+        evidence=scope_evidence(ctx, scope),
     )
 
 
 def energy_dividend_coverage(ctx, th):
     ocf, capex, dividends = ctx.fact("operating_cash_flow"), ctx.fact("capex"), ctx.fact("dividends_paid")
     if ocf is None or capex is None or dividends is None:
-        return _unknown("Operating cash flow, capex or dividends unavailable; cannot compute dividend coverage.")
+        return unknown_result("Operating cash flow, capex or dividends unavailable; cannot compute dividend coverage.")
     fcf = ocf - capex
     paid = abs(dividends)
     if paid == 0:
-        return _result(
+        return build_result(
             Status.CLEAR,
             f"No dividend paid; free cash flow {fcf:,.0f}.",
             {"fcf": fcf, "dividends_paid": dividends, "coverage": None},
@@ -824,12 +758,12 @@ def energy_dividend_coverage(ctx, th):
             investigation=["Confirm the capital-return policy"],
             resolution=["Not applicable while no dividend is paid"],
             invalidation=["Dividend initiated without FCF coverage"],
-            evidence=_ev(ctx, "operating_cash_flow", "capex", "dividends_paid"),
+            evidence=evidence_for(ctx, "operating_cash_flow", "capex", "dividends_paid"),
             input_facts={"operating_cash_flow": ocf, "capex": capex, "dividends_paid": dividends},
         )
     coverage = safe_div(fcf, paid)
-    status = _status(coverage < th["min_coverage"], coverage < th["serious_coverage"] or fcf < 0)
-    return _result(
+    status = status_for(coverage < th["min_coverage"], coverage < th["serious_coverage"] or fcf < 0)
+    return build_result(
         status,
         f"Free cash flow {fcf:,.0f} covers dividends {paid:,.0f} at {coverage:.2f}x (min {th['min_coverage']:.2f}x).",
         {"fcf": fcf, "dividends_paid": paid, "coverage": round(coverage, 4), "capex": capex, "operating_cash_flow": ocf},
@@ -840,7 +774,7 @@ def energy_dividend_coverage(ctx, th):
         investigation=["Compare coverage through the cycle and check the funding plan"],
         resolution=["Free cash flow fully covers the dividend"],
         invalidation=["Shortfall is temporary and funded from cash with a stated plan"],
-        evidence=_ev(ctx, "operating_cash_flow", "capex", "dividends_paid"),
+        evidence=evidence_for(ctx, "operating_cash_flow", "capex", "dividends_paid"),
         input_facts={"operating_cash_flow": ocf, "capex": capex, "dividends_paid": paid},
     )
 
@@ -851,20 +785,20 @@ def energy_dividend_coverage(ctx, th):
 def pharma_patent_cliff(ctx, th):
     patents = (ctx.business or {}).get("patents")
     if not patents:
-        return _unknown("Patent portfolio unavailable; the patents scope requires a list of {drug, revenue_share, expiry_year}.")
+        return unknown_result("Patent portfolio unavailable; the patents scope requires a list of {drug, revenue_share, expiry_year}.")
     horizon_year = _year(ctx)
     if horizon_year is None:
-        return _unknown("As-of/period date unavailable; cannot determine the patent-cliff horizon.")
+        return unknown_result("As-of/period date unavailable; cannot determine the patent-cliff horizon.")
     incomplete = [p.get("drug") or "unnamed" for p in patents if p.get("revenue_share") is None or p.get("expiry_year") is None]
     if incomplete:
-        return _unknown(f"Patent entries missing revenue_share/expiry_year: {', '.join(incomplete)}.")
+        return unknown_result(f"Patent entries missing revenue_share/expiry_year: {', '.join(incomplete)}.")
     cutoff = horizon_year + th["cliff_horizon_years"]
     at_risk = [p for p in patents if int(p["expiry_year"]) <= cutoff]
     at_risk_share = sum(p["revenue_share"] for p in at_risk)
-    status = _status(at_risk_share > th["max_at_risk_share"], at_risk_share > th["serious_at_risk_share"])
-    pipeline = _scope(ctx, "pipeline")
+    status = status_for(at_risk_share > th["max_at_risk_share"], at_risk_share > th["serious_at_risk_share"])
+    pipeline = scope_dict(ctx, "pipeline")
     counter = [f"{pipeline['late_stage_assets']} late-stage pipeline asset(s)"] if pipeline.get("late_stage_assets") else []
-    return _result(
+    return build_result(
         status,
         f"{at_risk_share:.1%} of revenue faces patent expiry by {cutoff} (max {th['max_at_risk_share']:.0%}; {len(at_risk)} of {len(patents)} products).",
         {"as_of_year": horizon_year, "cutoff_year": cutoff, "at_risk_share": round(at_risk_share, 4), "at_risk_drugs": [p.get("drug") for p in at_risk], "max_at_risk_share": th["max_at_risk_share"]},
@@ -879,39 +813,39 @@ def pharma_patent_cliff(ctx, th):
 
 
 def pharma_concentration(ctx, th):
-    scope = _scope(ctx, "product_concentration")
+    scope = scope_dict(ctx, "product_concentration")
     top_share = scope.get("top_product_share")
     if top_share is None:
-        return _unknown("Top-product share unavailable; the product_concentration scope requires 'top_product_share'.")
-    status = _status(top_share > th["max_top_product_share"], top_share > th["serious_top_product_share"])
+        return unknown_result("Top-product share unavailable; the product_concentration scope requires 'top_product_share'.")
+    status = status_for(top_share > th["max_top_product_share"], top_share > th["serious_top_product_share"])
     product = scope.get("product")
     top_3 = scope.get("top_3_share")
-    return _result(
+    return build_result(
         status,
         (f"{product}: " if product else "") + f"{top_share:.1%} of revenue from the top product (max {th['max_top_product_share']:.0%})" + (f"; top 3 {top_3:.0%}" if top_3 is not None else "") + ".",
         {"product": product, "top_product_share": top_share, "top_3_share": top_3, "max_top_product_share": th["max_top_product_share"]},
         claim=ClaimCategory.CONFIRMED_FACT,
         consequences=["Revenue concentrated in one product is exposed to patent expiry, competition or safety events."],
         innocent=["Single-blockbuster model normal in biopharma", "Recent launch still ramping"],
-        counter=["Diversified late-stage pipeline"] if _scope(ctx, "pipeline").get("late_stage_assets") else [],
+        counter=["Diversified late-stage pipeline"] if scope_dict(ctx, "pipeline").get("late_stage_assets") else [],
         investigation=["Check product lifecycle, patent protection and pipeline diversification"],
         resolution=["Revenue diversification improves below the threshold"],
         invalidation=["Concentration mitigated by long exclusivity and a broad pipeline"],
-        evidence=_scope_ev(ctx, scope),
+        evidence=scope_evidence(ctx, scope),
     )
 
 
 def pharma_pipeline(ctx, th):
-    scope = _scope(ctx, "pipeline")
+    scope = scope_dict(ctx, "pipeline")
     late_stage = scope.get("late_stage_assets")
     if late_stage is None:
         late_stage = scope.get("phase3_assets")
     if late_stage is None:
-        return _unknown("Late-stage pipeline size unavailable; the pipeline scope requires 'late_stage_assets' (or 'phase3_assets').")
+        return unknown_result("Late-stage pipeline size unavailable; the pipeline scope requires 'late_stage_assets' (or 'phase3_assets').")
     pipeline_to_revenue = scope.get("pipeline_to_revenue")
     flagged = late_stage < th["min_late_stage_assets"] or (pipeline_to_revenue is not None and pipeline_to_revenue < th["min_pipeline_to_revenue"])
-    status = _status(flagged, late_stage == 0)
-    return _result(
+    status = status_for(flagged, late_stage == 0)
+    return build_result(
         status,
         f"{int(late_stage)} late-stage asset(s) (min {th['min_late_stage_assets']})"
         + (f"; pipeline/revenue {pipeline_to_revenue:.0%} (min {th['min_pipeline_to_revenue']:.0%})" if pipeline_to_revenue is not None else "")
@@ -923,15 +857,15 @@ def pharma_pipeline(ctx, th):
         investigation=["Review trial phases, expected readouts and licensing activity"],
         resolution=["Late-stage pipeline replenished"],
         invalidation=["Pipeline replenished via licensing or recent approvals"],
-        evidence=_scope_ev(ctx, scope),
+        evidence=scope_evidence(ctx, scope),
     )
 
 
 def pharma_regulatory(ctx, th):
-    scope = _scope(ctx, "regulatory")
+    scope = scope_dict(ctx, "regulatory")
     count_keys = ("open_investigations", "warning_letters", "clinical_holds", "approval_delays")
     if not any(scope.get(key) is not None for key in count_keys):
-        return _unknown("Regulatory event counts unavailable; the regulatory scope requires at least one of open_investigations/warning_letters/clinical_holds/approval_delays.")
+        return unknown_result("Regulatory event counts unavailable; the regulatory scope requires at least one of open_investigations/warning_letters/clinical_holds/approval_delays.")
     counts = {
         "open_investigations": _count(scope.get("open_investigations")),
         "warning_letters": _count(scope.get("warning_letters")),
@@ -941,9 +875,9 @@ def pharma_regulatory(ctx, th):
     remediation = scope.get("remediation_status")
     flagged = counts["warning_letters"] > th["max_warning_letters"] or counts["open_investigations"] > th["max_open_investigations"] or counts["clinical_holds"] > 0 or counts["approval_delays"] > 0
     serious = counts["clinical_holds"] > 0 or counts["warning_letters"] >= th["serious_warning_letters"] or counts["approval_delays"] >= th["serious_approval_delays"]
-    status = _status(flagged, serious)
+    status = status_for(flagged, serious)
     summary = ", ".join(f"{name.replace('_', ' ')} {value}" for name, value in counts.items() if value)
-    return _result(
+    return build_result(
         status,
         (f"Regulatory events: {summary}" if summary else "No open regulatory events recorded") + (f"; remediation {remediation}" if remediation else "") + ".",
         {**counts, "remediation_status": remediation},
@@ -954,7 +888,7 @@ def pharma_regulatory(ctx, th):
         investigation=["Read warning letters, Form 483s and clinical-hold notices", "Check remediation milestones"],
         resolution=["All warning letters/holds closed and no new events"],
         invalidation=["Events relate to a divested product or facility"],
-        evidence=_scope_ev(ctx, scope),
+        evidence=scope_evidence(ctx, scope),
     )
 
 

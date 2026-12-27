@@ -5,59 +5,15 @@ therefore use a European home-market benchmark. Symbols are Yahoo chart symbols;
 EODHD index symbols are provider-specific and should be verified against its feed.
 """
 
-VENUES = {
-    "NYSE": ("", ".US", "USD", "SPY"),
-    "NYE": ("", ".US", "USD", "SPY"),
-    "NASDAQ": ("", ".US", "USD", "SPY"),
-    "AMEX": ("", ".US", "USD", "SPY"),
-    "ARCA": ("", ".US", "USD", "SPY"),
-    "BATS": ("", ".US", "USD", "SPY"),
-    "XETRA": (".DE", ".XETRA", "EUR", "^STOXX50E"),
-    "IBIS": (".DE", ".XETRA", "EUR", "^STOXX50E"),
-    "PAR": (".PA", ".PA", "EUR", "^STOXX50E"),
-    "MIL": (".MI", ".MI", "EUR", "^STOXX50E"),
-    "LSE": (".L", ".LSE", "GBP", "^FTSE"),
-    "SWX": (".SW", ".SW", "CHF", "^SSMI"),
-    "BM": (".MC", ".MC", "EUR", "^STOXX50E"),
-    "TSE": (".T", ".TSE", "JPY", "^TPX"),
-    "TOKYO": (".T", ".TSE", "JPY", "^TPX"),
-    "HKEX": (".HK", ".HK", "HKD", "^HSI"),
-    "HK": (".HK", ".HK", "HKD", "^HSI"),
-    "SGX": (".SI", ".SG", "SGD", "^STI"),
-    "ASX": (".AX", ".AU", "AUD", "^AXJO"),
-    "SYDNEY": (".AX", ".AU", "AUD", "^AXJO"),
-    "TSX": (".TO", ".TO", "CAD", "^GSPTSE"),
-    "TORONTO": (".TO", ".TO", "CAD", "^GSPTSE"),
-}
+from ..resources import config_json
 
-BENCHMARKS = {
-    "SPY": ("USD", "SPY.US"),
-    "^STOXX50E": ("EUR", "STOXX50E.INDX"),
-    "^TPX": ("JPY", "TOPIX.INDX"),
-    "^AXJO": ("AUD", "AXJO.INDX"),
-    "^HSI": ("HKD", "HSI.INDX"),
-    "^STI": ("SGD", "STI.INDX"),
-    "^GSPTSE": ("CAD", "GSPTSE.INDX"),
-    "^FTSE": ("GBP", "FTSE.INDX"),
-    "^SSMI": ("CHF", "SSMI.INDX"),
-}
-_COUNTRIES = {
-    "us": "SPY",
-    "usa": "SPY",
-    "united states": "SPY",
-    "japan": "^TPX",
-    "jp": "^TPX",
-    "australia": "^AXJO",
-    "au": "^AXJO",
-    "canada": "^GSPTSE",
-    "ca": "^GSPTSE",
-    "hong kong": "^HSI",
-    "singapore": "^STI",
-    "united kingdom": "^FTSE",
-    "uk": "^FTSE",
-    "switzerland": "^SSMI",
-    **{country: "^STOXX50E" for country in ("europe", "eurozone", "germany", "france", "italy", "spain", "netherlands", "belgium", "austria", "finland", "ireland", "portugal")},
-}
+# Pure-data venue/benchmark maps live in config/benchmark_venues.json.
+_BENCHMARK_VENUE_DATA = config_json("benchmark_venues.json")
+
+VENUES = {venue: tuple(values) for venue, values in _BENCHMARK_VENUE_DATA["venues"].items()}
+
+BENCHMARKS = {symbol: tuple(values) for symbol, values in _BENCHMARK_VENUE_DATA["benchmarks"].items()}
+_COUNTRIES = dict(_BENCHMARK_VENUE_DATA["countries"])
 
 
 def venue_symbol(ticker: str, listing_venue: str | None, *, provider: str = "yahoo") -> str:

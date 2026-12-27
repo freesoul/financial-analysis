@@ -1,0 +1,1014 @@
+{
+  "canonical_label_tags": {
+    "media_streaming": [
+      "media"
+    ],
+    "semiconductor_foundry": [
+      "semiconductor"
+    ],
+    "industrial_equipment": [
+      "manufacturing"
+    ],
+    "consumer_staples": [
+      "consumer_goods"
+    ],
+    "consumer_services_restaurant": [
+      "food_beverage"
+    ],
+    "pharmaceuticals": [
+      "pharmaceuticals"
+    ],
+    "bank": [
+      "banking"
+    ],
+    "insurer": [
+      "insurance"
+    ],
+    "reit": [
+      "reit"
+    ],
+    "utility": [
+      "utilities"
+    ],
+    "commodity_producer": [
+      "oil_gas"
+    ],
+    "managed_care": [
+      "healthcare"
+    ],
+    "airline": [
+      "airlines"
+    ],
+    "railroad": [
+      "transportation"
+    ],
+    "diversified": [
+      "conglomerate"
+    ]
+  },
+  "canonical_concepts": [
+    "interest_rates",
+    "inflation",
+    "credit",
+    "oil_energy",
+    "semiconductor_demand_capacity",
+    "software_demand",
+    "consumer_demand",
+    "fx",
+    "tariffs",
+    "supply_chain",
+    "geopolitical",
+    "regulatory"
+  ],
+  "known_archetypes": [
+    "operating company",
+    "bank",
+    "insurer",
+    "equity REIT",
+    "commodity producer",
+    "regulated utility",
+    "high-growth company"
+  ],
+  "activity_archetype_order": [
+    "managed care",
+    "bank",
+    "insurer",
+    "equity REIT",
+    "regulated utility",
+    "railroad",
+    "airline",
+    "semiconductor foundry",
+    "commodity producer",
+    "operating company"
+  ],
+  "activity_patterns": [
+    [
+      "bank",
+      [
+        "bank holding",
+        "banking group",
+        "commercial bank",
+        "retail bank",
+        "investment bank",
+        "universal bank",
+        "mortgage finance",
+        "mortgage lending",
+        "depository",
+        "depository institution",
+        "credit union",
+        "savings bank",
+        "accepts deposits",
+        "accept deposits",
+        "takes deposits",
+        "deposit-taking",
+        "net interest income",
+        "lending activities",
+        "extends loans",
+        "loan portfolio",
+        "bank and financial holding",
+        "financial holding company"
+      ]
+    ],
+    [
+      "managed care",
+      [
+        "managed care",
+        "health maintenance organization",
+        "medical loss ratio",
+        "medical care ratio",
+        "health benefits",
+        "health care benefits",
+        "healthcare benefits",
+        "health care coverage",
+        "healthcare coverage",
+        "medical coverage",
+        "medicare advantage",
+        "people served",
+        "individuals served",
+        "members served",
+        "medical claims",
+        "health plan",
+        "health plans",
+        "healthcare plans",
+        "medical service plans",
+        "hospital and medical service plans"
+      ]
+    ],
+    [
+      "railroad",
+      [
+        "railroad",
+        "railroads",
+        "rail transportation",
+        "freight railroad",
+        "freight rail",
+        "rail network",
+        "line-haul",
+        "intermodal",
+        "carload",
+        "trainload"
+      ]
+    ],
+    [
+      "airline",
+      [
+        "airline",
+        "airlines",
+        "air transportation",
+        "scheduled air transportation",
+        "passenger airline",
+        "passenger airlines",
+        "available seat miles",
+        "revenue passenger miles",
+        "load factor",
+        "aircraft fleet",
+        "airfare",
+        "commercial aviation"
+      ]
+    ],
+    [
+      "semiconductor foundry",
+      [
+        "semiconductor foundry",
+        "semiconductor wafer fabrication",
+        "wafer fabrication",
+        "wafer foundry",
+        "semiconductor manufacturing",
+        "semiconductor manufacturer",
+        "semiconductor production",
+        "chip manufacturing",
+        "integrated circuit manufacturing",
+        "contract chipmaker",
+        "pure-play foundry",
+        "process technologies"
+      ]
+    ],
+    [
+      "insurer",
+      [
+        "insurance premiums",
+        "premium income",
+        "gross premiums",
+        "net premiums",
+        "underwriting income",
+        "underwriting profit",
+        "policyholder",
+        "underwrites insurance",
+        "underwrites policies",
+        "writes insurance",
+        "insurance product",
+        "reinsurance"
+      ]
+    ],
+    [
+      "equity REIT",
+      [
+        "reit",
+        "real estate investment trust",
+        "rental income",
+        "rent revenue",
+        "property rentals",
+        "rents properties",
+        "rents its properties"
+      ]
+    ],
+    [
+      "regulated utility",
+      [
+        "regulated utility",
+        "electric utility",
+        "gas utility",
+        "water utility",
+        "rate base",
+        "regulated rates",
+        "power distribution",
+        "electricity distribution",
+        "natural gas distribution",
+        "electric power generation",
+        "independent power producer",
+        "public utility",
+        "investor-owned utility"
+      ]
+    ]
+  ],
+  "strong_activity_patterns": {
+    "bank": [
+      "bank holding",
+      "commercial bank",
+      "accepts deposits",
+      "accept deposits",
+      "deposits",
+      "net interest income",
+      "lending",
+      "loan portfolio",
+      "depositor"
+    ],
+    "insurer": [
+      "insurance premiums",
+      "premium income",
+      "underwriting",
+      "policyholder",
+      "reinsur"
+    ],
+    "managed care": [
+      "managed care",
+      "medical loss ratio",
+      "medical care ratio",
+      "health benefits",
+      "health care benefits",
+      "healthcare benefits",
+      "health care coverage",
+      "healthcare coverage",
+      "medicare advantage",
+      "medical service plans",
+      "hospital and medical service plans"
+    ],
+    "railroad": [
+      "railroad",
+      "railroads",
+      "rail transportation",
+      "freight railroad",
+      "freight rail",
+      "rail network",
+      "line-haul",
+      "intermodal"
+    ],
+    "airline": [
+      "airline",
+      "air transportation",
+      "scheduled air transportation",
+      "passenger airline",
+      "available seat miles",
+      "revenue passenger miles",
+      "aircraft fleet",
+      "commercial aviation"
+    ],
+    "semiconductor foundry": [
+      "semiconductor foundry",
+      "semiconductor wafer fabrication",
+      "wafer fabrication",
+      "wafer foundry",
+      "semiconductor manufacturing",
+      "semiconductor manufacturer",
+      "semiconductor production",
+      "chip manufacturing",
+      "integrated circuit manufacturing",
+      "contract chipmaker",
+      "pure-play foundry"
+    ],
+    "equity REIT": [
+      "reit",
+      "real estate investment trust",
+      "rental income",
+      "rent revenue",
+      "property rentals",
+      "rents properties",
+      "rents its properties"
+    ],
+    "regulated utility": [
+      "regulated utility",
+      "electric utility",
+      "gas utility",
+      "water utility",
+      "rate base",
+      "regulated rates",
+      "power distribution",
+      "electricity distribution",
+      "natural gas distribution",
+      "public utility",
+      "investor-owned utility"
+    ]
+  },
+  "commodity_term_phrases": [
+    "crude oil",
+    "natural gas",
+    "oil",
+    "gas",
+    "coal",
+    "lithium",
+    "copper",
+    "gold",
+    "silver",
+    "minerals",
+    "mineral",
+    "metals",
+    "metal",
+    "mining",
+    "iron ore",
+    "commodities",
+    "commodity",
+    "refined products",
+    "petroleum",
+    "oil and gas",
+    "oil & gas"
+  ],
+  "provider_noun_patterns": [
+    [
+      "bank",
+      [
+        "bank",
+        "banks",
+        "banking"
+      ]
+    ],
+    [
+      "managed care",
+      [
+        "managed care",
+        "healthcare plans",
+        "health plans",
+        "medical service plans",
+        "hospital and medical service plans"
+      ]
+    ],
+    [
+      "railroad",
+      [
+        "railroad",
+        "railroads",
+        "rail transportation",
+        "line-haul operating",
+        "line-haul"
+      ]
+    ],
+    [
+      "airline",
+      [
+        "airline",
+        "airlines",
+        "air transportation",
+        "scheduled air transportation"
+      ]
+    ],
+    [
+      "semiconductor foundry",
+      [
+        "semiconductor foundry",
+        "semiconductor manufacturing",
+        "semiconductors and related devices"
+      ]
+    ],
+    [
+      "insurer",
+      [
+        "insurance",
+        "insurer",
+        "insurers",
+        "reinsurance"
+      ]
+    ],
+    [
+      "equity REIT",
+      [
+        "reit",
+        "real estate investment trust"
+      ]
+    ],
+    [
+      "regulated utility",
+      [
+        "utilities",
+        "electric utility",
+        "gas utility",
+        "water utility",
+        "regulated utility"
+      ]
+    ],
+    [
+      "commodity producer",
+      [
+        "oil & gas integrated",
+        "oil & gas e&p",
+        "oil & gas production",
+        "petroleum refining",
+        "mining",
+        "metals",
+        "commodities"
+      ]
+    ]
+  ],
+  "canonical_business_archetypes": [
+    "media_streaming",
+    "software_saas",
+    "consumer_staples",
+    "consumer_services_restaurant",
+    "pharmaceuticals",
+    "industrial_equipment",
+    "commodity_producer",
+    "bank",
+    "managed_care",
+    "railroad",
+    "airline",
+    "semiconductor_foundry",
+    "insurer",
+    "reit",
+    "utility",
+    "diversified",
+    "other"
+  ],
+  "canonical_priority": [
+    "managed_care",
+    "bank",
+    "railroad",
+    "insurer",
+    "reit",
+    "utility",
+    "airline",
+    "semiconductor_foundry",
+    "commodity_producer",
+    "media_streaming",
+    "software_saas",
+    "pharmaceuticals",
+    "consumer_services_restaurant",
+    "industrial_equipment",
+    "consumer_staples"
+  ],
+  "reconcile_to_canonical": {
+    "bank": "bank",
+    "managed care": "managed_care",
+    "railroad": "railroad",
+    "airline": "airline",
+    "semiconductor foundry": "semiconductor_foundry",
+    "insurer": "insurer",
+    "equity REIT": "reit",
+    "regulated utility": "utility",
+    "commodity producer": "commodity_producer"
+  },
+  "ai_archetype_patterns": [
+    [
+      "bank",
+      [
+        "bank",
+        "banking",
+        "lender",
+        "deposit-taking",
+        "depositary"
+      ]
+    ],
+    [
+      "managed_care",
+      [
+        "managed care",
+        "health insurer",
+        "health insurance",
+        "health benefits",
+        "health plan"
+      ]
+    ],
+    [
+      "railroad",
+      [
+        "railroad",
+        "railroads",
+        "rail transportation",
+        "freight rail"
+      ]
+    ],
+    [
+      "insurer",
+      [
+        "insurer",
+        "insurance",
+        "underwriter",
+        "reinsurance"
+      ]
+    ],
+    [
+      "reit",
+      [
+        "reit",
+        "real estate investment trust"
+      ]
+    ],
+    [
+      "utility",
+      [
+        "utility",
+        "regulated utility",
+        "electric utility",
+        "gas utility"
+      ]
+    ],
+    [
+      "airline",
+      [
+        "airline",
+        "airlines",
+        "air transportation",
+        "passenger airline"
+      ]
+    ],
+    [
+      "semiconductor_foundry",
+      [
+        "semiconductor foundry",
+        "semiconductor manufacturer",
+        "wafer fabrication",
+        "semiconductor manufacturing"
+      ]
+    ],
+    [
+      "commodity_producer",
+      [
+        "commodity producer",
+        "oil and gas producer",
+        "oil and gas production",
+        "mining company",
+        "upstream oil"
+      ]
+    ],
+    [
+      "media_streaming",
+      [
+        "streaming",
+        "media",
+        "entertainment",
+        "content business",
+        "content production"
+      ]
+    ],
+    [
+      "software_saas",
+      [
+        "software",
+        "saas",
+        "cloud"
+      ]
+    ],
+    [
+      "pharmaceuticals",
+      [
+        "pharmaceutical",
+        "pharma",
+        "biotech",
+        "drug"
+      ]
+    ],
+    [
+      "consumer_services_restaurant",
+      [
+        "restaurant",
+        "fast food",
+        "food service"
+      ]
+    ],
+    [
+      "industrial_equipment",
+      [
+        "equipment",
+        "machinery",
+        "industrial manufacturer"
+      ]
+    ],
+    [
+      "consumer_staples",
+      [
+        "consumer goods",
+        "consumer staples",
+        "packaged food",
+        "beverage"
+      ]
+    ],
+    [
+      "diversified",
+      [
+        "diversified",
+        "conglomerate"
+      ]
+    ]
+  ],
+  "canonical_valuation_family": {
+    "bank": "bank",
+    "insurer": "insurer",
+    "reit": "reit",
+    "utility": "utility",
+    "commodity_producer": "commodity"
+  },
+  "template_valuation_family": {
+    "bank_residual_income": "bank",
+    "insurer_valuation": "insurer",
+    "reit_nav_affo": "reit",
+    "regulated_utility_valuation": "utility",
+    "commodity_normalized_cycle": "commodity",
+    "finite_resource_valuation": "commodity"
+  },
+  "specialized_open_tokens": {
+    "bank": [
+      "bank",
+      "banks",
+      "banking",
+      "lender",
+      "lending",
+      "depository",
+      "deposits",
+      "financial"
+    ],
+    "insurer": [
+      "insurer",
+      "insurers",
+      "insurance",
+      "underwriting",
+      "underwriter",
+      "reinsurance",
+      "policyholder"
+    ],
+    "reit": [
+      "reit",
+      "reits",
+      "rental",
+      "real estate",
+      "property",
+      "properties"
+    ],
+    "utility": [
+      "utility",
+      "utilities",
+      "regulated",
+      "rate base",
+      "power",
+      "electric",
+      "electricity",
+      "water",
+      "gas distribution"
+    ],
+    "commodity_producer": [
+      "commodity",
+      "commodities",
+      "oil",
+      "gas",
+      "mining",
+      "miner",
+      "miners",
+      "extraction",
+      "upstream",
+      "e&p",
+      "metals",
+      "energy",
+      "production"
+    ]
+  },
+  "generic_operating_labels": [
+    "operating company",
+    "high-growth company",
+    "diversified company",
+    "diversified",
+    "conglomerate",
+    "other",
+    "unknown"
+  ],
+  "operating_open_tokens": {
+    "media_streaming": [
+      [
+        "media",
+        "streaming",
+        "entertainment",
+        "content",
+        "broadcast",
+        "broadcasting",
+        "film",
+        "television",
+        "publishing",
+        "subscription",
+        "advertising"
+      ],
+      [
+        "consumer goods",
+        "consumer staples",
+        "retail",
+        "bank",
+        "banking",
+        "software",
+        "saas",
+        "cloud",
+        "pharmaceutical",
+        "pharma",
+        "restaurant",
+        "commodity",
+        "oil and gas",
+        "mining",
+        "reit",
+        "utility",
+        "insurance",
+        "equipment",
+        "machinery"
+      ]
+    ],
+    "software_saas": [
+      [
+        "software",
+        "saas",
+        "cloud",
+        "platform",
+        "subscription",
+        "technology",
+        "internet",
+        "enterprise",
+        "digital"
+      ],
+      [
+        "media",
+        "streaming",
+        "entertainment",
+        "film",
+        "television",
+        "consumer goods",
+        "consumer staples",
+        "retail",
+        "bank",
+        "pharmaceutical",
+        "restaurant",
+        "commodity",
+        "oil and gas",
+        "mining",
+        "reit",
+        "utility",
+        "insurance"
+      ]
+    ],
+    "pharmaceuticals": [
+      [
+        "pharmaceutical",
+        "pharmaceuticals",
+        "pharma",
+        "biotech",
+        "biotechnology",
+        "drug",
+        "drugs",
+        "medicine",
+        "medicines",
+        "healthcare",
+        "health",
+        "life sciences",
+        "pipeline",
+        "vaccine",
+        "vaccines"
+      ],
+      [
+        "media",
+        "streaming",
+        "software",
+        "consumer goods",
+        "consumer staples",
+        "retail",
+        "bank",
+        "restaurant",
+        "commodity",
+        "oil and gas",
+        "mining",
+        "reit",
+        "utility",
+        "insurance",
+        "equipment",
+        "machinery"
+      ]
+    ],
+    "consumer_services_restaurant": [
+      [
+        "restaurant",
+        "restaurants",
+        "food",
+        "beverage",
+        "beverages",
+        "food service",
+        "fast food",
+        "hospitality",
+        "dining",
+        "consumer services",
+        "franchise"
+      ],
+      [
+        "consumer goods",
+        "consumer staples",
+        "media",
+        "software",
+        "bank",
+        "pharmaceutical",
+        "commodity",
+        "oil and gas",
+        "mining",
+        "reit",
+        "utility",
+        "insurance",
+        "equipment",
+        "machinery"
+      ]
+    ],
+    "industrial_equipment": [
+      [
+        "industrial",
+        "equipment",
+        "machinery",
+        "manufacturing",
+        "manufacturer",
+        "components",
+        "systems",
+        "automation",
+        "tools",
+        "engines",
+        "turbines",
+        "vehicles",
+        "machines",
+        "semiconductor",
+        "semiconductors",
+        "chip",
+        "chips",
+        "lithography",
+        "wafer",
+        "foundry"
+      ],
+      [
+        "media",
+        "software",
+        "bank",
+        "insurance",
+        "reit",
+        "utility",
+        "pharmaceutical",
+        "restaurant",
+        "consumer goods",
+        "consumer staples"
+      ]
+    ],
+    "consumer_staples": [
+      [
+        "consumer",
+        "consumer goods",
+        "consumer staples",
+        "food",
+        "foods",
+        "beverage",
+        "beverages",
+        "household",
+        "personal care",
+        "retail",
+        "brand",
+        "branded",
+        "grocery",
+        "supermarket",
+        "tobacco"
+      ],
+      [
+        "media",
+        "streaming",
+        "software",
+        "bank",
+        "insurance",
+        "reit",
+        "utility",
+        "pharmaceutical",
+        "restaurant",
+        "commodity",
+        "oil and gas",
+        "mining",
+        "equipment",
+        "machinery"
+      ]
+    ],
+    "managed_care": [
+      [
+        "managed care",
+        "health",
+        "healthcare",
+        "health care",
+        "medical",
+        "benefits",
+        "insurance",
+        "health plan",
+        "health plans",
+        "medicare",
+        "medicaid"
+      ],
+      [
+        "bank",
+        "banking",
+        "equipment",
+        "machinery",
+        "semiconductor",
+        "airline",
+        "reit",
+        "utility",
+        "commodity",
+        "oil and gas",
+        "mining"
+      ]
+    ],
+    "airline": [
+      [
+        "airline",
+        "airlines",
+        "aviation",
+        "air transportation",
+        "passenger",
+        "flight",
+        "aircraft",
+        "travel"
+      ],
+      [
+        "bank",
+        "insurance",
+        "reit",
+        "utility",
+        "semiconductor",
+        "software",
+        "pharmaceutical",
+        "restaurant",
+        "commodity",
+        "mining",
+        "equipment",
+        "machinery"
+      ]
+    ],
+    "railroad": [
+      [
+        "railroad",
+        "railroads",
+        "rail",
+        "freight",
+        "line-haul",
+        "intermodal",
+        "locomotive",
+        "carload",
+        "transportation"
+      ],
+      [
+        "bank",
+        "insurance",
+        "reit",
+        "utility",
+        "semiconductor",
+        "software",
+        "pharmaceutical",
+        "restaurant",
+        "commodity",
+        "mining",
+        "equipment",
+        "machinery"
+      ]
+    ],
+    "semiconductor_foundry": [
+      [
+        "semiconductor",
+        "semiconductors",
+        "foundry",
+        "wafer",
+        "chip",
+        "chips",
+        "integrated circuit",
+        "manufacturing",
+        "technology"
+      ],
+      [
+        "bank",
+        "insurance",
+        "reit",
+        "utility",
+        "airline",
+        "restaurant",
+        "consumer goods",
+        "consumer staples",
+        "pharmaceutical",
+        "software"
+      ]
+    ]
+  }
+}

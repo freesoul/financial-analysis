@@ -4,8 +4,9 @@ import csv
 import io
 import statistics
 import urllib.parse
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from ..artifacts import iso_utc
 from ..errors import ProviderError
@@ -21,6 +22,112 @@ MARKETSTACK_EOD = "https://api.marketstack.com/v1/eod"
 FINNHUB_BASE = "https://finnhub.io/api/v1"
 FMP_BASE = "https://financialmodelingprep.com/stable"
 EODHD_BASE = "https://eodhd.com/api"
+
+# A field spec is ``(output_key, source_key)`` for a plain ``item.get(source)``
+# projection, ``(output_key, (source, fallback))`` for the first source that
+# is not ``None``, and optionally a third element: ``"or"`` (truthy fallback
+# over a tuple of sources), ``"or_none"`` (``value or None`` for a single
+# source), or a number to divide a non-``None`` value by.
+_FieldSpec = tuple[str, str | tuple[str, ...], ...]
+_ErrorMessage = str | Callable[[HttpResponse], str]
+
+
+def _ensure_ok(http: CachedHttpClient, response: HttpResponse, error_message: _ErrorMessage) -> None:
+    """Raise provider errors for non-200 responses, preserving legacy behavior."""
+    if response.status != 200:
+        http.raise_for_status(response)
+        raise ProviderError(error_message(response) if callable(error_message) else error_message)
+
+
+def _get_response(
+    http: CachedHttpClient,
+    url: str,
+    *,
+    headers: dict[str, str],
+    error_message: _ErrorMessage,
+) -> HttpResponse:
+    """GET ``url`` and apply the shared non-200 handling."""
+    response = http.get(url, headers=headers)
+    _ensure_ok(http, response, error_message)
+    return response
+
+
+def _get_json(
+    http: CachedHttpClient,
+    url: str,
+    *,
+    error_message: _ErrorMessage,
+    headers: dict[str, str] | None = None,
+) -> tuple[Any, HttpResponse]:
+    """GET ``url`` as JSON, returning ``(payload, response)``."""
+    response = _get_response(
+        http,
+        url,
+        headers=headers if headers is not None else {"Accept": "application/json"},
+        error_message=error_message,
+    )
+    return response.json(), response
+
+
+def _meta(response: HttpResponse, source_url: str | None = None) -> dict:
+    """Return the shared source/retrieval metadata keys, in their usual order."""
+    return {
+        "source_url": sanitize_url(response.url) if source_url is None else source_url,
+        "retrieved_at": iso_utc(response.retrieved_at),
+        "sha256": response.sha256,
+        "http_status": response.status,
+    }
+
+
+def _project_row(item: dict, spec: Iterable[_FieldSpec]) -> dict:
+    """Project ``item`` onto ordered output fields described by ``spec``."""
+    row: dict = {}
+    for output, source, *rest in spec:
+        transform = rest[0] if rest else None
+        if isinstance(source, tuple):
+            value = None
+            if transform == "or":
+                for key in source:
+                    value = item.get(key)
+                    if value:
+                        break
+            else:
+                for key in source:
+                    value = item.get(key)
+                    if value is not None:
+                        break
+        else:
+            value = item.get(source)
+            if transform == "or_none":
+                value = value or None
+            elif isinstance(transform, (int, float)) and not isinstance(transform, bool):
+                value = value / transform if value is not None else None
+        row[output] = value
+    return row
+
+
+def _fields(*entries: str | _FieldSpec) -> tuple[_FieldSpec, ...]:
+    """Build a field spec from identity fields (``"name"``) and explicit tuples."""
+    return tuple((entry, entry) if isinstance(entry, str) else entry for entry in entries)
+
+
+class _ConfiguredKeyClient:
+    """Base for providers requiring a configured API key."""
+
+    _missing_key_message: ClassVar[str] = ""
+
+    def __init__(self, http: CachedHttpClient, api_key: str | None) -> None:
+        self.http = http
+        self.api_key = (api_key or "").strip()
+
+    def _require_key(self) -> str:
+        if not self.api_key:
+            raise ProviderError(self._missing_key_message)
+        return self.api_key
+
+    def _get_json(self, url: str, *, error_message: _ErrorMessage) -> tuple[Any, HttpResponse]:
+        """GET ``url`` as JSON with the providers' shared ``Accept`` header."""
+        return _get_json(self.http, url, error_message=error_message)
 
 
 def eodhd_currency_code_evidence(payload: dict) -> dict:
@@ -111,11 +218,12 @@ class GleifClient:
     def fetch_lei(self, lei: str) -> tuple[dict, HttpResponse]:
         """Fetch a GLEIF LEI record."""
         url = f"{GLEIF_BASE}/{lei}"
-        response = self.http.get(url, headers={"Accept": "application/vnd.api+json"})
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ProviderError(f"HTTP {response.status} from {url}")
-        payload = response.json()
+        payload, response = _get_json(
+            self.http,
+            url,
+            headers={"Accept": "application/vnd.api+json"},
+            error_message=lambda r: f"HTTP {r.status} from {url}",
+        )
         attributes = payload.get("data", {}).get("attributes", {})
         entity = attributes.get("entity", {})
         registration = attributes.get("registration", {})
@@ -126,10 +234,7 @@ class GleifClient:
             "registration_status": registration.get("status"),
             "entity_status": entity.get("status"),
             "legal_country": entity.get("legalAddress", {}).get("country"),
-            "source_url": url,
-            "retrieved_at": iso_utc(response.retrieved_at),
-            "sha256": response.sha256,
-            "http_status": response.status,
+            **_meta(response, source_url=url),
         }
         return result, response
 
@@ -150,6 +255,11 @@ class OpenFigiClient:
         "ticker": "TICKER",
     }
 
+    _CANDIDATE_FIELDS: ClassVar[tuple[_FieldSpec, ...]] = _fields(
+        "ticker", ("exch_code", "exchCode"), ("security_type", "securityType"), ("market_sector", "marketSector"),
+        "name", "figi", ("composite_figi", "compositeFIGI"), ("share_class_figi", "shareClassFIGI"),
+    )
+
     def map_isin(self, isin: str) -> tuple[dict, HttpResponse]:
         """Map an ISIN to instrument candidates using OpenFIGI."""
         return self.map_id("isin", isin)
@@ -169,36 +279,18 @@ class OpenFigiClient:
             headers["X-OPENFIGI-APIKEY"] = self.api_key
         payload = [{"idType": openfigi_id_type, "idValue": value}]
         response = self.http.post_json(OPENFIGI_MAPPING, payload, headers=headers)
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ProviderError(f"HTTP {response.status} from OpenFIGI")
+        _ensure_ok(self.http, response, lambda r: f"HTTP {r.status} from OpenFIGI")
         data = response.json()
         item = data[0] if data else {}
         rows = item.get("data", []) if isinstance(item, dict) else []
-        candidates = []
-        for row in rows[:5]:
-            candidates.append(
-                {
-                    "ticker": row.get("ticker"),
-                    "exch_code": row.get("exchCode"),
-                    "security_type": row.get("securityType"),
-                    "market_sector": row.get("marketSector"),
-                    "name": row.get("name"),
-                    "figi": row.get("figi"),
-                    "composite_figi": row.get("compositeFIGI"),
-                    "share_class_figi": row.get("shareClassFIGI"),
-                }
-            )
+        candidates = [_project_row(row, self._CANDIDATE_FIELDS) for row in rows[:5]]
         result = {
             "id_type": id_type,
             "id_value": value,
             "result_count": len(rows),
             "candidates": candidates,
             "error": item.get("error") if isinstance(item, dict) else None,
-            "source_url": OPENFIGI_MAPPING,
-            "retrieved_at": iso_utc(response.retrieved_at),
-            "sha256": response.sha256,
-            "http_status": response.status,
+            **_meta(response, source_url=OPENFIGI_MAPPING),
         }
         return result, response
 
@@ -211,10 +303,12 @@ class EcbFxCsvClient:
 
     def fetch_eurusd(self) -> tuple[list[dict], HttpResponse]:
         """Fetch recent ECB EUR/USD reference rates."""
-        response = self.http.get(ECB_EURUSD_URL, headers={"Accept": "text/csv"})
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ProviderError(f"HTTP {response.status} from ECB Data Portal")
+        response = _get_response(
+            self.http,
+            ECB_EURUSD_URL,
+            headers={"Accept": "text/csv"},
+            error_message=lambda r: f"HTTP {r.status} from ECB Data Portal",
+        )
         text = response.text()
         rows = list(csv.DictReader(io.StringIO(text)))
         rates = []
@@ -236,114 +330,81 @@ class EcbFxCsvClient:
         return rates, response
 
 
-class MarketstackClient:
+class MarketstackClient(_ConfiguredKeyClient):
     """Client for Marketstack ticker identity and EOD endpoints."""
 
-    def __init__(self, http: CachedHttpClient, api_key: str | None) -> None:
-        self.http = http
-        self.api_key = (api_key or "").strip()
+    _missing_key_message = "Marketstack API key is not configured"
 
-    def _require_key(self) -> str:
-        if not self.api_key:
-            raise ProviderError("Marketstack API key is not configured")
-        return self.api_key
+    _EOD_FIELDS: ClassVar[tuple[_FieldSpec, ...]] = _fields("symbol", "exchange", "date", "open", "high", "low", "close", "volume", "adj_close")
+
+    _TICKER_V2_DATA_FIELDS: ClassVar[tuple[_FieldSpec, ...]] = _fields(
+        "symbol", "name", ("cik", "cik", "or_none"), ("isin", "isin", "or_none"), ("lei", "lei", "or_none"),
+        "item_type", "sector", "industry",
+    )
+
+    _TICKER_V2_EXCHANGE_FIELDS: ClassVar[tuple[_FieldSpec, ...]] = _fields(
+        "mic", "operating_mic", ("exchange_name", "name"), ("exchange_acronym", "acronym"), "country_code", "exchange_lei",
+    )
+
+    _TICKER_V1_DATA_FIELDS: ClassVar[tuple[_FieldSpec, ...]] = _fields("symbol", "name")
+
+    _TICKER_V1_EXCHANGE_FIELDS: ClassVar[tuple[_FieldSpec, ...]] = _fields(
+        "mic", ("exchange_name", "name"), ("exchange_acronym", "acronym"), "country_code",
+    )
+
+    _TICKER_V1_TRAILING_FIELDS: ClassVar[tuple[_FieldSpec, ...]] = _fields("has_eod", "has_intraday")
+
+    def _ticker(
+        self,
+        symbol: str,
+        *,
+        api_version: str,
+        url_template: str,
+        data_fields: tuple[_FieldSpec, ...],
+        exchange_fields: tuple[_FieldSpec, ...],
+        trailing_fields: tuple[_FieldSpec, ...] = (),
+    ) -> dict:
+        """Fetch ticker metadata, projecting payload and ``stock_exchange`` fields in order."""
+        key = self._require_key()
+        encoded = urllib.parse.quote(symbol, safe="")
+        url = url_template.format(symbol=encoded) + "?" + urllib.parse.urlencode({"access_key": key})
+        payload, response = self._get_json(url, error_message=lambda r: f"Marketstack HTTP {r.status} for {symbol}")
+        exchange = payload.get("stock_exchange") or {}
+        result: dict = {"provider": "Marketstack", "api_version": api_version, "requested_symbol": symbol}
+        result.update(_project_row(payload, data_fields))
+        result.update(_project_row(exchange, exchange_fields))
+        result.update(_project_row(payload, trailing_fields))
+        result.update(_meta(response))
+        return result
 
     def ticker_v2(self, symbol: str) -> dict:
         """Fetch Marketstack V2 ticker metadata."""
-        key = self._require_key()
-        encoded = urllib.parse.quote(symbol, safe="")
-        url = MARKETSTACK_V2_TICKER.format(symbol=encoded) + "?" + urllib.parse.urlencode({"access_key": key})
-        response = self.http.get(url, headers={"Accept": "application/json"})
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ProviderError(f"Marketstack HTTP {response.status} for {symbol}")
-        payload = response.json()
-        exchange = payload.get("stock_exchange") or {}
-        return {
-            "provider": "Marketstack",
-            "api_version": "v2",
-            "requested_symbol": symbol,
-            "symbol": payload.get("symbol"),
-            "name": payload.get("name"),
-            "cik": payload.get("cik") or None,
-            "isin": payload.get("isin") or None,
-            "lei": payload.get("lei") or None,
-            "item_type": payload.get("item_type"),
-            "sector": payload.get("sector"),
-            "industry": payload.get("industry"),
-            "mic": exchange.get("mic"),
-            "operating_mic": exchange.get("operating_mic"),
-            "exchange_name": exchange.get("name"),
-            "exchange_acronym": exchange.get("acronym"),
-            "country_code": exchange.get("country_code"),
-            "exchange_lei": exchange.get("exchange_lei"),
-            "source_url": sanitize_url(response.url),
-            "retrieved_at": iso_utc(response.retrieved_at),
-            "sha256": response.sha256,
-            "http_status": response.status,
-        }
+        return self._ticker(
+            symbol,
+            api_version="v2",
+            url_template=MARKETSTACK_V2_TICKER,
+            data_fields=self._TICKER_V2_DATA_FIELDS,
+            exchange_fields=self._TICKER_V2_EXCHANGE_FIELDS,
+        )
 
     def ticker_v1(self, symbol: str) -> dict:
         """Fetch Marketstack V1 ticker metadata."""
-        key = self._require_key()
-        encoded = urllib.parse.quote(symbol, safe="")
-        url = MARKETSTACK_V1_TICKER.format(symbol=encoded) + "?" + urllib.parse.urlencode({"access_key": key})
-        response = self.http.get(url, headers={"Accept": "application/json"})
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ProviderError(f"Marketstack HTTP {response.status} for {symbol}")
-        payload = response.json()
-        exchange = payload.get("stock_exchange") or {}
-        return {
-            "provider": "Marketstack",
-            "api_version": "v1",
-            "requested_symbol": symbol,
-            "symbol": payload.get("symbol"),
-            "name": payload.get("name"),
-            "mic": exchange.get("mic"),
-            "exchange_name": exchange.get("name"),
-            "exchange_acronym": exchange.get("acronym"),
-            "country_code": exchange.get("country_code"),
-            "has_eod": payload.get("has_eod"),
-            "has_intraday": payload.get("has_intraday"),
-            "source_url": sanitize_url(response.url),
-            "retrieved_at": iso_utc(response.retrieved_at),
-            "sha256": response.sha256,
-            "http_status": response.status,
-        }
+        return self._ticker(
+            symbol,
+            api_version="v1",
+            url_template=MARKETSTACK_V1_TICKER,
+            data_fields=self._TICKER_V1_DATA_FIELDS,
+            exchange_fields=self._TICKER_V1_EXCHANGE_FIELDS,
+            trailing_fields=self._TICKER_V1_TRAILING_FIELDS,
+        )
 
     def eod_latest(self, symbols: list[str]) -> dict:
         """Fetch latest EOD rows for a list of symbols."""
         key = self._require_key()
         url = MARKETSTACK_EOD_LATEST + "?" + urllib.parse.urlencode({"access_key": key, "symbols": ",".join(symbols)})
-        response = self.http.get(url, headers={"Accept": "application/json"})
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ProviderError(f"Marketstack HTTP {response.status} for EOD latest")
-        payload = response.json()
-        rows = []
-        for row in payload.get("data", []):
-            rows.append(
-                {
-                    "symbol": row.get("symbol"),
-                    "exchange": row.get("exchange"),
-                    "date": row.get("date"),
-                    "open": row.get("open"),
-                    "high": row.get("high"),
-                    "low": row.get("low"),
-                    "close": row.get("close"),
-                    "volume": row.get("volume"),
-                    "adj_close": row.get("adj_close"),
-                }
-            )
-        return {
-            "provider": "Marketstack",
-            "rows": rows,
-            "source_url": sanitize_url(response.url),
-            "retrieved_at": iso_utc(response.retrieved_at),
-            "sha256": response.sha256,
-            "http_status": response.status,
-        }
+        payload, response = self._get_json(url, error_message=lambda r: f"Marketstack HTTP {r.status} for EOD latest")
+        rows = [_project_row(row, self._EOD_FIELDS) for row in payload.get("data", [])]
+        return {"provider": "Marketstack", "rows": rows, **_meta(response)}
 
     def eod_history(
         self,
@@ -367,111 +428,66 @@ class MarketstackClient:
                 }
             )
         )
-        response = self.http.get(url, headers={"Accept": "application/json"})
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ProviderError(f"Marketstack HTTP {response.status} for EOD history")
-        payload = response.json()
+        payload, response = self._get_json(url, error_message=lambda r: f"Marketstack HTTP {r.status} for EOD history")
         raw_rows = payload.get("data", []) if isinstance(payload, dict) else []
         if not isinstance(raw_rows, list):
             raw_rows = []
-        rows = []
-        for row in raw_rows:
-            if not isinstance(row, dict):
-                continue
-            rows.append(
-                {
-                    "symbol": row.get("symbol"),
-                    "exchange": row.get("exchange"),
-                    "date": row.get("date"),
-                    "open": row.get("open"),
-                    "high": row.get("high"),
-                    "low": row.get("low"),
-                    "close": row.get("close"),
-                    "volume": row.get("volume"),
-                    "adj_close": row.get("adj_close"),
-                }
-            )
+        rows = [_project_row(row, self._EOD_FIELDS) for row in raw_rows if isinstance(row, dict)]
         return {
             "provider": "Marketstack",
             "rows": rows,
-            "source_url": sanitize_url(response.url),
-            "retrieved_at": iso_utc(response.retrieved_at),
-            "sha256": response.sha256,
-            "http_status": response.status,
+            **_meta(response),
             "pagination": payload.get("pagination") if isinstance(payload, dict) else None,
         }
 
 
-class FinnhubClient:
+class FinnhubClient(_ConfiguredKeyClient):
     """Client for Finnhub company profiles and quotes."""
 
-    def __init__(self, http: CachedHttpClient, api_key: str | None) -> None:
-        self.http = http
-        self.api_key = (api_key or "").strip()
+    _missing_key_message = "Finnhub API key is not configured"
 
-    def _require_key(self) -> str:
-        if not self.api_key:
-            raise ProviderError("Finnhub API key is not configured")
-        return self.api_key
+    _PROFILE_FIELDS: ClassVar[tuple[_FieldSpec, ...]] = _fields(
+        "ticker", "name", "country", "currency", ("estimate_currency", "estimateCurrency"), "exchange", "ipo",
+        ("market_capitalization_musd", "marketCapitalization"), ("share_outstanding_m", "shareOutstanding"),
+        ("industry", "finnhubIndustry"), "weburl",
+    )
+
+    _QUOTE_FIELDS: ClassVar[tuple[_FieldSpec, ...]] = _fields(
+        ("current", "c"), ("change", "d"), ("change_pct", "dp"), ("high", "h"), ("low", "l"), ("open", "o"), ("previous_close", "pc"), ("timestamp", "t"),
+    )
+
+    _SEARCH_FIELDS: ClassVar[tuple[_FieldSpec, ...]] = _fields("symbol", "displaySymbol", "description", "type")
+
+    _RECOMMENDATION_FIELDS: ClassVar[tuple[_FieldSpec, ...]] = _fields(
+        "symbol", "period", ("strong_buy", "strongBuy"), "buy", "hold", "sell", ("strong_sell", "strongSell"),
+    )
 
     def profile2(self, symbol: str) -> dict:
         """Fetch a Finnhub company profile."""
         key = self._require_key()
         url = f"{FINNHUB_BASE}/stock/profile2?" + urllib.parse.urlencode({"symbol": symbol, "token": key})
-        response = self.http.get(url, headers={"Accept": "application/json"})
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ProviderError(f"Finnhub HTTP {response.status} for {symbol}")
-        payload = response.json()
+        payload, response = self._get_json(url, error_message=lambda r: f"Finnhub HTTP {r.status} for {symbol}")
         if not payload:
             raise ProviderError(f"Finnhub returned empty profile for {symbol}")
         return {
             "provider": "Finnhub",
             "requested_symbol": symbol,
-            "ticker": payload.get("ticker"),
-            "name": payload.get("name"),
-            "country": payload.get("country"),
-            "currency": payload.get("currency"),
-            "estimate_currency": payload.get("estimateCurrency"),
-            "exchange": payload.get("exchange"),
-            "ipo": payload.get("ipo"),
-            "market_capitalization_musd": payload.get("marketCapitalization"),
-            "share_outstanding_m": payload.get("shareOutstanding"),
-            "industry": payload.get("finnhubIndustry"),
-            "weburl": payload.get("weburl"),
-            "source_url": sanitize_url(response.url),
-            "retrieved_at": iso_utc(response.retrieved_at),
-            "sha256": response.sha256,
-            "http_status": response.status,
+            **_project_row(payload, self._PROFILE_FIELDS),
+            **_meta(response),
         }
 
     def quote(self, symbol: str) -> dict:
         """Fetch a latest quote from the provider."""
         key = self._require_key()
         url = f"{FINNHUB_BASE}/quote?" + urllib.parse.urlencode({"symbol": symbol, "token": key})
-        response = self.http.get(url, headers={"Accept": "application/json"})
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ProviderError(f"Finnhub HTTP {response.status} for {symbol}")
-        payload = response.json()
+        payload, response = self._get_json(url, error_message=lambda r: f"Finnhub HTTP {r.status} for {symbol}")
         if not payload or payload.get("c") in (None, 0):
             raise ProviderError(f"Finnhub returned no quote for {symbol}")
         return {
             "provider": "Finnhub",
             "requested_symbol": symbol,
-            "current": payload.get("c"),
-            "change": payload.get("d"),
-            "change_pct": payload.get("dp"),
-            "high": payload.get("h"),
-            "low": payload.get("l"),
-            "open": payload.get("o"),
-            "previous_close": payload.get("pc"),
-            "timestamp": payload.get("t"),
-            "source_url": sanitize_url(response.url),
-            "retrieved_at": iso_utc(response.retrieved_at),
-            "sha256": response.sha256,
-            "http_status": response.status,
+            **_project_row(payload, self._QUOTE_FIELDS),
+            **_meta(response),
         }
 
     def symbol_lookup(self, symbol: str, exchange: str) -> dict:
@@ -492,152 +508,108 @@ class FinnhubClient:
         return self._search_payload(url, query, exchange=None, limit=limit)
 
     def _search_payload(self, url: str, query: str, *, exchange: str | None, limit: int = 15) -> dict:
-        response = self.http.get(url, headers={"Accept": "application/json"})
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ProviderError(f"Finnhub HTTP {response.status} for search {query}")
-        payload = response.json()
+        payload, response = self._get_json(url, error_message=lambda r: f"Finnhub HTTP {r.status} for search {query}")
         raw_items = payload.get("result", []) if isinstance(payload, dict) else []
         if not isinstance(raw_items, list):
             raw_items = []
-        items = [
-            {
-                "symbol": item.get("symbol"),
-                "displaySymbol": item.get("displaySymbol"),
-                "description": item.get("description"),
-                "type": item.get("type"),
-            }
-            for item in raw_items[:limit]
-            if isinstance(item, dict)
-        ]
+        items = [_project_row(item, self._SEARCH_FIELDS) for item in raw_items[:limit] if isinstance(item, dict)]
         return {
             "provider": "Finnhub",
             "query": query,
             "exchange": exchange,
             "items": items,
-            "source_url": sanitize_url(response.url),
-            "retrieved_at": iso_utc(response.retrieved_at),
-            "sha256": response.sha256,
-            "http_status": response.status,
+            **_meta(response),
         }
 
     def recommendation_trends(self, symbol: str) -> dict:
         """Fetch Finnhub analyst recommendation-trend rows for a symbol."""
         key = self._require_key()
         url = f"{FINNHUB_BASE}/stock/recommendation?" + urllib.parse.urlencode({"symbol": symbol, "token": key})
-        response = self.http.get(url, headers={"Accept": "application/json"})
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ProviderError(f"Finnhub HTTP {response.status} for recommendation trends {symbol}")
-        payload = response.json()
+        payload, response = self._get_json(url, error_message=lambda r: f"Finnhub HTTP {r.status} for recommendation trends {symbol}")
         raw_rows = payload if isinstance(payload, list) else []
-        rows = [
-            {
-                "symbol": item.get("symbol"),
-                "period": item.get("period"),
-                "strong_buy": item.get("strongBuy"),
-                "buy": item.get("buy"),
-                "hold": item.get("hold"),
-                "sell": item.get("sell"),
-                "strong_sell": item.get("strongSell"),
-            }
-            for item in raw_rows
-            if isinstance(item, dict)
-        ]
+        rows = [_project_row(item, self._RECOMMENDATION_FIELDS) for item in raw_rows if isinstance(item, dict)]
         return {
             "provider": "Finnhub",
             "requested_symbol": symbol,
             "rows": rows,
-            "source_url": sanitize_url(response.url),
-            "retrieved_at": iso_utc(response.retrieved_at),
-            "sha256": response.sha256,
-            "http_status": response.status,
+            **_meta(response),
         }
 
 
-class FmpClient:
+class FmpClient(_ConfiguredKeyClient):
     """Client for FMP stable company profile endpoints."""
 
-    def __init__(self, http: CachedHttpClient, api_key: str | None) -> None:
-        self.http = http
-        self.api_key = (api_key or "").strip()
+    _missing_key_message = "FMP API key is not configured"
 
-    def _require_key(self) -> str:
-        if not self.api_key:
-            raise ProviderError("FMP API key is not configured")
-        return self.api_key
+    _PROFILE_FIELDS: ClassVar[tuple[_FieldSpec, ...]] = _fields(
+        "symbol", ("company_name", "companyName"), "price", "currency", "cik", "isin", "cusip", "exchange",
+        ("exchange_full_name", "exchangeFullName"), "industry", "sector", "country", "description",
+        ("employees", "fullTimeEmployees"), "beta", ("market_cap", "marketCap"),
+    )
+
+    _SEARCH_FIELDS: ClassVar[tuple[_FieldSpec, ...]] = _fields(
+        "symbol", "name", "currency", ("exchange", ("exchangeFullName", "exchange"), "or"), ("exchange_short", "exchange"),
+    )
+
+    _INCOME_FIELDS: ClassVar[tuple[_FieldSpec, ...]] = _fields(
+        "date", ("filing_date", "filingDate"), ("accepted_date", "acceptedDate"), ("fiscal_year", "fiscalYear"), "period", ("reported_currency", "reportedCurrency"),
+        "revenue", ("cost_of_revenue", "costOfRevenue"), ("gross_profit", "grossProfit"), ("operating_income", "operatingIncome"), "ebitda", ("net_income", "netIncome"),
+        ("pretax_income", "incomeBeforeTax"), ("income_tax_expense", "incomeTaxExpense"), ("interest_expense", "interestExpense"), ("eps_diluted", "epsDiluted"),
+        ("shares_basic_m", "weightedAverageShsOut", 1e6), ("shares_diluted_m", "weightedAverageShsOutDil", 1e6),
+    )
+
+    _BALANCE_FIELDS: ClassVar[tuple[_FieldSpec, ...]] = _fields(
+        "date", ("filing_date", "filingDate"), ("reported_currency", "reportedCurrency"),
+        ("cash_and_equivalents", "cashAndCashEquivalents"), ("short_term_investments", "shortTermInvestments"), ("cash_and_short_term_investments", "cashAndShortTermInvestments"),
+        ("total_debt", "totalDebt"), ("long_term_debt", "longTermDebt"), ("current_debt", ("currentPortionOfLongTermDebt", "shortTermDebt")),
+        ("minority_interest", "minorityInterest"), ("preferred_stock", "preferredStock"),
+        ("total_stockholders_equity", "totalStockholdersEquity"), ("total_assets", "totalAssets"), ("total_liabilities", "totalLiabilities"), ("net_debt", "netDebt"),
+        ("operating_lease_liabilities", "operatingLeaseLiabilities"), ("finance_lease_liabilities", "capitalLeaseObligations"),
+        ("long_term_investments", ("longTermInvestments", "investmentsInOtherCompanies")),
+    )
+
+    _CASH_FLOW_FIELDS: ClassVar[tuple[_FieldSpec, ...]] = _fields(
+        "date", ("filing_date", "filingDate"), ("reported_currency", "reportedCurrency"),
+        ("operating_cash_flow", "operatingCashFlow"), ("capital_expenditure", "capitalExpenditure"), ("free_cash_flow", "freeCashFlow"),
+        ("depreciation_amortization", "depreciationAndAmortization"), ("stock_based_compensation", "stockBasedCompensation"), ("change_in_working_capital", "changeInWorkingCapital"),
+        ("sale_purchase_of_business", "acquisitionsNet"), ("buybacks", ("commonStockRepurchased", "paymentsForRepurchaseOfCommonStock")),
+        ("dividends_paid", ("commonDividendsPaid", "netDividendsPaid")),
+    )
 
     def profile(self, symbol: str) -> dict:
         """Fetch a company profile from the provider."""
         key = self._require_key()
         url = f"{FMP_BASE}/profile?" + urllib.parse.urlencode({"symbol": symbol, "apikey": key})
-        response = self.http.get(url, headers={"Accept": "application/json"})
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ProviderError(f"FMP HTTP {response.status} for {symbol}")
-        payload = response.json()
+        payload, response = self._get_json(url, error_message=lambda r: f"FMP HTTP {r.status} for {symbol}")
         if not payload or not isinstance(payload, list):
             raise ProviderError(f"FMP returned no profile for {symbol}")
         item = payload[0]
         return {
             "provider": "FMP",
             "requested_symbol": symbol,
-            "symbol": item.get("symbol"),
-            "company_name": item.get("companyName"),
-            "price": item.get("price"),
-            "currency": item.get("currency"),
-            "cik": item.get("cik"),
-            "isin": item.get("isin"),
-            "cusip": item.get("cusip"),
-            "exchange": item.get("exchange"),
-            "exchange_full_name": item.get("exchangeFullName"),
-            "industry": item.get("industry"),
-            "sector": item.get("sector"),
-            "country": item.get("country"),
-            "description": item.get("description"),
-            "employees": item.get("fullTimeEmployees"),
-            "beta": item.get("beta"),
-            "market_cap": item.get("marketCap"),
-            "source_url": sanitize_url(response.url),
-            "retrieved_at": iso_utc(response.retrieved_at),
-            "sha256": response.sha256,
-            "http_status": response.status,
+            **_project_row(item, self._PROFILE_FIELDS),
+            **_meta(response),
         }
 
     def _stable_list(self, path: str, params: dict, label: str) -> dict:
         key = self._require_key()
         query = {**params, "apikey": key}
         url = f"{FMP_BASE}/{path}?" + urllib.parse.urlencode(query)
-        response = self.http.get(url, headers={"Accept": "application/json"})
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ProviderError(f"FMP HTTP {response.status} for {label}")
-        payload = response.json()
+        payload, response = self._get_json(url, error_message=lambda r: f"FMP HTTP {r.status} for {label}")
         if not isinstance(payload, list):
             raise ProviderError(f"FMP returned non-list payload for {label}")
-        return {
-            "provider": "FMP",
-            "rows": payload,
-            "source_url": sanitize_url(response.url),
-            "retrieved_at": iso_utc(response.retrieved_at),
-            "sha256": response.sha256,
-            "http_status": response.status,
-        }
+        return {"provider": "FMP", "rows": payload, **_meta(response)}
+
+    def _stable_rows(self, path: str, params: dict, label: str, fields: tuple[_FieldSpec, ...]) -> dict:
+        """Fetch a stable list and project each row onto ``fields``."""
+        result = self._stable_list(path, params, label)
+        result["rows"] = [_project_row(item, fields) for item in result["rows"]]
+        return result
 
     def search_symbol(self, query: str, *, limit: int = 10) -> dict:
         """Search FMP symbols/companies by exact symbol or name (stable ``search-symbol``)."""
         result = self._stable_list("search-symbol", {"query": query, "limit": limit}, f"search {query}")
-        rows = []
-        for item in result["rows"][:limit]:
-            rows.append(
-                {
-                    "symbol": item.get("symbol"),
-                    "name": item.get("name"),
-                    "currency": item.get("currency"),
-                    "exchange": item.get("exchangeFullName") or item.get("exchange"),
-                    "exchange_short": item.get("exchange"),
-                }
-            )
+        rows = [_project_row(item, self._SEARCH_FIELDS) for item in result["rows"][:limit]]
         return {**result, "results": rows, "query": query}
 
     def income_statement(self, symbol: str, *, limit: int = 5, period: str = "annual") -> dict:
@@ -645,87 +617,15 @@ class FmpClient:
         params = {"symbol": symbol, "limit": limit}
         if period != "annual":
             params["period"] = period
-        result = self._stable_list("income-statement", params, f"{symbol} income statement")
-        rows = []
-        for item in result["rows"]:
-            rows.append(
-                {
-                    "date": item.get("date"),
-                    "filing_date": item.get("filingDate"),
-                    "accepted_date": item.get("acceptedDate"),
-                    "fiscal_year": item.get("fiscalYear"),
-                    "period": item.get("period"),
-                    "reported_currency": item.get("reportedCurrency"),
-                    "revenue": item.get("revenue"),
-                    "cost_of_revenue": item.get("costOfRevenue"),
-                    "gross_profit": item.get("grossProfit"),
-                    "operating_income": item.get("operatingIncome"),
-                    "ebitda": item.get("ebitda"),
-                    "net_income": item.get("netIncome"),
-                    "pretax_income": item.get("incomeBeforeTax"),
-                    "income_tax_expense": item.get("incomeTaxExpense"),
-                    "interest_expense": item.get("interestExpense"),
-                    "eps_diluted": item.get("epsDiluted"),
-                    "shares_basic_m": (item.get("weightedAverageShsOut") / 1e6) if item.get("weightedAverageShsOut") is not None else None,
-                    "shares_diluted_m": (item.get("weightedAverageShsOutDil") / 1e6) if item.get("weightedAverageShsOutDil") is not None else None,
-                }
-            )
-        result["rows"] = rows
-        return result
+        return self._stable_rows("income-statement", params, f"{symbol} income statement", self._INCOME_FIELDS)
 
     def balance_sheet(self, symbol: str, *, limit: int = 5) -> dict:
         """Fetch normalized annual balance sheets."""
-        result = self._stable_list("balance-sheet-statement", {"symbol": symbol, "limit": limit}, f"{symbol} balance sheet")
-        rows = []
-        for item in result["rows"]:
-            rows.append(
-                {
-                    "date": item.get("date"),
-                    "filing_date": item.get("filingDate"),
-                    "reported_currency": item.get("reportedCurrency"),
-                    "cash_and_equivalents": item.get("cashAndCashEquivalents"),
-                    "short_term_investments": item.get("shortTermInvestments"),
-                    "cash_and_short_term_investments": item.get("cashAndShortTermInvestments"),
-                    "total_debt": item.get("totalDebt"),
-                    "long_term_debt": item.get("longTermDebt"),
-                    "current_debt": item.get("currentPortionOfLongTermDebt") if item.get("currentPortionOfLongTermDebt") is not None else item.get("shortTermDebt"),
-                    "minority_interest": item.get("minorityInterest"),
-                    "preferred_stock": item.get("preferredStock"),
-                    "total_stockholders_equity": item.get("totalStockholdersEquity"),
-                    "total_assets": item.get("totalAssets"),
-                    "total_liabilities": item.get("totalLiabilities"),
-                    "net_debt": item.get("netDebt"),
-                    "operating_lease_liabilities": item.get("operatingLeaseLiabilities"),
-                    "finance_lease_liabilities": item.get("capitalLeaseObligations"),
-                    "long_term_investments": item.get("longTermInvestments") if item.get("longTermInvestments") is not None else item.get("investmentsInOtherCompanies"),
-                }
-            )
-        result["rows"] = rows
-        return result
+        return self._stable_rows("balance-sheet-statement", {"symbol": symbol, "limit": limit}, f"{symbol} balance sheet", self._BALANCE_FIELDS)
 
     def cash_flow(self, symbol: str, *, limit: int = 5) -> dict:
         """Fetch normalized annual cash-flow statements."""
-        result = self._stable_list("cash-flow-statement", {"symbol": symbol, "limit": limit}, f"{symbol} cash flow")
-        rows = []
-        for item in result["rows"]:
-            rows.append(
-                {
-                    "date": item.get("date"),
-                    "filing_date": item.get("filingDate"),
-                    "reported_currency": item.get("reportedCurrency"),
-                    "operating_cash_flow": item.get("operatingCashFlow"),
-                    "capital_expenditure": item.get("capitalExpenditure"),
-                    "free_cash_flow": item.get("freeCashFlow"),
-                    "depreciation_amortization": item.get("depreciationAndAmortization"),
-                    "stock_based_compensation": item.get("stockBasedCompensation"),
-                    "change_in_working_capital": item.get("changeInWorkingCapital"),
-                    "sale_purchase_of_business": item.get("acquisitionsNet"),
-                    "buybacks": item.get("commonStockRepurchased") if item.get("commonStockRepurchased") is not None else item.get("paymentsForRepurchaseOfCommonStock"),
-                    "dividends_paid": item.get("commonDividendsPaid") if item.get("commonDividendsPaid") is not None else item.get("netDividendsPaid"),
-                }
-            )
-        result["rows"] = rows
-        return result
+        return self._stable_rows("cash-flow-statement", {"symbol": symbol, "limit": limit}, f"{symbol} cash flow", self._CASH_FLOW_FIELDS)
 
     def price_target_consensus(self, symbol: str) -> dict:
         """Fetch analyst price-target consensus (external cross-check after internal freeze)."""
@@ -746,11 +646,7 @@ class FmpClient:
         """Fetch a stable-API FX quote when the subscription permits the pair."""
         key = self._require_key()
         url = f"{FMP_BASE}/quote?" + urllib.parse.urlencode({"symbol": symbol, "apikey": key})
-        response = self.http.get(url, headers={"Accept": "application/json"})
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ProviderError(f"FMP HTTP {response.status} for FX {symbol}")
-        payload = response.json()
+        payload, response = self._get_json(url, error_message=lambda r: f"FMP HTTP {r.status} for FX {symbol}")
         if not isinstance(payload, list) or not payload:
             raise ProviderError(f"FMP returned no FX quote for {symbol}")
         item = payload[0]
@@ -759,33 +655,30 @@ class FmpClient:
             "symbol": symbol,
             "price": item.get("price"),
             "timestamp": item.get("timestamp"),
-            "source_url": sanitize_url(response.url),
-            "retrieved_at": iso_utc(response.retrieved_at),
-            "sha256": response.sha256,
-            "http_status": response.status,
+            **_meta(response),
         }
 
 
-class EodhdClient:
+class EodhdClient(_ConfiguredKeyClient):
     """Client for EODHD EOD prices, FX and symbol search."""
 
-    def __init__(self, http: CachedHttpClient, api_key: str | None) -> None:
-        self.http = http
-        self.api_key = (api_key or "").strip()
+    _missing_key_message = "EODHD API key is not configured"
 
-    def _require_key(self) -> str:
-        if not self.api_key:
-            raise ProviderError("EODHD API key is not configured")
-        return self.api_key
+    _EOD_FIELDS: ClassVar[tuple[_FieldSpec, ...]] = _fields("date", "open", "high", "low", "close", "adjusted_close", "volume")
 
-    def eod(
-        self,
-        symbol: str,
-        from_date: str,
-        to_date: str,
-        limit_rows: int = 5,
-    ) -> dict:
-        """Fetch daily EOD rows for a symbol."""
+    _SEARCH_FIELDS: ClassVar[tuple[_FieldSpec, ...]] = _fields(
+        ("code", "Code"), ("exchange", "Exchange"), ("name", "Name"), ("type", "Type"), ("country", "Country"), ("currency", "Currency"),
+        ("isin", "ISIN"), ("is_primary", "isPrimary"), ("previous_close", "previousClose"), ("previous_close_date", "previousCloseDate"),
+    )
+
+    _SYMBOL_LIST_FIELDS: ClassVar[tuple[_FieldSpec, ...]] = _fields(
+        ("code", "Code"), ("exchange", "Exchange"), ("name", "Name"), ("type", "Type"), ("isin", ("ISIN", "Isin")), ("currency", "Currency"),
+    )
+
+    _FX_FIELDS: ClassVar[tuple[_FieldSpec, ...]] = _fields("date", "close")
+
+    def _eod_payload(self, symbol: str, from_date: str, to_date: str, *, error_label: str) -> tuple[Any, HttpResponse]:
+        """GET the EODHD daily EOD endpoint shared by ``eod`` and ``fx_series``."""
         key = self._require_key()
         encoded = urllib.parse.quote(symbol, safe="")
         url = f"{EODHD_BASE}/eod/{encoded}?" + urllib.parse.urlencode(
@@ -797,68 +690,39 @@ class EodhdClient:
                 "to": to_date,
             }
         )
-        response = self.http.get(url, headers={"Accept": "application/json"})
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ProviderError(f"EODHD HTTP {response.status} for {symbol}")
-        payload = response.json()
+        return self._get_json(url, error_message=lambda r: f"EODHD HTTP {r.status} for {error_label}")
+
+    def eod(
+        self,
+        symbol: str,
+        from_date: str,
+        to_date: str,
+        limit_rows: int = 5,
+    ) -> dict:
+        """Fetch daily EOD rows for a symbol."""
+        payload, response = self._eod_payload(symbol, from_date, to_date, error_label=symbol)
         if not isinstance(payload, list) or not payload:
             raise ProviderError(f"EODHD returned no rows for {symbol}")
-        rows = [
-            {
-                "date": row.get("date"),
-                "open": row.get("open"),
-                "high": row.get("high"),
-                "low": row.get("low"),
-                "close": row.get("close"),
-                "adjusted_close": row.get("adjusted_close"),
-                "volume": row.get("volume"),
-            }
-            for row in payload[-limit_rows:]
-        ]
+        rows = [_project_row(row, self._EOD_FIELDS) for row in payload[-limit_rows:]]
         return {
             "provider": "EODHD",
             "symbol": symbol,
             "rows": rows,
             "latest": rows[-1],
-            "source_url": sanitize_url(response.url),
-            "retrieved_at": iso_utc(response.retrieved_at),
-            "sha256": response.sha256,
-            "http_status": response.status,
+            **_meta(response),
         }
 
     def search(self, query: str, limit: int = 10) -> dict:
         """Search EODHD symbols by query."""
         key = self._require_key()
         url = f"{EODHD_BASE}/search/" + urllib.parse.quote(query) + "?" + urllib.parse.urlencode({"api_token": key, "fmt": "json", "limit": limit})
-        response = self.http.get(url, headers={"Accept": "application/json"})
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ProviderError(f"EODHD HTTP {response.status} for search {query}")
-        payload = response.json()
+        payload, response = self._get_json(url, error_message=lambda r: f"EODHD HTTP {r.status} for search {query}")
         items = payload if isinstance(payload, list) else []
         return {
             "provider": "EODHD",
             "query": query,
-            "items": [
-                {
-                    "code": item.get("Code"),
-                    "exchange": item.get("Exchange"),
-                    "name": item.get("Name"),
-                    "type": item.get("Type"),
-                    "country": item.get("Country"),
-                    "currency": item.get("Currency"),
-                    "isin": item.get("ISIN"),
-                    "is_primary": item.get("isPrimary"),
-                    "previous_close": item.get("previousClose"),
-                    "previous_close_date": item.get("previousCloseDate"),
-                }
-                for item in items[:limit]
-            ],
-            "source_url": sanitize_url(response.url),
-            "retrieved_at": iso_utc(response.retrieved_at),
-            "sha256": response.sha256,
-            "http_status": response.status,
+            "items": [_project_row(item, self._SEARCH_FIELDS) for item in items[:limit]],
+            **_meta(response),
         }
 
     def symbol_list(self, exchange: str) -> dict:
@@ -866,32 +730,14 @@ class EodhdClient:
         key = self._require_key()
         encoded = urllib.parse.quote(exchange, safe="")
         url = f"{EODHD_BASE}/exchange-symbol-list/{encoded}?" + urllib.parse.urlencode({"api_token": key, "fmt": "json"})
-        response = self.http.get(url, headers={"Accept": "application/json"})
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ProviderError(f"EODHD HTTP {response.status} for exchange symbol list {exchange}")
-        payload = response.json()
+        payload, response = self._get_json(url, error_message=lambda r: f"EODHD HTTP {r.status} for exchange symbol list {exchange}")
         raw_items = payload if isinstance(payload, list) else []
-        items = [
-            {
-                "code": item.get("Code"),
-                "exchange": item.get("Exchange"),
-                "name": item.get("Name"),
-                "type": item.get("Type"),
-                "isin": item.get("ISIN") if item.get("ISIN") is not None else item.get("Isin"),
-                "currency": item.get("Currency"),
-            }
-            for item in raw_items
-            if isinstance(item, dict)
-        ]
+        items = [_project_row(item, self._SYMBOL_LIST_FIELDS) for item in raw_items if isinstance(item, dict)]
         return {
             "provider": "EODHD",
             "exchange": exchange,
             "items": items,
-            "source_url": sanitize_url(response.url),
-            "retrieved_at": iso_utc(response.retrieved_at),
-            "sha256": response.sha256,
-            "http_status": response.status,
+            **_meta(response),
         }
 
     def fx_series(self, pair: str, from_date: str, to_date: str) -> dict:
@@ -904,26 +750,11 @@ class EodhdClient:
         ``currency_base``/``currency_quote`` therefore split the six letters so
         callers never have to guess the direction.
         """
-        key = self._require_key()
         symbol = f"{pair}.FOREX"
-        encoded = urllib.parse.quote(symbol, safe="")
-        url = f"{EODHD_BASE}/eod/{encoded}?" + urllib.parse.urlencode(
-            {
-                "api_token": key,
-                "fmt": "json",
-                "period": "d",
-                "from": from_date,
-                "to": to_date,
-            }
-        )
-        response = self.http.get(url, headers={"Accept": "application/json"})
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ProviderError(f"EODHD HTTP {response.status} for FX {pair}")
-        payload = response.json()
+        payload, response = self._eod_payload(symbol, from_date, to_date, error_label=f"FX {pair}")
         if not isinstance(payload, list) or not payload:
             raise ProviderError(f"EODHD returned no FX rows for {pair}")
-        rows = [{"date": row.get("date"), "close": row.get("close")} for row in payload if isinstance(row, dict)]
+        rows = [_project_row(row, self._FX_FIELDS) for row in payload if isinstance(row, dict)]
         letters = "".join(ch for ch in pair.upper().split(".")[0] if ch.isalpha())
         currency_base = letters[:3] if len(letters) >= 6 else None
         currency_quote = letters[3:6] if len(letters) >= 6 else None
@@ -934,10 +765,7 @@ class EodhdClient:
             "currency_base": currency_base,
             "currency_quote": currency_quote,
             "quote_convention": "units_of_quote_per_one_base",
-            "source_url": sanitize_url(response.url),
-            "retrieved_at": iso_utc(response.retrieved_at),
-            "sha256": response.sha256,
-            "http_status": response.status,
+            **_meta(response),
         }
 
     def intraday_chart(
@@ -959,11 +787,7 @@ class EodhdClient:
                 "to": to_ts,
             }
         )
-        response = self.http.get(url, headers={"Accept": "application/json"})
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ProviderError(f"EODHD HTTP {response.status} for intraday {symbol}")
-        payload = response.json()
+        payload, response = self._get_json(url, error_message=lambda r: f"EODHD HTTP {r.status} for intraday {symbol}")
         raw_bars = payload if isinstance(payload, list) else []
         points = []
         for row in raw_bars:
@@ -981,8 +805,5 @@ class EodhdClient:
             "provider": "EODHD",
             "symbol": symbol,
             "points": points,
-            "source_url": sanitize_url(response.url),
-            "retrieved_at": iso_utc(response.retrieved_at),
-            "sha256": response.sha256,
-            "http_status": response.status,
+            **_meta(response),
         }

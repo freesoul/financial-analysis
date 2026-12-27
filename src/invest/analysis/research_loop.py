@@ -788,87 +788,107 @@ def _segments_gap(state: dict, scope: str) -> ResearchGap | None:
     )
 
 
-def _geopolitical_gap(state: dict, scope: str) -> ResearchGap | None:
-    if "geopolitical" in state:
-        payload = state.get("geopolitical") or {}
-    elif "research" in state:
-        payload = (state.get("research") or {}).get("geopolitical_and_regulatory_exposure")
-    else:
-        return None
+def _research_payload(state: dict, direct_key: str, research_key: str):
+    """State payload under ``direct_key``, else ``state["research"][research_key]``."""
+    if direct_key in state:
+        return state.get(direct_key) or {}
+    if "research" in state:
+        return (state.get("research") or {}).get(research_key)
+    return None
+
+
+def _research_payload_gap(
+    state: dict,
+    scope: str,
+    *,
+    direct_key: str,
+    research_key: str,
+    evidence_key: str,
+    gap_id: str,
+    stage: str,
+    question: str,
+    action: str,
+    uncertainty: float,
+    resolvability: float,
+    blocker_keys: tuple[str, ...],
+    research_label: str,
+    unavailable_reason: str,
+    refused_reason: str,
+) -> ResearchGap | None:
+    """Shared gap builder for research payloads keyed directly or under ``state["research"]``."""
+    payload = _research_payload(state, direct_key, research_key)
     if payload is None:
         return None
-    risk_evidence = payload.get("risk_evidence") or []
+    evidence_rows = payload.get(evidence_key) or []
     declared = _declared_status(payload)
     if declared in {"refused", "unavailable"}:
         status = declared
-        reason = payload.get("refusal_reason") or f"geopolitical research {declared}"
-    elif risk_evidence:
+        reason = payload.get("refusal_reason") or f"{research_label} research {declared}"
+    elif evidence_rows:
         status = "resolved"
         reason = None
     elif payload.get("unavailable"):
         status = "unavailable"
-        reason = payload.get("refusal_reason") or "geopolitical_evidence_unavailable"
+        reason = payload.get("refusal_reason") or unavailable_reason
     elif payload.get("refused"):
         status = "refused"
-        reason = payload.get("refusal_reason") or "geopolitical_research_refused"
+        reason = payload.get("refusal_reason") or refused_reason
     else:
         status = "open"
         reason = None
     return _make_gap(
         state,
-        gap_id="geopolitical_exposure",
-        stage="geopolitical",
-        question="Acquire and assess tariff, export-control, sanctions and regulatory exposure by jurisdiction.",
+        gap_id=gap_id,
+        stage=stage,
+        question=question,
         scope=scope,
         status=status,
-        evidence_ids=_evidence_ids(*[(row or {}).get("evidence_id") or [] for row in risk_evidence]),
-        decision_blocker=bool(payload.get("decision_blocker") or payload.get("material_exposure")),
-        uncertainty=0.7,
-        resolvability=0.65,
-        action="geopolitical_news_search",
+        evidence_ids=_evidence_ids(*[(row or {}).get("evidence_id") or [] for row in evidence_rows]),
+        decision_blocker=bool(any(payload.get(key) for key in blocker_keys)),
+        uncertainty=uncertainty,
+        resolvability=resolvability,
+        action=action,
         refusal_reason=reason,
     )
 
 
-def _news_gap(state: dict, scope: str) -> ResearchGap | None:
-    if "news" in state:
-        payload = state.get("news") or {}
-    elif "research" in state:
-        payload = (state.get("research") or {}).get("news_and_material_developments")
-    else:
-        return None
-    if payload is None:
-        return None
-    items = payload.get("items") or []
-    declared = _declared_status(payload)
-    if declared in {"refused", "unavailable"}:
-        status = declared
-        reason = payload.get("refusal_reason") or f"news research {declared}"
-    elif items:
-        status = "resolved"
-        reason = None
-    elif payload.get("unavailable"):
-        status = "unavailable"
-        reason = payload.get("refusal_reason") or "news_evidence_unavailable"
-    elif payload.get("refused"):
-        status = "refused"
-        reason = payload.get("refusal_reason") or "news_research_refused"
-    else:
-        status = "open"
-        reason = None
-    return _make_gap(
+def _geopolitical_gap(state: dict, scope: str) -> ResearchGap | None:
+    return _research_payload_gap(
         state,
+        scope,
+        direct_key="geopolitical",
+        research_key="geopolitical_and_regulatory_exposure",
+        evidence_key="risk_evidence",
+        gap_id="geopolitical_exposure",
+        stage="geopolitical",
+        question="Acquire and assess tariff, export-control, sanctions and regulatory exposure by jurisdiction.",
+        action="geopolitical_news_search",
+        uncertainty=0.7,
+        resolvability=0.65,
+        blocker_keys=("decision_blocker", "material_exposure"),
+        research_label="geopolitical",
+        unavailable_reason="geopolitical_evidence_unavailable",
+        refused_reason="geopolitical_research_refused",
+    )
+
+
+def _news_gap(state: dict, scope: str) -> ResearchGap | None:
+    return _research_payload_gap(
+        state,
+        scope,
+        direct_key="news",
+        research_key="news_and_material_developments",
+        evidence_key="items",
         gap_id="news_and_events",
         stage="news",
         question="Acquire recent company-specific material developments and distinguish verified evidence from discovery snippets.",
-        scope=scope,
-        status=status,
-        evidence_ids=_evidence_ids(*[(row or {}).get("evidence_id") or [] for row in items]),
-        decision_blocker=bool(payload.get("material_event_unresolved")),
+        action="news_search",
         uncertainty=0.5,
         resolvability=0.75,
-        action="news_search",
-        refusal_reason=reason,
+        blocker_keys=("material_event_unresolved",),
+        research_label="news",
+        unavailable_reason="news_evidence_unavailable",
+        refused_reason="news_research_refused",
     )
 
 
@@ -1659,12 +1679,17 @@ def _pit_filter_evidence(rows: list[dict], as_of) -> tuple[list[dict], int]:
     return kept, rejected
 
 
+def _adapter_error(error: str, limitation_kind: str, *, requests: int = 0, cost_eur: float = 0.0, **extra) -> dict:
+    """Standard adapter limitation payload: error/limitation_kind/requests/cost_eur (+ extras)."""
+    return {"error": error, "limitation_kind": limitation_kind, "requests": requests, "cost_eur": cost_eur, **extra}
+
+
 def _normalise_adapter_result(raw, gap: ResearchGap, *, as_of, state_keys: tuple[str, ...] = (), pit_rejected_extra: int = 0) -> dict:
     """Normalise a callback return into the standard adapter-result shape."""
     if raw is None:
-        return {"error": "extraction_callback_returned_none", "limitation_kind": "source_unavailable", "requests": 0, "cost_eur": 0.0}
+        return _adapter_error("extraction_callback_returned_none", "source_unavailable")
     if not isinstance(raw, dict):
-        return {"error": f"extraction_callback_returned_{type(raw).__name__}", "limitation_kind": "source_unavailable", "requests": 0, "cost_eur": 0.0}
+        return _adapter_error(f"extraction_callback_returned_{type(raw).__name__}", "source_unavailable")
     result = dict(raw)
     updates = result.get("state_updates")
     if not isinstance(updates, dict):
@@ -1727,7 +1752,7 @@ def make_guidance_adapter(
     def _adapter(gap: ResearchGap, state: dict, budget: dict) -> dict:
         as_of = budget.get("as_of")
         if not as_of:
-            return {"error": "source_unavailable:missing_as_of_for_guidance_acquisition", "limitation_kind": "source_unavailable", "requests": 0, "cost_eur": 0.0}
+            return _adapter_error("source_unavailable:missing_as_of_for_guidance_acquisition", "source_unavailable")
         acquire_fn = acquire
         if acquire_fn is None:
             from ..redflags.promise_ledger import acquire_guidance_evidence
@@ -1740,12 +1765,7 @@ def make_guidance_adapter(
         if isinstance(remaining_http, (int, float)):
             remaining = int(remaining_http)
             if remaining <= 1:
-                return {
-                    "error": "budget_exhausted:no_remaining_http_requests_for_guidance_acquisition",
-                    "limitation_kind": "budget_exhausted",
-                    "requests": 0,
-                    "cost_eur": 0.0,
-                }
+                return _adapter_error("budget_exhausted:no_remaining_http_requests_for_guidance_acquisition", "budget_exhausted")
             effective_docs = min(max_documents, max(1, remaining - 1))
             effective_releases = min(max_releases, max(1, remaining - 2))
         try:
@@ -1762,9 +1782,9 @@ def make_guidance_adapter(
                 include_quarters=include_quarters,
             )
         except Exception as exc:  # pylint: disable=broad-except
-            return {"error": f"source_unavailable:{type(exc).__name__}", "limitation_kind": "source_unavailable", "requests": 0, "cost_eur": 0.0}
+            return _adapter_error(f"source_unavailable:{type(exc).__name__}", "source_unavailable")
         if not isinstance(acquired, dict):
-            return {"error": "source_unavailable:guidance_acquisition_returned_non_dict", "limitation_kind": "source_unavailable", "requests": 0, "cost_eur": 0.0}
+            return _adapter_error("source_unavailable:guidance_acquisition_returned_non_dict", "source_unavailable")
         diagnostics = acquired.get("diagnostics") or {}
         evidence, rejected = _pit_filter_evidence([row for row in acquired.get("evidence") or [] if isinstance(row, dict)], as_of)
         commitments = acquired.get("commitments") or []
@@ -1774,7 +1794,7 @@ def make_guidance_adapter(
             reason = "source_unavailable:no_guidance_evidence_acquired"
             if diagnostics.get("source_unavailable"):
                 reason = "source_unavailable:sec_guidance_acquisition_unavailable"
-            return {"error": reason, "limitation_kind": "source_unavailable", "requests": requests, "cost_eur": 0.0, "provenance": provenance}
+            return _adapter_error(reason, "source_unavailable", requests=requests, provenance=provenance)
         existing = _evidence_source_rows(evidence_source, state)
         known = {row.get("evidence_id") for row in existing}
         merged = [*existing, *[row for row in evidence if row.get("evidence_id") not in known]]
@@ -1825,7 +1845,7 @@ def make_extraction_adapter(*, callback=None, evidence_source=None, state_keys: 
         try:
             raw = callback(gap, state, evidence, budget)
         except Exception as exc:  # pylint: disable=broad-except
-            return {"error": f"extraction_callback_failed:{type(exc).__name__}", "limitation_kind": "source_unavailable", "requests": 0, "cost_eur": 0.0}
+            return _adapter_error(f"extraction_callback_failed:{type(exc).__name__}", "source_unavailable")
         result = _normalise_adapter_result(raw, gap, as_of=budget.get("as_of"), state_keys=state_keys, pit_rejected_extra=source_rejected)
         if resolved_predicate is not None and "resolved" not in result:
             try:
@@ -1960,7 +1980,7 @@ def make_news_verification_adapter(*, verify=None, executor=None, catalog=None, 
         as_of = budget.get("as_of")
         events, old_news = _state_news_events(state)
         if not events:
-            return {"error": "source_unavailable:no_discovery_events_to_verify", "limitation_kind": "source_unavailable", "requests": 0, "cost_eur": 0.0}
+            return _adapter_error("source_unavailable:no_discovery_events_to_verify", "source_unavailable")
         verify_fn = verify
         if verify_fn is None:
             if executor is None or catalog is None:
@@ -1976,7 +1996,7 @@ def make_news_verification_adapter(*, verify=None, executor=None, catalog=None, 
         remaining_http = int(budget.get("remaining_http_requests") or 0)
         cap = max(0, min(int(max_events), remaining_http)) if remaining_http else 0
         if cap == 0:
-            return {"error": "budget_exhausted:no_http_requests_for_news_verification", "limitation_kind": "source_unavailable", "requests": 0, "cost_eur": 0.0}
+            return _adapter_error("budget_exhausted:no_http_requests_for_news_verification", "source_unavailable")
         updated: list[dict] = []
         evidence_rows: list[dict] = []
         seen_evidence_ids: set[str] = set()

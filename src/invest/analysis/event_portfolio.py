@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 
 from ..coercion import as_text_or_empty as _text
 from ..coercion import strict_float as _num
+from ..formatting import format_percent_points
 
 EXPOSURE_KINDS = ("direct", "fund_lookthrough_verified", "unmapped", "qualitative", "quantified_evidence_based", "quantified_assumption_based", "scenario_only")
 
@@ -468,8 +469,10 @@ def aggregate_portfolio_event_exposure(
 
 
 def _fmt_pct(value: object) -> str:
+    # strict_float coercion (int/float only, finite) is part of this helper's
+    # contract, so it stays local; only the rendering is shared.
     number = _num(value)
-    return "n/a" if number is None else f"{number:.2f}%"
+    return "n/a" if number is None else format_percent_points(number, 2, thousands=False, on_error="n/a")
 
 
 def render_event_portfolio_briefing(report: dict) -> str:

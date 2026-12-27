@@ -12,87 +12,17 @@ import copy
 import json
 import re
 
+from ..resources import config_json
+
+# Pure-data keyword/template tables live in config/economic_profile_keywords.json.
+_ECONOMIC_PROFILE_DATA = config_json("economic_profile_keywords.json")
+
 # Industry templates are generic analytical guidance, not ticker mappings.
-ARCHETYPE_TEMPLATES = {
-    "software": {
-        "dimensions": ["recurring_revenue", "gross_margin", "operating_margin", "revenue_growth", "sbc_intensity", "rule_of_40", "reinvestment"],
-        "valuation_metrics": ["ev_ebit", "ev_ebitda", "ev_revenue", "price_free_cash_flow", "free_cash_flow_yield"],
-        "operating_metrics": ["arr_growth", "rpo_growth", "subscription_growth", "rule_of_40", "sbc_pct_revenue", "customer_retention"],
-    },
-    "streaming": {
-        "dimensions": ["recurring_revenue", "content_investment", "advertising_exposure", "geographic_exposure", "revenue_growth", "operating_margin"],
-        "valuation_metrics": ["ev_ebit", "ev_ebitda", "ev_revenue", "price_free_cash_flow"],
-        "operating_metrics": ["monetization_arpu", "content_cash_conversion", "advertising_revenue_share", "regional_growth", "operating_margin"],
-    },
-    "semiconductor_equipment": {
-        "dimensions": ["gross_margin", "capex_intensity", "r_and_d_intensity", "installed_base_recurring", "cyclicality", "customer_concentration"],
-        "valuation_metrics": ["ev_ebit", "ev_ebitda", "ev_revenue", "price_free_cash_flow", "free_cash_flow_yield"],
-        "operating_metrics": ["gross_margin", "capacity_utilization", "capex_pct_revenue", "r_and_d_pct_revenue", "inventory_days", "backlog", "service_mix"],
-    },
-    "semiconductor_foundry": {
-        "dimensions": ["gross_margin", "capex_intensity", "r_and_d_intensity", "advanced_node_mix", "geographic_exposure", "cyclicality"],
-        "valuation_metrics": ["ev_ebit", "ev_ebitda", "ev_revenue", "price_free_cash_flow"],
-        "operating_metrics": ["gross_margin", "capacity_utilization", "capex_pct_revenue", "r_and_d_pct_revenue", "inventory", "node_mix"],
-    },
-    "airline": {
-        "dimensions": ["capacity", "load_factor", "pricing_yield", "fuel_intensity", "fleet_capital_intensity", "leverage", "cyclicality"],
-        "valuation_metrics": ["ev_ebit", "ev_ebitda", "ev_revenue", "price_free_cash_flow"],
-        "operating_metrics": ["rasm", "casm", "passenger_yield", "load_factor", "fuel_intensity", "net_debt_to_ebitda"],
-    },
-    "integrated_energy": {
-        "dimensions": ["commodity_exposure", "production", "capital_intensity", "reserve_life", "cyclicality", "geographic_exposure"],
-        "valuation_metrics": ["ev_ebit", "ev_ebitda", "ev_revenue", "price_free_cash_flow", "free_cash_flow_yield"],
-        "operating_metrics": ["production_growth", "realized_price", "unit_operating_cost", "reserve_replacement", "capex_pct_revenue"],
-    },
-    "bank": {
-        "dimensions": ["net_interest_margin", "credit_cost", "capital_adequacy", "loan_growth", "efficiency", "regulatory_environment", "leverage"],
-        "valuation_metrics": ["price_earnings", "price_tangible_book"],
-        "operating_metrics": ["net_interest_margin", "cet1", "loan_growth", "cost_of_risk", "efficiency_ratio", "return_on_tangible_equity"],
-    },
-    "reit": {
-        "dimensions": ["occupancy", "same_store_noi", "rent_escalators", "asset_capital_intensity", "leverage", "debt_maturity", "interest_coverage"],
-        "valuation_metrics": ["price_affo", "price_ffo", "dividend_yield"],
-        "operating_metrics": ["ffo_per_share", "affo_per_share", "occupancy", "same_store_noi", "net_debt_to_ebitda", "debt_maturity", "dividend_coverage"],
-    },
-    "luxury": {
-        "dimensions": ["brand_pricing_power", "scarcity", "gross_margin", "inventory_turnover", "distribution", "geographic_exposure", "capital_intensity"],
-        "valuation_metrics": ["ev_ebit", "ev_ebitda", "price_earnings", "price_free_cash_flow"],
-        "operating_metrics": ["organic_growth", "pricing_power", "gross_margin", "inventory_turnover", "brand_concentration", "distribution_mix"],
-    },
-    "diversified": {
-        "dimensions": ["segment_composition", "revenue_model", "geographic_exposure", "capital_intensity", "cyclicality"],
-        "valuation_metrics": ["ev_ebit", "ev_ebitda", "price_earnings", "price_free_cash_flow"],
-        "operating_metrics": ["organic_growth", "segment_margin", "capital_intensity", "geographic_mix"],
-    },
-}
+ARCHETYPE_TEMPLATES = _ECONOMIC_PROFILE_DATA["archetype_templates"]
 
-_ARCHETYPE_KEYWORDS = {
-    "luxury": ("luxury goods", "luxury", "haute couture", "prestige", "exclusive products", "heritage brand"),
-    "streaming": ("streaming", "subscription video", "streaming entertainment", "streaming service", "stream this content", "stream content"),
-    "software": ("software", "saas", "cloud software", "enterprise software", "subscription software", "software licenses"),
-    "semiconductor_foundry": ("semiconductor foundry", "foundry", "wafer fabrication", "pure-play foundry", "advanced node"),
-    "semiconductor_equipment": ("semiconductor equipment", "lithography", "wafer inspection", "wafer etch", "wafer deposition", "installed base management", "semiconductor manufacturing equipment"),
-    "airline": ("airline", "airlines", "scheduled air transportation", "passenger airline", "network carrier"),
-    "integrated_energy": ("integrated energy", "oil and gas", "crude oil", "natural gas", "petroleum", "refining", "upstream", "downstream"),
-    "bank": ("bank", "banking", "bank holding", "financial holding", "net interest margin", "cet1", "capital adequacy"),
-    "reit": ("real estate investment trust", "reit", "ffo", "affo", "same-store noi", "property trust"),
-    "diversified": ("diversified", "conglomerate", "multiple segments", "portfolio of businesses"),
-}
+_ARCHETYPE_KEYWORDS = {name: tuple(keywords) for name, keywords in _ECONOMIC_PROFILE_DATA["archetype_keywords"].items()}
 
-_CHARACTERISTIC_PATTERNS = {
-    "recurring_revenue": ("subscription", "recurring", "renewal", "installed base", "rent", "long-term contract", "annuity"),
-    "advertising_exposure": ("advertising", "ad-supported", "advertising revenue"),
-    "commodity_exposure": ("commodity", "crude", "oil price", "natural gas", "fuel", "commodity prices"),
-    "cyclicality": ("cyclical", "economic cycle", "semiconductor cycle", "seasonal", "macroeconomic"),
-    "brand_pricing_power": ("brand", "pricing power", "premium pricing", "scarcity", "waiting list", "pricing discipline"),
-    "regulatory_environment": ("regulated", "regulation", "regulatory", "compliance", "bank capital", "emissions"),
-    "customer_concentration": ("customer concentration", "largest customer", "significant customer", "top customer"),
-    "geographic_exposure": ("international", "geographic", "north america", "europe", "asia", "china", "rest of world"),
-    "technological_dependencies": ("technology", "artificial intelligence", "ai", "cloud", "proprietary", "research and development"),
-    "capital_intensity": ("capital intensive", "manufacturing", "fabrication", "fleet", "property", "equipment", "capex"),
-    "content_investment": ("content", "film", "series", "production", "licensing"),
-    "consumer_sensitivity": ("consumer", "discretionary", "luxury", "retail"),
-}
+_CHARACTERISTIC_PATTERNS = {name: tuple(tokens) for name, tokens in _ECONOMIC_PROFILE_DATA["characteristic_patterns"].items()}
 
 
 def _text_of(document: dict) -> str:

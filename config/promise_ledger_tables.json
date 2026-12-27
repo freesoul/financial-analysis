@@ -1,0 +1,581 @@
+{
+  "guidance_cues": {
+    "earnings_growth_amount": [
+      "\\bearnings\\s+growth\\b",
+      "absolute"
+    ],
+    "revenue_growth": [
+      "revenue\\s+growth|sales\\s+growth|top[- ]line\\s+growth",
+      "growth"
+    ],
+    "cloud_revenue": [
+      "cloud\\s+revenue",
+      "absolute"
+    ],
+    "cloud_and_software_revenue": [
+      "cloud\\s+and\\s+software\\s+revenue",
+      "absolute"
+    ],
+    "net_interest_income": [
+      "\\bnii\\b|net\\s+interest\\s+income",
+      "absolute"
+    ],
+    "operating_expense": [
+      "(?:adjusted|non-gaap|total)?\\s*operating\\s+expenses?|adjusted\\s+expense",
+      "absolute"
+    ],
+    "net_charge_off_rate": [
+      "net\\s+charge[ -]?off\\s+rate",
+      "level"
+    ],
+    "affo": [
+      "\\baffo\\b|adjusted\\s+funds\\s+from\\s+operations?",
+      "absolute"
+    ],
+    "affo_per_share": [
+      "\\baffo\\b[^.]{0,30}per\\s+(?:diluted\\s+)?share|adjusted\\s+funds\\s+from\\s+operations?\\s+per\\s+(?:diluted\\s+)?share",
+      "absolute"
+    ],
+    "ffo": [
+      "\\bffo\\b|funds\\s+from\\s+operations?",
+      "absolute"
+    ],
+    "ffo_per_share": [
+      "\\bffo\\b[^.]{0,30}per\\s+(?:diluted\\s+)?share|funds\\s+from\\s+operations?\\s+per\\s+(?:diluted\\s+)?share",
+      "absolute"
+    ],
+    "same_store_rent_growth": [
+      "same[- ]store\\s+rent\\s+(?:growth|revenue\\s+growth)",
+      "growth"
+    ],
+    "investment_volume": [
+      "investment\\s+volume",
+      "absolute"
+    ],
+    "production_volume": [
+      "\\bproduction\\b",
+      "absolute"
+    ],
+    "fuel_price": [
+      "(?:all-in\\s+)?fuel\\s+price",
+      "absolute"
+    ],
+    "share_repurchases": [
+      "(?:share\\s+repurchases?|buybacks?|repurchases?\\s+of\\s+(?:common\\s+)?stock)",
+      "absolute"
+    ],
+    "dividends": [
+      "\\bdividends?\\b",
+      "absolute"
+    ],
+    "occupancy": [
+      "\\boccupancy\\b",
+      "level"
+    ],
+    "cash_ga_to_gross_asset_value": [
+      "cash\\s+g&a|cash\\s+general\\s+and\\s+administrative",
+      "level"
+    ],
+    "property_expenses_to_revenue": [
+      "property\\s+expenses",
+      "level"
+    ],
+    "income_tax_expense": [
+      "income\\s+tax\\s+expenses?",
+      "absolute"
+    ],
+    "lease_termination_income": [
+      "lease\\s+termination\\s+income",
+      "absolute"
+    ],
+    "gross_leverage": [
+      "(?:gross|net)\\s+leverage",
+      "level"
+    ],
+    "operating_income_growth": [
+      "operating\\s+(?:income|profit)\\s+growth|\\bebit\\s+growth\\b",
+      "growth"
+    ],
+    "arr_growth": [
+      "(?:annualized recurring revenue|annualised recurring revenue|\\barr\\b)\\s+growth",
+      "growth"
+    ],
+    "subscription_revenue_growth": [
+      "subscription\\s+revenue\\s+growth",
+      "growth"
+    ],
+    "current_remaining_performance_obligations_growth": [
+      "current\\s+remaining\\s+performance\\s+obligations?\\s+growth|\\bcrpo\\b\\s+growth",
+      "growth"
+    ],
+    "remaining_performance_obligations_growth": [
+      "(?:remaining\\s+performance\\s+obligations?|\\brpo\\b)\\s+growth",
+      "growth"
+    ],
+    "bookings_growth": [
+      "bookings?\\s+growth",
+      "growth"
+    ],
+    "segment_revenue_growth": [
+      "segment\\s+revenues?\\s+growth",
+      "growth"
+    ],
+    "gross_margin": [
+      "gross\\s+margin",
+      "level"
+    ],
+    "operating_margin": [
+      "(?:operating\\s+)?margin(?:\\s+(?:guidance|outlook|target|range))?",
+      "level"
+    ],
+    "tax_rate": [
+      "(?:effective\\s+)?tax\\s+rate",
+      "level"
+    ],
+    "current_remaining_performance_obligations": [
+      "current\\s+remaining\\s+performance\\s+obligations?|\\bcrpo\\b",
+      "absolute"
+    ],
+    "remaining_performance_obligations": [
+      "remaining\\s+performance\\s+obligations?|\\brpo\\b",
+      "absolute"
+    ],
+    "arr": [
+      "\\barr\\b|annualized recurring revenue|annualised recurring revenue",
+      "absolute"
+    ],
+    "net_new_arr": [
+      "net[- ]new\\s+(?:arr|annualized recurring revenue|annualised recurring revenue)|(?:arr|annualized recurring revenue|annualised recurring revenue)\\s+net[- ]new",
+      "absolute"
+    ],
+    "subscription_revenue": [
+      "subscription\\s+revenue",
+      "absolute"
+    ],
+    "segment_revenue": [
+      "segment\\s+revenues?",
+      "absolute"
+    ],
+    "bookings": [
+      "\\bbookings?\\b",
+      "absolute"
+    ],
+    "diluted_share_count": [
+      "diluted\\s+(?:share\\s+count|shares(?:\\s+outstanding)?|weighted[- ]average\\s+shares)",
+      "absolute"
+    ],
+    "share_count": [
+      "share\\s+count|shares\\s+outstanding|weighted[- ]average\\s+shares",
+      "absolute"
+    ],
+    "fcf": [
+      "(?:free\\s+cash\\s+flow|fcf)",
+      "absolute"
+    ],
+    "operating_cash_flow": [
+      "(?:operating\\s+cash\\s+flow|cash\\s+flow\\s+from\\s+operations)",
+      "absolute"
+    ],
+    "capex": [
+      "(?:capital\\s+expenditures?|capex)",
+      "absolute"
+    ],
+    "eps": [
+      "(?:earnings\\s+per\\s+share|\\beps\\b)",
+      "absolute"
+    ],
+    "operating_income": [
+      "(?:operating\\s+(?:income|profit)|\\bebit\\b)",
+      "absolute"
+    ],
+    "revenue": [
+      "(?:net\\s+sales|revenue|total\\s+revenue)",
+      "absolute"
+    ]
+  },
+  "metric_rule_specs": [
+    [
+      "gross_margin",
+      [
+        "gross\\s+(?:profit\\s+)?margin"
+      ],
+      []
+    ],
+    [
+      "occupancy",
+      [
+        "\\boccupancy\\b"
+      ],
+      []
+    ],
+    [
+      "cash_ga_to_gross_asset_value",
+      [
+        "cash\\s+g&a|cash\\s+general\\s+and\\s+administrative"
+      ],
+      []
+    ],
+    [
+      "property_expenses_to_revenue",
+      [
+        "property\\s+expenses"
+      ],
+      []
+    ],
+    [
+      "income_tax_expense",
+      [
+        "income\\s+tax\\s+expenses?"
+      ],
+      []
+    ],
+    [
+      "lease_termination_income",
+      [
+        "lease\\s+termination\\s+income"
+      ],
+      []
+    ],
+    [
+      "gross_leverage",
+      [
+        "(?:gross|net)\\s+leverage"
+      ],
+      []
+    ],
+    [
+      "eps",
+      [
+        "net\\s+income\\s+(?:available\\s+to\\s+common\\s+stockholders?\\s+)?(?:per|per diluted)\\s+share|net\\s+income\\s+per\\s+share"
+      ],
+      []
+    ],
+    [
+      "revenue_growth",
+      [
+        "\\byoy\\b|year[- ]over[- ]year",
+        "revenue|sales"
+      ],
+      []
+    ],
+    [
+      "arr_growth",
+      [
+        "(?:annualized recurring revenue|annualised recurring revenue|\\barr\\b)\\s+growth"
+      ],
+      []
+    ],
+    [
+      "subscription_revenue_growth",
+      [
+        "subscription\\s+revenue\\s+growth"
+      ],
+      []
+    ],
+    [
+      "current_remaining_performance_obligations_growth",
+      [
+        "current\\s+remaining\\s+performance\\s+obligations?\\s+growth|\\bcrpo\\b\\s+growth"
+      ],
+      []
+    ],
+    [
+      "remaining_performance_obligations_growth",
+      [
+        "(?:remaining\\s+performance\\s+obligations?|\\brpo\\b)\\s+growth"
+      ],
+      []
+    ],
+    [
+      "segment_revenue_growth",
+      [
+        "segment\\s+revenues?\\s+growth"
+      ],
+      []
+    ],
+    [
+      "bookings_growth",
+      [
+        "\\bbookings?\\s+growth"
+      ],
+      []
+    ],
+    [
+      "same_store_rent_growth",
+      [
+        "same[- ]store\\s+rent\\s+(?:growth|revenue\\s+growth)"
+      ],
+      []
+    ],
+    [
+      "cloud_and_software_revenue",
+      [
+        "cloud\\s+and\\s+software\\s+revenue"
+      ],
+      []
+    ],
+    [
+      "cloud_revenue",
+      [
+        "cloud\\s+revenue"
+      ],
+      []
+    ],
+    [
+      "net_interest_income",
+      [
+        "\\bnii\\b|net\\s+interest\\s+income"
+      ],
+      []
+    ],
+    [
+      "net_charge_off_rate",
+      [
+        "net\\s+charge[ -]?off\\s+rate"
+      ],
+      []
+    ],
+    [
+      "ffo_per_share",
+      [
+        "\\b(?:ffo|funds\\s+from\\s+operations?)\\b",
+        "per\\s+(?:diluted\\s+)?share"
+      ],
+      []
+    ],
+    [
+      "ffo",
+      [
+        "\\b(?:ffo|funds\\s+from\\s+operations?)\\b"
+      ],
+      []
+    ],
+    [
+      "affo_per_share",
+      [
+        "\\baffo\\b|adjusted\\s+funds\\s+from\\s+operations?",
+        "per\\s+(?:diluted\\s+)?share"
+      ],
+      []
+    ],
+    [
+      "affo",
+      [
+        "\\baffo\\b|adjusted\\s+funds\\s+from\\s+operations?"
+      ],
+      []
+    ],
+    [
+      "earnings_growth_amount",
+      [
+        "\\bearnings\\s+growth\\b|\\bnet\\s+income\\s+growth\\b"
+      ],
+      []
+    ],
+    [
+      "investment_volume",
+      [
+        "investment\\s+volume"
+      ],
+      []
+    ],
+    [
+      "fuel_price",
+      [
+        "(?:all-in\\s+)?fuel\\s+price"
+      ],
+      []
+    ],
+    [
+      "share_repurchases",
+      [
+        "(?:share\\s+repurchases?|\\bbuybacks?\\b|repurchases?\\s+of\\s+(?:common\\s+)?stock)"
+      ],
+      []
+    ],
+    [
+      "dividends",
+      [
+        "\\bdividends?\\b"
+      ],
+      []
+    ],
+    [
+      "revenue_growth",
+      [
+        "revenue\\s+growth|sales\\s+growth|(?:top|revenue)[- ]line\\s+growth"
+      ],
+      []
+    ],
+    [
+      "operating_income_growth",
+      [
+        "operating\\s+(?:income|profit)\\s+growth|\\bebit\\s+growth\\b"
+      ],
+      []
+    ],
+    [
+      "operating_expense_growth",
+      [
+        "(?:total\\s+)?(?:adjusted\\s+|non-gaap\\s+)?operating\\s+expenses?\\s+growth|adjusted\\s+expense\\s+growth"
+      ],
+      []
+    ],
+    [
+      "operating_expense",
+      [
+        "(?:adjusted\\s+expenses?|operating\\s+expenses?)"
+      ],
+      []
+    ],
+    [
+      "operating_margin",
+      [
+        "operating\\s+margin"
+      ],
+      []
+    ],
+    [
+      "gross_margin",
+      [
+        "gross\\s+margin"
+      ],
+      []
+    ],
+    [
+      "tax_rate",
+      [
+        "(?:effective\\s+)?tax\\s+rate"
+      ],
+      []
+    ],
+    [
+      "operating_margin",
+      [
+        "(?:operating\\s+)?margin\\s+(?:guidance|outlook|target|range|expectation)|\\b(?:operating|profit)\\s+margin\\b"
+      ],
+      []
+    ],
+    [
+      "current_remaining_performance_obligations",
+      [
+        "current\\s+remaining\\s+performance\\s+obligations?|\\bcrpo\\b"
+      ],
+      []
+    ],
+    [
+      "subscription_revenue",
+      [
+        "subscription\\s+revenue"
+      ],
+      []
+    ],
+    [
+      "remaining_performance_obligations",
+      [
+        "remaining\\s+performance\\s+obligations?|\\brpo\\b"
+      ],
+      []
+    ],
+    [
+      "net_new_arr",
+      [
+        "net[- ]new\\s+(?:arr|annualized\\s+recurring\\s+revenue|annualised\\s+recurring\\s+revenue)|(?:arr|annualized\\s+recurring\\s+revenue|annualised\\s+recurring\\s+revenue)\\s+net[- ]new"
+      ],
+      []
+    ],
+    [
+      "arr",
+      [
+        "\\barr\\b|annualized\\s+recurring\\s+revenue|annualised\\s+recurring\\s+revenue"
+      ],
+      []
+    ],
+    [
+      "production_volume",
+      [
+        "\\bproduction\\b"
+      ],
+      []
+    ],
+    [
+      "segment_revenue",
+      [
+        "segment\\s+revenues?"
+      ],
+      []
+    ],
+    [
+      "diluted_share_count",
+      [
+        "diluted\\s+(?:share\\s+count|shares(?:\\s+outstanding)?|weighted[- ]average\\s+shares)"
+      ],
+      []
+    ],
+    [
+      "share_count",
+      [
+        "share\\s+count|shares\\s+outstanding|weighted[- ]average\\s+shares"
+      ],
+      []
+    ],
+    [
+      "bookings",
+      [
+        "\\bbookings?\\b"
+      ],
+      []
+    ],
+    [
+      "eps",
+      [
+        "earnings\\s+per\\s+share|\\beps\\b"
+      ],
+      []
+    ],
+    [
+      "fcf",
+      [
+        "free\\s+cash\\s+flow|\\bfcf\\b"
+      ],
+      []
+    ],
+    [
+      "operating_cash_flow",
+      [
+        "operating\\s+cash\\s+flow|cash\\s+flow\\s+from\\s+operations"
+      ],
+      []
+    ],
+    [
+      "capex",
+      [
+        "capital\\s+expenditures?|\\bcapex\\b"
+      ],
+      []
+    ],
+    [
+      "net_income",
+      [
+        "\\bnet\\s+(?:income|earnings|profit)\\b"
+      ],
+      [
+        "\\b(?:growth|grow|grows|growing)\\b"
+      ]
+    ],
+    [
+      "operating_income",
+      [
+        "operating\\s+(?:income|profit)|\\bebit\\b"
+      ],
+      []
+    ],
+    [
+      "revenue",
+      [
+        "\\brevenue\\b|net\\s+sales|total\\s+revenue"
+      ],
+      []
+    ]
+  ]
+}
