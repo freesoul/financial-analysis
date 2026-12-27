@@ -562,7 +562,13 @@ def _risks_section(view: dict) -> _Section:
     stress = _records(risk.get("stress"))
     worst = min(stress, key=lambda row: round_or_none(row.get("portfolio_impact")) or (round_or_none(row.get("portfolio_impact_pct")) or 0.0) / 100.0, default=None)
     if worst:
-        section.blocks.append(f"- Worst modelled stress: {_text(first_present(worst, 'scenario', 'name'))} {_share(worst, 'portfolio_impact', signed=True)} of portfolio")
+        impact = round_or_none(worst.get("portfolio_impact"))
+        if impact is None:
+            impact = round_or_none(worst.get("portfolio_impact_pct"))
+        if impact is not None:
+            section.blocks.append(f"- Worst modelled stress: {_text(first_present(worst, 'scenario', 'name'))} {_share(worst, 'portfolio_impact', signed=True)} of portfolio")
+        else:
+            section.blocks.append(f"- Modelled stress: {len(stress)} separated scenario/methodology result(s); impacts are not summed into one portfolio number (see detailed report).")
     if not changes and not unquantifiable:
         section.blocks.insert(0, "- No material change in portfolio risk.")
     return section
