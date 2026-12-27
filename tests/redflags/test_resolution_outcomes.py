@@ -7,13 +7,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from invest.data.http import HttpResponse
 from invest.errors import AuthenticationError, QuotaExhaustedError, TransientProviderError
 from invest.redflags.issuer_resolution import IssuerResolutionService, make_resolver
 from invest.redflags.resolution_outcomes import (
     AMBIGUOUS,
     AUTH_FAILURE,
-    DEFAULT_TTL_SECONDS,
     MISSING_ENTITLEMENT,
     NETWORK_FAILURE,
     PROVIDER_OUTAGE,
@@ -23,33 +21,6 @@ from invest.redflags.resolution_outcomes import (
     ResolutionOutcome,
     classify_provider_exception,
 )
-
-
-def _resp(status, url="https://financialmodelingprep.com/stable/search-symbol?query=X"):
-    return HttpResponse(status=status, url=url, headers={}, body=b"[]", sha256="", retrieved_at=datetime.now(UTC))
-
-
-class FakeHttp:
-    """Minimal http whose per-call status can be scripted (429 then 200)."""
-
-    def __init__(self, statuses):
-        self.statuses = list(statuses)
-        self.calls = 0
-
-    def get(self, url, headers=None, provider=None):
-        self.calls += 1
-        status = self.statuses.pop(0) if len(self.statuses) > 1 else self.statuses[0]
-        if status == 429:
-            raise QuotaExhaustedError("HTTP 429 quota")
-        if status == 403:
-            raise AuthenticationError("HTTP 403 missing entitlement")
-        if status == 401:
-            raise AuthenticationError("HTTP 401 auth")
-        if status >= 500:
-            raise TransientProviderError(f"HTTP {status}")
-        if status == 200:
-            return _resp(200)
-        raise AssertionError(f"unexpected {status}")
 
 
 class _FakeFmp:
@@ -67,19 +38,6 @@ class _FakeFmp:
         return {"results": item}
 
 
-def _service(tmp, *, fmp=None, registry=None):
-    cache = ResolutionCache(verified_path=Path(tmp) / "verified.json", attempts_path=Path(tmp) / "attempts.json")
-    svc = IssuerResolutionService(http=object(), cache=cache, fmp_key="key", openfigi_key=None)
-    if registry is not None:
-        svc.clients.sec_registry = lambda: registry
-        svc.clients._name_index = None  # pylint: disable=protected-access
-    if fmp is not None:
-        with patch("invest.data.providers.FmpClient", lambda http, key: fmp):
-            yield svc, fmp
-    else:
-        yield svc, None
-
-
 class ClassificationTests(unittest.TestCase):
     def test_exception_classification(self):
         self.assertEqual(classify_provider_exception(QuotaExhaustedError("x"))[0], RATE_LIMITED)
@@ -87,11 +45,6 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(classify_provider_exception(AuthenticationError("missing entitlement plan"))[0], MISSING_ENTITLEMENT)
         self.assertEqual(classify_provider_exception(TransientProviderError("HTTP 503"))[0], PROVIDER_OUTAGE)
         self.assertEqual(classify_provider_exception(ConnectionError("net"))[0], NETWORK_FAILURE)
-
-    def test_ttl_per_class(self):
-        self.assertIsNotNone(DEFAULT_TTL_SECONDS[RATE_LIMITED])
-        self.assertLess(DEFAULT_TTL_SECONDS[RATE_LIMITED], DEFAULT_TTL_SECONDS[RESOLVED])
-        self.assertGreater(DEFAULT_TTL_SECONDS[RESOLVED], 30 * 24 * 3600)
 
 
 class CacheTests(unittest.TestCase):

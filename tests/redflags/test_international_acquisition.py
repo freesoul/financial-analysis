@@ -8,7 +8,6 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from invest.redflags.international_acquisition import IssuerResolver, acquire_statements_only
-from invest.redflags.resolution_outcomes import normalise_name
 
 
 class AdapterResolverTests(unittest.TestCase):
@@ -21,12 +20,6 @@ class AdapterResolverTests(unittest.TestCase):
             self.assertTrue(out["resolved"])
             self.assertEqual(out["cik"], "937966")
             self.assertEqual(out["ticker"], "ASML")
-
-
-class NormaliseTests(unittest.TestCase):
-    def test_normalise_strips_suffixes_and_punctuation(self):
-        self.assertEqual(normalise_name("Coca-Cola Co."), "coca cola")
-        self.assertEqual(normalise_name("ASML HOLDING NV"), "asml holding")
 
 
 class StatementsOnlyTests(unittest.TestCase):

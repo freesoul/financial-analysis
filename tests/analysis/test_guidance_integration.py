@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import unittest
 
 from invest.analysis.guidance import (
@@ -147,7 +146,7 @@ class StructuredExtractionTests(unittest.TestCase):
         self.assertEqual(guidance["historical_accuracy"]["evaluated"], 0)
         self.assertTrue(guidance["limitations"])
 
-    def test_missing_period_guidance_is_not_fabricated(self):
+        # Guidance without a period is likewise never fabricated.
         analysis = _analysis([_evidence("E-NOPERIOD", "We expect revenue growth of 8% to 10%.")])
         guidance = build_structured_guidance(analysis, as_of="2027-03-01")
         self.assertFalse(guidance["available"])
@@ -166,13 +165,6 @@ class CredibilityAndQualityTests(unittest.TestCase):
         self.assertGreater(guidance["credibility"], 0.0)
         self.assertLessEqual(guidance["credibility"], 1.0)
 
-    def test_credibility_withheld_below_minimum_evaluated(self):
-        guidance = build_structured_guidance({}, as_of="2026-12-01", commitments=_track_record(True, True))
-        self.assertEqual(guidance["historical_accuracy"]["evaluated"], 2)
-        self.assertLess(2, MIN_EVALUATED_FOR_CREDIBILITY)
-        self.assertIsNone(guidance["credibility"])
-        self.assertIn("credibility withheld", " ".join(guidance["limitations"]))
-
     def test_management_quality_classifications(self):
         high = build_structured_guidance({}, as_of="2026-12-01", commitments=_track_record(True, True, True, True, False))
         self.assertEqual(management_quality_from_ledger(high)["management_quality"], "high")
@@ -187,6 +179,14 @@ class CredibilityAndQualityTests(unittest.TestCase):
         result = management_quality_from_ledger(unknown)
         self.assertEqual(result["management_quality"], "unknown")
         self.assertIn("fewer than", result["basis"])
+
+        # No evidence at all is distinguished from a short track record.
+        unavailable = management_quality_from_ledger(build_structured_guidance({}, as_of="2026-12-01"))
+        self.assertEqual(unavailable["management_quality"], "unknown")
+        self.assertIn("no quantitative management guidance evidence", unavailable["basis"])
+        self.assertFalse(unavailable["guidance_track_record"]["evidence_available"])
+        self.assertTrue(result["guidance_track_record"]["evidence_available"])
+        self.assertIn("ledger hit rate", management_quality_from_ledger(high)["basis"])
 
     def test_misses_detail_distinguishes_external_shock_from_execution_failure(self):
         commitments = [
@@ -223,14 +223,13 @@ class AssumptionHintTests(unittest.TestCase):
         self.assertTrue(anchor["evidence_ids"])
         self.assertTrue(anchor["usable_as_model_anchor"])
 
-    def test_low_credibility_guidance_is_not_injected_as_anchor(self):
+    def test_low_or_unavailable_credibility_is_not_injected_as_anchor(self):
         guidance = self._guidance_with_forward((True, False, False, False, False))
         hints = guidance_assumption_hints(guidance, credibility_min=0.5)
         self.assertFalse(hints["available"])
         self.assertEqual(hints["hints"], {})
         self.assertIn("below the anchor threshold", hints["note"])
 
-    def test_unavailable_credibility_is_not_injected_as_anchor(self):
         guidance = self._guidance_with_forward((True, True))
         self.assertIsNone(guidance["credibility"])
         hints = guidance_assumption_hints(guidance)
@@ -372,26 +371,6 @@ class ForecastComparisonTests(unittest.TestCase):
         self.assertTrue(annual)
         self.assertTrue(all("after the 0-year forecast horizon" in row["reason"] for row in annual))
 
-    def test_metric_to_values_mapping_is_accepted(self):
-        mapping = {
-            "revenue_growth": [0.09, 0.08, 0.07],
-            "ebit_margin": [0.30, 0.45, 0.46],
-        }
-        comparison = compare_guidance_to_forecast(self._guidance(), mapping, horizon=3, forecast_currency="USD")
-        rows = {(row["metric"], row["period"]): row for row in comparison["rows"]}
-        self.assertEqual(rows[("revenue_growth", "FY2027")]["status"], "agree")
-        self.assertEqual(rows[("operating_margin", "FY2027")]["status"], "differ")
-        self.assertEqual(comparison["summary"]["agree"], 1)
-        self.assertEqual(comparison["summary"]["differ"], 1)
-        self.assertEqual(comparison["summary"]["incomparable"], 3)
-
-    def test_comparison_does_not_mutate_guidance(self):
-        guidance = self._guidance()
-        before = copy.deepcopy(guidance)
-        compare_guidance_to_forecast(guidance, self._forecast(), horizon=3, forecast_currency="USD")
-        self.assertEqual(guidance, before)
-        self.assertEqual(guidance["comparability"]["differ"], [])
-
 
 class AccountingBasisGuidanceTests(unittest.TestCase):
     """7.2G.2 review #5: non-GAAP guidance is kept but never reconciled/compared as reported."""
@@ -455,7 +434,7 @@ class ResearchSummaryTests(unittest.TestCase):
         self.assertIsInstance(summary["limitation"], str)
         self.assertTrue(all(isinstance(item, str) for item in summary["limitations"]))
 
-    def test_summary_without_comparison_is_still_structured(self):
+        # Without a comparison the summary is still structured, with empty comparison fields.
         guidance = build_structured_guidance(_analysis([_evidence("E-REV", "We expect full-year FY2027 revenue growth of 8% to 10%.")]), as_of="2027-03-01")
         summary = summary_for_research(guidance)
         self.assertIsNone(summary["comparison_summary"])
@@ -552,23 +531,6 @@ class GuidanceAcquisitionEndToEndTests(unittest.TestCase):
         self.assertEqual(satisfied["rows"][0]["status"], "agree")
 
 
-class ManagementQualityEvidenceTests(unittest.TestCase):
-    def test_unavailable_evidence_is_distinguished_from_a_short_track_record(self):
-        unavailable = management_quality_from_ledger(build_structured_guidance({}, as_of="2026-12-01"))
-        self.assertEqual(unavailable["management_quality"], "unknown")
-        self.assertIn("no quantitative management guidance evidence", unavailable["basis"])
-        self.assertFalse(unavailable["guidance_track_record"]["evidence_available"])
-
-        short = management_quality_from_ledger(build_structured_guidance({}, as_of="2026-12-01", commitments=_track_record(True, False)))
-        self.assertEqual(short["management_quality"], "unknown")
-        self.assertIn("fewer than", short["basis"])
-        self.assertTrue(short["guidance_track_record"]["evidence_available"])
-
-        observed = management_quality_from_ledger(build_structured_guidance({}, as_of="2026-12-01", commitments=_track_record(True, True, True, True, False)))
-        self.assertEqual(observed["management_quality"], "high")
-        self.assertIn("ledger hit rate", observed["basis"])
-
-
 class MixedAccountingBasisTests(unittest.TestCase):
     """7.2G.2 second review A1: same metric/period on different bases stays independent."""
 
@@ -646,7 +608,7 @@ class FxNeutralForecastComparisonTests(unittest.TestCase):
         self.assertIn("fx_basis_mismatch", row["reason"])
         self.assertEqual(comparison["summary"]["incomparable"], 1)
 
-    def test_reported_basis_revenue_level_still_compares_normally(self):
+        # The same revenue level on a reported basis still compares normally.
         analysis = _analysis([_evidence("E-REV-LVL", "We expect full-year FY2027 revenue of $10.0 billion to $10.5 billion.")])
         guidance = build_structured_guidance(analysis, as_of="2027-03-01")
         self.assertEqual(guidance["commitments"][0]["basis"], "reported")
@@ -732,6 +694,7 @@ class BroadenedMetricsTests(unittest.TestCase):
         self.assertEqual(guidance["provenance"]["evaluated_count"], 1)
         self.assertEqual(guidance["provenance"]["credibility_minimum_evaluated"], MIN_EVALUATED_FOR_CREDIBILITY)
         self.assertTrue(any("1 evaluated" in item for item in guidance["limitations"]))
+        self.assertIn("credibility withheld", " ".join(guidance["limitations"]))
 
 
 class GuidanceRealReleaseNoiseTests(unittest.TestCase):

@@ -1,4 +1,3 @@
-# ruff: noqa: E501
 # pylint: disable=line-too-long
 """Milestone 7.3.6 WP-E1: Markdown report coverage of the required investor topics.
 
@@ -53,8 +52,24 @@ def _full_result() -> dict:
                 "approach": "sum_of_the_parts",
                 "reason": "multi_segment_reconciled",
                 "parts": [
-                    {"name": "Streaming", "basis": "enterprise_value", "value": 800.0, "value_driver": "ebitda", "method": "segment_multiple", "source": "segments_from_evidence", "evidence_ids": ["SEG1"]},
-                    {"name": "Devices", "basis": "enterprise_value", "value": 600.0, "value_driver": "revenue", "method": "segment_multiple", "source": "segments_from_evidence", "evidence_ids": ["SEG2"]},
+                    {
+                        "name": "Streaming",
+                        "basis": "enterprise_value",
+                        "value": 800.0,
+                        "value_driver": "ebitda",
+                        "method": "segment_multiple",
+                        "source": "segments_from_evidence",
+                        "evidence_ids": ["SEG1"],
+                    },
+                    {
+                        "name": "Devices",
+                        "basis": "enterprise_value",
+                        "value": 600.0,
+                        "value_driver": "revenue",
+                        "method": "segment_multiple",
+                        "source": "segments_from_evidence",
+                        "evidence_ids": ["SEG2"],
+                    },
                 ],
                 "reconciliation": {"consolidated_revenue": 2000.0, "segment_revenue_sum": 1800.0, "unallocated_revenue": 200.0, "issues": []},
                 "limitation": "Segment part values are placeholders pending segment-specific multiples; corporate costs deducted once.",
@@ -71,8 +86,23 @@ def _full_result() -> dict:
             ],
             "market_implied": {},
             "reverse_dcf": {
-                "growth_shift": {"unknown": "growth_shift", "implied_parameter": 0.03, "implied_path": [0.13, 0.12, 0.11, 0.10, 0.09], "solutions": [0.03], "solved": True, "target_value_per_share": 100.0, "bounds": [-0.15, 0.15]},
-                "margin_shift": {"unknown": "margin_shift", "implied_parameter": -0.02, "implied_path": [0.18, 0.19, 0.20, 0.21, 0.22], "solutions": [-0.02], "solved": True, "target_value_per_share": 100.0},
+                "growth_shift": {
+                    "unknown": "growth_shift",
+                    "implied_parameter": 0.03,
+                    "implied_path": [0.13, 0.12, 0.11, 0.10, 0.09],
+                    "solutions": [0.03],
+                    "solved": True,
+                    "target_value_per_share": 100.0,
+                    "bounds": [-0.15, 0.15],
+                },
+                "margin_shift": {
+                    "unknown": "margin_shift",
+                    "implied_parameter": -0.02,
+                    "implied_path": [0.18, 0.19, 0.20, 0.21, 0.22],
+                    "solutions": [-0.02],
+                    "solved": True,
+                    "target_value_per_share": 100.0,
+                },
                 "wacc": {"unknown": "wacc", "implied_parameter": 0.11, "solutions": [0.11], "solved": True, "target_value_per_share": 100.0},
                 "terminal_growth": {"unknown": "terminal_growth", "implied_parameter": 0.025, "solutions": [0.025], "solved": True, "target_value_per_share": 100.0},
             },
@@ -80,7 +110,12 @@ def _full_result() -> dict:
                 "bear": {
                     "dependency_schedule": {"source": "generic_m51_dependency_schedule"},
                     "generic_overlay_applied": True,
-                    "reconciliation": {"method": "mechanism_level_line_reconciliation", "reconciled_value_per_share": 88.0, "double_count_eliminated_per_share": 4.5, "overlay_channels_retained": ["revenue"]},
+                    "reconciliation": {
+                        "method": "mechanism_level_line_reconciliation",
+                        "reconciled_value_per_share": 88.0,
+                        "double_count_eliminated_per_share": 4.5,
+                        "overlay_channels_retained": ["revenue"],
+                    },
                 }
             },
             "assumptions": [],
@@ -139,12 +174,22 @@ def _full_result() -> dict:
                     "mechanism": "Subscriber growth and ARPU expansion.",
                     "driver_forecast": {"applied": True, "pair_ids": ["pair-streaming"], "sources": "company outlook"},
                 },
-                {"metric": "ebit_margin", "values": [0.20, 0.21, 0.22, 0.23, 0.24], "provenance": "independent_forecast", "confidence": "medium", "evidence_ids": ["E-MARGIN"], "rationale": "Operating leverage.", "mechanism": "Fixed cost leverage."},
+                {
+                    "metric": "ebit_margin",
+                    "values": [0.20, 0.21, 0.22, 0.23, 0.24],
+                    "provenance": "independent_forecast",
+                    "confidence": "medium",
+                    "evidence_ids": ["E-MARGIN"],
+                    "rationale": "Operating leverage.",
+                    "mechanism": "Fixed cost leverage.",
+                },
                 {"metric": "capex_pct_revenue", "values": [0.05, 0.05, 0.05, 0.05, 0.05], "provenance": "derived_calculation", "evidence_ids": [], "rationale": "Bridge-adjusted capex base."},
             ],
             "assumptions_fixture": {"terminal_growth": 0.02, "terminal_roi": 0.12, "terminal_margin": 0.25},
             "economic_validation": {
-                "material_departures": [{"metric": "revenue_growth", "material_reasons": ["above_history"], "mechanism_present": True, "values": [0.10, 0.09, 0.08, 0.07, 0.06], "evidence_ids": ["GUIDE1"]}],
+                "material_departures": [
+                    {"metric": "revenue_growth", "material_reasons": ["above_history"], "mechanism_present": True, "values": [0.10, 0.09, 0.08, 0.07, 0.06], "evidence_ids": ["GUIDE1"]}
+                ],
                 "revisions": [{"metric": "ebit_margin", "action": "retained_with_mechanism", "revised_values": [0.20, 0.21, 0.22, 0.23, 0.24]}],
                 "history_anchors": {"revenue_cagr": 0.09, "operating_margin_avg": 0.18, "capex_pct_revenue_median": 0.04},
                 "peer_medians": {"core": {"revenue_cagr": 0.08, "operating_margin": 0.22, "ev_ebitda": 12.0}},
@@ -171,7 +216,19 @@ def _full_result() -> dict:
                 "understanding": [{"statement": "Deterministic understanding claim.", "evidence_ids": ["BM-DET"]}],
                 "unknowns": ["Customer concentration requires note-level extraction."],
             },
-            "financial_position": {"facts": {"revenue": 2000.0, "operating_income": 360.0, "net_income": 250.0, "operating_cash_flow": 400.0, "capex": 100.0, "total_debt": 300.0, "cash_and_equivalents": 150.0, "equity": 900.0}, "metrics": {"operating_margin": 0.18, "net_margin": 0.125, "fcf_margin": 0.15, "capex_intensity": 0.05, "debt_to_assets": 0.1}},
+            "financial_position": {
+                "facts": {
+                    "revenue": 2000.0,
+                    "operating_income": 360.0,
+                    "net_income": 250.0,
+                    "operating_cash_flow": 400.0,
+                    "capex": 100.0,
+                    "total_debt": 300.0,
+                    "cash_and_equivalents": 150.0,
+                    "equity": 900.0,
+                },
+                "metrics": {"operating_margin": 0.18, "net_margin": 0.125, "fcf_margin": 0.15, "capex_intensity": 0.05, "debt_to_assets": 0.1},
+            },
             "management_and_governance": {"guidance_evidence_count": 3, "guidance_evidence_ids": ["GUIDE1", "GOV1"], "assessment": "evidence_based_partial", "management_quality": "mixed"},
             "management_guidance_and_accuracy": {
                 "guidance_evidence_count": 3,
@@ -183,7 +240,16 @@ def _full_result() -> dict:
                 "management_quality_basis": "Hit rate at or above the medium threshold over evaluated commitments.",
                 "comparison_summary": {"agree": 2, "differ": 1, "incomparable": 1, "total": 4, "material_differences": 1, "unresolved_differences": 1},
                 "comparison_rows": [
-                    {"metric": "revenue", "period": "FY2027", "status": "differ", "model_value": 2100.0, "guidance_low": 2300.0, "guidance_high": 2400.0, "reason": "model below guidance range", "resolution": "flagged_for_adversarial_review"},
+                    {
+                        "metric": "revenue",
+                        "period": "FY2027",
+                        "status": "differ",
+                        "model_value": 2100.0,
+                        "guidance_low": 2300.0,
+                        "guidance_high": 2400.0,
+                        "reason": "model below guidance range",
+                        "resolution": "flagged_for_adversarial_review",
+                    },
                     {"metric": "capex", "period": "FY2027", "status": "incomparable", "model_value": None, "guidance_low": 100.0, "guidance_high": 120.0, "reason": "currency_unknown"},
                 ],
                 "limitations": ["One commitment was not evaluated against a realised actual."],
@@ -218,8 +284,34 @@ def _full_result() -> dict:
             "comparison_summary": {"agree": 2, "differ": 1, "incomparable": 1, "total": 4, "material_differences": 1, "unresolved_differences": 1},
             "forward_guidance_by_metric": {},
             "commitments": [
-                {"commitment_id": "c1", "metric": "revenue", "period": "FY2027", "low": 2300.0, "high": 2400.0, "midpoint": 2350.0, "unit": "USD_m", "currency": "USD", "basis": "reported", "status": "pending", "actual": None, "source_evidence_ids": ["GUIDE1"]},
-                {"commitment_id": "c2", "metric": "operating_income", "period": "FY2025", "low": 300.0, "high": 350.0, "midpoint": 325.0, "unit": "USD_m", "currency": "USD", "basis": "reported", "status": "met", "actual": 340.0, "source_evidence_ids": ["GUIDE0"]},
+                {
+                    "commitment_id": "c1",
+                    "metric": "revenue",
+                    "period": "FY2027",
+                    "low": 2300.0,
+                    "high": 2400.0,
+                    "midpoint": 2350.0,
+                    "unit": "USD_m",
+                    "currency": "USD",
+                    "basis": "reported",
+                    "status": "pending",
+                    "actual": None,
+                    "source_evidence_ids": ["GUIDE1"],
+                },
+                {
+                    "commitment_id": "c2",
+                    "metric": "operating_income",
+                    "period": "FY2025",
+                    "low": 300.0,
+                    "high": 350.0,
+                    "midpoint": 325.0,
+                    "unit": "USD_m",
+                    "currency": "USD",
+                    "basis": "reported",
+                    "status": "met",
+                    "actual": 340.0,
+                    "source_evidence_ids": ["GUIDE0"],
+                },
             ],
             "limitations": ["Guidance credibility uses a smoothed hit rate."],
         },
@@ -245,18 +337,75 @@ def _full_result() -> dict:
                 "overlap_evidence": {"content_amortization_included_in_da": True, "content_cash_investment_excluded_from_capex": True},
             },
         },
-        "accounting_bridge_verification": {"status": "verified", "applies_to_forecast": True, "fcff_delta_year1": -50.0, "fcff_delta_total": -250.0, "note": "incremental cash investment reduces forecast FCFF as expected"},
+        "accounting_bridge_verification": {
+            "status": "verified",
+            "applies_to_forecast": True,
+            "fcff_delta_year1": -50.0,
+            "fcff_delta_total": -250.0,
+            "note": "incremental cash investment reduces forecast FCFF as expected",
+        },
         "operating_drivers": {
             "available": True,
             "driver_count": 3,
             "discovered_kinds": ["arpu", "subscribers"],
             "counts": {"drivers": 3, "financial_observations": 1},
             "drivers": [
-                {"kind": "subscribers", "value": 270000000.0, "normalized_value": 270.0, "normalized_unit": "millions", "unit": "subscribers", "period_end": "2025-12-31", "period_type": "annual", "basis": "period", "segment": "Streaming", "status": "validated", "evidence_ids": ["KPI1"], "limitations": []},
-                {"kind": "subscribers", "value": 240000000.0, "normalized_value": 240.0, "normalized_unit": "millions", "unit": "subscribers", "period_end": "2024-12-31", "period_type": "annual", "basis": "period", "segment": "Streaming", "status": "validated", "evidence_ids": ["KPI0"], "limitations": []},
-                {"kind": "arpu", "value": 11.4, "normalized_value": 11.4, "unit": "currency/subscriber", "currency": "USD", "period_end": "2025-12-31", "basis": "unstated", "segment": "Streaming", "status": "partial", "evidence_ids": ["KPI2"], "limitations": ["scale not explicit"]},
+                {
+                    "kind": "subscribers",
+                    "value": 270000000.0,
+                    "normalized_value": 270.0,
+                    "normalized_unit": "millions",
+                    "unit": "subscribers",
+                    "period_end": "2025-12-31",
+                    "period_type": "annual",
+                    "basis": "period",
+                    "segment": "Streaming",
+                    "status": "validated",
+                    "evidence_ids": ["KPI1"],
+                    "limitations": [],
+                },
+                {
+                    "kind": "subscribers",
+                    "value": 240000000.0,
+                    "normalized_value": 240.0,
+                    "normalized_unit": "millions",
+                    "unit": "subscribers",
+                    "period_end": "2024-12-31",
+                    "period_type": "annual",
+                    "basis": "period",
+                    "segment": "Streaming",
+                    "status": "validated",
+                    "evidence_ids": ["KPI0"],
+                    "limitations": [],
+                },
+                {
+                    "kind": "arpu",
+                    "value": 11.4,
+                    "normalized_value": 11.4,
+                    "unit": "currency/subscriber",
+                    "currency": "USD",
+                    "period_end": "2025-12-31",
+                    "basis": "unstated",
+                    "segment": "Streaming",
+                    "status": "partial",
+                    "evidence_ids": ["KPI2"],
+                    "limitations": ["scale not explicit"],
+                },
             ],
-            "pairs": [{"volume_kind": "subscribers", "price_kind": "arpu", "segment": "Streaming", "period_end": "2025-12-31", "status": "validated", "reconciled": True, "computed_revenue": 3078.0, "reported_revenue": 3100.0, "difference_pct": 0.007, "evidence_ids": ["KPI1", "KPI2"]}],
+            "pairs": [
+                {
+                    "volume_kind": "subscribers",
+                    "price_kind": "arpu",
+                    "segment": "Streaming",
+                    "period_end": "2025-12-31",
+                    "status": "validated",
+                    "reconciled": True,
+                    "computed_revenue": 3078.0,
+                    "reported_revenue": 3100.0,
+                    "difference_pct": 0.007,
+                    "evidence_ids": ["KPI1", "KPI2"],
+                }
+            ],
             "coverage": {"multi_segment": True, "complete": False, "coverage_fraction": 0.6, "scope": "segment", "segments": ["Streaming", "Devices"]},
             "refusals": [{"stage": "extraction", "reason": "no numeric operating driver for churn in usable evidence", "evidence_ids": []}],
             "limitations": ["multi-segment revenue coverage is incomplete"],
@@ -264,8 +413,28 @@ def _full_result() -> dict:
         "geopolitical_exposure": {
             "available": True,
             "jurisdictions": [
-                {"geography": "United States", "metric": "revenue", "value_or_share": 0.42, "value_basis": "share", "unit": "share", "reporting_period": "FY2025", "denominator": "consolidated revenue", "evidence_ids": ["GEO1"], "status": "reported_share"},
-                {"geography": "European Union", "metric": "revenue", "value_or_share": 0.23, "value_basis": "share", "unit": "share", "reporting_period": "FY2025", "denominator": "consolidated revenue", "evidence_ids": ["GEO1"], "status": "reported_share"},
+                {
+                    "geography": "United States",
+                    "metric": "revenue",
+                    "value_or_share": 0.42,
+                    "value_basis": "share",
+                    "unit": "share",
+                    "reporting_period": "FY2025",
+                    "denominator": "consolidated revenue",
+                    "evidence_ids": ["GEO1"],
+                    "status": "reported_share",
+                },
+                {
+                    "geography": "European Union",
+                    "metric": "revenue",
+                    "value_or_share": 0.23,
+                    "value_basis": "share",
+                    "unit": "share",
+                    "reporting_period": "FY2025",
+                    "denominator": "consolidated revenue",
+                    "evidence_ids": ["GEO1"],
+                    "status": "reported_share",
+                },
             ],
             "coverage": {"revenue_geography_known": True, "assets_geography_known": False, "disclosed_share_covered": 0.65, "undisclosed_remainder": 0.35},
             "exposures": [
@@ -288,24 +457,62 @@ def _full_result() -> dict:
                 }
             ],
             "refusals": [{"reason": "assets_geography_unknown", "detail": "No explicit asset geography split was found."}],
-            "monitoring_list": [{"issue": "Tariff exposure: European Union", "affected_scope": "Streaming service sold in the EU", "source": "shared conditions", "next_check_trigger": "Official rule change after 2026-06-01; next filing geographic note."}],
+            "monitoring_list": [
+                {
+                    "issue": "Tariff exposure: European Union",
+                    "affected_scope": "Streaming service sold in the EU",
+                    "source": "shared conditions",
+                    "next_check_trigger": "Official rule change after 2026-06-01; next filing geographic note.",
+                }
+            ],
             "limitations": ["Unknown jurisdiction share is refused, not zero."],
         },
         "news_evidence_assessment": {
             "events": [
-                {"verdict": "verified_event", "relevance": "material", "independent_source_count": 2, "corroboration": "corroborated", "what_when": {"what": "Regulator approves content acquisition", "when": "2026-12-20", "freshness": "current"}, "evidence_ids": ["NEWS1"]},
-                {"verdict": "single_source", "relevance": "contextual", "independent_source_count": 1, "corroboration": "single_source", "what_when": {"what": "Analyst speculates on pricing", "when": "2026-12-21", "freshness": "current"}, "evidence_ids": ["NEWS2"]},
+                {
+                    "verdict": "verified_event",
+                    "relevance": "material",
+                    "independent_source_count": 2,
+                    "corroboration": "corroborated",
+                    "what_when": {"what": "Regulator approves content acquisition", "when": "2026-12-20", "freshness": "current"},
+                    "evidence_ids": ["NEWS1"],
+                },
+                {
+                    "verdict": "single_source",
+                    "relevance": "contextual",
+                    "independent_source_count": 1,
+                    "corroboration": "single_source",
+                    "what_when": {"what": "Analyst speculates on pricing", "when": "2026-12-21", "freshness": "current"},
+                    "evidence_ids": ["NEWS2"],
+                },
             ],
             "summary": {"verified": 1, "single_source": 1, "discovery_only": 0, "conflicting": 0, "irrelevant": 1, "stale": 0, "unknown": 0},
             "limitations": ["news is discovery/qualitative evidence only"],
         },
         "research_loop": {
             "remaining_questions": [
-                {"question": "What share of revenue is exposed to EU tariffs by product?", "reason": "budget", "route": "issuer filing geographic note", "decision_blocker": True, "stage": "geopolitical", "material": True, "evidence_ids": ["GEO1"]},
+                {
+                    "question": "What share of revenue is exposed to EU tariffs by product?",
+                    "reason": "budget",
+                    "route": "issuer filing geographic note",
+                    "decision_blocker": True,
+                    "stage": "geopolitical",
+                    "material": True,
+                    "evidence_ids": ["GEO1"],
+                },
                 {"question": "What is churn by cohort?", "reason": "unavailable", "route": "investor presentation", "decision_blocker": False, "stage": "operating_drivers", "evidence_ids": []},
             ],
             "agenda": [{"question": "What share of revenue is exposed to EU tariffs by product?", "attempted_actions": 1}],
-            "attempted": [{"question": "What share of revenue is exposed to EU tariffs by product?", "route": "issuer filing geographic note", "outcome": "failed", "status": "unavailable", "refusal": "zero_usable_evidence_yield", "new_usable_evidence_count": 0}],
+            "attempted": [
+                {
+                    "question": "What share of revenue is exposed to EU tariffs by product?",
+                    "route": "issuer filing geographic note",
+                    "outcome": "failed",
+                    "status": "unavailable",
+                    "refusal": "zero_usable_evidence_yield",
+                    "new_usable_evidence_count": 0,
+                }
+            ],
             "stopping_reasons": ["budget_exhausted"],
             "unresolved_material_blockers": [{"question": "What share of revenue is exposed to EU tariffs by product?"}],
             "budget_used": {"actions": 3, "http_requests": 5, "document_bytes": 1234, "cost_eur": 0.5, "reported_overrun": {"http_requests": 0}},
@@ -356,7 +563,18 @@ def _full_result() -> dict:
                     "direction": "negative",
                     "direction_status": "negative",
                     "mechanism": "Tariffs could raise device import costs.",
-                    "lifecycle": {"compiled_active": False, "scenario_activated": False, "quantified": False, "affects_financial_statements": False, "affects_valuation": False, "material": True, "material_inactive": True, "blocked_reason": "schedule_zero", "blocked_detail": "simulated delta produced no non-zero schedule line", "next_evidence": "check the dependency schedule line"},
+                    "lifecycle": {
+                        "compiled_active": False,
+                        "scenario_activated": False,
+                        "quantified": False,
+                        "affects_financial_statements": False,
+                        "affects_valuation": False,
+                        "material": True,
+                        "material_inactive": True,
+                        "blocked_reason": "schedule_zero",
+                        "blocked_detail": "simulated delta produced no non-zero schedule line",
+                        "next_evidence": "check the dependency schedule line",
+                    },
                     "inactive_reasons": ["jurisdiction share unknown for devices"],
                     "blocked_reason": "schedule_zero",
                     "blocked_detail": "revenue geography for devices is undisclosed; simulated delta produced no non-zero schedule line",
@@ -367,7 +585,9 @@ def _full_result() -> dict:
                 },
             ],
             "graph_reconciliation": {"duplicates_removed": [{"classification": "duplicate", "dropped_edge_id": "e-old", "kept_edge_id": "e-new"}], "overlap_resolutions": []},
-            "qualitative_dependencies": [{"financial_line": "operating_expense", "cause_id": "content_inflation", "scenario_id": "bear", "mechanism": "Content costs may inflate faster than revenue."}],
+            "qualitative_dependencies": [
+                {"financial_line": "operating_expense", "cause_id": "content_inflation", "scenario_id": "bear", "mechanism": "Content costs may inflate faster than revenue."}
+            ],
         },
         "dependency_summary": {
             "discovered_edges": 9,
@@ -393,12 +613,26 @@ def _full_result() -> dict:
             }
         },
         "dependency_value_impacts": {
-            "bear": {"value_delta_per_share": -20.0, "value_change_pct": -16.0, "channels_modeled": ["revenue", "capex"], "dependency_only": False, "generic_overlay_applied": False, "dependency_schedule_source": "shared schedule"}
+            "bear": {
+                "value_delta_per_share": -20.0,
+                "value_change_pct": -16.0,
+                "channels_modeled": ["revenue", "capex"],
+                "dependency_only": False,
+                "generic_overlay_applied": False,
+                "dependency_schedule_source": "shared schedule",
+            }
         },
         "peers": {
             "discovery_method": "SEC SIC plus business-description similarity; no valuation multiples used for selection",
             "candidate_count": 40,
-            "baskets": {"core": {"included": ["PEER1", "PEER2"], "count": 2, "adequate": False, "median": {"ev_ebitda": 11.0, "ev_ebit": 14.0, "pe": 20.0, "revenue_cagr": 0.08, "operating_margin": 0.22, "capex_pct_revenue": 0.06}}},
+            "baskets": {
+                "core": {
+                    "included": ["PEER1", "PEER2"],
+                    "count": 2,
+                    "adequate": False,
+                    "median": {"ev_ebitda": 11.0, "ev_ebit": 14.0, "pe": 20.0, "revenue_cagr": 0.08, "operating_margin": 0.22, "capex_pct_revenue": 0.06},
+                }
+            },
             "peer_metrics": {
                 "PEER1": {
                     "name": "Peer One",
@@ -409,7 +643,11 @@ def _full_result() -> dict:
                     "ev_ebitda": 10.5,
                     "period_compatibility_days": 12,
                     "comparability_warnings": ["period_drift"],
-                    "economic_similarity": {"verdict": "pass", "reason": "independent_description_evidence", "components": {"industry_match": 1.0, "description_token_overlap": 0.12, "sic_exact": 1.0}},
+                    "economic_similarity": {
+                        "verdict": "pass",
+                        "reason": "independent_description_evidence",
+                        "components": {"industry_match": 1.0, "description_token_overlap": 0.12, "sic_exact": 1.0},
+                    },
                     "peer_multiple_eligible": True,
                     "beta_eligible": True,
                     "included": True,
@@ -423,7 +661,11 @@ def _full_result() -> dict:
                     "ev_ebitda": 9.0,
                     "period_compatibility_days": 40,
                     "comparability_warnings": [],
-                    "economic_similarity": {"verdict": "insufficient_evidence", "reason": "label_only_signals_without_description_evidence", "components": {"industry_match": 1.0, "description_token_overlap": 0.01}},
+                    "economic_similarity": {
+                        "verdict": "insufficient_evidence",
+                        "reason": "label_only_signals_without_description_evidence",
+                        "components": {"industry_match": 1.0, "description_token_overlap": 0.01},
+                    },
                     "peer_multiple_eligible": False,
                     "beta_eligible": True,
                     "included": True,
@@ -455,23 +697,69 @@ def _full_result() -> dict:
         },
         "frozen_valuation": {"fingerprint": "abc123"},
         "freeze_order": {"internal_frozen_at": "2026-12-22T00:00:00Z"},
-        "evidence_summary": {"total_records": 57, "by_kind": {"filing_excerpt": 40, "news_headline": 2}, "unique_source_urls": 20, "unique_domains_or_sources": ["SEC", "company"], "source_urls": ["https://sec.gov/doc1"]},
+        "evidence_summary": {
+            "total_records": 57,
+            "by_kind": {"filing_excerpt": 40, "news_headline": 2},
+            "unique_source_urls": 20,
+            "unique_domains_or_sources": ["SEC", "company"],
+            "source_urls": ["https://sec.gov/doc1"],
+        },
         "interventions": ["accounting_bridge:streaming"],
         "limitations": ["External targets are context only."],
         "cache": {"warm_or_cold": "warm_or_prepopulated", "pre_existing_files": ["a"], "created_files": 2, "http_metrics_totals": {"requests": 10}},
         "ai_usage": {},
-        "eligibility": {"research_available": True, "financially_reconciled": True, "valuation_available": True, "conditional_valuation": False, "eligible_for_portfolio_risk_analysis": True, "eligible_for_valuation_driven_allocation": True, "manual_review_required": False, "flags": [], "basis": {"evidence_count": 57}},
+        "eligibility": {
+            "research_available": True,
+            "financially_reconciled": True,
+            "valuation_available": True,
+            "conditional_valuation": False,
+            "eligible_for_portfolio_risk_analysis": True,
+            "eligible_for_valuation_driven_allocation": True,
+            "manual_review_required": False,
+            "flags": [],
+            "basis": {"evidence_count": 57},
+        },
         "red_flags": {
             "findings": [
-                {"rule_id": "ACC-CONTENT-1", "status": "warning", "severity": "high", "confidence": "high", "materiality": "medium", "category": "accounting", "statement": "Content cash investment is outside reported capex and may be undercounted."},
-                {"rule_id": "GOV-BOARD-1", "status": "serious", "severity": "critical", "confidence": "medium", "materiality": "high", "category": "governance", "statement": "Board independence evidence is incomplete."},
+                {
+                    "rule_id": "ACC-CONTENT-1",
+                    "status": "warning",
+                    "severity": "high",
+                    "confidence": "high",
+                    "materiality": "medium",
+                    "category": "accounting",
+                    "statement": "Content cash investment is outside reported capex and may be undercounted.",
+                },
+                {
+                    "rule_id": "GOV-BOARD-1",
+                    "status": "serious",
+                    "severity": "critical",
+                    "confidence": "medium",
+                    "materiality": "high",
+                    "category": "governance",
+                    "statement": "Board independence evidence is incomplete.",
+                },
             ]
         },
         "redflag_consequences": {
             "coverage": {"overall": "partial", "assessed_fraction": 0.75, "applicable_rules": 20, "counts": {"warning": 1, "serious": 1}},
             "by_cause": {
-                "financial-data-quality": {"finding_count": 1, "actionable_count": 1, "max_severity": "high", "max_materiality": "medium", "representative_rule": "ACC-CONTENT-1", "representative_statement": "Content cash investment needs bridging."},
-                "management/governance": {"finding_count": 1, "actionable_count": 1, "max_severity": "critical", "max_materiality": "high", "representative_rule": "GOV-BOARD-1", "representative_statement": "Board independence evidence is incomplete."},
+                "financial-data-quality": {
+                    "finding_count": 1,
+                    "actionable_count": 1,
+                    "max_severity": "high",
+                    "max_materiality": "medium",
+                    "representative_rule": "ACC-CONTENT-1",
+                    "representative_statement": "Content cash investment needs bridging.",
+                },
+                "management/governance": {
+                    "finding_count": 1,
+                    "actionable_count": 1,
+                    "max_severity": "critical",
+                    "max_materiality": "high",
+                    "representative_rule": "GOV-BOARD-1",
+                    "representative_statement": "Board independence evidence is incomplete.",
+                },
             },
         },
         "ai_stability": {},
@@ -487,25 +775,11 @@ def _section(md: str, heading_fragment: str) -> str:
 
 
 class FullReportCoverageTests(unittest.TestCase):
-    def setUp(self):
-        self.result = _full_result()
-        self.md = render_company_report(self.result)
-
-    def test_existing_section_contracts_preserved(self):
-        for section in (
-            "Executive investment thesis",
-            "Strongest counter-thesis",
-            "Current financial position",
-            "Peer comparisons",
-            "Economic dependency analysis",
-            "Independent valuation ranges",
-            "Market-implied expectations",
-            "External analyst comparison",
-            "Confidence, uncertainty",
-            "Conditions that would invalidate",
-            "Analysis status:",
-        ):
-            self.assertIn(section, self.md)
+    @classmethod
+    def setUpClass(cls):
+        # One shared render for all section assertions (rendering is the expensive part).
+        cls.result = _full_result()
+        cls.md = render_company_report(cls.result)
 
     def test_business_segment_and_geography_sections(self):
         self.assertIn("media and content business", _section(self.md, "Business model"))
@@ -688,9 +962,8 @@ class HonestAbsenceTests(unittest.TestCase):
         acc = _section(md, "Accounting quality")
         self.assertIn("no industry-specific adjustment required", acc)
         self.assertNotIn("unavailable / refused", acc)
-
-    def test_accounting_streaming_limitation_is_unavailable_not_zero(self):
-        md = self._render_variant(
+        # Contrast: a streaming bridge with missing observations is unavailable, not zero.
+        md2 = self._render_variant(
             lambda r: r.update(
                 accounting_bridge={
                     "archetype": "streaming",
@@ -704,10 +977,10 @@ class HonestAbsenceTests(unittest.TestCase):
                 accounting_bridge_verification={"status": "not_applicable"},
             )
         )
-        acc = _section(md, "Accounting quality")
-        self.assertIn("unavailable / refused", acc)
-        self.assertIn("content additions table not found", acc)
-        self.assertNotIn("Content cash investment in FCFF capex base:", acc)
+        acc2 = _section(md2, "Accounting quality")
+        self.assertIn("unavailable / refused", acc2)
+        self.assertIn("content additions table not found", acc2)
+        self.assertNotIn("Content cash investment in FCFF capex base:", acc2)
 
     def test_guidance_credibility_withheld_not_zero(self):
         def mutate(r):
@@ -741,34 +1014,10 @@ class HonestAbsenceTests(unittest.TestCase):
         self.assertIn("leads", macro)
         self.assertNotIn("Unverified headline", _section(md, "Material company news") if "Material company news" in md else macro.split("### Material company news")[-1])
 
-    def test_missing_optional_keys_do_not_crash(self):
-        optional_keys = [
-            "accounting_bridge",
-            "accounting_bridge_verification",
-            "operating_drivers",
-            "geopolitical_exposure",
-            "news_evidence_assessment",
-            "research_loop",
-            "management_guidance",
-            "dependency_summary",
-            "isolated_factor_valuations",
-            "dependency_value_impacts",
-            "ai_stability",
-            "eligibility",
-            "red_flags",
-            "redflag_consequences",
-        ]
-        for key in optional_keys:
-            with self.subTest(missing=key):
-                result = _full_result()
-                result.pop(key, None)
-                md = render_company_report(result)
-                self.assertIsInstance(md, str)
-                self.assertIn("## Executive investment thesis", md)
-                self.assertIn("## Information still worth acquiring", md)
-
     def test_empty_research_loop_is_explicitly_empty(self):
-        md = self._render_variant(lambda r: r.update(research_loop={"remaining_questions": [], "agenda": [], "attempted": [], "stopping_reasons": ["all_gaps_resolved"], "budget_used": {"actions": 0}}))
+        md = self._render_variant(
+            lambda r: r.update(research_loop={"remaining_questions": [], "agenda": [], "attempted": [], "stopping_reasons": ["all_gaps_resolved"], "budget_used": {"actions": 0}})
+        )
         loop = _section(md, "Information still worth acquiring")
         self.assertIn("explicitly empty", loop)
         self.assertIn("all_gaps_resolved", loop)

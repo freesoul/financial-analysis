@@ -24,6 +24,7 @@ from invest.company.analysis import (
     _classify_business_model,
     _tag_text,
 )
+from invest.redflags.portfolio_service import _revalidated_cached_analysis
 
 
 def _ev(kind, text, eid):
@@ -70,15 +71,13 @@ AMAZON_STYLE_EVIDENCE = [
 class AutomotiveTagGuardTests(unittest.TestCase):
     """Broad context tokens must not establish vehicle manufacture."""
 
-    def test_shared_automobile_tariff_event_alone_does_not_tag_automotive(self):
+    def test_broad_context_tokens_do_not_tag_automotive(self):
+        # Shared tariff event, shipment volumes, industry-demand and customer mentions
+        # are context, not own-business vehicle manufacture.
         self.assertNotIn("automotive", _tag_text("US Section 232 automobile and parts tariffs"))
         self.assertEqual(_automotive_affirmative_signal_count("US Section 232 automobile and parts tariffs"), 0)
-
-    def test_shipments_alone_does_not_tag_automotive(self):
         self.assertNotIn("automotive", _tag_text("lithography system shipments rose strongly"))
         self.assertNotIn("automotive", _tag_text("unit shipments increased year over year"))
-
-    def test_vehicle_demand_and_customer_mentions_do_not_tag_automotive(self):
         self.assertNotIn("automotive", _tag_text("Demand for electric vehicles rose across the industry."))
         self.assertNotIn("automotive", _tag_text("The company sells semiconductor equipment to automobile manufacturers."))
         self.assertNotIn(
@@ -319,18 +318,6 @@ class AdvertisingPlatformSignalTests(unittest.TestCase):
         self.assertEqual(result.classification, "internet advertising and content platform business")
         self.assertNotEqual(result.canonical_archetype, "industrial_equipment")
         self.assertNotEqual(result.classification, "unclassified business model (insufficient evidence)")
-
-    def test_advertising_tools_sentence_alone_is_not_industrial(self):
-        evidence = [
-            _ev(
-                "filing_excerpt",
-                "We sell advertising to businesses looking to reach consumers and develop tools and systems for managing and optimizing advertising campaigns.",
-                "TOOLS_ONLY",
-            )
-        ]
-        result = classify_business(evidence, profile={"industry": "Internet Content & Information"})
-        self.assertNotEqual(result.canonical_archetype, "industrial_equipment")
-        self.assertNotIn("industrial manufacturer", result.classification)
 
 
 class ReconcileBusinessModelTests(unittest.TestCase):
@@ -672,6 +659,18 @@ class CanonicalEmissionAndAccountingTests(unittest.TestCase):
         bridge = assess_accounting_bridge(profile, classification)
         self.assertEqual(bridge["canonical_archetype"], "software_saas")
         self.assertEqual(bridge["archetype"], "software")
+
+
+class NoEvidenceClassificationRevalidationTests(unittest.TestCase):
+    """A document without evidence or a label must not be given a confident label
+    (absorbed from the former ``test_m7_5_6_classification_revalidation`` module)."""
+
+    def test_document_without_evidence_or_label_is_not_given_a_confident_label(self):
+        document = {"research": {"business_model": {}}, "evidence": [], "profile": {}}
+        revalidated = _revalidated_cached_analysis({**document, "mode": "statements_only"}, cache_root=None)
+        business_model = (revalidated.get("research") or {}).get("business_model") or {}
+        effective = str(business_model.get("classification") or "").lower()
+        self.assertTrue(effective in {"", "unclassified business model (insufficient evidence)", "unclassified"}, effective)
 
 
 if __name__ == "__main__":

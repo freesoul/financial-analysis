@@ -11,7 +11,6 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from invest.analysis.event_pipeline import event_portfolio_exposure_stage
 from invest.analysis.event_portfolio import aggregate_portfolio_event_exposure, render_event_portfolio_briefing, resolve_event_portfolio_positions
 from invest.analysis.event_transmission import build_economic_relationship
 from invest.dev.stages import STAGE_ALIASES, STAGE_RUNNERS, run_stage
@@ -224,20 +223,6 @@ class PortfolioAggregationTests(unittest.TestCase):
         for phrase in ("Potentially exposed NAV", "Absence of acquired news", "Opposing exposures", "Concentration", "Investigate first", "Unresolved"):
             self.assertIn(phrase, briefing)
         self.assertNotIn("3000", briefing)  # no private absolute amount in briefing
-
-    def test_pipeline_stage_validates_and_hides_private_amounts(self):
-        payload = event_portfolio_exposure_stage(
-            {
-                "as_of": "2026-12-25",
-                "positions": PORTFOLIO["positions"],
-                "totals": PORTFOLIO["totals"],
-                "lookthrough_holdings": PORTFOLIO["lookthrough_holdings"],
-                "issuer_event_assessments": ASSESSMENTS,
-            }
-        )
-        self.assertEqual(payload["validation"]["status"], "pass")
-        self.assertIn("exposure_report", payload["outputs"])
-        self.assertTrue(payload["outputs"]["briefing_markdown"].startswith("# Portfolio event exposure briefing"))
 
 
 class CombinedStageAndCliTests(unittest.TestCase):

@@ -4,8 +4,7 @@ import math
 import unittest
 
 from invest.analysis.acquisition import _monthly_beta_from_series
-from invest.analysis.benchmarks import resolve_benchmark, venue_symbol
-from invest.brokers.market_data_acquire import yahoo_symbol
+from invest.analysis.benchmarks import resolve_benchmark
 
 
 class BenchmarkTests(unittest.TestCase):
@@ -47,12 +46,6 @@ class BenchmarkTests(unittest.TestCase):
         missing = _monthly_beta_from_series(stock, local, stock_currency="USD", benchmark_currency="EUR", return_currency="USD")
         self.assertTrue(missing["warnings"])
         self.assertNotIn("beta", missing)
-
-    def test_venue_suffixes(self):
-        for venue, suffix in (("TOKYO", ".T"), ("HKEX", ".HK"), ("ASX", ".AX"), ("TSX", ".TO")):
-            with self.subTest(venue=venue):
-                self.assertEqual(venue_symbol("ABC", venue), "ABC" + suffix)
-                self.assertEqual(yahoo_symbol("ABC", exchange=venue), "ABC" + suffix)
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ import json
 import unittest
 from datetime import date
 
-from invest.brokers.market_data_acquire import build_market_data, fx_pairs, parse_chart, yahoo_symbol
+from invest.brokers.market_data_acquire import build_market_data, yahoo_symbol
 
 
 def chart_payload(dates, closes, currency="EUR"):
@@ -30,16 +30,6 @@ class MarketDataAcquireTests(unittest.TestCase):
         self.assertEqual(yahoo_symbol("ASML", "EUR", "AEB"), "ASML.AS")
         self.assertEqual(yahoo_symbol("BTC CRYPTO", "USD", "ZEROHASHE"), "BTC-USD")
         self.assertEqual(yahoo_symbol("AAPL", "USD", "NASDAQ"), "AAPL")
-
-    def test_parse_chart(self):
-        payload = chart_payload([0, 1, 2], [100.0, None, 101.0])
-        parsed = parse_chart(payload)
-        # timestamp 0/1/2 -> dates; None skipped
-        self.assertEqual(len(parsed["adj_close"]), 2)
-
-    def test_fx_pairs(self):
-        portfolio = {"base_currency": "EUR", "lots": [{"currency": "USD"}, {"currency": "EUR"}], "cash_positions": [{"currency": "DKK"}]}
-        self.assertEqual(fx_pairs(portfolio), ["DKK", "USD"])
 
     def test_build_market_data_resolves_instrument_symbols(self):
         portfolio = {

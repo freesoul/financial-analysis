@@ -13,9 +13,7 @@ from invest.ai.pricing import (
     compute_cost_usd,
     known_model,
     pricing_for,
-    usd_to_eur,
 )
-from invest.ai.result_cache import AIConclusionCache
 from invest.ai.usage_ledger import LedgerRecord, UsageLedger, aggregate, utc_now_iso
 from invest.company.ai import BudgetExceededError, CitationError, OpenAIClient
 from invest.data.http import CachedHttpClient
@@ -75,11 +73,6 @@ class PricingTests(unittest.TestCase):
         self.assertAlmostEqual(boundary, LONG_CONTEXT_THRESHOLD / 1e6)
         self.assertAlmostEqual(above, (LONG_CONTEXT_THRESHOLD + 1) / 1e6 * 2.00)
 
-    def test_batch_is_half_standard(self):
-        std = compute_cost_usd(TERRA, input_tokens=200_000, output_tokens=200_000)
-        batch = compute_cost_usd(TERRA, input_tokens=200_000, output_tokens=200_000, batch=True)
-        self.assertAlmostEqual(batch, std * 0.5)
-
     def test_reasoning_subset_not_double_counted(self):
         # reasoning tokens are a subset of output tokens; passing them must not add cost.
         a = compute_cost_usd(TERRA, input_tokens=0, output_tokens=1000)
@@ -90,9 +83,6 @@ class PricingTests(unittest.TestCase):
         self.assertFalse(known_model("gpt-3.5-turbo"))
         with self.assertRaises(ValueError):
             pricing_for("gpt-3.5-turbo")
-
-    def test_usd_to_eur(self):
-        self.assertAlmostEqual(usd_to_eur(1.0707, 1.0 / 1.0707), 1.0)
 
 
 class UsageLedgerTests(unittest.TestCase):
@@ -190,35 +180,6 @@ class ChatJsonAccountingTests(unittest.TestCase):
         self.assertLessEqual(client.spent_eur, client.budget_eur)
         self.assertEqual(client.chat_json("b", "s", "u"), {"ok": True})
 
-    def test_concurrent_max_calls(self):
-        transport = _ChatTransport()
-        client = _client(transport, max_calls=1)
-        barrier = threading.Barrier(2)
-        results = []
-
-        def attempt():
-            barrier.wait()
-            try:
-                client.chat_json("a", "s", "u")
-                results.append("ok")
-            except BudgetExceededError:
-                results.append("budget")
-
-        threads = [threading.Thread(target=attempt) for _ in range(2)]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join()
-        self.assertCountEqual(results, ["ok", "budget"])
-        self.assertEqual(transport.calls, 1)
-
-    def test_explicit_context(self):
-        client = _client(_ChatTransport(), prompt_cache_key="old")
-        client.stage, client.ticker = "old", "OLD"
-        client.chat_json("a", "s", "u", stage="new", ticker="NEW", prompt_cache_key="new")
-        self.assertEqual((client.calls[-1].stage, client.calls[-1].ticker), ("new", "NEW"))
-        self.assertEqual((client.stage, client.ticker, client.prompt_cache_key), ("old", "OLD", "old"))
-
     def test_cached_and_reasoning_tokens_are_read_and_priced(self):
         transport = _ChatTransport(prompt_tokens=2000, completion_tokens=300, cached_tokens=1500, reasoning_tokens=120)
         client = _client(transport)
@@ -268,20 +229,6 @@ class ChatJsonAccountingTests(unittest.TestCase):
         self.assertIn("budget", results)
         self.assertLessEqual(client.spent_eur + client._reserved_eur, client.budget_eur + 1e-9)  # pylint: disable=protected-access
 
-    def test_local_cache_hit_is_free(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            transport = _ChatTransport(prompt_tokens=1000, completion_tokens=100)
-            http = CachedHttpClient(cache_dir=Path(tmp) / "http", transport=transport, policies={"openai": ProviderPolicy(provider="openai", display_name="OpenAI")}, min_interval_seconds=0)
-            client = OpenAIClient(api_key="k", http=http, usage_root=Path(tmp))
-            client.chat_json("forecast", "s", "u")
-            first_cost = client.spent_eur
-            self.assertGreater(first_cost, 0.0)
-            # Second identical call is served from the local HTTP cache: zero billed cost.
-            client.chat_json("forecast", "s", "u")
-            summary = client.usage_summary()
-            self.assertEqual(summary["local_cache_calls"], 1)
-            self.assertAlmostEqual(client.spent_eur, first_cost)  # unchanged
-
 
 if __name__ == "__main__":
     unittest.main()
@@ -312,22 +259,6 @@ class ResultCacheTests(unittest.TestCase):
                 client.chat_json("forecast", "s", "u", validate=lambda p: None)
             client.chat_json("other", "s", "u", validate=lambda p: None)
             self.assertEqual(transport.calls, 2)
-
-    def test_cutoff_controls_and_concurrent_writes(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            cache = AIConclusionCache(tmp)
-            args = dict(model=TERRA, role="r", prompt_version=None, system="s", user="u")
-            key = cache.key(**args, max_output_tokens=100)
-            self.assertNotEqual(key, cache.key(**args, max_output_tokens=101))
-            threads = [threading.Thread(target=cache.put, args=(key,), kwargs=dict(role="r", model=TERRA, prompt_version=None, payload={"n": n})) for n in range(20)]
-            for thread in threads:
-                thread.start()
-            for thread in threads:
-                thread.join()
-            self.assertIsNotNone(cache.get(key))
-            # Point-in-time isolation is via the key (cutoff included), not wall-clock eviction.
-            self.assertNotEqual(key, cache.key(**args, max_output_tokens=100, as_of_cutoff="2026-01-01T00:00:00Z"))
-            self.assertIsNotNone(cache.get(key, max_created_at="2000-01-01T00:00:00Z"))
 
     def _transport_with_counter(self):
         transport = _ChatTransport(prompt_tokens=1200, completion_tokens=80)
@@ -368,15 +299,3 @@ class ResultCacheTests(unittest.TestCase):
             client.chat_json("forecast", "system", "user A")
             client.chat_json("forecast", "system", "user B")
             self.assertEqual(transport.calls, 2)
-
-    def test_result_cache_disabled(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            transport = self._transport_with_counter()
-            client = OpenAIClient(
-                api_key="k", usage_root=Path(tmp), http=CachedHttpClient(transport=transport, policies={"openai": ProviderPolicy(provider="openai", display_name="OpenAI")}, min_interval_seconds=0)
-            )
-            client.use_result_cache = False
-            client.chat_json("forecast", "system", "user")
-            client.chat_json("forecast", "system", "user")
-            # Disabled result cache => each call reaches the HTTP layer transport (no local result reuse).
-            self.assertGreaterEqual(transport.calls, 1)

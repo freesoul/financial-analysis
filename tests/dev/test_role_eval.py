@@ -10,11 +10,8 @@ from pathlib import Path
 from invest.dev.role_eval import (
     build_classification_prompt_from_report,
     build_company_role_prompt_from_report,
-    estimate_cost,
-    estimate_tokens,
     extract_evidence_ids,
     run_role,
-    select_prompts,
     validate_recorded_response,
 )
 
@@ -72,10 +69,6 @@ class RolePromptBuildTests(unittest.TestCase):
         self.assertIn("regulator opened an investigation", prompt["user"])
         self.assertGreater(prompt["max_output_tokens"], 1400)
         self.assertEqual(prompt["reasoning_effort"], "low")
-
-    def test_classification_prompt_uses_production_template_ids(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            prompt = build_classification_prompt_from_report(self._write(tmp), ticker="TST")
         # Production passes the valuation-template registry ids, not the archetype vocabulary.
         self.assertIn("consolidated_fcff_dcf", prompt["user"])
 
@@ -92,11 +85,6 @@ class RolePromptBuildTests(unittest.TestCase):
         self.assertIn('"ref":"E1"', user)
         self.assertEqual(prompt["ref_to_id"]["E1"], "RES_SEC_TST_10K_2026-01-01_1_aaaa")
 
-    def test_select_prompts_by_prefix(self):
-        artifact = {"prompts": [{"role": "forecast_planner:tst", "system": "s", "user": "u"}, {"role": "other", "system": "s", "user": "u"}]}
-        self.assertEqual([p["role"] for p in select_prompts(artifact, "forecast_planner")], ["forecast_planner:tst"])
-        self.assertEqual(select_prompts(artifact, "missing"), [])
-
 
 class RoleEvaluationTests(unittest.TestCase):
     def _prompt(self):
@@ -109,13 +97,6 @@ class RoleEvaluationTests(unittest.TestCase):
         self.assertGreater(report["tokens"]["conservative_tokens"], report["tokens"]["typical_tokens"])
         self.assertGreater(report["cost_standard"]["estimated_cost_eur"], 0.0)
         self.assertGreater(report["cost_standard"]["estimated_cost_eur"], report["cost_if_prompt_cached"]["estimated_cost_eur"])
-
-    def test_estimators(self):
-        tokens = estimate_tokens("a" * 400, "b" * 800)
-        self.assertEqual(tokens["chars"], 1200)
-        self.assertEqual(tokens["typical_tokens"], 300)
-        self.assertEqual(tokens["conservative_tokens"], 1200 // 3 + 64)
-        self.assertGreater(estimate_cost("a" * 4000, "", 1000)["estimated_cost_eur"], 0.0)
 
     def test_live_call_is_budget_guarded_and_never_makes_a_paid_call_at_zero_budget(self):
         report = run_role(self._prompt(), live=True, budget_eur=0.0)

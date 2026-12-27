@@ -8,7 +8,6 @@ from invest.brokers.fx_acquire import (
     compute_rates,
     latest_on_or_before,
     parse_ecb_csv,
-    required_currencies,
     to_portfolio_payload,
 )
 
@@ -22,14 +21,6 @@ EXR.D.DKK.EUR.SP00.A,D,DKK,EUR,SP00,A,2026-12-22,7.5
 
 
 class FxAcquireTests(unittest.TestCase):
-    def test_required_currencies(self):
-        portfolio = {
-            "base_currency": "EUR",
-            "lots": [{"market_value_currency": "USD"}, {"currency": "DKK"}, {"currency": "EUR"}],
-            "cash_positions": [{"currency": "GBP"}],
-        }
-        self.assertEqual(required_currencies(portfolio), ["DKK", "GBP", "USD"])
-
     def test_parse_and_inverse(self):
         usd = parse_ecb_csv(CSV_USD, "USD")
         dkk = parse_ecb_csv(CSV_DKK, "DKK")

@@ -10,28 +10,23 @@ from invest.portfolio.allocation_mapping import (
 
 
 class MappingRegressionTests(unittest.TestCase):
-    def test_om3g_is_corporate_bond_not_equity(self):
-        # Broker tags OM3G as equity; curated classification/risk class must win.
-        detailed = _detailed_from({"asset_class": "corporate_bond"}, "corporate_bond", "OM3G", "equity")
-        self.assertEqual(detailed, "corporate_bond")
-
-    def test_xeon_is_cash_like(self):
-        self.assertEqual(_detailed_from({"asset_class": "overnight_rate_etf"}, "cash", "XEON", "equity"), "overnight_rate")
-        self.assertEqual(_detailed_from({}, "cash", "Xtrackers Overnight", "equity"), "money_market")
-
-    def test_physical_and_listed_gold(self):
-        self.assertEqual(_detailed_from({"asset_class": "listed_precious_metal"}, "listed_precious_metal", "WGLD"), "listed_precious_metal")
-        self.assertEqual(_detailed_from({}, "listed_precious_metal", "Physical Gold ETC"), "listed_precious_metal")
-
-    def test_unrecognised_is_unknown_not_equity(self):
-        # No classification, no risk-class evidence, no canonical class -> unknown, never equity.
-        self.assertEqual(_detailed_from({}, "other", "ZZZZ", None), "unknown")
-
-    def test_broker_equity_canonical_is_used_only_as_last_resort(self):
-        self.assertEqual(_detailed_from({}, "other", "MSF", "equity"), "ordinary_equity")
-
-    def test_short_duration_detected(self):
-        self.assertEqual(_detailed_from({"asset_class": "government_bond"}, "government_bond", "iShares Treasury 0-1yr"), "short_duration_bond")
+    def test_canonical_mapping_regressions(self):
+        # (instrument payload, risk class, name, broker canonical) -> detailed class.
+        # Curated classification/risk class must win over broker tags (OM3G, XEON);
+        # unrecognised instruments are unknown, never equity; broker equity is a last resort.
+        cases = [
+            (({"asset_class": "corporate_bond"}, "corporate_bond", "OM3G", "equity"), "corporate_bond"),
+            (({"asset_class": "overnight_rate_etf"}, "cash", "XEON", "equity"), "overnight_rate"),
+            (({}, "cash", "Xtrackers Overnight", "equity"), "money_market"),
+            (({"asset_class": "listed_precious_metal"}, "listed_precious_metal", "WGLD"), "listed_precious_metal"),
+            (({}, "listed_precious_metal", "Physical Gold ETC"), "listed_precious_metal"),
+            (({}, "other", "ZZZZ", None), "unknown"),
+            (({}, "other", "MSF", "equity"), "ordinary_equity"),
+            (({"asset_class": "government_bond"}, "government_bond", "iShares Treasury 0-1yr"), "short_duration_bond"),
+        ]
+        for args, expected in cases:
+            with self.subTest(args=args):
+                self.assertEqual(_detailed_from(*args), expected)
 
     def test_unresolved_and_restricted_not_redistributed(self):
         computed = {

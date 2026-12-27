@@ -84,6 +84,7 @@ class ProductionOrchestrationPhaseATests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.doc = _load_adbe_document()
+        cls._production_cache: dict[tuple, dict] = {}
 
     def _run_production(
         self,
@@ -95,19 +96,31 @@ class ProductionOrchestrationPhaseATests(unittest.TestCase):
         peers_override: dict | None = None,
         extra_patches: list | None = None,
     ) -> dict:
+        cache_key = None
+        if not extra_patches:
+            cache_key = (
+                json.dumps(evidence, sort_keys=True, default=str),
+                ticker,
+                offline,
+                json.dumps(peers_override, sort_keys=True, default=str) if peers_override is not None else None,
+                tuple(sorted(path.name for path in cache_root.iterdir())),
+            )
+            cached = self._production_cache.get(cache_key)
+            if cached is not None:
+                return copy.deepcopy(cached)
         doc = copy.deepcopy(self.doc)
-        identity = copy.deepcopy(doc["identity"])
-        identity["ticker"] = ticker
-        market = copy.deepcopy(doc["market"])
-        financial_package = copy.deepcopy(doc["financial_package"])
+        identity = {**doc["identity"], "ticker": ticker}
+        market = doc["market"]
+        financial_package = doc["financial_package"]
+        classification_payload = copy.deepcopy(doc["profile"].get("classification") or {"archetype": "software", "sector": "Technology", "segment_classifications": []})
         classification = types.SimpleNamespace(
             archetype=doc["profile"].get("archetype") or "software",
             sector="Technology",
             confidence=0.9,
             ambiguity=None,
             secondary_archetypes=[],
-            segment_classifications=(doc["profile"].get("classification") or {}).get("segment_classifications") or [],
-            to_dict=lambda: doc["profile"].get("classification") or {"archetype": "software", "sector": "Technology", "segment_classifications": []},
+            segment_classifications=classification_payload.get("segment_classifications") or [],
+            to_dict=lambda: classification_payload,
         )
 
         class FakeReference:
@@ -133,11 +146,24 @@ class ProductionOrchestrationPhaseATests(unittest.TestCase):
         }
         acquisition = {
             "evidence": copy.deepcopy(evidence),
-            "conditions_report": copy.deepcopy(doc.get("conditions_report") or {}),
-            "conditions_context": copy.deepcopy(doc.get("conditions_context") or {}),
+            "conditions_report": doc.get("conditions_report") or {},
+            "conditions_context": doc.get("conditions_context") or {},
         }
-        governance_acquisition = {"governance": copy.deepcopy(doc.get("governance") or {}), "evidence": {}, "limitations": []}
+        governance_acquisition = {"governance": doc.get("governance") or {}, "evidence": {}, "limitations": []}
+        # These tests assert forecast/peer/eligibility propagation through the production orchestrator.
+        # Event intelligence and SEC guidance-release acquisition are covered by their own integration
+        # suites; stubbing them here avoids unrelated live SEC/event acquisition in the online peer test
+        # and removes ~4s of event deduplication per pipeline run.
+        event_summary_stub = {
+            "schema": "m7_5_4b_1_company_event_intelligence_summary_v2",
+            "available": False,
+            "limitations": ["event intelligence isolated in forecast/peer integration tests"],
+            "ai_calls": 0,
+            "ai_eur": 0.0,
+        }
         patches = [
+            patch("invest.analysis.event_pipeline.summarize_company_event_intelligence", lambda *_a, **_k: copy.deepcopy(event_summary_stub)),
+            patch.object(orchestrator, "_acquire_guidance_release_evidence", lambda **_k: ({}, 0, None)),
             patch.object(orchestrator, "_market_reference", lambda _http: FakeReference()),
             patch.object(orchestrator, "resolve_unseen_company", lambda _http, _t: identity),
             patch.object(orchestrator, "_profile_snapshot", lambda *_a, **_k: market),
@@ -148,20 +174,28 @@ class ProductionOrchestrationPhaseATests(unittest.TestCase):
                 lambda document, **_k: ({"financial_package": document["financial_package"]}, document["financial_package"].get("financial_evidence_assessment") or {}),
             ),
             patch.object(orchestrator, "SecEdgarClient", FakeSec),
-            patch.object(orchestrator, "discover_peers", lambda **_k: copy.deepcopy(peers_override if peers_override is not None else doc["peers"])),
+            patch.object(
+                orchestrator,
+                "discover_peers",
+                lambda **_k: copy.deepcopy(peers_override) if peers_override is not None else doc["peers"],
+            ),
             patch.object(orchestrator, "estimate_robust_beta", lambda *_a, **_k: robust_beta),
             patch.object(orchestrator, "run_initial_acquisition", lambda **_k: acquisition),
-            patch.object(orchestrator, "extract_disclosed_sensitivities", lambda *_a, **_k: copy.deepcopy(doc.get("disclosed_sensitivities") or {"sensitivities": []})),
-            patch.object(orchestrator, "run_generic_dependency_research", lambda **_k: copy.deepcopy(doc.get("dependencies") or {"dependencies": []})),
+            patch.object(orchestrator, "extract_disclosed_sensitivities", lambda *_a, **_k: doc.get("disclosed_sensitivities") or {"sensitivities": []}),
+            patch.object(orchestrator, "run_generic_dependency_research", lambda **_k: doc.get("dependencies") or {"dependencies": []}),
             patch.object(orchestrator, "classify_company", lambda *_a, **_k: classification),
-            patch.object(orchestrator, "_build_profile_with_deferred_claim_refusal", lambda *_a, **_k: (copy.deepcopy(doc["profile"]), None)),
+            patch.object(orchestrator, "_build_profile_with_deferred_claim_refusal", lambda *_a, **_k: (doc["profile"], None)),
             patch.object(orchestrator, "_run_r9_research_loop", lambda **_k: {}),
-            patch.object(orchestrator, "build_company_research", lambda **_k: copy.deepcopy(doc["research"])),
-            patch.object(orchestrator, "investigate_geopolitical_exposure", lambda **_k: copy.deepcopy(doc.get("geopolitical_exposure") or {})),
-            patch.object(orchestrator, "assess_news_evidence", lambda **_k: copy.deepcopy(doc.get("news_evidence_assessment") or {})),
+            patch.object(orchestrator, "build_company_research", lambda **_k: doc["research"]),
+            patch.object(orchestrator, "investigate_geopolitical_exposure", lambda **_k: doc.get("geopolitical_exposure") or {}),
+            patch.object(orchestrator, "assess_news_evidence", lambda **_k: doc.get("news_evidence_assessment") or {}),
             patch("invest.analysis.operating_acquisition.acquire_cached_operating_evidence", lambda *_a, **_k: {"evidence": [], "diagnostics": {}}),
             patch.object(orchestrator, "propose_forecast_assumptions", lambda *_a, **_k: {"payload": None, "mode": "offline", "call": None}),
-            patch.object(orchestrator, "run_adversarial_review", lambda **_k: copy.deepcopy((doc.get("forecast") or {}).get("adversarial_review") or {"material_challenges": []})),
+            patch.object(
+                orchestrator,
+                "run_adversarial_review",
+                lambda **_k: (doc.get("forecast") or {}).get("adversarial_review") or {"material_challenges": []},
+            ),
             patch.object(orchestrator, "fetch_external_analyst_checks", lambda *_a, **_k: {}),
             patch("invest.redflags.governance_fetch.acquire_governance", lambda *_a, **_k: governance_acquisition),
         ]
@@ -171,7 +205,7 @@ class ProductionOrchestrationPhaseATests(unittest.TestCase):
         try:
             offline_env = {"INVEST_OFFLINE": "1" if offline else "0", "INVEST_PEER_CACHE_DIR": str(cache_root / "peer_financials")}
             with patch.dict(os.environ, offline_env):
-                return analyze_ticker(
+                result = analyze_ticker(
                     ticker,
                     as_of=datetime(2026, 12, 20, tzinfo=UTC),
                     cache_dir=cache_root,
@@ -183,13 +217,15 @@ class ProductionOrchestrationPhaseATests(unittest.TestCase):
         finally:
             for patcher in reversed(patches):
                 patcher.stop()
+        if cache_key is not None:
+            self._production_cache[cache_key] = result
+        return result
 
     def _isolated(self, cache_root: Path, *, evidence: list[dict], ticker: str = "ADBE") -> dict:
         doc = copy.deepcopy(self.doc)
-        identity = {**copy.deepcopy(doc["identity"]), "ticker": ticker}
-        copy.deepcopy(doc["market"])
-        fp = copy.deepcopy(doc["financial_package"])
-        profile = copy.deepcopy(doc["profile"])
+        identity = {**doc["identity"], "ticker": ticker}
+        fp = doc["financial_package"]
+        profile = doc["profile"]
         operating_document = {"financial_package": fp, "profile": profile, "identity": {**identity, "reporting_currency": fp.get("reporting_currency")}, "ticker": ticker, "as_of": "2026-12-20"}
         history = acquire_operating_history(operating_document, cache_dir=cache_root, as_of="2026-12-20", ticker=ticker.lower())
         independent = compute_independent_operating_forecast(operating_document, history_data=history, horizon=3)

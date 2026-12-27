@@ -57,13 +57,11 @@ def _service(transport):
 
 
 class VenueTests(unittest.TestCase):
-    def test_venue_mic_mapping(self):
+    def test_venue_mic_and_suffix_mapping(self):
         self.assertEqual(normalise_venue_to_mic("IBIS"), "XETR")
         self.assertEqual(normalise_venue_to_mic("SBF"), "XPAR")
         self.assertEqual(normalise_venue_to_mic("BVME"), "XMIL")
         self.assertIsNone(normalise_venue_to_mic("NOPE"))
-
-    def test_suffix_to_venue(self):
         info = venue_from_suffix("ABEC.DE")
         self.assertEqual(info["mic"], "XETR")
         self.assertEqual(info["country"], "DE")
@@ -71,11 +69,9 @@ class VenueTests(unittest.TestCase):
 
 
 class FundGuardTests(unittest.TestCase):
-    def test_fund_names_detected(self):
-        for name in ("SS SPDR S&P 500 UCIT ETF ACC", "ISHRS USD TRSY B 7-10YR ETF", "X EUR OVERNIGHT RATE SWAP 1C".replace("X", "XTRACKERS") if False else "WISDOMTREE CORE PHYSICAL GLD"):
+    def test_fund_like_names_detected_and_companies_not_flagged(self):
+        for name in ("SS SPDR S&P 500 UCIT ETF ACC", "ISHRS USD TRSY B 7-10YR ETF", "WISDOMTREE CORE PHYSICAL GLD"):
             self.assertTrue(_is_fund_like_name(name), name)
-
-    def test_company_names_not_fund(self):
         for name in ("NETFLIX INC", "McDonald's Corp", "ALPHABET INC-CL C"):
             self.assertFalse(_is_fund_like_name(name), name)
 

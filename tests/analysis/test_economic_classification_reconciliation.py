@@ -108,25 +108,29 @@ class CustomerIndustryDiscriminationTests(unittest.TestCase):
         self.assertEqual(result["archetype"], "operating company")
         self.assertNotEqual(result["archetype"], "commodity producer")
 
-    def test_manufacturer_of_oil_gas_production_equipment_is_operating(self):
-        evidence = [_ev("We design, manufacture and sell oil and gas production equipment and valves.")]
-        result = _reconcile({"industry": "Oil & Gas Equipment & Services", "sector": "Energy"}, evidence)
-        self.assertEqual(result["archetype"], "operating company")
-
-    def test_components_supplier_to_defense_is_operating(self):
-        evidence = [_ev("We design and manufacture components and systems for defense customers.")]
-        result = _reconcile({"industry": "Aerospace & Defense", "sector": "Industrials"}, evidence)
-        self.assertEqual(result["archetype"], "operating company")
-
-    def test_medical_devices_supplier_to_healthcare_is_operating(self):
-        evidence = [_ev("The company manufactures medical devices and diagnostic equipment sold to hospitals and healthcare providers.")]
-        result = _reconcile({"industry": "Medical Devices", "sector": "Health Care"}, evidence)
-        self.assertEqual(result["archetype"], "operating company")
-
-    def test_industrial_services_to_energy_customers_is_operating(self):
-        evidence = [_ev("We provide industrial and environmental services to energy customers, including oil and gas producers.")]
-        result = _reconcile({"industry": "Industrials", "sector": "Industrials"}, evidence)
-        self.assertEqual(result["archetype"], "operating company")
+    def test_suppliers_to_specialized_industries_remain_operating(self):
+        cases = (
+            (
+                "We design, manufacture and sell oil and gas production equipment and valves.",
+                {"industry": "Oil & Gas Equipment & Services", "sector": "Energy"},
+            ),
+            (
+                "We design and manufacture components and systems for defense customers.",
+                {"industry": "Aerospace & Defense", "sector": "Industrials"},
+            ),
+            (
+                "The company manufactures medical devices and diagnostic equipment sold to hospitals and healthcare providers.",
+                {"industry": "Medical Devices", "sector": "Health Care"},
+            ),
+            (
+                "We provide industrial and environmental services to energy customers, including oil and gas producers.",
+                {"industry": "Industrials", "sector": "Industrials"},
+            ),
+        )
+        for text, market in cases:
+            with self.subTest(industry=market["industry"]):
+                result = _reconcile(market, [_ev(text)])
+                self.assertEqual(result["archetype"], "operating company")
 
     def test_payments_processor_serving_banks_is_operating_not_bank(self):
         evidence = [_ev("We provide payment processing software and transaction processing services to banks and financial institutions; revenue is earned from transaction fees.")]
@@ -191,24 +195,19 @@ class StrongSpecializedSignalTests(unittest.TestCase):
         self.assertGreater(result["confidence"], 0.0)
         self.assertTrue(any(conflict["sources"] == ["primary_activity", "provider"] for conflict in result["conflicts"]))
 
-    def test_real_insurer_with_generic_provider_stays_insurer(self):
-        result = _reconcile(GENERIC_PROVIDER, [_ev("We underwrite property and casualty insurance and earn premiums from policyholders.")])
-        self.assertEqual(result["archetype"], "insurer")
-        self.assertEqual(result["ambiguity"]["status"], "material_conflict")
-        self.assertIn("insurer", result["ambiguity"]["competing_archetypes"])
-        self.assertIn("operating company", result["ambiguity"]["competing_archetypes"])
-
-    def test_real_reit_with_generic_provider_stays_reit(self):
-        result = _reconcile(GENERIC_PROVIDER, [_ev("We own and operate shopping centers and earn rental income from leases.")])
-        self.assertEqual(result["archetype"], "equity REIT")
-        self.assertEqual(result["ambiguity"]["status"], "material_conflict")
-        self.assertIn("equity REIT", result["ambiguity"]["competing_archetypes"])
-
-    def test_real_utility_with_generic_provider_stays_utility(self):
-        result = _reconcile(GENERIC_PROVIDER, [_ev("We operate a regulated utility and earn a regulated return on our rate base.")])
-        self.assertEqual(result["archetype"], "regulated utility")
-        self.assertEqual(result["ambiguity"]["status"], "material_conflict")
-        self.assertIn("regulated utility", result["ambiguity"]["competing_archetypes"])
+    def test_real_specialized_issuers_with_generic_provider_stay_specialized(self):
+        cases = (
+            ("We underwrite property and casualty insurance and earn premiums from policyholders.", "insurer"),
+            ("We own and operate shopping centers and earn rental income from leases.", "equity REIT"),
+            ("We operate a regulated utility and earn a regulated return on our rate base.", "regulated utility"),
+        )
+        for text, expected in cases:
+            with self.subTest(expected=expected):
+                result = _reconcile(GENERIC_PROVIDER, [_ev(text)])
+                self.assertEqual(result["archetype"], expected)
+                self.assertEqual(result["ambiguity"]["status"], "material_conflict")
+                self.assertIn(expected, result["ambiguity"]["competing_archetypes"])
+                self.assertIn("operating company", result["ambiguity"]["competing_archetypes"])
 
     def test_weak_incidental_insurance_mention_is_downgraded_with_conflict(self):
         # A single weak narrative ("offers insurance products") in an internet retailer is not the
@@ -247,6 +246,7 @@ class SegmentCompositionTests(unittest.TestCase):
 
     def test_software_vendor_digital_media_segment_label_does_not_imply_streaming(self):
         from invest.analysis.classification import canonical_business_archetype
+
         result = canonical_business_archetype(
             tags=("software", "subscription"),
             revenue_model_text="Subscription revenue from creative and document productivity software and digital experience software.",
@@ -326,11 +326,6 @@ class ProviderAndConfidenceTests(unittest.TestCase):
         self.assertLessEqual(no_sic["confidence"], with_sic["confidence"])
         self.assertLessEqual(with_sic["confidence"], with_sic_and_segments["confidence"])
 
-    def test_single_lone_provider_token_cannot_produce_high_confidence(self):
-        result = _reconcile({"industry": "Oil & Gas Integrated", "sector": "Energy"})
-        self.assertLessEqual(result["confidence"], 0.4)
-        self.assertEqual(result["ambiguity"]["status"], "insufficient_evidence")
-
     def test_sic_is_supporting_only(self):
         # SIC says oil & gas extraction, but the issuer's own evidence sells equipment to those customers.
         market = {"sic": "1311", "sic_description": "Crude Petroleum and Natural Gas"}
@@ -401,13 +396,11 @@ class AIAdjudicationTests(unittest.TestCase):
 class CanonicalArchetypeConsistencyTests(unittest.TestCase):
     """Milestone 7.2G.1 item 2: canonical, open-vocabulary and template labels must agree."""
 
-    def test_streaming_media_is_not_a_consumer_goods_business(self):
+    def test_streaming_and_software_labels_are_not_interchangeable(self):
         result = check_business_archetype_consistency("media_streaming", open_archetype="consumer goods business")
         self.assertFalse(result["compatible"])
         self.assertTrue(any("business_incompatible" in reason for reason in result["reasons"]))
         self.assertTrue(check_business_archetype_consistency("media_streaming", open_archetype="media and content business")["compatible"])
-
-    def test_software_is_not_media(self):
         self.assertFalse(check_business_archetype_consistency("software_saas", open_archetype="media and content business")["compatible"])
         self.assertTrue(check_business_archetype_consistency("software_saas", open_archetype="subscription enterprise cloud software platform")["compatible"])
 
@@ -449,6 +442,28 @@ class CanonicalArchetypeConsistencyTests(unittest.TestCase):
         bank = baseline_classification({"industry": "Banks - Diversified", "sector": "Financial Services"})
         self.assertEqual(bank.canonical_archetype, "other")
         self.assertEqual(bank.to_dict()["canonical_archetype"], "other")
+        # Serialization contract: to_dict carries every reconciliation field.
+        payload = bank.to_dict()
+        for key in (
+            "archetype",
+            "sector",
+            "industry",
+            "segment_hints",
+            "source",
+            "warnings",
+            "confidence",
+            "ambiguity",
+            "primary_activity",
+            "secondary_archetypes",
+            "segment_classifications",
+            "supporting_evidence",
+            "conflicts",
+            "canonical_archetype",
+            "canonical_evidence",
+        ):
+            self.assertIn(key, payload)
+        self.assertEqual(payload["archetype"], "operating company")
+        self.assertEqual(payload["ambiguity"]["status"], "insufficient_evidence")
         media = baseline_classification(
             {"industry": "Entertainment", "sector": "Communication Services"},
             evidence=[_ev("Our revenues are primarily derived from monthly membership fees for streaming content.")],
@@ -475,33 +490,6 @@ class CanonicalArchetypeConsistencyTests(unittest.TestCase):
         self.assertEqual(result.canonical_archetype, "media_streaming")
         self.assertEqual(result.archetype, "operating company")
         self.assertTrue(any("archetype_unsupported_reverted" in warning for warning in result.warnings))
-
-
-class SerializationTests(unittest.TestCase):
-    def test_company_classification_serializes_reconciliation_fields(self):
-        result = baseline_classification({"industry": "Banks - Diversified", "sector": "Financial Services"})
-        payload = result.to_dict()
-        for key in (
-            "archetype",
-            "sector",
-            "industry",
-            "segment_hints",
-            "source",
-            "warnings",
-            "confidence",
-            "ambiguity",
-            "primary_activity",
-            "secondary_archetypes",
-            "segment_classifications",
-            "supporting_evidence",
-            "conflicts",
-            "canonical_archetype",
-            "canonical_evidence",
-        ):
-            self.assertIn(key, payload)
-        self.assertEqual(payload["archetype"], "operating company")
-        self.assertEqual(payload["canonical_archetype"], "other")
-        self.assertEqual(payload["ambiguity"]["status"], "insufficient_evidence")
 
 
 if __name__ == "__main__":

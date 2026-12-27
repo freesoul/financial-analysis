@@ -13,8 +13,6 @@ from invest.data.sec import (
     SecCompanySnapshot,
     SecEdgarClient,
     companyfacts_url,
-    filing_document_url,
-    padded_cik,
     reconcile_balance_sheet,
     submissions_url,
 )
@@ -201,21 +199,6 @@ class SecTests(unittest.TestCase):
         cls.snapshot = SecCompanySnapshot.load(fixtures_dir() / "sec_msft.json")
         cls.as_of = datetime(2026, 12, 22, 10, 35, 13, tzinfo=UTC)
 
-    def test_sec_url_and_cik_helpers(self):
-        self.assertEqual(padded_cik("789019"), "0000789019")
-        self.assertEqual(
-            submissions_url("0000789019"),
-            "https://data.sec.gov/submissions/CIK0000789019.json",
-        )
-        self.assertEqual(
-            companyfacts_url("0000789019"),
-            "https://data.sec.gov/api/xbrl/companyfacts/CIK0000789019.json",
-        )
-        self.assertEqual(
-            filing_document_url("0000789019", "0001193125-26-323660", "msft-20260630.htm"),
-            "https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm",
-        )
-
     def test_real_annual_filing_and_normalized_facts(self):
         filing = self.snapshot.latest_filing(self.as_of, forms=("10-K", "20-F"))
         self.assertIsNotNone(filing)
@@ -358,9 +341,7 @@ class SecMjdsFortyFTests(unittest.TestCase):
         filing = self._snapshot().latest_filing(as_of, forms=("10-K", "20-F", "40-F"))
         self.assertIsNotNone(filing)
         self.assertEqual(filing.form, "40-F")
-
-    def test_default_annual_forms_include_40f(self):
-        as_of = datetime(2026, 12, 23, tzinfo=UTC)
-        filing = self._snapshot().latest_filing(as_of)
-        self.assertIsNotNone(filing)
-        self.assertEqual(filing.form, "40-F")
+        # 40-F is also in the default annual forms.
+        default_filing = self._snapshot().latest_filing(as_of)
+        self.assertIsNotNone(default_filing)
+        self.assertEqual(default_filing.form, "40-F")

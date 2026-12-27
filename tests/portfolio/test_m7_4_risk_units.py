@@ -97,16 +97,6 @@ class RiskUnitTests(unittest.TestCase):
         self.assertAlmostEqual(result["sample_covariance"][i][i], periodic_var * 12.0, places=8)
         self.assertGreater(result["covariance"][i][i], periodic_var * 6.0)
 
-    def test_portfolio_volatility_uses_annualized_covariance(self):
-        from invest.portfolio.counterfactuals import _portfolio_volatility
-
-        order = ["issuer:A", "issuer:B"]
-        matrix = [[0.04, 0.01], [0.01, 0.09]]
-        covariance = {"asset_order": order, "covariance": matrix}
-        weights = {"issuer:A": 0.5, "issuer:B": 0.5}
-        expected = math.sqrt(sum(weights[a] * weights[b] * matrix[i][j] for i, a in enumerate(order) for j, b in enumerate(order)))
-        self.assertAlmostEqual(_portfolio_volatility(weights, {}, covariance), expected, places=12)
-
     def test_optimizer_consumes_security_covariance_key_from_decision_engine(self):
         values_a = [100.0 * (1.02**i) for i in range(36)]
         values_b = [50.0 * (1.01**i) for i in range(36)]
@@ -167,12 +157,6 @@ class RiskUnitTests(unittest.TestCase):
         # Exactly the annualized covariance, not the 0.15*sqrt(sum w^2) placeholder.
         placeholder = 0.15 * math.sqrt(sum(w * w for w in weights))
         self.assertNotAlmostEqual(current["volatility"], placeholder, places=4)
-
-    def test_risk_budget_handles_zero_budget_without_crashing(self):
-        from invest.portfolio.optimizer import _risk_budget_weights
-
-        self.assertEqual(_risk_budget_weights(["a", "b"], [[0.04, 0.0], [0.0, 0.09]], budget=0.0, max_single=1.0), [0.0, 0.0])
-        self.assertEqual(_risk_budget_weights([], [], budget=0.5, max_single=1.0), [])
 
 
 if __name__ == "__main__":

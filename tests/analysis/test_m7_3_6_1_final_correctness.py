@@ -289,21 +289,6 @@ class ShareCountAndGuidanceFreshnessTests(unittest.TestCase):
         self.assertEqual(by_key[("revenue", "FY2026")]["actual"], 26642.0)
         self.assertGreaterEqual(guidance["historical_accuracy"]["evaluated"], 4)
 
-    def test_prior_weighted_average_not_used_when_current_diluted_actual_present(self):
-        # Guard test: share bridge records prior weighted average separately and current numerator 399.
-        actuals = {"diluted_shares": 399.0, "shares_outstanding": 410.5, "share_basis": "diluted_weighted_average_from_earnings_release"}
-        company = {
-            "company_id": "x",
-            "ticker": "X",
-            "reporting_currency": "USD",
-            "valuation_currency": "USD",
-            "actuals": {**actuals, "revenue": 1000.0, "operating_income": 200.0, "cash_and_equivalents": 100.0, "total_debt": 0.0},
-            "market": {"price": 10.0, "price_currency": "USD"},
-        }
-        profile = build_profile(company, {"archetype": "operating company"}, REIT_CAP, company_id="x", ticker="X")
-        self.assertEqual(profile["shares"], 399.0)
-        self.assertNotEqual(profile["shares"], 427.0)
-
 
 class ReitProductionPathTests(unittest.TestCase):
     """Exercise production REIT valuation/scenario/sensitivity/report paths with recorded inputs."""

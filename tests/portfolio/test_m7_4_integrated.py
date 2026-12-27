@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import tempfile
 import unittest
@@ -32,21 +33,33 @@ def _computed(portfolio):
 
 
 class IntegratedAnalysisTests(unittest.TestCase):
-    def setUp(self):
-        self.portfolio = _portfolio()
-        self.computed = _computed(self.portfolio)
+    @classmethod
+    def setUpClass(cls):
+        # Load/compute the synthetic portfolio once and build the default offline
+        # report once; variant tests deep-copy the inputs so builds stay isolated.
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls._tmp.cleanup)
+        cls._portfolio = _portfolio()
+        cls._computed = _computed(cls._portfolio)
+        cls._default_report = build_integrated_analysis(
+            copy.deepcopy(cls._portfolio),
+            copy.deepcopy(cls._computed),
+            analyses_dir=Path(cls._tmp.name) / "analyses",
+            cache=Path(cls._tmp.name) / "cache",
+            as_of="2026-12-25",
+            offline=True,
+            estimate_only=True,
+        )
+
+    def _build(self, tmp, **kwargs):
+        kwargs.setdefault("analyses_dir", Path(tmp) / "analyses")
+        kwargs.setdefault("cache", Path(tmp) / "cache")
+        kwargs.setdefault("as_of", "2026-12-25")
+        return build_integrated_analysis(copy.deepcopy(self._portfolio), copy.deepcopy(self._computed), **kwargs)
 
     def test_report_has_all_22_sections_and_agrees_across_formats(self):
         with tempfile.TemporaryDirectory() as tmp:
-            report = build_integrated_analysis(
-                self.portfolio,
-                self.computed,
-                analyses_dir=Path(tmp) / "analyses",
-                cache=Path(tmp) / "cache",
-                as_of="2026-12-25",
-                offline=True,
-                estimate_only=True,
-            )
+            report = self._default_report
             self.assertEqual(report["schema_version"], INTEGRATED_SCHEMA)
             self.assertEqual(report["view"], "analyze")
             self.assertEqual(report["command"], "analyze")
@@ -74,12 +87,8 @@ class IntegratedAnalysisTests(unittest.TestCase):
 
     def test_estimate_only_plans_without_executing_new_research_or_ai(self):
         with tempfile.TemporaryDirectory() as tmp:
-            report = build_integrated_analysis(
-                self.portfolio,
-                self.computed,
-                analyses_dir=Path(tmp) / "analyses",
-                cache=Path(tmp) / "cache",
-                as_of="2026-12-25",
+            report = self._build(
+                tmp,
                 offline=False,
                 estimate_only=True,
                 budget_eur=100.0,
@@ -98,15 +107,7 @@ class IntegratedAnalysisTests(unittest.TestCase):
 
     def test_research_plan_is_shared_and_deduplicates_economic_issuers(self):
         with tempfile.TemporaryDirectory() as tmp:
-            report = build_integrated_analysis(
-                self.portfolio,
-                self.computed,
-                analyses_dir=Path(tmp) / "analyses",
-                cache=Path(tmp) / "cache",
-                as_of="2026-12-25",
-                offline=True,
-                research_depth="cached",
-            )
+            report = self._build(tmp, offline=True, research_depth="cached")
             plan = report["integrated"]["research"]["plan"]
             issuers = [row.get("issuer_id") or row.get("ticker") for row in plan.get("issuers") or []]
             self.assertEqual(len(issuers), len(set(issuers)))
@@ -115,12 +116,8 @@ class IntegratedAnalysisTests(unittest.TestCase):
 
     def test_user_specified_strategic_mode_is_surfaced(self):
         with tempfile.TemporaryDirectory() as tmp:
-            report = build_integrated_analysis(
-                self.portfolio,
-                self.computed,
-                analyses_dir=Path(tmp) / "analyses",
-                cache=Path(tmp) / "cache",
-                as_of="2026-12-25",
+            report = self._build(
+                tmp,
                 offline=True,
                 mode="user_specified_target",
                 user_target={"equities": 0.5, "ranges": {"equities": {"lower": 0.4, "upper": 0.6}}, "hard": True},
@@ -132,18 +129,10 @@ class IntegratedAnalysisTests(unittest.TestCase):
             self.assertIn("gaps", strategic)
 
     def test_stress_is_explicitly_unavailable_without_market_data_and_limitations_surfaced(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            report = build_integrated_analysis(
-                self.portfolio,
-                self.computed,
-                analyses_dir=Path(tmp) / "analyses",
-                cache=Path(tmp) / "cache",
-                as_of="2026-12-25",
-                offline=True,
-            )
-            self.assertEqual(report["integrated"]["stress"]["status"], "unavailable")
-            limitations = report["integrated"]["limitations"]
-            self.assertTrue(any("stress testing is unavailable" in item.lower() for item in limitations))
+        report = self._default_report
+        self.assertEqual(report["integrated"]["stress"]["status"], "unavailable")
+        limitations = report["integrated"]["limitations"]
+        self.assertTrue(any("stress testing is unavailable" in item.lower() for item in limitations))
 
     def test_cli_parser_exposes_required_unified_flags(self):
         parser = build_parser()
@@ -179,20 +168,11 @@ class IntegratedAnalysisTests(unittest.TestCase):
         self.assertEqual(args.report, "/tmp/report.json")
 
     def test_selective_invalidation_in_reproducibility(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            report = build_integrated_analysis(
-                self.portfolio,
-                self.computed,
-                analyses_dir=Path(tmp) / "analyses",
-                cache=Path(tmp) / "cache",
-                as_of="2026-12-25",
-                offline=True,
-            )
-            plan = report["integrated"]["reproducibility"]["selective_invalidation"]
-            self.assertTrue(plan["never_deletes_shared_caches"])
-            self.assertTrue(all(plan["company_research_reusable_by_issuer"].values()))
-            self.assertNotIn("ai_role:management", plan["ai_cache"]["reanalysis_required_roles"])
-            self.assertIn("ai_role:management", plan["ai_cache"]["reusable_roles"])
+        plan = self._default_report["integrated"]["reproducibility"]["selective_invalidation"]
+        self.assertTrue(plan["never_deletes_shared_caches"])
+        self.assertTrue(all(plan["company_research_reusable_by_issuer"].values()))
+        self.assertNotIn("ai_role:management", plan["ai_cache"]["reanalysis_required_roles"])
+        self.assertIn("ai_role:management", plan["ai_cache"]["reusable_roles"])
 
 
 if __name__ == "__main__":

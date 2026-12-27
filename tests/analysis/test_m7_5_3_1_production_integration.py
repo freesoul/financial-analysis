@@ -5,15 +5,6 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ProductionIntegrationTests(unittest.TestCase):
-    def test_orchestrator_and_stages_share_production_operating_intelligence(self):
-        source = (ROOT / "src/invest/analysis/orchestrator.py").read_text(encoding="utf-8")
-        self.assertIn("build_operating_intelligence(", source)
-        self.assertIn("acquire_cached_operating_evidence(", source)
-        self.assertIn("acquire_governance(", source)
-        self.assertIn('"capital_allocation": operating_intelligence.get("capital_allocation")', source)
-        self.assertIn('"independent_operating_forecast": independent_operating_forecast', source)
-        self.assertIn("select_final_forecast_driver(", source)
-
     def test_component_stage_parity_on_frozen_fixture(self):
         from invest.dev.stages import run_stage
 

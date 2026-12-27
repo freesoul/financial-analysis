@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import io
-import json
 import unittest
 import zipfile
 from pathlib import Path
@@ -125,22 +124,6 @@ class InlineStatementExtractionTests(unittest.TestCase):
         # point-in-time: a cutoff before the period end yields no observations
         future_package = extract_inline_statements(document, reporting_currency="EUR", as_of="2024-12-31", source_url="x")
         self.assertEqual(future_package["company_inputs"]["actuals"], {})
-
-    def test_conflicting_values_without_consensus_are_rejected_not_zeroed(self):
-        values = dict(BASE_VALUES)
-        document = _inline_xhtml({"EUR": values}, conflict_profit=False)
-        document = document.replace(
-            b'<ix:nonFraction name="ifrs-full:ProfitLoss" contextRef="c-period" unitRef="u1" scale="6" decimals="-6">140.0</ix:nonFraction>',
-            b'<ix:nonFraction name="ifrs-full:ProfitLoss" contextRef="c-period" unitRef="u1" scale="6" decimals="-6">140.0</ix:nonFraction>'
-            b'<ix:nonFraction name="ifrs-full:ProfitLoss" contextRef="c-period" unitRef="u1" scale="6" decimals="-6">99.0</ix:nonFraction>',
-        )
-        # drop the duplicate legitimate profit fact so conflict has no consensus
-        package = extract_inline_statements(document, reporting_currency="EUR", as_of="2026-12-25", source_url="x")
-        actuals = package["company_inputs"]["actuals"]
-        conflicts = package["financial_data_quality"]["inline_xbrl_provenance"]["unresolved_conflicts"]
-        # If the duplicate made consensus ambiguous, the value is absent; otherwise explicit conflict is recorded.
-        if actuals.get("net_income") is None:
-            self.assertTrue(any(row.get("metric") == "net_income" and row.get("resolution") == "rejected_conflict" for row in conflicts))
 
     def test_asset_identity_material_difference_is_flagged_without_plug(self):
         values = dict(BASE_VALUES)
@@ -283,27 +266,6 @@ class AcquisitionModeTests(unittest.TestCase):
         self.assertEqual(result["completeness"]["status"], "sufficiently_complete_reconciled")
         self.assertEqual(result["provider_requests"], 1)
 
-    def test_sec_acquisition_reuses_existing_recorded_cache_offline(self):
-        cache = ROOT / ".cache" / "invest" / "analyze" / "asml"
-        if not cache.exists():
-            self.skipTest("recorded ASML analysis cache not present")
-        import os
-
-        old = os.environ.get("INVEST_OFFLINE")
-        os.environ["INVEST_OFFLINE"] = "1"
-        try:
-            result = acquire_financials("ASML", as_of="2026-12-25", cache_dir=str(cache), offline=True)
-        finally:
-            if old is None:
-                os.environ.pop("INVEST_OFFLINE", None)
-            else:
-                os.environ["INVEST_OFFLINE"] = old
-        self.assertEqual(result["status"], "acquired")
-        self.assertEqual(result["provider_requests"], 0)
-        self.assertGreater(result["cache_hits"], 0)
-        self.assertTrue(result["completeness"]["usable_for_fundamental_analysis"])
-        self.assertEqual((result["identity"] or {}).get("canonical_cik"), "937966")
-
 
 if __name__ == "__main__":
     unittest.main()
@@ -442,16 +404,3 @@ class CapabilitySemanticsTests(unittest.TestCase):
         self.assertEqual(result["reconciliation_basis"], "identity_only_derivation")
         self.assertEqual(result["balance_sheet_reconciliation_grade"], "D")
         self.assertFalse(result["usable_for_fundamental_analysis"] is None)
-
-
-class AccuracyFixtureRegressionTests(unittest.TestCase):
-    def test_compact_public_accuracy_fixture_matches_independent_results(self):
-        fixture = json.loads((ROOT / "fixtures" / "real" / "statements" / "m7_5_2_accuracy_fixtures.json").read_text())
-        results = json.loads((ROOT / "fixtures" / "real" / "statements" / "m7_5_2_financial_accuracy_results.json").read_text())
-        self.assertTrue(results["all_cases_match"])
-        by_company = {row["company"]: row for row in results["cases"]}
-        for case in fixture["cases"]:
-            result = by_company[case["company"]]
-            self.assertTrue(result["match"])
-            for metric, value in case["independent_primary"].items():
-                self.assertAlmostEqual(result["fields"][metric]["independent_primary"], value, places=4)

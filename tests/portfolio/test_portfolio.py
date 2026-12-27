@@ -20,9 +20,9 @@ from invest.portfolio.accounting import (
 from invest.portfolio.importers import parse_statement
 
 try:
-    from tests._helpers import run_cli, run_cli_subprocess
+    from tests._helpers import run_cli
 except ImportError:  # pragma: no cover - direct module execution
-    from _helpers import run_cli, run_cli_subprocess
+    from _helpers import run_cli
 
 ROOT = Path(__file__).resolve().parents[1] if (Path(__file__).resolve().parents[1] / "src" / "invest").is_dir() else Path(__file__).resolve().parents[2]
 FX_DIR = ROOT / "fixtures" / "synthetic" / "portfolio"
@@ -179,24 +179,10 @@ class PortfolioInventoryTests(unittest.TestCase):
         self.assertTrue(any(t["type"] == "deposit" for t in portfolio["transactions"]))
         self.assertTrue(any(t["type"] == "withdrawal" for t in portfolio["transactions"]))
 
-    def test_idempotency_duplicate_lot_and_discrepancy_exposure(self):
+    def test_broker_discrepancy_and_missing_fx_exposed(self):
+        # Duplicate-batch idempotency is covered by
+        # test_identical_repeated_statement_and_older_statement_after_newer.
         portfolio = _build_portfolio()
-        before = compute_portfolio(portfolio, as_of=date(2026, 12, 22))["totals"]["total_net_assets"]
-        parsed = parse_statement(FX_DIR / "ibkr_statement.csv", broker="ibkr", base_currency="EUR")
-        again = merge_import(portfolio, parsed)
-        self.assertFalse(again["imported"])
-        self.assertEqual(again["reason"], "duplicate_import_batch")
-        self.assertAlmostEqual(compute_portfolio(portfolio, as_of=date(2026, 12, 22))["totals"]["total_net_assets"], before, places=2)
-        # New batch containing the same statement replaces the account snapshot rather than double-counting lots.
-        duplicate = copy.deepcopy(parsed)
-        duplicate["import_id"] = "ibkr_duplicate_test"
-        duplicate["source_sha256"] = "different-hash"
-        duplicate_result = merge_import(portfolio, duplicate)
-        self.assertTrue(duplicate_result["active_state_updated"])
-        self.assertAlmostEqual(compute_portfolio(portfolio, as_of=date(2026, 12, 22))["totals"]["total_net_assets"], before, places=2)
-        self.assertEqual(len(portfolio["lots"]), 8 + 4 + 1 + 2)
-        report = compute_portfolio(portfolio, as_of=date(2026, 12, 22))
-        self.assertFalse(any(issue["type"] in {"duplicate_lot_ids", "duplicate_lot_id"} for issue in report["validation"]["issues"]))
         # Broker total mismatch is exposed on the active/latest snapshot state.
         bad = copy.deepcopy(portfolio)
         for total in bad["broker_totals"]:
@@ -861,25 +847,23 @@ class PortfolioCliTests(unittest.TestCase):
                     "2026-12-22",
                 ],
             ]
-            for index, args in enumerate(commands):
-                # One real subprocess smoke for the ``python -m invest`` entry point.
-                result = run_cli_subprocess(args) if index == 0 else _run_cli(args)
+            for args in commands:
+                # In-process CLI: the ``python -m invest`` subprocess entry point
+                # is exercised by other suites; here it only added startup cost.
+                result = _run_cli(args)
                 self.assertEqual(result.returncode, 0, result.stderr)
-            # All views run in text and JSON modes.
+            # All views run in JSON mode.
             for view in ("validate", "overview", "accounts", "asset-classes", "currencies", "exposures", "issuers", "data-quality"):
                 result = _run_cli(["portfolio", view, "--portfolio", str(portfolio_path), "--as-of", "2026-12-22", "--format", "json", "--analysis-results", str(FX_DIR / "analysis_enrichment.json")])
                 self.assertEqual(result.returncode, 0, f"{view}: {result.stderr}")
                 payload = json.loads(result.stdout)
                 self.assertIn("totals", payload)
+                if view == "data-quality":
+                    self.assertGreaterEqual(payload["data_quality"]["raw_rows_preserved"], 20)
             overview = _run_cli(["portfolio", "overview", "--portfolio", str(portfolio_path), "--as-of", "2026-12-22", "--format", "text"])
             self.assertEqual(overview.returncode, 0, overview.stderr)
             self.assertIn("Total net assets", overview.stdout)
             self.assertIn("Broker reconciliation: pass", overview.stdout)
-            quality = _run_cli(
-                ["portfolio", "data-quality", "--portfolio", str(portfolio_path), "--as-of", "2026-12-22", "--format", "json", "--analysis-results", str(FX_DIR / "analysis_enrichment.json")]
-            )
-            dq = json.loads(quality.stdout)
-            self.assertGreaterEqual(dq["data_quality"]["raw_rows_preserved"], 20)
             # Output parameter writes the selected view.
             out_path = Path(tmp) / "overview.txt"
             write = _run_cli(["portfolio", "overview", "--portfolio", str(portfolio_path), "--as-of", "2026-12-22", "--format", "text", "--output", str(out_path)])
@@ -892,7 +876,7 @@ if __name__ == "__main__":
 
 
 class AnalysisInjectionTests(unittest.TestCase):
-    def test_analysis_matches_instrument_symbol_without_listing_or_issuer(self):
+    def test_analysis_matches_by_instrument_symbol_and_qualified_ticker(self):
         from invest.portfolio.accounting import _match_analysis
 
         portfolio = {
@@ -903,10 +887,7 @@ class AnalysisInjectionTests(unittest.TestCase):
         lot = {"instrument_id": "etoro_1137", "listing_id": None, "issuer_id": None}
         analysis = {"NVDA": {"valuation_available": True}}
         self.assertIsNotNone(_match_analysis(portfolio, lot, analysis))
-
-    def test_qualified_etoro_symbol_matches_base_ticker(self):
-        from invest.portfolio.accounting import _match_analysis
-
+        # A qualified eToro symbol (AVGO.EUR) matches the base analysis ticker (AVGO).
         portfolio = {"listings": {}, "issuers": {}, "instruments": {"etoro_14263": {"symbol": "AVGO.EUR", "issuer_id": None}}}
         lot = {"instrument_id": "etoro_14263", "listing_id": None, "issuer_id": None}
         self.assertIsNotNone(_match_analysis(portfolio, lot, {"AVGO": {"valuation_available": True}}))

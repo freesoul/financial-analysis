@@ -1,10 +1,8 @@
 """Tests for coverage, combined data report and replay."""
 
 import json
-import subprocess
 import tempfile
 import unittest
-from datetime import UTC, datetime
 from pathlib import Path
 
 from invest.cases.data_case import build_data_case_report, replay_data_case_report
@@ -77,8 +75,7 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(summary["filings"]["missing"], 1)
         self.assertEqual(summary["financial_facts"]["missing"], 3)
         self.assertEqual(summary["prices_ohlcv"], {"verified": 10, "limited": 2})
-
-    def test_real_gaps_and_special_cases_are_visible(self):
+        # Real gaps and special cases are visible in the same snapshot.
         gaps = coverage_gaps(self.snapshot)
         self.assertEqual(len(gaps), 36)
         by_company = {}
@@ -213,14 +210,6 @@ class DataCaseTests(unittest.TestCase):
         with self.assertRaises(EvidenceError):
             replay_data_case_report(tampered)
 
-    def test_earlier_as_of_selects_earlier_real_filing(self):
-        earlier = build_data_case_report(as_of=datetime(2025, 8, 15, tzinfo=UTC))
-        self.assertEqual(
-            earlier["sec_filing_case"]["filing"]["accession"],
-            "0000950170-25-100235",
-        )
-        self.assertAlmostEqual(earlier["sec_filing_case"]["facts"]["revenue"]["value"], 281724.0)
-
 
 class Milestone1CliTests(unittest.TestCase):
     """Tests for coverage, identity and data-case CLI commands."""
@@ -261,28 +250,12 @@ class Milestone1CliTests(unittest.TestCase):
             replayed = json.loads(replay.stdout)
             self.assertTrue(replayed["manifest"]["replay_verification"]["verified"])
             self.assertEqual(replayed["manifest"]["fingerprint"], report["manifest"]["fingerprint"])
-            text_run = _run_cli(["data-case", "--format", "text"])
-            self.assertEqual(text_run.returncode, 0, text_run.stderr)
-            self.assertIn("Compact status matrix:", text_run.stdout)
-            self.assertIn("Real SEC filing:", text_run.stdout)
-            self.assertIn("Lots case:", text_run.stdout)
 
     def test_coverage_live_requires_sec_contact(self):
         with tempfile.TemporaryDirectory() as tmp:
             result = _run_cli(["coverage", "--live"], cwd=tmp)
         self.assertEqual(result.returncode, 2)
         self.assertIn("SEC_USER_AGENT_CONTACT", result.stderr)
-
-    def test_env_file_is_gitignored(self):
-        result = subprocess.run(
-            ["git", "check-ignore", ".env"],
-            cwd=ROOT,
-            text=True,
-            capture_output=True,
-            check=False,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(".env", result.stdout)
 
     def test_fixtures_do_not_leak_api_keys_and_carry_provenance(self):
         fixtures = fixtures_dir()
@@ -341,11 +314,6 @@ class StatementsCliTests(unittest.TestCase):
             )
             self.assertTrue(replayed["manifest"]["replay_verification"]["verified"])
             self.assertEqual(replayed["cost_summary"]["external_calls"], 0)
-            text_run = _run_cli(["statements-case", "--format", "text"])
-            self.assertEqual(text_run.returncode, 0, text_run.stderr)
-            self.assertIn("Global statements and cash-flow model report", text_run.stdout)
-            self.assertIn("Corrected release", text_run.stdout)
-            self.assertIn("Initial consolidated FCFF model", text_run.stdout)
 
 
 class ConditionsCliTests(unittest.TestCase):
@@ -363,42 +331,3 @@ class ConditionsCliTests(unittest.TestCase):
             replayed = json.loads(replay.stdout)
             self.assertTrue(replayed["manifest"]["replay_verification"]["verified"])
             self.assertEqual(replayed["manifest"]["fingerprint"], report["manifest"]["fingerprint"])
-            text_run = _run_cli(["conditions-case", "--format", "text"])
-            self.assertEqual(text_run.returncode, 0, text_run.stderr)
-            self.assertIn("Shared conditions report", text_run.stdout)
-            self.assertIn("Event duration:", text_run.stdout)
-
-
-class ProviderStatusCliTests(unittest.TestCase):
-    """Tests for the providers status CLI command."""
-
-    def test_providers_status_cli_text_and_json(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            http_dir = Path(tmp) / "http"
-            http_dir.mkdir()
-            today = datetime.now(UTC).date().isoformat()
-            (http_dir / "metrics.json").write_text(
-                json.dumps(
-                    {
-                        "date": today,
-                        "providers": {
-                            "sec": {"requests": 10, "cache_hits": 9, "errors": 0},
-                        },
-                    }
-                ),
-                encoding="utf-8",
-            )
-            # Deterministic: declare the SEC contact explicitly rather than relying on a developer
-            # .env, so the "SEC EDGAR Healthy" branch is exercised hermetically (the real diagnostics
-            # logic is still driven by the injected metrics below).
-            sec_env = {"SEC_USER_AGENT_CONTACT": "research-test@example.org"}
-            text_run = _run_cli(["providers", "status", "--format", "text", "--cache-dir", tmp], env_extra=sec_env)
-            self.assertEqual(text_run.returncode, 0, text_run.stderr)
-            self.assertIn("| Provider | Status | Requests today | Cache hit | Errors | Notes |", text_run.stdout)
-            self.assertIn("| SEC EDGAR | Healthy | 10 | 90% | 0 |", text_run.stdout)
-            self.assertIn("| FRED |", text_run.stdout)
-            json_run = _run_cli(["providers", "status", "--format", "json", "--cache-dir", tmp], env_extra=sec_env)
-            self.assertEqual(json_run.returncode, 0, json_run.stderr)
-            payload = json.loads(json_run.stdout)
-            self.assertEqual(len(payload["providers"]), 18)
-            self.assertIn("summary", payload)

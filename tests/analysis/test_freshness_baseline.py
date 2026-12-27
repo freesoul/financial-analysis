@@ -315,13 +315,12 @@ class EarningsReleaseBridgeParsingTests(unittest.TestCase):
         self.assertAlmostEqual(reconciliation["revenue"]["relative_difference"], 0.08, places=6)
         self.assertAlmostEqual(reconciliation["operating_income"]["relative_difference"], 0.15, places=6)
         self.assertFalse(result["material_discrepancy"])
-
-    def test_no_reliable_table_returns_unavailable(self):
-        result = self._parse(NO_TABLE_HTML)
-        self.assertFalse(result["available"])
-        self.assertFalse(result["ttm_supersedes_annual"])
-        self.assertIn("no reliable income-statement bridge", result["reason"])
-        self.assertNotIn("filing", result)
+        # The statement-local unit marker is required and recorded in diagnostics.
+        self.assertTrue(result["unit_statement_local"])
+        self.assertFalse(result["unit_ambiguous"])
+        self.assertFalse(result["units_assumed_millions"])
+        self.assertEqual(result["scale_to_millions"], 1.0)
+        self.assertEqual(result["document_text_units"], "millions")
 
     def test_release_after_as_of_is_ignored(self):
         future_release = {**_release_filing(), "filing_date": "2026-12-09", "accepted_at": "2026-12-09T21:00:00Z"}
@@ -353,24 +352,6 @@ class EarningsReleaseBridgeParsingTests(unittest.TestCase):
         self.assertEqual(sorted(result["material_metrics"]), ["operating_income", "revenue"])
         self.assertIn("material reconciliation discrepancy", result["note"].lower())
 
-    def test_statement_local_unit_marker_is_required_and_diagnostics_recorded(self):
-        result = self._parse(EARNINGS_HTML)
-        self.assertTrue(result["available"])
-        self.assertTrue(result["unit_statement_local"])
-        self.assertFalse(result["unit_ambiguous"])
-        self.assertFalse(result["units_assumed_millions"])
-        self.assertEqual(result["scale_to_millions"], 1.0)
-        self.assertEqual(result["document_text_units"], "millions")
-
-    def test_units_far_from_statement_are_refused(self):
-        result = self._parse(NO_LOCAL_UNIT_HTML)
-        self.assertFalse(result["available"])
-        self.assertFalse(result["ttm_supersedes_annual"])
-        self.assertIsNone(result["ttm"])
-        self.assertEqual(result["reason"], "unit_not_statement_local")
-        self.assertFalse(result["unit_statement_local"])
-        self.assertFalse(result["units_assumed_millions"])
-
     def test_ambiguous_statement_units_are_refused(self):
         result = self._parse(AMBIGUOUS_UNIT_HTML)
         self.assertFalse(result["available"])
@@ -387,13 +368,6 @@ class EarningsReleaseBridgeParsingTests(unittest.TestCase):
         self.assertAlmostEqual(result["ttm"]["revenue_m"], 108000.0)  # 100000 + 78000 - 70000
         self.assertAlmostEqual(result["ttm"]["operating_income_m"], 23000.0)  # 20000 + 18000 - 15000
         self.assertAlmostEqual(result["ttm"]["net_income_m"], 17000.0)  # 15000 + 12000 - 10000
-
-    def test_two_column_annual_statement_is_periodicity_ambiguous(self):
-        result = self._parse(ANNUAL_TWO_COLUMN_HTML)
-        self.assertFalse(result["available"])
-        self.assertFalse(result["ttm_supersedes_annual"])
-        self.assertIsNone(result["ttm"])
-        self.assertEqual(result["reason"], "periodicity_ambiguous")
 
 
 class _AcquireHarness(unittest.TestCase):
@@ -475,6 +449,8 @@ class AcquirePreliminaryBaselineTests(_AcquireHarness):
         self.assertEqual(quality["financial_freshness"]["status"], "newer_earnings_release_not_fully_incorporated")
         self.assertTrue(quality["financial_freshness"]["anchor_may_understate_most_recent_period"])
         self.assertFalse(quality["earnings_release_preliminary"]["available"])
+        self.assertFalse(quality["earnings_release_preliminary"]["ttm_supersedes_annual"])
+        self.assertIn("no reliable income-statement bridge", quality["earnings_release_preliminary"]["reason"])
         self.assertTrue(any("earnings_release_not_incorporated_disclose_only" in warning for warning in quality["warnings"]))
 
     def test_material_preliminary_bridge_is_disclosed_without_overwriting_actuals(self):
@@ -508,6 +484,10 @@ class AcquirePreliminaryBaselineTests(_AcquireHarness):
         self.assertEqual(actuals["operating_income"], 20000.0)
         self.assertEqual(quality["metric_periods"]["revenue"], "annual")
         self.assertFalse(quality["earnings_release_preliminary"]["available"])
+        self.assertFalse(quality["earnings_release_preliminary"]["ttm_supersedes_annual"])
+        self.assertIsNone(quality["earnings_release_preliminary"]["ttm"])
+        self.assertFalse(quality["earnings_release_preliminary"]["unit_statement_local"])
+        self.assertFalse(quality["earnings_release_preliminary"]["units_assumed_millions"])
         self.assertEqual(quality["earnings_release_preliminary"]["reason"], "unit_not_statement_local")
         self.assertEqual(quality["financial_freshness"]["status"], "newer_earnings_release_not_fully_incorporated")
         self.assertTrue(any("disclose_only:unit_not_statement_local" in warning for warning in quality["warnings"]))
@@ -520,6 +500,8 @@ class AcquirePreliminaryBaselineTests(_AcquireHarness):
         self.assertEqual(actuals["operating_income"], 20000.0)
         self.assertEqual(quality["metric_periods"]["revenue"], "annual")
         self.assertFalse(quality["earnings_release_preliminary"]["available"])
+        self.assertFalse(quality["earnings_release_preliminary"]["ttm_supersedes_annual"])
+        self.assertIsNone(quality["earnings_release_preliminary"]["ttm"])
         self.assertEqual(quality["earnings_release_preliminary"]["reason"], "periodicity_ambiguous")
         self.assertEqual(quality["financial_freshness"]["status"], "newer_earnings_release_not_fully_incorporated")
 

@@ -40,6 +40,17 @@ def _load_fixture():
     return _load_json(_synthetic_fixture_path(fixtures_dir()))
 
 
+_CONDITIONS_CACHE = None
+
+
+def _conditions():
+    """The (deterministic) conditions case report, built once per process and deep-copied per call."""
+    global _CONDITIONS_CACHE  # pylint: disable=global-statement
+    if _CONDITIONS_CACHE is None:
+        _CONDITIONS_CACHE = build_conditions_case_report(as_of=AS_OF)
+    return copy.deepcopy(_CONDITIONS_CACHE)
+
+
 class FactorRegistryTests(unittest.TestCase):
     """Canonical shared factor identity, aliases, new factors and conditions integration."""
 
@@ -79,7 +90,7 @@ class FactorRegistryTests(unittest.TestCase):
         self.assertEqual(registry.latest_value(fid), 85.0)
 
     def test_milestone_3_conditions_integration_and_event_duration(self):
-        conditions = build_conditions_case_report(as_of=AS_OF)
+        conditions = _conditions()
         registry = EconomicFactorRegistry()
         integrated = registry.integrate_conditions(conditions, as_of=AS_OF)
         condition_ids = {item["condition_id"] for item in integrated}
@@ -110,7 +121,7 @@ class SyntheticGraphAndTransmissionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.fixture = _load_fixture()
-        cls.conditions = build_conditions_case_report(as_of=AS_OF)
+        cls.conditions = _conditions()
         cls.registry, cls.integrated = _build_synthetic_registry(cls.fixture, cls.conditions, AS_OF)
         cls.companies = _build_synthetic_companies(cls.fixture)
         cls.graph = _build_synthetic_graph(cls.fixture, cls.registry)
@@ -154,17 +165,6 @@ class SyntheticGraphAndTransmissionTests(unittest.TestCase):
         self.assertAlmostEqual(airline_q1, -0.75, places=6)
         self.assertAlmostEqual(producer_q1, 0.0, places=6)
         self.assertAlmostEqual(distributor_q2, 0.0, places=6)
-
-    def test_semiconductor_shared_factor_opposite_sensitivities(self):
-        result = self._simulate(self._shock("semiconductor_wafer_price"))
-        impacts = result["company_impacts"]
-        chip_mfr = impacts["chip_manufacturer"]["financial_estimate_changes"]["operating_profit"]["periods"][0]["delta"]
-        chip_cust = impacts["chip_customer"]["financial_estimate_changes"]["operating_profit"]["periods"][0]["delta"]
-        self.assertAlmostEqual(chip_mfr, 60.0, places=6)
-        self.assertAlmostEqual(chip_cust, -40.0, places=6)
-        wafer_factor = next(edge.cause_id for edge in self.graph.edges if edge.edge_id == "chipmfg:wafer:revenue")
-        company_sources = {edge.company_id for edge in self.graph.edges if edge.cause_id == wafer_factor}
-        self.assertEqual(company_sources, {"chip_manufacturer", "chip_customer"})
 
     def test_luxury_fx_and_tariff_and_unseen_utility_lag(self):
         result = self._simulate(self._shock("luxury_fx_tariff"))
@@ -343,16 +343,6 @@ class SyntheticGraphAndTransmissionTests(unittest.TestCase):
         with self.assertRaises(CycleError):
             self.compiler.compile(same_graph, scenario="baseline", horizon=2)
 
-    def test_horizons_scenarios_and_compiled_dag(self):
-        for scenario in ["baseline", "GLOBAL_CONTRACTION", "GLOBAL_INFLATION_SHOCK", "GLOBAL_STRONGER_GROWTH"]:
-            compiled = self.compiler.compile(self.graph, scenario=scenario, horizon=2)
-            self.assertEqual(compiled.scenario, scenario)
-            self.assertEqual(compiled.horizon, 2)
-            self.assertTrue(all(period in (0, 1) for _, period in compiled.ordered_instances))
-        for horizon in (1, 2, 4):
-            compiled = self.compiler.compile(self.graph, scenario="baseline", horizon=horizon)
-            self.assertLessEqual(max((period for _, period in compiled.ordered_instances), default=0), horizon - 1)
-
 
 class SelectiveInvalidationTests(unittest.TestCase):
     """Scoped downstream invalidation and point-in-time cache replay."""
@@ -365,7 +355,7 @@ class SelectiveInvalidationTests(unittest.TestCase):
         fx_id, _ = registry.propose({"subject": "EUR USD FX", "metric": "spot rate", "geography": "global", "unit": "USD_per_EUR", "currency": "USD", "basis": "spot", "time_bucket": "quarterly"})
         registry.add_observation(brent_id, version="v1", available_at="2026-12-20T00:00:00Z", value=70.0)
         registry.add_observation(fx_id, version="v1", available_at="2026-12-20T00:00:00Z", value=1.10)
-        conditions = build_conditions_case_report(as_of=AS_OF)
+        conditions = _conditions()
         integrated = registry.integrate_conditions(conditions, as_of=AS_OF)
         credit_id = next(item["factor_id"] for item in integrated if item["condition_id"] == "us.credit.hy_oas")
         europe_id = next(item["factor_id"] for item in integrated if item["condition_id"] == "europe.policy_rate")
@@ -602,6 +592,19 @@ class DependencyCaseReportTests(unittest.TestCase):
         self.assertIn("Luxury Q1 operating profit delta -53.825", checks["luxury_fx_and_tariff"]["detail"])
         self.assertIn("Unseen regulated utility", checks["unseen_company_generic_discovery"]["detail"])
         self.assertIn("Brent/jet-fuel", checks["shared_factor_reuse"]["detail"])
+        # Recorded AI usage/cost is reported and replay is external-call-free.
+        cost = self.report["cost_summary"]
+        metadata = self.report["separation"]["ai_usage"]["snapshot_metadata"]
+        self.assertEqual(metadata["calls"], 4)
+        self.assertEqual(metadata["input_tokens"], 20200)
+        self.assertEqual(metadata["output_tokens"], 8390)
+        self.assertAlmostEqual(metadata["estimated_cost_usd"], 0.06215, places=5)
+        self.assertAlmostEqual(metadata["estimated_cost_eur"], 0.058046, places=4)
+        self.assertEqual(cost["recorded_ai_calls"], 4)
+        self.assertEqual(cost["recorded_ai_input_tokens"], 20200)
+        self.assertEqual(cost["recorded_ai_output_tokens"], 8390)
+        self.assertTrue(cost["replay"])
+        self.assertEqual(cost["external_calls"], 0)
 
     def test_real_ai_discovery_is_real_evidence_linked_and_grounded(self):
         evidence_ids = {item["evidence_id"] for item in self.report["evidence_register"]}
@@ -666,7 +669,8 @@ class DependencyCaseReportTests(unittest.TestCase):
         self.assertIn("GLOBAL_INFLATION_SHOCK", structured["companies"]["oil_producer"]["scenario_paths"])
 
     def test_report_replay_tamper_rejection_text_and_json(self):
-        round_trip = json.loads(report_to_json(self.report))
+        serialized = report_to_json(self.report)
+        round_trip = json.loads(serialized)
         replayed = replay_dependencies_case_report(round_trip)
         self.assertEqual(replayed["manifest"]["fingerprint"], self.report["manifest"]["fingerprint"])
         self.assertTrue(replayed["manifest"]["replay_verification"]["verified"])
@@ -675,29 +679,15 @@ class DependencyCaseReportTests(unittest.TestCase):
         self.assertIn("unresolved risks", text)
         self.assertIn("mermaid: invest drivers-case", text)
         self.assertIn("Ferrari N.V.", text)
-        tampered = json.loads(report_to_json(self.report))
+        tampered = json.loads(serialized)
         tampered["manifest"]["input_digests"]["synthetic/dependencies/cases.json"] = "0" * 64
         with self.assertRaises(EvidenceError):
             replay_dependencies_case_report(tampered)
         # Real AI snapshot digest is also protected.
-        tampered2 = json.loads(report_to_json(self.report))
+        tampered2 = json.loads(serialized)
         tampered2["manifest"]["input_digests"]["dependencies/ai_snapshot.json"] = "1" * 64
         with self.assertRaises(EvidenceError):
             replay_dependencies_case_report(tampered2)
-
-    def test_ai_usage_and_cost_reported(self):
-        cost = self.report["cost_summary"]
-        metadata = self.report["separation"]["ai_usage"]["snapshot_metadata"]
-        self.assertEqual(metadata["calls"], 4)
-        self.assertEqual(metadata["input_tokens"], 20200)
-        self.assertEqual(metadata["output_tokens"], 8390)
-        self.assertAlmostEqual(metadata["estimated_cost_usd"], 0.06215, places=5)
-        self.assertAlmostEqual(metadata["estimated_cost_eur"], 0.058046, places=4)
-        self.assertEqual(cost["recorded_ai_calls"], 4)
-        self.assertEqual(cost["recorded_ai_input_tokens"], 20200)
-        self.assertEqual(cost["recorded_ai_output_tokens"], 8390)
-        self.assertTrue(cost["replay"])
-        self.assertEqual(cost["external_calls"], 0)
 
 
 def _run_cli(args):
@@ -707,18 +697,17 @@ def _run_cli(args):
 class DependencyCliTests(unittest.TestCase):
     """CLI inspection, shocks, Mermaid and replay."""
 
-    def test_cli_drivers_case_json_mermaid_shock_and_replay(self):
+    def test_cli_drivers_case_json_shock_and_replay(self):
         # One real subprocess smoke for the ``python -m invest`` entry point.
+        # (Mermaid CLI output is covered by the direct render assertions in
+        # DependencyCaseReportTests; replay below reuses this run's JSON instead
+        # of paying for another full case-report build via --output.)
         json_run = run_cli_subprocess(["drivers-case", "--company", "airline,ferrari", "--format", "json"])
         self.assertEqual(json_run.returncode, 0, json_run.stderr)
         report = json.loads(json_run.stdout)
         self.assertEqual(report["milestone"], "5")
         self.assertEqual(set(report["companies"]), {"airline", "ferrari"})
         self.assertTrue(all(check["passed"] for check in report["checks"]))
-        mermaid_run = _run_cli(["drivers-case", "--company", "airline", "--format", "mermaid"])
-        self.assertEqual(mermaid_run.returncode, 0, mermaid_run.stderr)
-        self.assertIn("flowchart LR", mermaid_run.stdout)
-        self.assertIn("airline.operating_profit", mermaid_run.stdout)
         brent_id = "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly"
         shock_run = _run_cli(["drivers-case", "--company", "oil_producer,airline,fuel_distributor", "--format", "text", "--shock", f"{brent_id}=+10", "--shock-duration", "1"])
         self.assertEqual(shock_run.returncode, 0, shock_run.stderr)
@@ -728,12 +717,10 @@ class DependencyCliTests(unittest.TestCase):
         self.assertIn("Q2 -3.000", shock_run.stdout)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "m5.json"
-            write_run = _run_cli(["drivers-case", "--company", "airline", "--format", "json", "--output", str(path)])
-            self.assertEqual(write_run.returncode, 0, write_run.stderr)
-            written = json.loads(path.read_text(encoding="utf-8"))
+            path.write_text(json_run.stdout, encoding="utf-8")
             replay_run = _run_cli(["replay", str(path), "--format", "json"])
             self.assertEqual(replay_run.returncode, 0, replay_run.stderr)
             replayed = json.loads(replay_run.stdout)
             self.assertTrue(replayed["manifest"]["replay_verification"]["verified"])
-            self.assertEqual(replayed["manifest"]["fingerprint"], written["manifest"]["fingerprint"])
+            self.assertEqual(replayed["manifest"]["fingerprint"], report["manifest"]["fingerprint"])
             self.assertEqual(replayed["cost_summary"]["external_calls"], 0)

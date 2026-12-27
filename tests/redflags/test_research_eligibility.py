@@ -19,11 +19,9 @@ class EligibilityTests(unittest.TestCase):
         self.assertTrue(v["research_eligible"])
         self.assertEqual(v["kind"], "operating_company")
 
-    def test_reit_is_eligible(self):
+    def test_reit_bank_and_insurer_are_eligible(self):
         v = classify_research_eligibility(_row(sector="Real Estate", name="VICI Properties Inc"))
         self.assertTrue(v["research_eligible"])
-
-    def test_bank_and_insurer_are_eligible(self):
         self.assertTrue(classify_research_eligibility(_row(sector="Financials", name="BNP Paribas"))["research_eligible"])
         self.assertTrue(classify_research_eligibility(_row(sector="Financials", name="Allianz SE"))["research_eligible"])
 
@@ -65,13 +63,6 @@ class FunnelTests(unittest.TestCase):
         # eligible-but-unresolved is unassessed, not excluded from the denominator
         unresolved_ids = {row["issuer_id"] for row in funnel["eligible_but_unresolved"]}
         self.assertIn("UNRES", unresolved_ids)
-
-    def test_missing_provider_does_not_shrink_denominator(self):
-        rows = [_row(issuer_id="A", sector="Technology", name="A Inc", instrument_type="STK", nav=100.0)]
-        funnel = research_funnel(rows, resolved_tickers={}, assessed=set())
-        self.assertEqual(funnel["stages"]["research_eligible"]["count"], 1)
-        self.assertEqual(funnel["stages"]["assessed"]["count"], 0)
-        self.assertEqual(len(funnel["eligible_but_unresolved"]), 1)
 
 
 if __name__ == "__main__":

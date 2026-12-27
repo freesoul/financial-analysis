@@ -33,6 +33,10 @@ class EmpiricalCovarianceTests(unittest.TestCase):
         # Equity vol should exceed govt-bond vol in this construction.
         vols = est["volatility_annual"]
         self.assertGreater(vols["equities"], vols["government_bonds"])
+        # The derived correlation matrix has a unit diagonal.
+        corr = covariance_correlation_matrix(est["covariance"])
+        for i in range(len(corr)):
+            self.assertAlmostEqual(corr[i][i], 1.0, places=9)
 
     def test_shrinkage_and_stress_and_forward_modes(self):
         rets = _synthetic_returns()
@@ -46,18 +50,10 @@ class EmpiricalCovarianceTests(unittest.TestCase):
         est = estimate_asset_class_covariance(rets, method="historical", min_observations=24)
         self.assertEqual(est["status"], "fallback_static")
         self.assertEqual(est["reason"], "insufficient_common_observations")
-
-    def test_static_fallback_shape(self):
+        # The static fallback itself covers the full asset-class set.
         fb = default_static_covariance()
         self.assertEqual(fb["status"], "fallback_static")
         self.assertEqual(len(fb["asset_ids"]), 8)
-
-    def test_correlation_from_covariance_is_unit_diagonal(self):
-        rets = _synthetic_returns()
-        est = estimate_asset_class_covariance(rets, method="shrinkage", min_observations=24)
-        corr = covariance_correlation_matrix(est["covariance"])
-        for i in range(len(corr)):
-            self.assertAlmostEqual(corr[i][i], 1.0, places=9)
 
     def test_build_returns_monthly(self):
         rows = [{"date": f"2026-{m:02d}-28", "close": 100.0 + m, "currency": "EUR"} for m in range(1, 13)]

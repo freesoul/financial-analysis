@@ -58,16 +58,15 @@ class ConsequenceTests(unittest.TestCase):
         self.assertTrue(model["double_counting_avoided"])
         self.assertIn("reported_earnings_reliability", model["reduced_confidence_causes"])
 
-    def test_critical_blocks_purchase_not_sell(self):
+    def test_critical_blocks_purchase_not_sell_but_clear_allows(self):
         fs = [_f("ACC_RESTATEMENT", "accounting_and_financial_quality", Status.CRITICAL, Severity.CRITICAL, claim=ClaimCategory.CONFIRMED_FACT)]
         model = consequence_model(fs)
         self.assertFalse(model["purchase_eligibility"]["automatic_purchase_allowed"])
         self.assertTrue(model["purchase_eligibility"]["requires_manual_review"])
         self.assertIn("never", model["purchase_eligibility"]["note"])
 
-    def test_clear_findings_allow_purchase(self):
-        fs = [_f("ACC_LEVERAGE", "accounting_and_financial_quality", Status.CLEAR, Severity.NONE)]
-        self.assertTrue(consequence_model(fs)["purchase_eligibility"]["automatic_purchase_allowed"])
+        clear = [_f("ACC_LEVERAGE", "accounting_and_financial_quality", Status.CLEAR, Severity.NONE)]
+        self.assertTrue(consequence_model(clear)["purchase_eligibility"]["automatic_purchase_allowed"])
 
 
 class UnassessedTests(unittest.TestCase):

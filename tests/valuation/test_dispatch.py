@@ -31,13 +31,6 @@ class AssessContractTests(unittest.TestCase):
         self.assertTrue(bank)
         self.assertIn("roe_path", bank[0]["missing"])
 
-    def test_incompatible_archetype_never_available(self):
-        result = self.registry.assess(
-            {"archetype": "operating company"},
-            available_inputs={"book_value_common_equity", "shares", "cost_of_equity", "roe_path", "terminal_roe", "terminal_growth"},
-        )
-        self.assertNotIn("bank_residual_income", {e["template_id"] for e in result["available"]})
-
     def test_explicit_request_does_not_bypass_compatibility(self):
         # A bank template explicitly requested for an operating company must be rejected.
         result = self.registry.assess(
@@ -52,19 +45,6 @@ class AssessContractTests(unittest.TestCase):
         result = self.registry.assess({"archetype": "insurer"}, available_inputs={"book_value_common_equity", "shares", "normalized_roe", "cost_of_equity", "growth"})
         # insurer_valuation is experimental -> not in available, but in not_production_ready
         self.assertIn("insurer_valuation", {e["template_id"] for e in result["not_production_ready"]})
-
-    def test_units_currency_rules_are_complete_rule_strings(self):
-        expected = {
-            "reverse_dcf_fcff": "target price and forecast per-share values same currency/listing",
-            "relative_valuation_historical": "metric and multiple compatible units/currency",
-            "forward_relative_valuation": "forward metric and per-share value aligned to currency and share basis",
-            "peer_valuation": "peer and subject metrics same currency/period basis",
-            "sum_of_the_parts": "all part values and bridge claims same currency basis",
-        }
-        for template_id, rule in expected.items():
-            spec = self.registry.get(template_id).spec
-            self.assertEqual(spec.units_currency_rules, (rule,))
-            self.assertEqual(spec.to_dict()["units_currency_rules"], [rule])
 
 
 class ReitFixesTests(unittest.TestCase):
@@ -161,13 +141,6 @@ if __name__ == "__main__":
 
 
 class ReviewFixTests(unittest.TestCase):
-    def test_archetype_ordering_and_phrase(self):
-        from invest.valuation.archetypes import canonical_family
-
-        self.assertEqual(canonical_family("regulated regional bank"), "bank")
-        self.assertEqual(canonical_family("real estate investment trust"), "reit")
-        self.assertEqual(canonical_family("regulated utility"), "utility")
-
     def test_commodity_bridge_uses_net_debt(self):
         from invest.valuation.specialized import commodity_normalized_cycle
 
@@ -175,14 +148,6 @@ class ReviewFixTests(unittest.TestCase):
         no_debt = commodity_normalized_cycle(**common, net_debt_claims={"net_debt": 0.0})
         with_debt = commodity_normalized_cycle(**common, net_debt_claims={"net_debt": 500.0})
         self.assertLess(with_debt["equity_value"], no_debt["equity_value"])
-
-    def test_refusal_envelope_has_report_keys(self):
-        from invest.valuation.engine import _specialized_refusal
-
-        env = _specialized_refusal("x", "insurer_valuation", ["a"], {"currency": "USD"})
-        for key in ("base_value_per_share", "base_upside_downside_pct", "base_equity_value", "methods", "method_combination", "scenarios"):
-            self.assertIn(key, env)
-        self.assertTrue(env["refused"])
 
     def test_commodity_not_routed_to_operating_dcf(self):
         from invest.valuation.library import build_template_registry

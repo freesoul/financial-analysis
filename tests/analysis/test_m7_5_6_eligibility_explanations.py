@@ -56,21 +56,6 @@ def _clean_inputs(**overrides):
     return base
 
 
-GENUINE_HIGH = {
-    "verdict": "challenged",
-    "material_challenges": [
-        {
-            "assumption_metric": "revenue_growth",
-            "severity": "high",
-            "challenge": "Revenue rising about 65% from the $471.1 billion base over five years implies 20% year-one growth versus 5% historical growth, requiring $72.4bn incremental revenue without quantified demand or capacity support.",  # noqa: E501
-            "mechanism_flaw": "Investment alone does not establish demand; growth and cash conversion would be overstated inconsistent with capacity.",
-            "suggested_review": "Reconcile the base period and test demand/capacity scenarios.",
-            "evidence_ids": ["E1"],
-        }
-    ],
-}
-
-
 class StructuredExplanationTests(unittest.TestCase):
     def _assert_well_formed(self, result):
         for blocker in result["blocker_explanations"]:

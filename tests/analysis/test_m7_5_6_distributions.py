@@ -162,6 +162,9 @@ class ClassificationTests(unittest.TestCase):
             self.assertTrue(forecast["conditional"])
             self.assertFalse(forecast["explicit"])
             self.assertIsNone(forecast["growth_assumption"])
+            # The multi-year forecast is a conditional scenario, not continuity proof.
+            self.assertFalse(forecast["continuity_proof"])
+            self.assertEqual(forecast["forecast_kind"], "conditional_scenario_hold_current_dps_not_continuity_proof")
             self.assertFalse(forecast["buybacks_included_in_yield"])
             self.assertIn("simple_additivity", forecast["timing_convention"])
             # Provenance: companyfacts cache record carries URL/tag/period/unit/form.
@@ -217,7 +220,7 @@ class ClassificationTests(unittest.TestCase):
             self.assertIsNone(ev["forecast"])
             self.assertTrue(ev["is_payer_evidence"])
 
-    def test_two_year_payer_insufficient(self):
+        # Two positive years are likewise insufficient without further evidence.
         with tempfile.TemporaryDirectory() as tmp:
             _write_cache(tmp, _payer_facts(dps_by_year={2024: 1.0, 2025: 1.1}))
             ev = extract_distribution_evidence(_doc(), cache_root=tmp)
@@ -654,23 +657,16 @@ class DistributionRigorTests(unittest.TestCase):
             self.assertNotEqual(ev["state"], "verified_non_payer")
             self.assertEqual(ev["state"], "payer_insufficient_forecast_evidence")
 
-    def test_multiyear_forecast_is_conditional_scenario_not_continuity_proof(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            _write_cache(tmp, _payer_facts(dps_by_year={2022: 1.0, 2023: 1.0, 2024: 1.0}))
-            ev = extract_distribution_evidence(_doc(), cache_root=tmp)
-            self.assertEqual(ev["state"], "payer_with_forecast_evidence")
-            self.assertTrue(ev["forecast"]["conditional"])
-            self.assertFalse(ev["forecast"]["continuity_proof"])
-            self.assertEqual(ev["forecast"]["forecast_kind"], "conditional_scenario_hold_current_dps_not_continuity_proof")
-
 
 class RealDocumentTests(unittest.TestCase):
-    def _load(self, name):
+    def _load(self, name, *, unwrap=True):
         path = Path(f".cache/reports/research/{name}")
         if not path.exists():
             self.skipTest(f"real document {name} not present")
         doc = json.loads(path.read_text())
-        return doc["results"][0] if isinstance(doc.get("results"), list) and doc["results"] else doc
+        if unwrap and isinstance(doc.get("results"), list) and doc["results"]:
+            return doc["results"][0]
+        return doc
 
     def test_baseline_documents(self):
         expectations = {
@@ -685,7 +681,9 @@ class RealDocumentTests(unittest.TestCase):
         }
         for name, (state, dps) in expectations.items():
             with self.subTest(name=name):
-                doc = self._load(name)
+                # NFLX is passed as the raw wrapper document: production unwraps
+                # results[0] itself (previously a separate duplicate extract).
+                doc = self._load(name, unwrap=name != "NFLX_72g2.json")
                 ev = extract_distribution_evidence(doc)
                 self.assertEqual(ev["state"], state, ev["classification_basis"])
                 if dps is not None:
@@ -693,14 +691,6 @@ class RealDocumentTests(unittest.TestCase):
                     self.assertGreater(ev["forecast"]["annual_yield_on_initial_price"], 0.0)
                 else:
                     self.assertIsNone(ev["forecast"])
-
-    def test_wrapper_document_unwrapped(self):
-        path = Path(".cache/reports/research/NFLX_72g2.json")
-        if not path.exists():
-            self.skipTest("frozen NFLX document not present")
-        doc = json.loads(path.read_text())
-        ev = extract_distribution_evidence(doc)  # wrapper with results[0]
-        self.assertEqual(ev["state"], "verified_non_payer")
 
 
 if __name__ == "__main__":

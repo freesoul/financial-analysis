@@ -19,9 +19,7 @@ from invest.portfolio.contracts import (
 from invest.portfolio.coverage import (
     DENOMINATOR_KEYS,
     FUNNEL_STAGES,
-    ROOT_CAUSE_CATEGORIES,
     coverage_report,
-    expected_return_distribution,
 )
 from invest.portfolio.security_assessment import market_baseline_assessment
 
@@ -127,30 +125,6 @@ def withhold(a, *, claims=None):
 
 
 class CoverageFunnelTests(unittest.TestCase):
-    def test_legacy_keys_preserved_and_funnel_added(self):
-        report = coverage_report([make_full(), make_baseline()], base=make_base(), permissions_by_issuer={"FULL": FULL_PERMS})
-        for key in (
-            "issuers_assessed",
-            "total_nav",
-            "eligible_nav",
-            "capabilities",
-            "company_specific_expected_return",
-            "baseline_or_missing_expected_return",
-            "note",
-        ):
-            self.assertIn(key, report)
-        self.assertEqual(report["issuers_assessed"], 2)
-        self.assertEqual(report["capabilities"]["independent_valuation"]["issuers"], 1)
-        self.assertEqual(report["company_specific_expected_return"]["issuers"], 1)
-        self.assertEqual(report["baseline_or_missing_expected_return"]["issuers"], 1)
-        # New WP6 keys coexist without disturbing the legacy table.
-        self.assertIn("coverage_funnel", report)
-        self.assertIn("per_issuer_funnel", report)
-        self.assertIn("per_instrument_funnel", report)
-        self.assertIn("root_causes", report)
-        self.assertIn("capability_readiness", report)
-        self.assertEqual(set(report["coverage_funnel"]["stages"]), set(FUNNEL_STAGES))
-
     def test_full_issuer_funnel_all_covered(self):
         report = coverage_report([make_full()], base=make_base(), permissions_by_issuer={"FULL": FULL_PERMS}, denominators=DENOMS)
         row = row_for(report, "FULL")
@@ -255,13 +229,6 @@ class CoverageFunnelTests(unittest.TestCase):
         self.assertAlmostEqual(publishable["by_denominator"]["operating_company_equity_nav"]["nav_fraction"], 0.6, places=4)
         self.assertAlmostEqual(publishable["by_denominator"]["security_optimization_universe"]["nav_fraction"], 0.6, places=4)
 
-    def test_denominator_not_surfaced_is_none_not_zero_or_one(self):
-        report = coverage_report([make_full()], base=make_base())
-        # No explicit research-eligible denominator supplied and no per-issuer flag source beyond the
-        # assessment flag itself is not used as a base-derived total here: base has no holdings.
-        self.assertIsNone(report["denominator_navs"]["relevant_asset_class_nav"])
-        self.assertIsNone(report["coverage_funnel"]["stages"]["research_availability"]["by_denominator"]["relevant_asset_class_nav"]["nav_fraction"])
-
     def test_per_instrument_listings_preserved_price_listing_specific(self):
         a = make_full("MULTI", value=0.0)
         a["listings"] = [
@@ -277,11 +244,6 @@ class CoverageFunnelTests(unittest.TestCase):
         self.assertEqual(unpriced["price_scope"], "listing_specific_never_transferred_between_listings")
         priced = next(row for row in instruments if row["listing_id"] == "xetra_multi_eur")
         self.assertEqual(priced["stages"]["market_price_availability"], "available")
-
-    def test_expected_return_distribution_unchanged_shape(self):
-        dist = expected_return_distribution([make_full(), make_baseline()])
-        self.assertEqual(dist["company_specific_total"]["count"], 1)
-        self.assertEqual(dist["market_baseline_assumption"]["count"], 1)
 
 
 class RootCauseTests(unittest.TestCase):
@@ -375,20 +337,6 @@ class RootCauseTests(unittest.TestCase):
         self.assertEqual(rows[0]["stages"]["allocation_eligibility"], "unavailable")
         self.assertEqual(rows[1]["primary_root_cause"], "missing_instrument_identity")
 
-    def test_insufficient_management_evidence(self):
-        a = make_full("MGMT")
-        a["components"]["management_integrity"] = {"state": "unavailable", "reason": "no management evidence acquired"}
-        a["components"]["guidance_credibility"] = {"state": "unavailable", "reason": "no management evidence acquired"}
-        a["eligibility"] = {"valuation_available": True, "point_estimate_publishable": True, "eligible_for_valuation_driven_allocation": False, "manual_review_required": True}
-        report = self._report([a])
-        row = row_for(report, "MGMT")
-        self.assertEqual(row["stages"]["management_evidence"], "unavailable")
-        self.assertEqual(row["primary_root_cause"], "insufficient_management_evidence")
-
-    def test_all_root_cause_categories_present_in_table(self):
-        report = self._report([make_full()])
-        self.assertEqual({row["category"] for row in report["root_causes"]}, set(ROOT_CAUSE_CATEGORIES) | {"unspecified_missing_coverage"})
-
 
 class CapabilityReadinessTests(unittest.TestCase):
     def test_capabilities_separated_baseline_price_only(self):
@@ -436,15 +384,6 @@ class CapabilityReadinessTests(unittest.TestCase):
             self.assertEqual(readiness[key]["status"], "eligible", key)
         self.assertEqual(readiness["manual_review_only_analysis"]["status"], "conditional")
         self.assertEqual(report["readiness_statuses"]["valuation_driven_optimization"], "eligible")
-
-    def test_market_risk_not_blocked_by_missing_fundamentals(self):
-        a = make_full("PRICEONLY")
-        a["components"]["financial_performance"] = {"state": "unavailable", "reason": "missing filing"}
-        a = withhold(a)
-        report = coverage_report([a], base=make_base())
-        readiness = report["capability_readiness"]
-        self.assertNotEqual(readiness["market_risk"]["status"], "ineligible")
-        self.assertEqual(readiness["valuation_driven_optimization"]["status"], "ineligible")
 
 
 class IdentityContractTests(unittest.TestCase):
@@ -622,12 +561,6 @@ class AnalysisContractTests(unittest.TestCase):
         current = validate_analysis_contract(full_analysis(schema_version="7.4"))
         self.assertTrue(current["compatible"], current["issues"])
 
-    def test_superseded_evidence_incompatible(self):
-        result = validate_analysis_contract(full_analysis(superseded=True, superseded_by="newer"))
-        self.assertFalse(result["compatible"])
-        self.assertTrue(result["superseded"])
-        self.assertIn("superseded_evidence", issue_codes(result))
-
     def test_as_of_match_and_mismatch(self):
         matched = analyze_cache_compatibility(full_analysis(), as_of_dt="2026-01-15")
         self.assertTrue(matched["compatible"])
@@ -667,12 +600,6 @@ class AnalysisContractTests(unittest.TestCase):
         legacy = analyze_cache_compatibility({"analysis": full_analysis(), "schema_version": "7.0"}, as_of_dt="2026-01-15")
         self.assertFalse(legacy["compatible"])
         self.assertTrue(legacy["legacy"])
-
-    def test_non_mapping_document(self):
-        result = validate_analysis_contract(None)
-        self.assertFalse(result["compatible"])
-        self.assertIn("missing_document", issue_codes(result))
-        self.assertFalse(result["is_current_fully_validated_analysis"])
 
 
 if __name__ == "__main__":

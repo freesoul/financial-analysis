@@ -162,8 +162,17 @@ class ProductionEventIntegrationTests(unittest.TestCase):
             produced = self.phase_a._run_production(root, evidence=evidence, extra_patches=extra_patches)
         return produced, captured
 
-    def test_event_intelligence_is_integrated_in_analyze_ticker_and_report(self):
+    def test_event_intelligence_scenario_and_engine_valuation_run_inside_analyze_ticker_and_report(self):
+        # One analyze_ticker run exercised with both cached acquisition and an event scenario;
+        # splitting this into two pipeline runs only repeated the same production path.
         produced, captured = self._run_analyze_with_events(
+            event_scenarios=[
+                {
+                    "name": "brent_up_5",
+                    "shock": {"commodity": "brent_crude", "factor_unit": "USD_per_bbl", "factor_delta": 5.0, "duration_months": 12},
+                    "duration": {"months": 12},
+                }
+            ],
             events_acquisition={
                 "summary": {"providers_attempted": 1, "providers_operational": 1},
                 "items": [
@@ -202,7 +211,7 @@ class ProductionEventIntegrationTests(unittest.TestCase):
                         "discovery_only": False,
                     },
                 ],
-            }
+            },
         )
         summary = produced["research"]["event_intelligence_summary"]
         self.assertEqual(captured["summary"]["schema"], "m7_5_4b_1_company_event_intelligence_summary_v2")
@@ -230,18 +239,8 @@ class ProductionEventIntegrationTests(unittest.TestCase):
         self.assertIn("Canonical event intelligence", markdown)
         self.assertIn("reported_financial_result", markdown)
         self.assertIn("Evidence gaps", markdown)
-
-    def test_event_scenario_dependency_and_engine_valuation_run_inside_analyze_ticker(self):
-        produced, _captured = self._run_analyze_with_events(
-            event_scenarios=[
-                {
-                    "name": "brent_up_5",
-                    "shock": {"commodity": "brent_crude", "factor_unit": "USD_per_bbl", "factor_delta": 5.0, "duration_months": 12},
-                    "duration": {"months": 12},
-                }
-            ]
-        )
-        summary = produced["research"]["event_intelligence_summary"]
+        # The Brent scenario in the same run activates the disclosed-sensitivity dependency
+        # and recomputes valuation through the authoritative engine.
         self.assertEqual(len(summary["event_scenarios"]), 1)
         scenario = summary["event_scenarios"][0]
         self.assertEqual(scenario["scenario"], "brent_up_5")
@@ -326,7 +325,7 @@ class ProductionEventIntegrationTests(unittest.TestCase):
         }
         transport = _StubTransport(routes)
         with tempfile.TemporaryDirectory() as tmp:
-            http = CachedHttpClient(transport=transport, cache_dir=Path(tmp) / "http", min_interval_seconds=0)
+            http = CachedHttpClient(transport=transport, cache_dir=Path(tmp) / "http", min_interval_seconds=0, sleep=lambda _seconds: None)
             document = {
                 "ticker": "ACME",
                 "as_of": "2026-12-25",

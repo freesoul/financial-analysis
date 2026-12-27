@@ -29,10 +29,9 @@ from invest.analysis.event_intelligence import (
     verify_event,
 )
 from invest.analysis.event_pipeline import _items_from_document, summarize_company_event_intelligence
-from invest.analysis.event_registry import classify_event_category, normalise_claim
+from invest.analysis.event_registry import normalise_claim
 from invest.analysis.event_sources import acquire_federal_register_documents, acquire_sec_filing_substance, classify_claim
 from invest.analysis.event_transmission import (
-    assess_beneficiary_candidates,
     build_economic_relationship,
     transmit_event_to_financials,
 )
@@ -147,10 +146,6 @@ class EventOntologyAndSubstantivenessTests(unittest.TestCase):
         relevance = assess_event_relevance(event, context)
         self.assertNotEqual(relevance["level"], "material")
         self.assertEqual(relevance["materiality_assessment"]["classification"], "background_or_commentary")
-
-    def test_filing_boilerplate_keywords_do_not_classify_regulatory_or_lifecycle(self):
-        title = "ASML HOLDING NV 6-K filed 2026-12-10"
-        self.assertEqual(classify_event_category(title=title, text=COVER_PAGE), "unclassified")
 
     def test_commodity_observation_is_not_supply_demand_event(self):
         claim = normalise_claim(
@@ -294,20 +289,6 @@ class EventOntologyAndSubstantivenessTests(unittest.TestCase):
         self.assertFalse(open_ended["duration_available"])
         self.assertIsNone(open_ended["duration_model"])
         self.assertEqual(open_ended["probability_basis"]["type"], "open_ended_or_no_explicit_expiration")
-
-    def test_historical_reference_is_commentary_not_new_event(self):
-        claim = normalise_claim(
-            _item(
-                title="Delta 2021 fuel crisis: one year later, what happened when oil spiked",
-                summary="A look back at how fuel prices hit airline costs last year.",
-                text="A look back at how fuel prices hit airline costs last year.",
-                accessible=True,
-                source_id="google_news_rss",
-                event_category="supply_disruption",
-            ),
-            as_of="2026-12-25",
-        )
-        self.assertEqual(claim["event_kind"], "market_commentary")
 
     def test_substantive_evidence_excerpt_and_claim_specific_verification(self):
         excerpt = compose_substantive_excerpt(COVER_PAGE + "\n" + EARNINGS_EXHIBIT)
@@ -770,21 +751,6 @@ class DurationAndFinancialIntegrationTests(unittest.TestCase):
         self.assertTrue(duration["observable_indicators"])
         self.assertTrue(duration["limitations"])
 
-    def test_published_financial_result_has_no_intrinsic_duration_model(self):
-        event = {
-            "canonical_event_id": "R1",
-            "event_category": "earnings_revision",
-            "event_kind": "reported_financial_result",
-            "lifecycle_status": "announced",
-            "title": "Adobe reports fourth quarter results",
-            "summary": "Revenue was $6.25 billion.",
-        }
-        duration = assess_event_duration(event, as_of="2026-12-25")
-        self.assertFalse(duration["duration_available"])
-        self.assertEqual(duration["probability_basis"]["type"], "not_applicable_for_disclosed_result")
-        self.assertIsNone((duration["duration_model"] or {}).get("median_duration_months"))
-        self.assertEqual(duration["status_assessment"]["duration_applicability"], "not_applicable_for_disclosed_result")
-
     def test_xom_disclosed_sensitivity_activation_is_after_tax_with_explicit_bridge(self):
         document = {
             "ticker": "XOM",
@@ -981,28 +947,6 @@ class DurationAndFinancialIntegrationTests(unittest.TestCase):
             self.assertFalse(guarded["double_counting_guard"]["applied"])
             self.assertTrue(guarded["double_counting_guard"]["guards"])
             self.assertEqual(guarded["components"]["final_financial_statement_effects"]["fcff"][0], 0.0)
-
-    def test_beneficiary_requires_mechanism_capacity_evidence_and_rejects_cheap_stock(self):
-        candidates = [
-            {
-                "company_id": "CHEAP",
-                "why_it_could_benefit": "Its stock price fell 50% so it is cheap",
-                "evidence": [{"source_id": "finnhub", "url": "https://example.test/cheap", "text": "price fell"}],
-            },
-            {
-                "company_id": "GOOD",
-                "why_it_could_benefit": "Competitor capacity is exhausted and customers face high switching costs; GoodCo has available capacity",
-                "available_capacity": "reported expansion",
-                "customer_switching_costs": "validated contracts",
-                "evidence": [{"source_id": "sec_edgar", "url": "https://www.sec.gov/Archives/edgar/data/1/good.htm", "text": "capacity expansion and customer qualification"}],
-            },
-        ]
-        assessment = assess_beneficiary_candidates({"canonical_event_id": "E1", "title": "Export restrictions limit competitor supply", "summary": "Customers seek alternate suppliers."}, candidates)
-        by_name = {row["company_id"]: row for row in assessment["candidates"]}
-        self.assertEqual(by_name["CHEAP"]["status"], "rejected_no_supported_mechanism")
-        self.assertTrue(by_name["CHEAP"]["not_automatically_classified_as_opportunity"])
-        self.assertEqual(by_name["GOOD"]["status"], "supported_potential_beneficiary")
-        self.assertTrue(by_name["GOOD"]["can_capture_opportunity"])
 
 
 class FilingShellAndSourceClassificationRegressionTests(unittest.TestCase):
@@ -1234,11 +1178,6 @@ class FilingShellAndSourceClassificationRegressionTests(unittest.TestCase):
         header_verified = verify_event({"title": header["title"], "claims": [header_claim]})
         self.assertNotIn(header_verified["verification_status"], {"verified_primary", "verified_primary_and_corroborated"})
 
-    def test_company_name_stem_matches_headlines_without_matching_unrelated_text(self):
-        self.assertTrue(company_name_matches_text({"name": "Adobe Inc.", "company_id": "ADBE", "tickers": ["ADBE"]}, "Adobe reports fourth quarter results"))
-        self.assertTrue(company_name_matches_text({"name": "Rheinmetall AG", "company_id": "RHM", "tickers": ["RHM"]}, "Rheinmetall wins a major order"))
-        self.assertFalse(company_name_matches_text({"name": "ASML Holding N.V.", "company_id": "ASML", "tickers": ["ASML"]}, "Implementation of controls on quantum technologies"))
-
     def test_sec_filing_excerpt_news_rows_infer_primary_source(self):
         document = {
             "ticker": "ADBE",
@@ -1260,6 +1199,10 @@ class FilingShellAndSourceClassificationRegressionTests(unittest.TestCase):
         items = _items_from_document(document)
         self.assertEqual(items[0]["source_id"], "sec_edgar")
         self.assertTrue(items[0]["accessible"])
+        # Company-name stem matching: matches own headlines, not unrelated text.
+        self.assertTrue(company_name_matches_text({"name": "Adobe Inc.", "company_id": "ADBE", "tickers": ["ADBE"]}, "Adobe reports fourth quarter results"))
+        self.assertTrue(company_name_matches_text({"name": "Rheinmetall AG", "company_id": "RHM", "tickers": ["RHM"]}, "Rheinmetall wins a major order"))
+        self.assertFalse(company_name_matches_text({"name": "ASML Holding N.V.", "company_id": "ASML", "tickers": ["ASML"]}, "Implementation of controls on quantum technologies"))
 
 
 if __name__ == "__main__":

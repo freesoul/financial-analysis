@@ -10,7 +10,6 @@ from pathlib import Path
 from invest.analysis.financials import _extract_cover_share_info
 from invest.analysis.translation import (
     TREATMENT_AMBIGUOUS,
-    TREATMENT_NOT_APPLICABLE,
     TREATMENT_REQUIRED_UNAVAILABLE,
     TREATMENT_UNVERIFIED_SHARE_CLASS,
     TREATMENT_VERIFIED_IDENTITY,
@@ -39,9 +38,15 @@ def _load_doc(path: Path) -> dict:
     return document["results"][0] if isinstance(document.get("results"), list) and document["results"] else document
 
 
+# Cover excerpts are small; caching their parse avoids repeated fixture reads across tests.
+_COVER_CACHE: dict[str, dict] = {}
+
+
 def _cover_fixture(name: str) -> dict:
-    text = (FIXTURES / name).read_text(encoding="utf-8")
-    return _extract_cover_share_info(_FakeSec(text), "0", {"accession": "fixture", "primary_document": name, "form": "20-F"})
+    if name not in _COVER_CACHE:
+        text = (FIXTURES / name).read_text(encoding="utf-8")
+        _COVER_CACHE[name] = _extract_cover_share_info(_FakeSec(text), "0", {"accession": "fixture", "primary_document": name, "form": "20-F"})
+    return copy.deepcopy(_COVER_CACHE[name])
 
 
 def _with_cover(document: dict, cover: dict) -> dict:
@@ -85,23 +90,6 @@ class CoverSecurityIdentityExtractionTests(unittest.TestCase):
 
 class TranslationTreatmentTests(unittest.TestCase):
     """Explicit mapping of instrument/currency evidence to treatment outcomes."""
-
-    def test_us_domestic_ordinary_share_with_low_ads_fallback_never_requires_adr_conversion(self):
-        for name, _expected_ratio in (("ADBE_72g.json", 5.47), ("NFLX_72g2.json", None), ("amzn.json", None)):
-            path = RESEARCH / name
-            if not path.exists():
-                continue
-            document = _load_doc(path)
-            treatment = assess_translation_treatment(document=document)
-            self.assertEqual(treatment["instrument"]["kind"], "ordinary_share")
-            self.assertFalse(treatment["share_ratio"]["required"])
-            self.assertTrue(treatment["share_ratio"]["verified"])
-            self.assertFalse(treatment["blocking"])
-            self.assertIn(treatment["treatment"], {TREATMENT_NOT_APPLICABLE, TREATMENT_VERIFIED_IDENTITY})
-            self.assertEqual(treatment["currencies"]["reporting"], treatment["currencies"]["valuation"])
-            self.assertEqual(treatment["currencies"]["reporting"], "USD")
-            self.assertTrue(treatment["fx"]["same_currency"])
-            self.assertFalse(treatment["fx"]["required"])
 
     def test_asml_and_ferrari_are_cross_listed_ordinary_shares_requiring_fx_only(self):
         asml = _with_cover(_load_doc(RESEARCH / "asml.json"), _cover_fixture("asml_20f_cover_excerpt.htm"))

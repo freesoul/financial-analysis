@@ -53,8 +53,6 @@ class FlexNormalizeTests(unittest.TestCase):
         statements = tuple(ElementTree.fromstring(xml).find("FlexStatements").findall("FlexStatement"))
         with self.assertRaises(BrokerReportIncompleteError):
             normalize_statements(statements, evidence=xml, fetched_at="2026-12-23T10:00:00+00:00", imported_at="2026-12-23T10:00:00+00:00")
-
-    def test_no_statements_rejected(self):
         with self.assertRaises(BrokerReportIncompleteError):
             normalize_statements((), evidence=b"x", fetched_at="2026-12-23T10:00:00+00:00", imported_at="2026-12-23T10:00:00+00:00")
 
@@ -88,8 +86,7 @@ class FlexConnectorTests(unittest.TestCase):
     def test_unconfigured_rejected(self):
         with self.assertRaises(BrokerConfigurationError):
             IbkrFlexConnector(load_ibkr_config(env_map={}))
-
-    def test_env_digest_not_in_repr(self):
+        # Configured credentials never appear in the connector repr.
         connector = IbkrFlexConnector(self._config())
         self.assertNotIn("tok", repr(connector))
         self.assertNotIn("999", repr(connector))

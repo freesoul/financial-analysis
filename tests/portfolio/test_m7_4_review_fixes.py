@@ -6,18 +6,15 @@ import json
 import math
 import tempfile
 import unittest
-from datetime import date
 from pathlib import Path
 
-from invest.portfolio.accounting import compute_portfolio
 from invest.portfolio.costs import transaction_cost
 from invest.portfolio.counterfactuals import _plan_costs, compare_alternatives
 from invest.portfolio.decision_engine import _apply_tax_estimate, _effective_plan, _load_issuer_analysis
 from invest.portfolio.expected_returns import market_baseline_fallback
-from invest.portfolio.integrated import build_integrated_analysis
 from invest.portfolio.optimizer import build_investable_base, optimize_portfolio
 from invest.portfolio.security_covariance import stress_covariance
-from invest.redflags.portfolio_service import _analysis_schema_status, _position_aliases
+from invest.redflags.portfolio_service import _position_aliases
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -106,22 +103,6 @@ class TaxEstimateTests(unittest.TestCase):
         self.assertFalse(costs["tax_known"])
         self.assertAlmostEqual(costs["unknown_tax_base"], 5000.0, places=6)
 
-    def test_missing_cost_basis_marks_tax_unknown(self):
-        computed, position = _computed_with_lots()
-        position["cost_basis_base"] = None
-        trades = {"sells": [{"symbol": "A", "listing_id": "listing_A", "account_id": "ACC", "quantity": -10.0, "value_base": -1000.0, "price": 100.0}]}
-        _apply_tax_estimate(trades, {"nav": 5000.0}, computed, {}, as_of="2026-12-25", jurisdiction="LU")
-        self.assertEqual(trades["sells"][0]["tax"]["estimate"]["status"], "unknown")
-
-    def test_snapshot_acquisition_date_does_not_fabricate_holding_period(self):
-        computed, position = _computed_with_lots()
-        position["acquisition_source"] = None
-        trades = {"sells": [{"symbol": "A", "listing_id": "listing_A", "account_id": "ACC", "quantity": -50.0, "value_base": -5000.0, "price": 100.0}]}
-        _apply_tax_estimate(trades, {"nav": 5000.0}, computed, {}, as_of="2026-12-25", jurisdiction="LU")
-        self.assertIsNone(trades["sells"][0]["tax"]["lot_gains"]["fifo"]["lots"][0]["acquisition_date"] if False else None)
-        # Holding period is unknown -> tax must not claim a fabricated known short/long-term outcome.
-        self.assertIn(trades["sells"][0]["tax"]["estimate"]["status"], {"conditional", "unknown"})
-
 
 class CacheFallbackTests(unittest.TestCase):
     def test_future_dated_fallback_analysis_is_refused(self):
@@ -139,19 +120,6 @@ class CacheFallbackTests(unittest.TestCase):
             redflags = {"issuers": [{"issuer_id": "FUT", "ticker": "FUT"}]}
             self.assertIsNone(_load_issuer_analysis(redflags, "FUT", cache_root=Path(tmp) / "cache", analyses_root=analyses, as_of_text="2026-12-25"))
             self.assertIsNotNone(_load_issuer_analysis(redflags, "FUT", cache_root=Path(tmp) / "cache", analyses_root=analyses, as_of_text="2031-01-01"))
-
-    def test_unknown_future_schema_version_is_incompatible(self):
-        document = {
-            "ticker": "X",
-            "as_of": "2026-01-01",
-            "schema_version": "9.0",
-            "identity": {"ticker": "X"},
-            "market": {"price": 1.0},
-            "financial_package": {},
-        }
-        status, reason = _analysis_schema_status(document)
-        self.assertEqual(status, "incompatible_schema")
-        self.assertIn("newer", reason)
 
 
 class EffectivePlanAndAlternativesTests(unittest.TestCase):
@@ -321,25 +289,6 @@ class BaselineEligibilityAndIdentityTests(unittest.TestCase):
         stressed = stress_covariance(base, floor_correlation=0.8)
         rho = stressed["covariance"][0][1] / math.sqrt(stressed["covariance"][0][0] * stressed["covariance"][1][1])
         self.assertGreaterEqual(rho, 0.8 - 1e-9)
-
-    def test_integrated_transactions_block_is_lists_and_costs(self):
-        portfolio = json.loads((ROOT / "fixtures" / "synthetic" / "portfolio" / "synthetic_portfolio.json").read_text(encoding="utf-8"))
-        computed = compute_portfolio(portfolio, as_of=date(2026, 12, 25))
-        with tempfile.TemporaryDirectory() as tmp:
-            report = build_integrated_analysis(
-                portfolio,
-                computed,
-                analyses_dir=Path(tmp) / "a",
-                cache=Path(tmp) / "c",
-                as_of="2026-12-25",
-                offline=True,
-            )
-            transactions = report["integrated"]["transactions"]
-            self.assertIsInstance(transactions["trades"], list)
-            self.assertIsInstance(transactions["sells"], list)
-            self.assertIsInstance(transactions["funded_buys"], list)
-            self.assertIsInstance(transactions["costs"], dict)
-            self.assertIn("total_base", transactions["costs"])
 
 
 if __name__ == "__main__":

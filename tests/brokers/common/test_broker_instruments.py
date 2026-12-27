@@ -21,10 +21,10 @@ class BrokerInstrumentTests(unittest.TestCase):
         self.assertEqual(stock["instrument_id"], "canonical")
         self.assertNotEqual(stock["instrument_id"], cfd["instrument_id"])
         self.assertFalse(cfd["identity_verified"])
-
-    def test_rejects_missing_broker_instrument_id(self):
+        # Lossy verified ids are rejected rather than trusted.
+        lossy = {"ibkr:123": {"verified": True, "instrument_id": "SEC-A", "ownership_classification": "real_asset"}}
         with self.assertRaises(InstrumentIdentityError):
-            resolve_instrument("etoro", {"symbol": "XYZ"})
+            resolve_instrument("ibkr", {"conid": 123, "ownership_classification": "real_asset"}, lossy)
 
     def test_unknown_listing_remains_unknown_and_account_data_not_copied(self):
         result = resolve_instrument("ibkr", {"conid": 123, "account_id": "synthetic-private"})
@@ -32,8 +32,5 @@ class BrokerInstrumentTests(unittest.TestCase):
         self.assertIsNone(result["instrument_id"])
         self.assertIsNone(result["issuer_id"])
         self.assertNotIn("account_id", result["metadata"])
-
-    def test_lossy_verified_ids_are_rejected(self):
-        registry = {"ibkr:123": {"verified": True, "instrument_id": "SEC-A", "ownership_classification": "real_asset"}}
         with self.assertRaises(InstrumentIdentityError):
-            resolve_instrument("ibkr", {"conid": 123, "ownership_classification": "real_asset"}, registry)
+            resolve_instrument("etoro", {"symbol": "XYZ"})

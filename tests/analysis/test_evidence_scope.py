@@ -58,36 +58,31 @@ def _driver_kinds_and_values(result: dict) -> list[tuple[str, float | None]]:
 
 
 class OwnershipClassifierTests(unittest.TestCase):
-    def test_peer_financial_metric_is_peer(self):
+    def test_ownership_classification_matrix(self):
+        # Peer by kind, and peer by text prefix even without a peer kind.
         scope = classify_evidence_scope(_peer_record("IQ", margin=0.0084, company="iQIYI, Inc."), subject_id="nflx")
         self.assertEqual(scope.ownership, PEER)
         self.assertFalse(scope.is_subject_consolidated)
-
-    def test_peer_text_prefix_is_peer_even_without_kind(self):
         scope = classify_evidence_scope(
             {"evidence_id": "X", "company_id": None, "kind": "filing_excerpt", "text": "Peer ACME (Acme): operating margin 5%"},
             subject_id="nflx",
         )
         self.assertEqual(scope.ownership, PEER)
-
-    def test_global_and_macro_are_not_subject(self):
+        # Global/macro records are never subject-owned.
         for record in (
             {"evidence_id": "G1", "company_id": "global", "kind": "shared_condition", "text": "DCOILWTICO crude oil"},
             {"evidence_id": "F1", "company_id": None, "kind": "fred_series", "text": "FRED series DCOILBRENTEU"},
         ):
             scope = classify_evidence_scope(record, subject_id="nflx")
             self.assertEqual(scope.ownership, MACRO)
-
-    def test_subject_fact_is_subject_consolidated(self):
+        # A subject fact matches the subject id and is consolidated.
         scope = classify_evidence_scope(_subject_fact("NFLX revenue = 49734.633 USD million"), subject_id="nflx")
         self.assertEqual(scope.ownership, SUBJECT)
         self.assertTrue(scope.is_subject_consolidated)
-
-    def test_industry_benchmark_distinct_from_peer(self):
+        # Industry-benchmark text stays distinct from a peer record.
         record = {"evidence_id": "B1", "company_id": "nflx", "kind": "filing_excerpt", "text": "industry median operating margin of 12% for streaming peers"}
         self.assertEqual(classify_evidence_scope(record, subject_id="nflx").ownership, INDUSTRY_BENCHMARK)
-
-    def test_segment_scope_distinguishable(self):
+        # Segment scope is distinguishable within subject ownership.
         record = {"evidence_id": "S1", "company_id": "nflx", "kind": "filing_excerpt", "text": "Our UCAN segment revenue grew 12% year over year"}
         scope = classify_evidence_scope(record, subject_id="nflx")
         self.assertEqual(scope.ownership, SUBJECT)

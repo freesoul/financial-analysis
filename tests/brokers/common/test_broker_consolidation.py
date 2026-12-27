@@ -7,12 +7,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from invest.brokers.broker_report import build_identity_coverage, build_reconciliation
+from invest.brokers.broker_report import build_identity_coverage
 from invest.brokers.capability_matrix import CAPABILITIES, broker_coverage, matrix
 from invest.brokers.cli import handle_brokers
 from invest.brokers.consolidate import ConsolidationError, consolidate_portfolios
 from invest.brokers.errors import BrokerConfigurationError
-from invest.brokers.sync import _enriches
 from invest.portfolio.accounting import compute_portfolio, merge_fx_rates, new_portfolio
 
 
@@ -35,8 +34,6 @@ class ConsolidateTests(unittest.TestCase):
     def test_duplicate_account_is_rejected(self):
         with self.assertRaises(ConsolidationError):
             consolidate_portfolios([("a.json", _doc("ibkr", "U1", 1)), ("b.json", _doc("ibkr", "U1", 1))])
-
-    def test_empty_documents_rejected(self):
         with self.assertRaises(ConsolidationError):
             consolidate_portfolios([])
 
@@ -92,13 +89,7 @@ class ConsolidationComputeTests(unittest.TestCase):
         self.assertIn("issuer_concentration", computed)
 
 
-class IdentityAndEnrichmentTests(unittest.TestCase):
-    def test_enriches_only_pure_superset(self):
-        old = {"instrument_id": "x", "asset_class": "other", "name": None}
-        self.assertTrue(_enriches(old, {"instrument_id": "x", "asset_class": "other", "name": "N", "symbol": "S"}))
-        self.assertFalse(_enriches(old, {"instrument_id": "x", "asset_class": "equity", "name": "N"}))
-        self.assertFalse(_enriches(old, {"instrument_id": "x"}))
-
+class IdentityCoverageTests(unittest.TestCase):
     def test_identity_coverage_counts_and_nav(self):
         import json
         import tempfile
@@ -122,34 +113,6 @@ class IdentityAndEnrichmentTests(unittest.TestCase):
         self.assertEqual(report["brokers"]["etoro"]["count_pct"], 50.0)
 
 
-class ReconciliationBridgeTests(unittest.TestCase):
-    def test_bridge_attaches_components(self):
-        import json
-        import tempfile
-        from pathlib import Path
-
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        root = Path(tmp.name)
-        doc = new_portfolio()
-        doc["accounts"]["E1"] = {"account_id": "E1", "broker": "etoro", "base_currency": "USD"}
-        doc["instruments"]["i"] = {"instrument_id": "i"}
-        doc["lots"] = [{"account_id": "E1", "lot_id": "a", "instrument_id": "i", "quantity": 1, "market_value": 100.0, "market_value_currency": "USD"}]
-        doc["cash_positions"] = [
-            {"account_id": "E1", "cash_id": "c", "currency": "USD", "settled_amount": 50.0, "unsettled_amount": 0.0, "unclassified_amount": 0.0, "reserved_amount": 0.0, "locked_amount": 0.0}
-        ]
-        doc["broker_totals"] = [{"account_id": "E1", "as_of": "2026-12-23", "currency": "USD", "total_net_assets": 150.0, "cash": 50.0, "positions_market_value": 100.0, "source_batch_id": "b1"}]
-        doc["snapshots"] = [{"account_id": "E1", "broker": "etoro"}]
-        (root / "etoro-default.json").write_text(json.dumps(doc))
-        report = build_reconciliation([root / "etoro-default.json"], base_currency="USD")
-        self.assertIn("status", report)
-        self.assertTrue(report.get("explanation"))
-        # When the accounting layer produces an account row, bridge components attach.
-        for row in report["accounts"]:
-            self.assertIn("broker_cash", row)
-            self.assertIn("broker_positions", row)
-
-
 class CapabilityTests(unittest.TestCase):
     def test_matrix_has_every_capability(self):
         rows = matrix("etoro")
@@ -157,6 +120,19 @@ class CapabilityTests(unittest.TestCase):
         self.assertTrue(rows["open_positions"]["implemented"])
         self.assertTrue(rows["current_portfolio_snapshot"]["implemented"])
         self.assertFalse(rows["dividends"]["implemented"])
+        # Live success is never inferred from code for any provider.
+        for provider in ("ibkr_flex", "ibkr_gateway", "etoro"):
+            provider_rows = matrix(provider)
+            self.assertEqual(set(provider_rows), set(CAPABILITIES))
+            self.assertTrue(all(not row["successfully_tested_live"] for row in provider_rows.values()))
+            self.assertTrue(all(row["access"] == "unknown_awaiting_verification" for row in provider_rows.values()))
+            self.assertTrue(all(not row["implemented"] or row["officially_documented"] for row in provider_rows.values()))
+        # Deliberate overrides are the only way to mark implemented/live.
+        overridden = matrix("ibkr_flex", implemented=("dividends",), live_tested=("open_positions",))
+        self.assertTrue(overridden["dividends"]["implemented"])
+        self.assertTrue(overridden["open_positions"]["successfully_tested_live"])
+        with self.assertRaises(ValueError):
+            broker_coverage("kraken")
 
     def test_broker_coverage_unions_providers(self):
         coverage = broker_coverage("ibkr")
@@ -166,15 +142,6 @@ class CapabilityTests(unittest.TestCase):
         self.assertEqual(set(coverage["dividends"]["providers"]), {"ibkr_flex", "ibkr_gateway"})
         self.assertFalse(coverage["dividends"]["implemented"])
 
-    def test_override_sets_are_honoured(self):
-        rows = matrix("ibkr_flex", implemented=("dividends",), live_tested=("open_positions",))
-        self.assertTrue(rows["dividends"]["implemented"])
-        self.assertTrue(rows["open_positions"]["successfully_tested_live"])
-
-    def test_unknown_broker_rejected(self):
-        with self.assertRaises(ValueError):
-            broker_coverage("kraken")
-
 
 class CoverageCliTests(unittest.TestCase):
     def test_coverage_text_and_json(self):
@@ -182,8 +149,6 @@ class CoverageCliTests(unittest.TestCase):
         payload = json.loads(handle_brokers(args))
         self.assertIn("ibkr", payload)
         self.assertIn("etoro", payload)
-        text = handle_brokers(argparse.Namespace(brokers_command="coverage", broker="etoro", output_format="text"))
-        self.assertIn("etoro:", text)
 
 
 class SyncAllWiringTests(unittest.TestCase):

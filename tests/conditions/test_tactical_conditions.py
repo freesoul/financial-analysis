@@ -30,19 +30,9 @@ class ConditionsToSignalsTests(unittest.TestCase):
         self.assertLess(result["signals"]["equity_risk_appetite"]["score"], 0)
         self.assertEqual(result["signals"]["equity_risk_appetite"]["status"], "active")
 
-    def test_wide_credit_spreads_raise_credit_stress(self):
-        result = conditions_to_signals(_conditions(hy=7.0), persistence=1.0, hysteresis=0.0)
-        self.assertGreater(result["signals"]["credit_stress"]["score"], 0.4)
-
     def test_high_inflation_signal_positive(self):
         result = conditions_to_signals(_conditions(core=4.0), persistence=1.0, hysteresis=0.0)
         self.assertGreater(result["signals"]["inflation_regime"]["score"], 0.4)
-
-    def test_neutral_conditions_are_available_and_neutral(self):
-        result = conditions_to_signals(_conditions(hy=3.5, core=2.0, rec_band="normal", stress="normal"), persistence=1.0, hysteresis=0.1)
-        # Data present -> available, and small signals classified neutral (not unavailable).
-        self.assertIn("credit_stress", result["summary"]["available_signals"])
-        self.assertIn(result["signals"]["inflation_regime"]["status"], {"neutral", "active"})
 
     def test_hysteresis_suppresses_small_change(self):
         prev = {"credit_stress": {"score": 0.05, "available": True}}

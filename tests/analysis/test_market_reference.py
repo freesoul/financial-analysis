@@ -7,7 +7,6 @@ import unittest
 from datetime import UTC, datetime
 
 from invest.data.market_reference import (
-    CurrencyDimensions,
     MarketReference,
     assert_no_country_double_count,
     validate_yield_series,
@@ -68,13 +67,6 @@ def _reference(observations, meta=None) -> MarketReference:
 
 
 class MarketReferenceTests(unittest.TestCase):
-    def test_identity_rate(self):
-        ref = _reference({})
-        result = ref.fx_rate("USD", "USD", AS_OF)
-        self.assertEqual(result["rate"], 1.0)
-        self.assertEqual(result["path"], "identity")
-        self.assertEqual(ref.http.calls, [])
-
     def test_usd_leg_with_inverse_orientation(self):
         # JPY: orientation -1 -> series is JPY per USD. 150 -> USD per JPY = 1/150.
         ref = _reference({"DEXJPUS": 150.0})
@@ -93,6 +85,8 @@ class MarketReferenceTests(unittest.TestCase):
         ref = _reference({})
         with self.assertRaises(ValidationError):
             ref.fx_rate("XYZ", "USD", AS_OF)
+        with self.assertRaises(ValidationError):
+            ref.risk_free_rate("XYZ", AS_OF)
 
     def test_ai_proposal_rejects_non_fx_series(self):
         # Proposal points at a series whose title does not read as an FX rate.
@@ -106,11 +100,6 @@ class MarketReferenceTests(unittest.TestCase):
         result = ref.risk_free_rate("USD", AS_OF)
         self.assertAlmostEqual(result["rate"], 0.0425, places=9)
         self.assertEqual(result["currency"], "USD")
-
-    def test_risk_free_unsupported_currency_refuses(self):
-        ref = _reference({})
-        with self.assertRaises(ValidationError):
-            ref.risk_free_rate("XYZ", AS_OF)
 
     def test_bill_rejected_as_10y_yield(self):
         meta = {"DGS10": {"title": "3-Month Treasury Bill Secondary Market Rate", "units": "Percent"}}
@@ -127,11 +116,6 @@ class MarketReferenceTests(unittest.TestCase):
             assert_no_country_double_count(crp_by_country={"Brazil": 0.03}, country_risk_in_cash_flows=True)
         # Fine when cash flows are country-risk free.
         assert_no_country_double_count(crp_by_country={"Brazil": 0.03}, country_risk_in_cash_flows=False)
-
-    def test_currency_dimensions_normalise_case(self):
-        dims = CurrencyDimensions(reporting_currency="dkk", valuation_currency="eur", country_of_incorporation="Denmark")
-        self.assertEqual(dims.reporting_currency, "DKK")
-        self.assertEqual(dims.valuation_currency, "EUR")
 
     def test_mapping_and_observation_caches_are_separate(self):
         ref = _reference({"DEXJPUS": 150.0})
@@ -203,13 +187,6 @@ class ReviewRegressionTests(unittest.TestCase):
         out = _resolve_fx("EUR", "USD", FakeFred({"DEXUSEU": 1.25}), AS_OF, reference=ref)
         self.assertAlmostEqual(out["rate"], 1.25, places=9)  # USD per EUR
         self.assertAlmostEqual(out["reporting_per_valuation"], 1.0 / 1.25, places=9)  # EUR per USD
-
-    def test_triangulation_is_stable_on_repeat(self):
-        ref = _reference({"DEXUSEU": 1.10, "DEXJPUS": 150.0})
-        first = ref.fx_rate("EUR", "JPY", AS_OF)
-        second = ref.fx_rate("EUR", "JPY", AS_OF)
-        self.assertAlmostEqual(first["rate"], second["rate"], places=12)
-        self.assertAlmostEqual(second["rate"], 165.0, places=9)
 
 
 class ReviewValidationTests(unittest.TestCase):

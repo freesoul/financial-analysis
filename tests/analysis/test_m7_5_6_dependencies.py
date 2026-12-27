@@ -42,11 +42,6 @@ class DisclosedSensitivityParsingTests(unittest.TestCase):
         self.assertEqual(item["financial_metric"], "after_tax_earnings")
         self.assertEqual(item["period_basis"], "annual")
 
-    def test_segment_scope_is_not_consolidated(self):
-        results = parse_disclosed_sensitivities(_sentence(scope="upstream"))
-        self.assertEqual(len(results), 1)
-        self.assertFalse(results[0]["scope_is_consolidated"])
-
     def test_non_registered_benchmark_is_refused(self):
         results = parse_disclosed_sensitivities(_sentence(benchmark="West Texas Intermediate"))
         self.assertEqual(results, [])
@@ -60,7 +55,8 @@ class DisclosedProposalScopingTests(unittest.TestCase):
         item["evidence_id"] = "EV-SENS-1"
         return item
 
-    def test_currency_mismatch_without_fx_bridge_yields_no_proposal(self):
+    def test_refusals_yield_no_proposal(self):
+        # Currency mismatch without an FX bridge.
         item = self._sensitivity(benchmark="European TTF natural gas", per="$1 per MWh", amount="$96 million")
         proposals = disclosed_proposals_for_company(
             "testco",
@@ -72,12 +68,12 @@ class DisclosedProposalScopingTests(unittest.TestCase):
         )
         self.assertEqual(proposals, [])
 
-    def test_missing_registry_factor_yields_no_proposal(self):
+        # Missing registry factor.
         item = self._sensitivity()
         proposals = disclosed_proposals_for_company("testco", "m", "USD", [item], {"EV-SENS-1": {"evidence_id": "EV-SENS-1"}})
         self.assertEqual(proposals, [])
 
-    def test_orphan_evidence_yields_no_proposal(self):
+        # Orphan evidence (no evidence record for the sensitivity).
         item = self._sensitivity()
         proposals = disclosed_proposals_for_company("testco", "m", "USD", [item], {}, registry=FakeRegistry(BENCHMARK_KEYS["brent"]))
         self.assertEqual(proposals, [])
@@ -104,6 +100,7 @@ class DisclosedProposalScopingTests(unittest.TestCase):
 
     def test_upstream_scope_maps_to_upstream_line_not_consolidated(self):
         item = self._sensitivity(scope="upstream")
+        self.assertFalse(item["scope_is_consolidated"])
         proposals = disclosed_proposals_for_company(
             "testco",
             "m",

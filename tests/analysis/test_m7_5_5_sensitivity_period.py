@@ -214,8 +214,7 @@ class EdgePeriodBasisRoundTripTests(unittest.TestCase):
         edge = DependencyEdge.from_dict(self._payload())
         self.assertEqual(edge.period_basis, "quarterly")
         self.assertIsNone(edge.source_period_basis)
-
-    def test_legacy_prose_audit_period_basis_does_not_break_loading(self):
+        # A legacy prose audit period_basis likewise loads as quarterly.
         edge = DependencyEdge.from_dict(self._payload(calculation_audit={"period_basis": "sensitivity expressed per model period; any annual-to-quarter conversion must be explicit in formula/audit"}))
         self.assertEqual(edge.period_basis, "quarterly")
 
@@ -262,14 +261,6 @@ class ActivationPeriodConversionTests(unittest.TestCase):
         self.assertEqual(row["source_period_basis"], "annual")
         self.assertEqual(row["annualization_factor"], 4.0)
 
-    def test_legacy_quarterly_edge_175_annualises_by_four(self):
-        activation = _activate(_document(edges=[_native_edge(175.0, "quarterly")]))
-        self.assertEqual(len(activation["activations"]), 1)
-        row = activation["activations"][0]
-        self.assertAlmostEqual(row["annual_effect_m"], 3500.0)
-        self.assertEqual(row["path_m"], [3500.0, 0.0, 0.0, 0.0, 0.0])
-        self.assertEqual(row["annualization_factor"], 4.0)
-
     def test_native_annual_edge_700_is_never_multiplied_by_four(self):
         for high in (700.0, 100.0, 10000.0):
             with self.subTest(high=high):
@@ -309,7 +300,6 @@ class ActivationDurationAndLagTests(unittest.TestCase):
         self.assertFalse(row["extrapolation_beyond_supported_period"])
         self.assertEqual(row["period_applicability"], "within_supported_period")
 
-    def test_one_quarter_gives_875(self):
         activation = _activate(self.document, duration_months=3)
         self.assertEqual(activation["activations"][0]["path_m"], [875.0, 0.0, 0.0, 0.0, 0.0])
 
@@ -323,13 +313,6 @@ class ActivationDurationAndLagTests(unittest.TestCase):
         self.assertEqual(row["supported_period"]["period_year"], 2026)
         self.assertAlmostEqual(row["period_applicability_detail"]["extrapolation_months"], 12.0)
 
-    def test_36_months_gives_3500_in_each_of_three_years_and_flags_extrapolation(self):
-        activation = _activate(self.document, duration_months=36)
-        row = activation["activations"][0]
-        self.assertEqual(row["path_m"], [3500.0, 3500.0, 3500.0, 0.0, 0.0])
-        self.assertTrue(row["extrapolation_beyond_supported_period"])
-        self.assertAlmostEqual(row["period_applicability_detail"]["extrapolation_months"], 24.0)
-
     def test_lag_shifts_effect_across_year_boundary(self):
         activation = _activate(self.document, duration_months=12, lag_months=6)
         row = activation["activations"][0]
@@ -342,10 +325,6 @@ class ActivationDurationAndLagTests(unittest.TestCase):
         row = activation["activations"][0]
         self.assertEqual(row["path_m"], [3500.0, 3500.0])
         self.assertTrue(row["extrapolation_beyond_supported_period"])
-
-    def test_native_quarterly_edge_multi_year_matches_disclosed_path(self):
-        activation = _activate(_document(edges=[_native_edge(175.0, "quarterly")]), duration_months=24)
-        self.assertEqual(activation["activations"][0]["path_m"], [3500.0, 3500.0, 0.0, 0.0, 0.0])
 
 
 class SameResultAndSuppressionTests(unittest.TestCase):

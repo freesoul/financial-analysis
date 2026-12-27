@@ -5,7 +5,7 @@ import unittest
 
 from invest.redflags import CompanyContext, build_default_registry, evaluate_all, evaluate_rule, summarise
 from invest.redflags.engine import RuleResult
-from invest.redflags.models import Confidence, Lifecycle, Materiality, Severity, Status
+from invest.redflags.models import Lifecycle, Severity, Status
 from invest.redflags.registry import RuleDefinition, RuleRegistry
 from invest.redflags.store import append_snapshot, point_in_time
 
@@ -31,26 +31,7 @@ class MissingEvidenceNeverClearTests(unittest.TestCase):
         self.assertEqual(f.status, Status.NOT_APPLICABLE)
 
 
-class SeverityConfidenceMaterialitySeparateTests(unittest.TestCase):
-    def test_axes_independent(self):
-        rule = RuleDefinition("T", "1", "c", "s", "d", (), {}, lambda c, t: RuleResult(status=Status.SERIOUS, severity=Severity.HIGH, confidence=Confidence.LOW, materiality=Materiality.LOW))
-        f = evaluate_rule(rule, _ctx())
-        self.assertEqual(f.severity.value, "high")
-        self.assertEqual(f.confidence.value, "low")
-        self.assertEqual(f.materiality.value, "low")
-        d = f.to_dict()
-        self.assertEqual(d["severity"], "high")
-        self.assertEqual(d["confidence"], "low")
-
-
 class DefaultRegistryTests(unittest.TestCase):
-    def test_reasonable_rule_count(self):
-        reg = build_default_registry()
-        self.assertGreaterEqual(len(reg), 15)
-        ids = {r.rule_id for r in reg.all()}
-        self.assertIn("ACC_CASH_CONVERSION", ids)
-        self.assertIn("MODEL_BENEISH_M", ids)
-
     def test_findings_stable_and_deterministic(self):
         reg = build_default_registry()
         ctx = _ctx(

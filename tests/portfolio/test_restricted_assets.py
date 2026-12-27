@@ -40,6 +40,13 @@ class RestrictedAssetTests(unittest.TestCase):
         self.assertEqual(recovery_value(100.0, declaration, "zero_recovery"), 0.0)
         for scenario in declaration["recovery_scenarios"]:
             self.assertNotIn("probability", scenario)
+        # Probabilities are accepted only when explicitly supplied by the declarant.
+        portfolio = self._portfolio()
+        entry = declare_restricted_asset(portfolio, {"symbol": "X", "status": "frozen", "recovery_scenarios": [{"name": "partial", "recovery_multiplier": 0.5, "probability": 0.3}]})
+        self.assertAlmostEqual(entry["recovery_scenarios"][0]["probability"], 0.3)
+        # A zero floor is added but carries no fabricated probability.
+        floor = next(s for s in entry["recovery_scenarios"] if s["recovery_multiplier"] == 0.0)
+        self.assertNotIn("probability", floor)
 
     def test_three_navs_exclude_restricted_from_investable(self):
         portfolio = self._portfolio()
@@ -55,11 +62,3 @@ class RestrictedAssetTests(unittest.TestCase):
         self.assertEqual(summary["conservative_recovery_adjusted_nav"], 950.0)
         self.assertEqual(summary["restricted_value_base"], 50.0)
         self.assertTrue(positions[0]["restricted_nontradable"])
-
-    def test_probabilities_accepted_only_when_supplied(self):
-        portfolio = self._portfolio()
-        entry = declare_restricted_asset(portfolio, {"symbol": "X", "status": "frozen", "recovery_scenarios": [{"name": "partial", "recovery_multiplier": 0.5, "probability": 0.3}]})
-        self.assertAlmostEqual(entry["recovery_scenarios"][0]["probability"], 0.3)
-        # A zero floor is added but carries no fabricated probability.
-        floor = next(s for s in entry["recovery_scenarios"] if s["recovery_multiplier"] == 0.0)
-        self.assertNotIn("probability", floor)

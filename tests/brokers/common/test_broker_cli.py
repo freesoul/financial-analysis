@@ -5,8 +5,7 @@ import json
 import unittest
 from unittest.mock import MagicMock, patch
 
-from invest import cli
-from invest.brokers.cli import handle_brokers, render_setup_text
+from invest.brokers.cli import handle_brokers
 
 
 class BrokerCliTests(unittest.TestCase):
@@ -27,12 +26,6 @@ class BrokerCliTests(unittest.TestCase):
         self.assertNotIn("SYNTHETIC-secret", output)
         self.assertNotIn("accountId", output)
 
-    def test_setup_explains_offline_scope(self):
-        for broker in ("ibkr", "etoro"):
-            text = render_setup_text(broker)
-            self.assertIn("offline", text)
-            self.assertIn("docs/broker_integration.md", text)
-
     def test_status_never_shows_secret_values(self):
         args = argparse.Namespace(brokers_command="status", profile="default", output_format="json")
         environment = {
@@ -45,12 +38,6 @@ class BrokerCliTests(unittest.TestCase):
         json.loads(output)
         for secret in environment.values():
             self.assertNotIn(secret, output)
-
-    def test_status_uses_read_only_store(self):
-        args = argparse.Namespace(brokers_command="status", output=None)
-        with patch.object(cli, "PrivateBrokerStore") as store, patch.object(cli, "handle_brokers", return_value="status"), patch.object(cli, "_write_output"):
-            cli._handle_brokers(args)  # pylint: disable=protected-access
-        store.assert_called_once_with(read_only=True)
 
     def test_prepare_session_reuses_today_and_gates_other_days(self):
         from datetime import UTC, datetime

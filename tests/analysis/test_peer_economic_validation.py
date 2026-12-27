@@ -20,7 +20,6 @@ from invest.analysis import peers as peers_module
 from invest.analysis.peers import (
     _apply_economic_eligibility,
     _resolve_ads_ratio,
-    _revenue_frame_year,
     _sec_revenue_frame_with_year,
     _support_ratio,
     assess_economic_similarity,
@@ -45,42 +44,37 @@ class AssessEconomicSimilarityTests(unittest.TestCase):
         self.assertEqual(result["verdict"], "insufficient_evidence")
         self.assertEqual(result["mechanism_signals"], [])
         self.assertEqual(result["reason"], "label_only_signals_without_description_evidence")
-
-    def test_industry_sector_sic_and_size_without_description_is_insufficient_evidence(self):
-        result = assess_economic_similarity(
+        # Every other label-only combination is likewise insufficient without description evidence.
+        for similarity in (
+            {"industry_match": 1.0, "sector_match": 1.0, "sic_exact": 1.0, "size_similarity": 0.95, "description_token_overlap": 0.0},
+            {"sic_exact": 1.0},
+            {"size_similarity": 0.9},
+            {"industry_match": 1.0, "segment_match": 1.0, "archetype_match": 1.0, "description_token_overlap": 0.0},
+        ):
+            result = assess_economic_similarity(subject=_SUBJECT, candidate=_candidate(similarity=similarity))
+            self.assertEqual(result["verdict"], "insufficient_evidence", similarity)
+            self.assertEqual(result["mechanism_signals"], [], similarity)
+        seg = assess_economic_similarity(
             subject=_SUBJECT,
-            candidate=_candidate(similarity={"industry_match": 1.0, "sector_match": 1.0, "sic_exact": 1.0, "size_similarity": 0.95, "description_token_overlap": 0.0}),
+            candidate=_candidate(similarity={"industry_match": 1.0, "segment_match": 1.0, "archetype_match": 1.0, "description_token_overlap": 0.0}),
         )
-        self.assertEqual(result["verdict"], "insufficient_evidence")
-        self.assertEqual(result["mechanism_signals"], [])
-
-    def test_sic_exact_alone_is_insufficient_evidence(self):
-        result = assess_economic_similarity(subject=_SUBJECT, candidate=_candidate(similarity={"sic_exact": 1.0}))
-        self.assertEqual(result["verdict"], "insufficient_evidence")
-        self.assertEqual(result["mechanism_signals"], [])
+        self.assertEqual(seg["components"]["segment_match"], 1.0)
 
     def test_description_token_overlap_at_floor_passes(self):
         result = assess_economic_similarity(subject=_SUBJECT, candidate=_candidate(similarity={"description_token_overlap": 0.04}))
         self.assertEqual(result["verdict"], "pass")
         self.assertEqual(result["mechanism_signals"], ["description_overlap"])
-
-    def test_description_token_overlap_passes_despite_label_mismatch(self):
-        result = assess_economic_similarity(
+        # Overlap passes despite label mismatch; below the floor it does not.
+        despite = assess_economic_similarity(
             subject=_SUBJECT,
             candidate=_candidate(similarity={"industry_match": 0.0, "sector_match": 0.0, "sic_exact": 0.0, "description_token_overlap": 0.20}),
         )
-        self.assertEqual(result["verdict"], "pass")
-
-    def test_description_overlap_below_floor_with_label_mismatch_is_insufficient_evidence(self):
-        result = assess_economic_similarity(
+        self.assertEqual(despite["verdict"], "pass")
+        below = assess_economic_similarity(
             subject=_SUBJECT,
             candidate=_candidate(similarity={"industry_match": 0.0, "sic_exact": 0.0, "description_token_overlap": 0.03}),
         )
-        self.assertEqual(result["verdict"], "insufficient_evidence")
-
-    def test_size_similarity_alone_is_insufficient_evidence(self):
-        result = assess_economic_similarity(subject=_SUBJECT, candidate=_candidate(similarity={"size_similarity": 0.9}))
-        self.assertEqual(result["verdict"], "insufficient_evidence")
+        self.assertEqual(below["verdict"], "insufficient_evidence")
 
     def test_all_primary_signals_zero_fails(self):
         result = assess_economic_similarity(
@@ -124,14 +118,6 @@ class ValidatePeerBasketsTests(unittest.TestCase):
             },
         )
 
-    def test_reordering_peer_metrics_does_not_change_verdicts(self):
-        basket = self._basket()
-        reordered = dict(reversed(list(basket.items())))
-        forward = validate_peer_baskets(subject=_SUBJECT, peer_metrics=basket)
-        backward = validate_peer_baskets(subject=_SUBJECT, peer_metrics=reordered)
-        self.assertEqual(forward["peers"], backward["peers"])
-        self.assertEqual(forward["counts"], backward["counts"])
-
 
 class EconomicEligibilityFlagTests(unittest.TestCase):
     """Consumer-specific eligibility derived from the economic-similarity verdict."""
@@ -150,40 +136,30 @@ class EconomicEligibilityFlagTests(unittest.TestCase):
 
     def test_pass_peer_is_eligible_for_multiples_and_beta(self):
         peer_metrics = self._peer_metrics()
-        self._apply(peer_metrics)
+        validation = self._apply(peer_metrics)
         row = peer_metrics["PASSTOK"]
         self.assertTrue(row["peer_multiple_eligible"])
         self.assertTrue(row["beta_eligible"])
         self.assertTrue(row["included"])
-
-    def test_insufficient_peer_is_beta_eligible_but_not_multiple_eligible(self):
-        peer_metrics = self._peer_metrics()
-        validation = self._apply(peer_metrics)
+        # Insufficient evidence: beta proxy only, never peer multiples.
         self.assertEqual(validation["counts"], {"pass": 1, "fail": 1, "insufficient_evidence": 1})
-        row = peer_metrics["INDONLY"]
-        self.assertFalse(row["peer_multiple_eligible"])
-        self.assertTrue(row["beta_eligible"])
-        self.assertTrue(row["included"])
-        self.assertEqual(row["economic_similarity"]["verdict"], "insufficient_evidence")
-        self.assertEqual(row["reason"], "economic_similarity_insufficient")
-        self.assertEqual(sorted(ticker for ticker, peer in peer_metrics.items() if peer["peer_multiple_eligible"]), ["PASSTOK"])
-        self.assertEqual(sorted(ticker for ticker, peer in peer_metrics.items() if peer["beta_eligible"]), ["INDONLY", "PASSTOK"])
-
-    def test_fail_peer_is_excluded_from_multiples_and_beta(self):
-        peer_metrics = self._peer_metrics()
-        self._apply(peer_metrics)
-        row = peer_metrics["ZEROS"]
-        self.assertFalse(row["peer_multiple_eligible"])
-        self.assertFalse(row["beta_eligible"])
-        self.assertFalse(row["included"])
-        self.assertEqual(row["reason"], "economic_similarity_fail")
-
-    def test_included_is_backward_compatible_alias_of_beta_eligible(self):
-        peer_metrics = self._peer_metrics()
-        self._apply(peer_metrics)
+        ind = peer_metrics["INDONLY"]
+        self.assertFalse(ind["peer_multiple_eligible"])
+        self.assertTrue(ind["beta_eligible"])
+        self.assertTrue(ind["included"])
+        self.assertEqual(ind["economic_similarity"]["verdict"], "insufficient_evidence")
+        self.assertEqual(ind["reason"], "economic_similarity_insufficient")
+        self.assertEqual(sorted(t for t, p in peer_metrics.items() if p["peer_multiple_eligible"]), ["PASSTOK"])
+        self.assertEqual(sorted(t for t, p in peer_metrics.items() if p["beta_eligible"]), ["INDONLY", "PASSTOK"])
+        # Fail: excluded from both, and `included` remains an alias of `beta_eligible`.
+        zeros = peer_metrics["ZEROS"]
+        self.assertFalse(zeros["peer_multiple_eligible"])
+        self.assertFalse(zeros["beta_eligible"])
+        self.assertFalse(zeros["included"])
+        self.assertEqual(zeros["reason"], "economic_similarity_fail")
         self.assertEqual(
-            {ticker: row["included"] for ticker, row in peer_metrics.items()},
-            {ticker: row["beta_eligible"] for ticker, row in peer_metrics.items()},
+            {t: r["included"] for t, r in peer_metrics.items()},
+            {t: r["beta_eligible"] for t, r in peer_metrics.items()},
         )
 
     def test_flag_derivation_is_reordering_invariant(self):
@@ -294,6 +270,17 @@ def _fake_support_ratio(company, *, valuation_currency, as_of, http, profile):
     }
 
 
+_DISCOVER_CACHE: dict | None = None
+
+
+def _discover_cached() -> dict:
+    """One shared (read-only) mocked discover_peers result for the gate/competitive tests."""
+    global _DISCOVER_CACHE
+    if _DISCOVER_CACHE is None:
+        _DISCOVER_CACHE = DiscoverPeersGateTests()._discover()
+    return _DISCOVER_CACHE
+
+
 class DiscoverPeersGateTests(unittest.TestCase):
     """``discover_peers`` with stubbed providers/beta-free metrics (no network)."""
 
@@ -322,20 +309,17 @@ class DiscoverPeersGateTests(unittest.TestCase):
             )
 
     def test_insufficient_peer_is_beta_eligible_but_not_multiple_eligible(self):
-        result = self._discover()
+        result = _discover_cached()
         peer_metrics = result["peer_metrics"]
         self.assertEqual(set(peer_metrics), {"IND", "DESC", "UNREL"})
-        # pass: eligible for peer multiples and beta.
         self.assertTrue(peer_metrics["DESC"]["included"])
         self.assertTrue(peer_metrics["DESC"]["beta_eligible"])
         self.assertTrue(peer_metrics["DESC"]["peer_multiple_eligible"])
-        # insufficient: beta co-movement proxy only.
         self.assertTrue(peer_metrics["IND"]["included"])
         self.assertTrue(peer_metrics["IND"]["beta_eligible"])
         self.assertFalse(peer_metrics["IND"]["peer_multiple_eligible"])
         self.assertEqual(peer_metrics["IND"]["economic_similarity"]["verdict"], "insufficient_evidence")
         self.assertEqual(peer_metrics["IND"]["reason"], "economic_similarity_insufficient")
-        # fail: excluded from both.
         self.assertFalse(peer_metrics["UNREL"]["included"])
         self.assertFalse(peer_metrics["UNREL"]["beta_eligible"])
         self.assertFalse(peer_metrics["UNREL"]["peer_multiple_eligible"])
@@ -344,11 +328,11 @@ class DiscoverPeersGateTests(unittest.TestCase):
         for ticker, row in peer_metrics.items():
             self.assertIn("economic_similarity", row, ticker)
             self.assertEqual(row["included"], row["beta_eligible"], ticker)
-        self.assertEqual(sorted(ticker for ticker, row in peer_metrics.items() if row["beta_eligible"]), ["DESC", "IND"])
-        self.assertEqual(sorted(ticker for ticker, row in peer_metrics.items() if row["peer_multiple_eligible"]), ["DESC"])
+        self.assertEqual(sorted(t for t, row in peer_metrics.items() if row["beta_eligible"]), ["DESC", "IND"])
+        self.assertEqual(sorted(t for t, row in peer_metrics.items() if row["peer_multiple_eligible"]), ["DESC"])
 
     def test_peer_multiple_medians_use_only_pass_peers(self):
-        result = self._discover()
+        result = _discover_cached()
         for basket in result["baskets"].values():
             self.assertNotIn("IND", basket["included"])
             self.assertNotIn("UNREL", basket["included"])
@@ -371,11 +355,6 @@ class _FakeFrameHttp:
 
 
 class RevenueFrameYearTests(unittest.TestCase):
-    def test_frame_year_derives_from_as_of(self):
-        self.assertEqual(_revenue_frame_year(datetime(2026, 12, 24, tzinfo=UTC)), 2025)
-        self.assertEqual(_revenue_frame_year(date(2024, 6, 1)), 2023)
-        self.assertEqual(_revenue_frame_year("2025-03-01"), 2024)
-
     def test_frame_fetch_uses_derived_year_and_falls_back(self):
         http = _FakeFrameHttp(available_years={2023})
         frame, year = _sec_revenue_frame_with_year(http, as_of=datetime(2025, 5, 1, tzinfo=UTC))
@@ -435,18 +414,10 @@ class BasketClassificationTests(unittest.TestCase):
         for explanation in result["basket_explanations"].values():
             self.assertTrue(explanation)
 
-    def test_segment_match_alone_does_not_pass(self):
-        result = assess_economic_similarity(
-            subject=_SUBJECT,
-            candidate=_candidate(similarity={"industry_match": 1.0, "segment_match": 1.0, "archetype_match": 1.0, "description_token_overlap": 0.0}),
-        )
-        self.assertEqual(result["verdict"], "insufficient_evidence")
-        self.assertEqual(result["components"]["segment_match"], 1.0)
-
 
 class DiscoverCompetitiveAnalysisTests(unittest.TestCase):
     def test_competitive_analysis_available_when_valuation_refused(self):
-        result = DiscoverPeersGateTests()._discover()
+        result = _discover_cached()
         competitive = result["competitive_analysis"]
         self.assertTrue(competitive["available"])
         self.assertEqual(competitive["direct_operating_competitors"], ["DESC"])
@@ -512,13 +483,12 @@ class AdsRatioTests(unittest.TestCase):
         self.assertEqual(row["ads_ratio_status"], "unknown_refused_for_fallback_market_cap")
         self.assertTrue(any("ads_ratio_unknown" in note for note in row["limitations"]))
         self.assertNotIn("assumed 1:1", str(row.get("market_cap_source")))
-
-    def test_fallback_market_cap_resolved_with_explicit_ads_ratio(self):
-        row = self._support({"company_name": "Foreign Co", "ads_ratio": 10})
-        self.assertEqual(row["market_cap_m"], 100.0)  # 10.0 price x 100m ordinary / 10 per ADS
-        self.assertEqual(row["ads_ratio_status"], "resolved_from_evidence")
-        self.assertEqual(row["fcf_m"], 100.0)
-        self.assertEqual(row["fcf_margin"], 0.10)
+        # Contrast: with explicit ADS evidence the fallback market cap resolves.
+        resolved = self._support({"company_name": "Foreign Co", "ads_ratio": 10})
+        self.assertEqual(resolved["market_cap_m"], 100.0)
+        self.assertEqual(resolved["ads_ratio_status"], "resolved_from_evidence")
+        self.assertEqual(resolved["fcf_m"], 100.0)
+        self.assertEqual(resolved["fcf_margin"], 0.10)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import unittest
 from pathlib import Path
@@ -25,6 +26,19 @@ except ImportError:  # ``unittest discover -s tests/redflags`` imports modules t
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 AAPL_CACHE = REPO_ROOT / ".cache" / "reports" / "research" / "aapl.json"
+
+# Immutable fixture templates built once per module; each test deep-copies so a
+# builder mutating its input cannot leak state into another test.
+_RICH_TEMPLATE = fixtures.rich_analysis()
+_MANIPULATED_TEMPLATE = fixtures.manipulated_analysis()
+
+
+def _rich_analysis():
+    return copy.deepcopy(_RICH_TEMPLATE)
+
+
+def _manipulated_analysis():
+    return copy.deepcopy(_MANIPULATED_TEMPLATE)
 
 
 class HistoryTimeframeTests(unittest.TestCase):
@@ -50,7 +64,7 @@ class SyntheticBuilderTests(unittest.TestCase):
     """Builder behaviour on deterministic, fully controlled analysis fixtures."""
 
     def test_build_payload_from_financial_package(self):
-        analysis = fixtures.rich_analysis()
+        analysis = _rich_analysis()
         package = analysis["financial_package"]
         payload = build_payload_from_financial_package(package, market=analysis["market"], ticker="RICH", as_of=analysis["as_of"])
 
@@ -82,7 +96,7 @@ class SyntheticBuilderTests(unittest.TestCase):
 
     def test_clean_rich_payload_is_allowed_or_explicit_limitation(self):
         payload = build_payload_from_analysis(
-            fixtures.rich_analysis(),
+            _rich_analysis(),
             governance=fixtures.governance_clean(),
             capital=fixtures.capital_clean(),
             industry="industrials",
@@ -98,7 +112,7 @@ class SyntheticBuilderTests(unittest.TestCase):
 
     def test_manipulated_payload_is_not_allowed(self):
         payload = build_payload_from_analysis(
-            fixtures.manipulated_analysis(),
+            _manipulated_analysis(),
             governance=fixtures.governance_clean(),
             capital=fixtures.capital_clean(),
             industry="industrials",
@@ -118,7 +132,7 @@ class SyntheticBuilderTests(unittest.TestCase):
         self.assertIn(statuses["ACC_LEVERAGE"], ("warning", "serious", "critical"))
 
     def test_attach_redflags_to_analysis_returns_embeddable_result(self):
-        result = attach_redflags_to_analysis(fixtures.rich_analysis())
+        result = attach_redflags_to_analysis(_rich_analysis())
         self.assertEqual(result["issuer_id"], "RICH")
         self.assertIn("coverage", result)
         self.assertIn("assessment", result)
@@ -248,14 +262,12 @@ class CachedAnalysisTests(unittest.TestCase):
         self.assertFalse(timeframe["quarterly_available"])
         self.assertTrue(any("quarterly" in limitation for limitation in payload["extra"]["limitations"]))
 
-    def test_coverage_accounting_category_is_assessed(self):
+    def test_cached_analysis_payload_runs_through_service_with_assessed_coverage(self):
+        # One service run backs both the coverage and service-entry assertions.
         result = run_red_flags(self.payload)
         accounting = result["coverage"]["categories"]["accounting_and_financial_quality"]
         self.assertIn(accounting["state"], ("partially_assessed", "fully_assessed"))
         self.assertNotIn(result["coverage"]["overall"], ("unassessed", "insufficient_evidence"))
-
-    def test_cached_analysis_payload_runs_through_service(self):
-        result = run_red_flags(self.payload)
         self.assertEqual(result["issuer_id"], "AAPL")
         self.assertGreater(result["summary"]["total"], 20)
         self.assertNotEqual(result["assessment"]["purchase_eligibility"], "allowed")

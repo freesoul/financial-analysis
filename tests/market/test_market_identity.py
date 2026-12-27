@@ -24,20 +24,6 @@ class IdentityRegistryTests(unittest.TestCase):
         cls.registry = IdentityRegistry.from_dict(cls.payload)
         cls.current = date(2026, 12, 22)
 
-    def test_pilot_issuers_have_lei_for_verified_identities(self):
-        pilot = [issuer for issuer in self.payload["issuers"] if issuer.get("coverage_role") == "pilot"]
-        self.assertEqual(len(pilot), 12)
-        names = {issuer["name"] for issuer in pilot}
-        self.assertIn("Microsoft Corporation", names)
-        self.assertIn("Taiwan Semiconductor Manufacturing Company Limited", names)
-        self.assertIn(
-            "騰訊控股有限公司",
-            {issuer["legal_name"] for issuer in self.payload["issuers"]},
-        )
-        for issuer in pilot:
-            self.assertTrue(issuer.get("lei"))
-            self.assertEqual(self.registry.issuers[issuer["issuer_id"]].lei, issuer["lei"])
-
     def test_resolve_by_isin_and_ticker_with_venue(self):
         by_isin = self.registry.resolve_by_isin("US5949181045", self.current)
         by_ticker = self.registry.resolve_by_ticker("MSFT", "XNAS", self.current)

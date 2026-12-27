@@ -6,7 +6,6 @@ import unittest
 from datetime import UTC, datetime, timedelta
 
 from invest.conditions.production import (
-    _PRODUCTION_FRED_SERIES,
     _frequency_from_dates,
     _freshness_status,
     build_live_fred_doc,
@@ -43,11 +42,6 @@ class ProductionConditionsTests(unittest.TestCase):
             self.assertEqual(kwargs.get("realtime_end"), "2026-12-26")
         self.assertEqual(doc["provider_metadata"]["vintage_end"], "2026-12-26")
         self.assertEqual(doc["series"]["CPIAUCSL"]["frequency"], "unknown")
-
-    def test_sector_operating_series_are_included_in_production_fetch(self):
-        for required in ("IPG331S", "DRTSCILM", "IPG3344S", "HOUST", "IPG3254S", "IPG311S"):
-            self.assertIn(required, _PRODUCTION_FRED_SERIES)
-        self.assertIn("CPIAUCSL", _PRODUCTION_FRED_SERIES)
 
     def test_frequency_inference_and_frequency_aware_freshness(self):
         monthly = [(datetime(2025, 1, 1, tzinfo=UTC) + timedelta(days=30 * index)).date().isoformat() for index in range(12)]

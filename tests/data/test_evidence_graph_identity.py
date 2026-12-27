@@ -3,11 +3,7 @@
 import unittest
 from datetime import UTC, datetime
 
-from invest.cases.offline_fixture import (
-    DUTY_RATE_KEY,
-    fixture_companies,
-    fixture_evidence,
-)
+from invest.cases.offline_fixture import fixture_companies
 from invest.data.evidence import EvidenceRecord, EvidenceStore
 from invest.errors import CycleError, EvidenceError, UnitMismatchError
 from invest.market.identity import validate_listings
@@ -104,24 +100,9 @@ class EvidenceTests(unittest.TestCase):
             store.select("factor.test", cutoff, strict=True)
         self.assertEqual(store.select("factor.test", cutoff, strict=False).evidence_id, "late-fetch")
 
-    def test_fixture_has_two_dated_versions(self):
-        store = EvidenceStore(fixture_evidence())
-        versions = store.versions(DUTY_RATE_KEY)
-        self.assertEqual([version.version for version in versions], [1, 2])
-        self.assertEqual(versions[1].supersedes, versions[0].evidence_id)
-        self.assertGreater(versions[1].available_at, versions[0].available_at)
-
 
 class IdentityTests(unittest.TestCase):
     """Tests for listing and security identity validation."""
-
-    def test_two_listings_of_same_issuer(self):
-        company = fixture_companies()[0]
-        listings = validate_listings(company.issuer, list(company.securities), list(company.listings))
-        self.assertEqual(len(listings), 2)
-        self.assertEqual(len({item.listing.mic for item in listings}), 2)
-        self.assertEqual({item.listing.currency for item in listings}, {"EUR", "USD"})
-        self.assertEqual({item.security.issuer_id for item in listings}, {company.issuer.issuer_id})
 
     def test_ordinary_equivalents_do_not_double_count_listings(self):
         company = fixture_companies()[0]

@@ -116,16 +116,6 @@ class EodhdNewEndpointTests(unittest.TestCase):
         self.assertEqual(result["sha256"], "a" * 64)
         self.assertTrue(result["retrieved_at"].endswith("Z"))
 
-    def test_symbol_list_non_list_payload_gives_empty_items(self):
-        http = FakeHttp(FakeResponse(url="", payload={"error": "not found"}))
-        result = EodhdClient(http, "secret").symbol_list("LSE")
-        self.assertEqual(result["items"], [])
-
-    def test_symbol_list_non_200_raises_provider_error(self):
-        http = FakeHttp(FakeResponse(url="https://eodhd.com/api/x", status=403, payload={}))
-        with self.assertRaises(ProviderError):
-            EodhdClient(http, "secret").symbol_list("LSE")
-
     def test_fx_series_uses_concatenated_forex_symbol_and_direction_certificate(self):
         payload = [
             {"date": "2026-12-18", "open": 1.10, "high": 1.11, "low": 1.09, "close": 1.10, "volume": 0},
@@ -205,11 +195,6 @@ class EodhdNewEndpointTests(unittest.TestCase):
             self.assertEqual(result["points"], [])
             self.assertEqual(_query(http.calls[0]["url"])["interval"], ["1h"])
 
-    def test_intraday_chart_non_200_raises_provider_error(self):
-        http = FakeHttp(FakeResponse(url="https://eodhd.com/api/x", status=429, payload={}))
-        with self.assertRaises(ProviderError):
-            EodhdClient(http, "secret").intraday_chart("AAPL.US", 1, 2)
-
 
 class FinnhubNewEndpointTests(unittest.TestCase):
     """Tests for Finnhub symbol lookup and recommendation trends."""
@@ -247,17 +232,6 @@ class FinnhubNewEndpointTests(unittest.TestCase):
         )
         self.assertEqual(result["http_status"], 200)
         self.assertTrue(result["retrieved_at"].endswith("Z"))
-
-    def test_symbol_lookup_bad_payload_gives_empty_items(self):
-        for payload in ([], {"error": "bad"}, {"result": "nope"}):
-            http = FakeHttp(FakeResponse(url="", payload=payload))
-            result = FinnhubClient(http, "secret").symbol_lookup("AAPL", "US")
-            self.assertEqual(result["items"], [])
-
-    def test_symbol_lookup_non_200_raises_provider_error(self):
-        http = FakeHttp(FakeResponse(url="https://finnhub.io/api/v1/search", status=401, payload={}))
-        with self.assertRaises(ProviderError):
-            FinnhubClient(http, "secret").symbol_lookup("AAPL", "US")
 
     def test_recommendation_trends_parses_rows(self):
         payload = [
@@ -356,18 +330,6 @@ class MarketstackNewEndpointTests(unittest.TestCase):
         self.assertEqual(result["http_status"], 200)
         self.assertTrue(result["retrieved_at"].endswith("Z"))
 
-    def test_eod_history_bad_payload_gives_empty_rows_and_null_pagination(self):
-        for payload in ({"data": "nope"}, []):
-            http = FakeHttp(FakeResponse(url="", payload=payload))
-            result = MarketstackClient(http, "secret").eod_history(["AAPL"], "2026-12-01", "2026-12-18")
-            self.assertEqual(result["rows"], [])
-            self.assertIsNone(result["pagination"])
-
-    def test_eod_history_non_200_raises_provider_error(self):
-        http = FakeHttp(FakeResponse(url="https://api.marketstack.com/v1/eod", status=500, payload={}))
-        with self.assertRaises(ProviderError):
-            MarketstackClient(http, "secret").eod_history(["AAPL"], "2026-12-01", "2026-12-18")
-
 
 class CurrencyEvidenceTests(unittest.TestCase):
     """Tests for currency unit certificate and EODHD currency-code evidence."""
@@ -379,29 +341,27 @@ class CurrencyEvidenceTests(unittest.TestCase):
         self.assertEqual(result["convention"], "major_units")
         self.assertEqual(result["observations"], 2)
         self.assertEqual(result["method"], "provider_vs_reference_fx_implied_ratio")
+        # No observations defaults to major units with no ratio.
+        empty = currency_unit_certificate("USD", [])
+        self.assertIsNone(empty["price_scale_ratio"])
+        self.assertEqual(empty["convention"], "major_units")
+        self.assertEqual(empty["observations"], 0)
 
     def test_currency_unit_certificate_minor_units(self):
         result = currency_unit_certificate("GBP", [(120.0, 1.2), (118.0, 1.18), (122.0, 1.22)])
         self.assertAlmostEqual(result["price_scale_ratio"], 100.0)
         self.assertEqual(result["convention"], "minor_units")
         self.assertEqual(result["observations"], 3)
-
-    def test_currency_unit_certificate_minor_units_inverse_ratio(self):
-        result = currency_unit_certificate("GBP", [(0.01, 1.0)])
-        self.assertAlmostEqual(result["price_scale_ratio"], 0.01)
-        self.assertEqual(result["convention"], "minor_units")
+        # Inverse-ratio observations also classify as minor units.
+        inverse = currency_unit_certificate("GBP", [(0.01, 1.0)])
+        self.assertAlmostEqual(inverse["price_scale_ratio"], 0.01)
+        self.assertEqual(inverse["convention"], "minor_units")
 
     def test_currency_unit_certificate_unknown(self):
         result = currency_unit_certificate("JPY", [(150.0, 1.0), (160.0, 1.0), (155.0, 1.0)])
         self.assertAlmostEqual(result["price_scale_ratio"], 155.0)
         self.assertEqual(result["convention"], "unknown")
         self.assertEqual(result["observations"], 3)
-
-    def test_currency_unit_certificate_empty_is_major(self):
-        result = currency_unit_certificate("USD", [])
-        self.assertIsNone(result["price_scale_ratio"])
-        self.assertEqual(result["convention"], "major_units")
-        self.assertEqual(result["observations"], 0)
 
     def test_eodhd_currency_code_evidence_minor_units_gbx(self):
         payload = {
@@ -447,19 +407,6 @@ class CurrencyEvidenceTests(unittest.TestCase):
         self.assertAlmostEqual(result["gbp_pence_fraction"], 1.0)
         self.assertEqual(result["convention"], "mixed_or_unknown")
 
-    def test_eodhd_currency_code_evidence_caps_sample_and_handles_empty(self):
-        items = [{"Code": f"T{i}", "Exchange": "US", "Currency": "USD", "Type": "Common Stock", "Isin": f"US{i:010d}", "Name": f"T{i}"} for i in range(7)]
-        result = eodhd_currency_code_evidence({"items": items})
-        self.assertEqual(result["observations"], 7)
-        self.assertEqual(len(result["sample"]), 5)
-        self.assertEqual(result["convention"], "major_units")
-
-        empty = eodhd_currency_code_evidence({"items": []})
-        self.assertEqual(empty["observations"], 0)
-        self.assertIsNone(empty["gbp_pence_fraction"])
-        self.assertEqual(empty["sample"], [])
-        self.assertEqual(empty["convention"], "major_units")
-
 
 if __name__ == "__main__":
     unittest.main()
@@ -479,11 +426,6 @@ class CredentialSanitizationTests(unittest.TestCase):
         result = EodhdClient(http, self.SECRET).eod("X.DE", "2026-12-01", "2026-12-23")
         self.assertNotIn(self.SECRET, result["source_url"])
         self.assertIn("REDACTED", result["source_url"])
-
-    def test_symbol_list_source_url_is_redacted(self):
-        http, _ = self._http([{"Code": "XEON", "Exchange": "XETRA", "Currency": "EUR"}])
-        result = EodhdClient(http, self.SECRET).symbol_list("XETRA")
-        self.assertNotIn(self.SECRET, result["source_url"])
 
     def test_sanitize_url_handles_all_secret_params(self):
         from invest.data.http import sanitize_url

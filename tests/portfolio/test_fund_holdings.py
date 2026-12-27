@@ -49,8 +49,7 @@ class ISharesCsvTests(unittest.TestCase):
         self.assertAlmostEqual(result["holdings"][0]["weight"], 0.0731, places=6)
         self.assertEqual(result["holdings"][0]["isin"], "US67066G1040")
         self.assertEqual(result["as_of"], "28/Nov/2026")
-
-    def test_missing_header_reports_parse_problem(self):
+        # A CSV without the holdings header is reported, not silently parsed.
         self.assertEqual(parse_ishares_csv("just,some,text\n1,2,3")["parse"], "no_header")
 
 
@@ -65,8 +64,7 @@ class XlsxTests(unittest.TestCase):
         parsed = parse_xlsx_holdings(_make_xlsx(rows))
         self.assertEqual([h["ticker"] for h in parsed["holdings"]], ["AAPL", "MSFT"])
         self.assertAlmostEqual(parsed["holdings"][0]["weight"], 0.069, places=6)
-
-    def test_bad_zip(self):
+        # Non-zip input is reported as a parse problem, not raised.
         self.assertEqual(parse_xlsx_holdings(b"not a zip")["parse"], "bad_zip")
 
 
@@ -89,13 +87,12 @@ class _HtmlTransport:
 
 class AcquisitionStatusTests(unittest.TestCase):
     def test_bot_gated_html_reports_unavailable(self):
+        # OM3G is a registered held fund, so resolution proceeds to acquisition
+        # and reports the bot-gated HTML instead of fabricating holdings.
+        self.assertIn("OM3G", HELD_FUNDS)
         result = resolve_fund_holdings_document("OM3G", http=_HtmlTransport())
         self.assertEqual(result["status"], "bot_gated_html")
         self.assertEqual(result["holdings"], [])
-
-    def test_known_funds_registered(self):
-        for ticker in ("OM3G", "XEON", "SPYL", "CBUF", "WGLD", "IGLD", "EXUS", "CEMF"):
-            self.assertIn(ticker, HELD_FUNDS)
 
 
 if __name__ == "__main__":

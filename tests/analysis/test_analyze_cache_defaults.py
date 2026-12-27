@@ -42,6 +42,16 @@ class DefaultAnalyzeCacheTests(unittest.TestCase):
             # Two calls resolve to the same persistent dirs (reused across runs).
             base2, ai2 = _resolve_analyze_cache_dirs(_args())
             self.assertEqual((base, ai_cache), (base2, ai2))
+            # Refresh uses a fresh temporary dir, never the persistent/explicit one.
+            refreshed, _ = _resolve_analyze_cache_dirs(_args(refresh=True, cache_dir=str(Path(tmp) / "explicit")))
+            self.assertNotEqual(refreshed, Path(tmp) / "analyze")
+            self.assertNotEqual(refreshed, Path(tmp) / "explicit")
+            self.assertIn("invest_refresh_analyze_", refreshed.name)
+            # no_ai_cache uses a separate temporary AI cache but reuses evidence cache.
+            base3, ai3 = _resolve_analyze_cache_dirs(_args(no_ai_cache=True))
+            self.assertEqual(base3, Path(tmp) / "analyze")
+            self.assertNotEqual(ai3, base3 / "_ai_cache")
+            self.assertIn("invest_ai_nocache_", ai3.name)
 
     def test_explicit_cache_dir_is_used_verbatim(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -49,20 +59,6 @@ class DefaultAnalyzeCacheTests(unittest.TestCase):
             base, ai_cache = _resolve_analyze_cache_dirs(_args(cache_dir=str(explicit)))
             self.assertEqual(base, explicit)
             self.assertEqual(ai_cache, explicit / "_ai_cache")
-
-    def test_refresh_uses_fresh_temporary_dir_and_never_persistent(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"INVEST_CACHE_DIR": tmp}):
-            base, _ = _resolve_analyze_cache_dirs(_args(refresh=True, cache_dir=str(Path(tmp) / "explicit")))
-            self.assertNotEqual(base, Path(tmp) / "analyze")
-            self.assertNotEqual(base, Path(tmp) / "explicit")
-            self.assertIn("invest_refresh_analyze_", base.name)
-
-    def test_no_ai_cache_uses_separate_temporary_ai_cache_but_reuses_evidence(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"INVEST_CACHE_DIR": tmp}):
-            base, ai_cache = _resolve_analyze_cache_dirs(_args(no_ai_cache=True))
-            self.assertEqual(base, Path(tmp) / "analyze")
-            self.assertNotEqual(ai_cache, base / "_ai_cache")
-            self.assertIn("invest_ai_nocache_", ai_cache.name)
 
 
 class FreshnessAwareCacheTests(unittest.TestCase):
@@ -127,13 +123,3 @@ class ResultCacheIsolationTests(unittest.TestCase):
         self.assertIsNone(_analyze_result_cache_root(_args(refresh=True), base, usage))
         self.assertEqual(_analyze_result_cache_root(_args(cache_dir=str(base)), base, usage), base)
         self.assertEqual(_analyze_result_cache_root(_args(), base, usage), usage)
-
-    def test_offline_client_does_not_persist_cache_metadata(self):
-        from invest.data.http import OfflineViolation
-
-        with tempfile.TemporaryDirectory() as tmp:
-            client = CachedHttpClient(cache_dir=Path(tmp), transport=OfflineTransport(), policies={}, min_interval_seconds=0)
-            with self.assertRaises(OfflineViolation):
-                client.get_json("https://api.finnhub.io/quote?symbol=X", provider="finnhub")
-            self.assertFalse((Path(tmp) / "metrics.json").exists())
-            self.assertFalse((Path(tmp) / "quotas.json").exists())

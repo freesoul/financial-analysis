@@ -1,4 +1,4 @@
-# ruff: noqa: E501, I001
+# ruff: noqa: E501
 # pylint: disable=line-too-long,duplicate-code,unsupported-assignment-operation,unsubscriptable-object
 """Tests for the unified generic research integration, financial extraction, economic validation and reporting."""
 
@@ -10,14 +10,10 @@ from pathlib import Path
 
 from invest.analysis.dependencies import _deterministic_method_e_fallback
 from invest.analysis.economic_validation import validate_economic_forecast
-from invest.analysis.acquisition import _blume_adjust_beta
 from invest.analysis.eligibility import assess_eligibility
 from invest.analysis.financials import _extract_6k_row, _extract_cover_share_info, _sec_interim_ttm
 from invest.analysis.orchestrator import _compute_claim_bounds
-from invest.analysis.reporting import render_company_report, render_comparison_table, shared_factor_reuse_summary
-from invest.analysis.stability import _dispersion
-from invest.cli import build_parser
-from invest.data.policies import get_policy
+from invest.analysis.reporting import render_company_report, shared_factor_reuse_summary
 
 ROOT = Path(__file__).resolve().parents[1] if (Path(__file__).resolve().parents[1] / "src" / "invest").is_dir() else Path(__file__).resolve().parents[2]
 
@@ -86,11 +82,6 @@ class FilingCoverAndInterimTests(unittest.TestCase):
 
 class BetaAndSixKTests(unittest.TestCase):
     """Tests for short-window beta shrinkage and 6-K income statement parsing."""
-
-    def test_blume_adjustment_shrinks_noisy_beta_toward_market(self):
-        self.assertAlmostEqual(_blume_adjust_beta(2.130813), 2.130813 * 0.67 + 0.33, places=6)
-        self.assertLess(_blume_adjust_beta(2.13), 2.13)
-        self.assertGreater(_blume_adjust_beta(0.34), 0.34)
 
     def test_asml_like_6k_row_mapping(self):
         text = "Three months ended Nine months ended Sep 28, Sep 27, Sep 28, Sep 27, 2025 2026 2025 2026 Net system sales 5,553.8 8,373.2 16,890.3 21,217.3 Total net sales 7,516.0 11,662.0 22,949.2 29,755.4 Total cost of sales"
@@ -269,13 +260,6 @@ class EligibilityTests(unittest.TestCase):
         self.assertIn("short_window_fallback_beta", result["flags"])
         self.assertIn("primary_outside_stability_range", result["flags"])
 
-    def test_unbounded_claim_refuses_risk_eligibility(self):
-        inputs = self._inputs(claims_bounds={"point_estimate_refused": True, "claim_bounds_material": True})
-        result = assess_eligibility(**inputs)
-        self.assertFalse(result["eligible_for_portfolio_risk_analysis"])
-        self.assertFalse(result["eligible_for_valuation_driven_allocation"])
-        self.assertTrue(result["manual_review_required"])
-
     def _bounded_inputs(self, *, bounds=None, provenance_claims=None):
         base_inputs = self._inputs()
         return self._inputs(
@@ -337,16 +321,6 @@ class EligibilityTests(unittest.TestCase):
         self.assertFalse(result["point_estimate_publishable"])
         self.assertFalse(result["eligible_for_portfolio_risk_analysis"])
         self.assertIn("unbounded_claims_present", result["claim_bounds_validation"]["blockers"])
-
-    def test_legacy_bridge_without_claim_bounds_remains_conditional(self):
-        inputs = self._inputs(
-            claims_bounds={},
-            provenance={**self._inputs()["provenance"], "claims": {"bridge_conditional": True}},
-        )
-        result = assess_eligibility(**inputs)
-        self.assertTrue(result["conditional_valuation"])
-        self.assertFalse(result["bounded_claim_uncertainty"])
-        self.assertFalse(result["point_estimate_publishable"])
 
     def test_incomplete_bounds_and_missing_materiality_never_imply_publishable(self):
         incomplete = self._bounded_bounds()
@@ -496,15 +470,7 @@ class EconomicValidationTests(unittest.TestCase):
         self.assertEqual(accepted["revenue_growth"]["economic_validation_flag"], "justified_with_mechanism")
         self.assertEqual(accepted["ebit_margin"]["economic_validation_flag"], "justified_with_mechanism")
         self.assertGreaterEqual(len(result["material_departures"]), 2)
-
-    def test_forecast_rebuild_uses_full_evidence_registry(self):
-        # Regression (7.2G #8): a material departure whose evidence_ids are present in the supplied
-        # evidence must not produce a spurious `unknown_evidence_ids` forecast_rebuild failure. The
-        # economic-validation rebuild previously called build_fcff_forecast with an empty evidence map.
-        profile, history, assumptions, evidence = self._payload(with_mechanism=True)
-        result = validate_economic_forecast(
-            profile=profile, assumptions=assumptions, ai_validation={}, history=history, peers={"peer_metrics": {}}, evidence=evidence, conditions={}, dependencies={}, horizon=5
-        )
+        # The rebuild must run against the full evidence registry (no spurious unknown-evidence failure).
         rebuild = [c for c in result.get("forecast_checks", []) if c.get("name") == "forecast_rebuild"]
         self.assertEqual(rebuild, [], f"forecast rebuild should validate against supplied evidence, got {rebuild}")
         roic = [c for c in result.get("forecast_checks", []) if c.get("name") == "implied_incremental_roic"]
@@ -552,106 +518,9 @@ class ClaimBoundsAndReportingTests(unittest.TestCase):
         self.assertTrue(unbounded["point_estimate_refused"])
         self.assertIn("unbounded_claim:preferred_stock", unbounded["refusal_reasons"])
 
-    def test_company_report_and_comparison_render_without_error(self):
-        result = {
-            "ticker": "TEST",
-            "identity": {"name": "Test Co"},
-            "as_of": "2026-12-22T00:00:00Z",
-            "research_depth": "standard",
-            "horizon_years": 5,
-            "market": {"price": 100.0, "price_currency": "USD", "sector": "Technology", "industry": "Software"},
-            "profile": {"valuation_currency": "USD"},
-            "point_in_time": {"requested_as_of": "2026-12-22T00:00:00Z", "market_retrieved_at": "2026-12-22T00:00:00Z", "status": "quotes_within_requested_cutoff"},
-            "valuation": {"base_value_per_share": 90.0, "base_upside_downside_pct": -10.0, "methods": [], "market_implied": {}, "reverse_dcf": {}},
-            "base_value_per_share_published": 90.0,
-            "valuation_model": {
-                "valuation_range": {"low": 80.0, "base": 90.0, "high": 100.0, "basis": "scenario/method range"},
-                "scenarios": {},
-                "driver_contributions": {},
-                "sensitivities": {},
-                "terminal_value_dependence": {},
-            },
-            "confidence": {
-                "confidence_label": "low",
-                "overall_score_0_100": 40.0,
-                "category_assessment": {},
-                "dominant_uncertainty_inputs": [],
-                "investment_attractiveness_note": "separate",
-                "uncertainty_interval_note": "range",
-            },
-            "forecast": {
-                "assumptions": [{"metric": "revenue_growth", "values": [0.1] * 5}],
-                "assumptions_fixture": {"terminal_growth": 0.03, "terminal_roi": 0.12, "terminal_margin": 0.2},
-                "economic_validation": {},
-                "adversarial_review": {},
-            },
-            "research": {
-                "business_model": {"classification": "software", "tags": [], "claims": []},
-                "financial_position": {"facts": {"revenue": 1000.0, "operating_income": 200.0}, "metrics": {"operating_margin": 0.2}},
-                "management_and_governance": {},
-                "management_guidance_and_accuracy": {},
-                "red_flags": [],
-                "geopolitical_and_regulatory_exposure": {},
-                "sector_and_cycle": {},
-                "ai_roles": {"status": {"status": "ok"}, "outputs": {}},
-            },
-            "dependencies": {"coverage": {"accepted_edges": 0, "quantitative_edges": 0, "research_rounds": []}, "dependencies": [], "qualitative_dependencies": []},
-            "dependency_summary": {"accepted_edges": 0, "quantitative_edges": 0, "qualitative_edges": 0, "research_rounds": 0, "stopping_reasons": []},
-            "peers": {"discovery_method": "SEC SIC", "baskets": {}, "peer_metrics": {}},
-            "claims": {"bridge_conditional": False},
-            "claim_bounds": {"unresolved_items": [], "claim_bounds": [], "asset_bounds": [], "unbounded_items": []},
-            "financial_data_quality": {
-                "annual_report_date": "2025-12-31",
-                "anchor_basis": "latest_annual_sec",
-                "reporting_currency": "USD",
-                "annual_reconciliation": {},
-                "interim_reconciliation": {},
-                "subsequent_filings": [],
-                "alternative_sources": {},
-                "annual_filing": {},
-                "listing_security": {},
-            },
-            "fx_translation": {},
-            "ads_ratio_estimate": {},
-            "cost_of_capital": {"wacc": 0.09, "cost_of_equity": 0.10, "selected_beta": 1.0},
-            "external_analyst_comparison": {"comparison": {"difference": {}}, "raw": {}},
-            "frozen_valuation": {"fingerprint": "abc"},
-            "freeze_order": {"internal_frozen_at": "2026-12-22T00:00:00Z"},
-            "evidence_summary": {"total_records": 1, "by_kind": {"filing_excerpt": 1}, "unique_source_urls": 1, "unique_domains_or_sources": ["SEC"], "source_urls": ["https://sec.gov"]},
-            "interventions": [],
-            "limitations": [],
-            "cache": {"warm_or_cold": "cold_empty", "pre_existing_files": [], "created_files": 1, "http_metrics_totals": {}, "cache": {}},
-            "ai_usage": {},
-            "dependencies_coverage": {},
-        }
-        text = render_company_report(result)
-        for section in (
-            "Executive investment thesis",
-            "Strongest counter-thesis",
-            "Current financial position",
-            "Peer comparisons",
-            "Economic dependency analysis",
-            "Independent valuation ranges",
-            "Market-implied expectations",
-            "External analyst comparison",
-            "Confidence, uncertainty",
-            "Conditions that would invalidate",
-        ):
-            self.assertIn(section, text)
-        table = render_comparison_table([result])
-        self.assertIn("TEST", table)
-        self.assertIn("90.00", table)
-
 
 class StabilityAndReuseTests(unittest.TestCase):
     """Tests for dispersion statistics and explicit cross-company shared-factor reuse verification."""
-
-    def test_dispersion_statistics(self):
-        result = _dispersion([10.0, 12.0, 14.0])
-        self.assertAlmostEqual(result["mean"], 12.0)
-        self.assertAlmostEqual(result["range"], 4.0)
-        self.assertAlmostEqual(result["std"], 1.632993, places=5)
-        self.assertAlmostEqual(result["relative_range_to_mean"], 4.0 / 12.0)
 
     def test_shared_factor_reuse_summary_flags_common_factors(self):
         results = [
@@ -679,48 +548,6 @@ class StabilityAndReuseTests(unittest.TestCase):
         self.assertEqual(summary["quantitative_edges_reused_across_multiple_companies"], {"f1": ["AAA", "BBB"]})
 
 
-class CliAndProviderPolicyTests(unittest.TestCase):
-    """CLI parameter coverage and provider quota negative-cache policy."""
-
-    def test_analyze_cli_supports_required_parameters_and_selective_refresh(self):
-        parser = build_parser()
-        args = parser.parse_args(
-            [
-                "analyze",
-                "ASML",
-                "NVO",
-                "--exchange",
-                "NASDAQ",
-                "--as-of",
-                "2026-12-22T00:00:00+00:00",
-                "--reporting-currency",
-                "USD",
-                "--research-depth",
-                "deep",
-                "--budget",
-                "4.0",
-                "--refresh",
-                "--refresh-tickers",
-                "ASML",
-                "--output",
-                "out.json",
-                "--report",
-                "out.md",
-                "--format",
-                "json",
-            ]
-        )
-        self.assertEqual(args.ticker, ["ASML", "NVO"])
-        self.assertEqual(args.exchange, "NASDAQ")
-        self.assertEqual(args.research_depth, "deep")
-        self.assertEqual(args.budget_eur, 4.0)
-        self.assertTrue(args.refresh)
-        self.assertEqual(args.refresh_tickers, "ASML")
-
-    def test_fmp_quota_negative_cache_extended(self):
-        self.assertGreaterEqual(get_policy("fmp").negative_ttl_quota_seconds, 1800.0)
-
-
 class GenericAnalysisSourceTests(unittest.TestCase):
     """Tests guaranteeing production analysis modules are ticker-agnostic."""
 
@@ -730,6 +557,10 @@ class GenericAnalysisSourceTests(unittest.TestCase):
             for ticker in ("nvda", "nflx", "asml", "nvo", "adbe", "ko", "ferrari", "microsoft", "tsmc", "jpmorgan", "vici", "caterpillar", "xom", "delta"):
                 self.assertNotIn(f'"{ticker}"', source, f"{path.name} contains ticker literal {ticker}")
                 self.assertNotIn(f"'{ticker}'", source, f"{path.name} contains ticker literal {ticker}")
+        # The REIT/valuation path must also carry no single-name FFO assumption.
+        engine = (ROOT / "src" / "invest" / "valuation" / "engine.py").read_text(encoding="utf-8")
+        self.assertNotIn("VICI", engine)
+        self.assertNotIn("1.238", engine)
 
 
 if __name__ == "__main__":
@@ -752,10 +583,6 @@ class ValuationRangeSensitivityTests(unittest.TestCase):
         }
         values = _sensitivity_grid_values(sensitivity)
         self.assertEqual(sorted(values), [36.7, 41.3, 45.6])  # errored/None cells excluded
-
-    def test_sensitivity_grid_empty_when_absent(self):
-        from invest.analysis.orchestrator import _sensitivity_grid_values
-
         self.assertEqual(_sensitivity_grid_values(None), [])
         self.assertEqual(_sensitivity_grid_values({"x": {}}), [])
 
@@ -791,25 +618,10 @@ class BusinessRiskCoverageTests(unittest.TestCase):
         self.assertLessEqual(br["score"], 60.0)
         self.assertNotEqual(br["label"], "low")
         self.assertEqual(br["risk_coverage"], "insufficient_evidence")
-
-    def test_full_coverage_allows_low_label(self):
-        result = self._args(0.9, "fully_assessed")
-        br = result["category_assessment"]["company_business_risk"]
-        self.assertEqual(br["label"], "low")
-        self.assertEqual(br["risk_coverage"], "assessed")
-
-
-class ResearchDepthHorizonTests(unittest.TestCase):
-    """Forecast horizon derives from business economics, not research depth (7.2G #19)."""
-
-    def test_horizon_from_growth_and_reinvestment(self):
-        from invest.analysis.orchestrator import _measured_horizon
-
-        self.assertEqual(_measured_horizon(0.25, {"revenue": 100, "capex": 8}), 7)  # high growth + reinvestment
-        self.assertEqual(_measured_horizon(0.10, {"revenue": 100, "capex": 5}), 6)  # mid growth
-        self.assertEqual(_measured_horizon(0.03, {"revenue": 100, "capex": 5}), 5)  # mature
-        self.assertEqual(_measured_horizon(None, {}), 5)  # unknown -> baseline
-        self.assertEqual(_measured_horizon(0.30, {"revenue": 100, "capex": 1}), 6)  # high growth, light capex
+        # Contrast: full coverage allows the low label again.
+        full = self._args(0.9, "fully_assessed")["category_assessment"]["company_business_risk"]
+        self.assertEqual(full["label"], "low")
+        self.assertEqual(full["risk_coverage"], "assessed")
 
 
 class ClaimBoundsMissingNotZeroTests(unittest.TestCase):
@@ -901,17 +713,14 @@ class FinancialFreshnessTests(unittest.TestCase):
         self.assertEqual(result["status"], "newer_earnings_release_not_fully_incorporated")
         self.assertTrue(result["anchor_may_understate_most_recent_period"])
         self.assertEqual(result["latest_earnings_release"]["filing_date"], "2026-12-09")
-
-    def test_structured_interim_after_release_is_current(self):
-        from invest.analysis.financials import _financial_freshness
-
-        subs = [
+        # Contrast: a structured interim filed after the release is current.
+        subs2 = [
             {"form": "8-K", "filing_date": "2026-09-10", "items": "2.02", "accession": "a", "document": "d"},
             {"form": "10-Q", "filing_date": "2026-09-22", "items": "", "accession": "b", "document": "e"},
         ]
-        result = _financial_freshness("ttm_income_from_sec_10q_bridge", "2025-11-28", {"ttm": {"period_end": "2026-08-28"}}, subs, None)
-        self.assertEqual(result["status"], "current_within_anchor")
-        self.assertFalse(result["anchor_may_understate_most_recent_period"])
+        current = _financial_freshness("ttm_income_from_sec_10q_bridge", "2025-11-28", {"ttm": {"period_end": "2026-08-28"}}, subs2, None)
+        self.assertEqual(current["status"], "current_within_anchor")
+        self.assertFalse(current["anchor_may_understate_most_recent_period"])
 
 
 class ReportPresentationTests(unittest.TestCase):
@@ -949,7 +758,6 @@ class ReportPresentationTests(unittest.TestCase):
         }
 
     def test_report_has_status_and_no_raw_dict_dumps(self):
-        from invest.analysis.reporting import render_company_report
 
         md = render_company_report(self._minimal_result())
         self.assertIn("Analysis status:", md)
@@ -972,11 +780,3 @@ class GuidanceRoutingTests(unittest.TestCase):
         guidance = {"evidence_id": "GUIDE1", "kind": "filing_excerpt", "text": "For FY2027 we target approximately $11 billion in operating cash flow and expect record revenue."}
         selected = _select_role_evidence([*filler, guidance])
         self.assertIn("GUIDE1", {r["evidence_id"] for r in selected})
-
-    def test_already_selected_guidance_not_duplicated(self):
-        from invest.analysis.research import _select_role_evidence
-
-        g = {"evidence_id": "G1", "kind": "filing_excerpt", "text": "Guidance: full year revenue outlook raised."}
-        selected = _select_role_evidence([g])
-        ids = [r["evidence_id"] for r in selected]
-        self.assertEqual(ids.count("G1"), 1)

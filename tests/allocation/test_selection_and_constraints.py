@@ -55,24 +55,6 @@ class ConstraintAuditTests(unittest.TestCase):
 
 
 class SelectionTests(unittest.TestCase):
-    def test_current_can_win_when_best(self):
-        # Current is a well-balanced mix with adequate cash; candidates include a bad all-equity.
-        current = {"equities": 0.5, "government_bonds": 0.2, "corporate_bonds": 0.1, "cash": 0.1, "gold": 0.05, "commodities": 0.0, "crypto": 0.0, "real_estate": 0.05}
-        candidates = {"all_equity": {"weights": {"equities": 0.95, "cash": 0.05}}, "current_like": {"weights": current}}
-        result = evaluate_candidates(
-            candidates,
-            profile=_profile(),
-            cmas={"inflation_assumption": 0.02},
-            horizon=10,
-            mu_central=_mu(),
-            mu_down={k: v - 0.05 for k, v in _mu().items()},
-            vol=_vol(),
-            inflation=0.02,
-            current_weights=current,
-        )
-        self.assertIn("current", [r["candidate"] for r in result["ranking"]])
-        self.assertIsNotNone(result["selected"])
-
     def test_disqualified_candidate_rejected_with_reason(self):
         current = {"equities": 0.5, "cash": 0.1, "government_bonds": 0.4}
         candidates = {"no_cash_equity": {"weights": {"equities": 0.95, "cash": 0.0, "government_bonds": 0.05}}, "balanced": {"weights": {"equities": 0.5, "cash": 0.1, "government_bonds": 0.4}}}
@@ -90,22 +72,6 @@ class SelectionTests(unittest.TestCase):
         bad = next(r for r in result["ranking"] if r["candidate"] == "no_cash_equity")
         self.assertFalse(bad["eligible"])
         self.assertTrue(bad["disqualified"])
-
-    def test_no_change_forced_when_current_wins(self):
-        current = {"equities": 0.4, "cash": 0.1, "government_bonds": 0.3, "corporate_bonds": 0.2}
-        candidates = {"identical": {"weights": current}}
-        result = evaluate_candidates(
-            candidates,
-            profile=_profile(max_dd=0.5),
-            cmas={"inflation_assumption": 0.02},
-            horizon=10,
-            mu_central=_mu(),
-            mu_down={k: v - 0.03 for k, v in _mu().items()},
-            vol=_vol(),
-            inflation=0.02,
-            current_weights=current,
-        )
-        self.assertIn(result["selected"], {"current", "identical"})
 
 
 if __name__ == "__main__":

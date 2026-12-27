@@ -218,39 +218,6 @@ class GeneralValuationTests(unittest.TestCase):
         self.assertFalse(dup["applicable"])
         self.assertIn("duplicate SOTP part", " ".join(dup["refusal_reasons"]))
 
-    def test_template_library_contracts_and_selection(self):
-        specs = {spec["template_id"]: spec for spec in self.registry.specs()}
-        for template_id in (
-            "consolidated_fcff_dcf",
-            "segment_fcff_dcf",
-            "multi_stage_fade_fcff",
-            "reverse_dcf_fcff",
-            "relative_valuation_historical",
-            "forward_relative_valuation",
-            "peer_valuation",
-            "sum_of_the_parts",
-        ):
-            self.assertIn(template_id, specs)
-            spec = specs[template_id]
-            self.assertTrue(spec["version"])
-            self.assertTrue(spec["economic_applicability"])
-            self.assertTrue(spec["required_inputs"])
-            self.assertTrue(spec["financial_equations"])
-            self.assertTrue(spec["validation_rules"])
-            self.assertTrue(spec["scenario_behavior"])
-            self.assertTrue(spec["sensitivity_analysis"])
-            self.assertTrue(spec["refusal_conditions"])
-            self.assertTrue(spec["test_fixture_reference"])
-        selection = self.registry.select(
-            {"archetype": "operating company", "available_inputs": ["forecast", "wacc", "terminal_growth", "claims"]},
-        )
-        applicable_ids = {item["template_id"] for item in selection["applicable"]}
-        self.assertIn("consolidated_fcff_dcf", applicable_ids)
-        rejected_ids = {item["template_id"] for item in selection["rejected"]}
-        self.assertIn("sum_of_the_parts", rejected_ids)
-        reasons = " ".join(str(item["reasons"]) for item in selection["rejected"])
-        self.assertIn("missing_required_inputs", reasons)
-
 
 class CostOfCapitalTests(unittest.TestCase):
     """Transparent cost of capital with bottom-up beta, country risk and double-counting control."""

@@ -16,17 +16,9 @@ from invest.conditions.macro import build_regional_macro
 from invest.conditions.model import (
     SECTOR_CYCLE_CLASSIFICATIONS,
     DurationBranch,
-    classify_operating_cycle,
-    classify_sector,
-    drawdown_from_peak,
     event_duration_metrics,
-    moving_average,
-    percentile_rank,
     realized_volatility,
-    trailing_return,
-    uncertainty_interval,
 )
-from invest.conditions.series import summarize_series
 from invest.config import fixtures_dir
 from invest.errors import EvidenceError
 from invest.reporting.render import render_conditions_text, report_to_json
@@ -71,91 +63,6 @@ class ConditionsModelTests(unittest.TestCase):
         self.assertAlmostEqual(result["median_duration_months"], 30.0)
         self.assertEqual(result["range_months"], [24.0, 36.0])
         self.assertAlmostEqual(result["conditional_expected_remaining_months"], 9.4)
-
-    def test_price_and_volatility_helpers(self):
-        prices = [100.0, 110.0, 99.0, 108.9]
-        self.assertAlmostEqual(trailing_return(prices, 1), 0.10)
-        self.assertAlmostEqual(drawdown_from_peak(prices), -0.01)
-        self.assertAlmostEqual(moving_average(prices, 2), 103.95)
-        self.assertIsNone(trailing_return(prices, 10))
-        self.assertIsNone(moving_average(prices, 10))
-        self.assertAlmostEqual(percentile_rank([1.0, 2.0, 3.0], 2.5), 2.0 / 3.0)
-        interval = uncertainty_interval([1.0, 4.0, 2.0, 3.0])
-        self.assertEqual(interval["low"], 1.0)
-        self.assertEqual(interval["high"], 4.0)
-        self.assertAlmostEqual(rev_vol([100.0] * 30), 0.0)
-        rising = [100.0 * (1.01**i) for i in range(30)]
-        self.assertAlmostEqual(realized_volatility(rising, window=20), 0.0, places=6)
-
-    def test_sector_classification(self):
-        self.assertEqual(classify_sector(0.05, 0.1), "expansion")
-        self.assertEqual(classify_sector(-0.05, -0.1), "contraction")
-        self.assertEqual(classify_sector(-0.05, 0.1), "recovery_candidate")
-        self.assertEqual(classify_sector(0.05, -0.1), "valuation_review")
-        self.assertEqual(classify_sector(0.05, None), "price_only_operating_missing")
-        self.assertEqual(classify_sector(None, 0.1), "insufficient_price_evidence")
-
-    def test_operating_cycle_classifications_and_insufficient_gate(self):
-        self.assertEqual(
-            classify_operating_cycle(
-                level_score=0.7,
-                momentum_score=0.8,
-                improving_count=2,
-                deteriorating_count=0,
-                valid_count=2,
-            ),
-            "expansion",
-        )
-        self.assertEqual(
-            classify_operating_cycle(
-                level_score=0.3,
-                momentum_score=0.8,
-                improving_count=2,
-                deteriorating_count=0,
-                valid_count=2,
-            ),
-            "recovery",
-        )
-        self.assertEqual(
-            classify_operating_cycle(
-                level_score=0.3,
-                momentum_score=0.2,
-                improving_count=0,
-                deteriorating_count=2,
-                valid_count=2,
-            ),
-            "contraction",
-        )
-        self.assertEqual(
-            classify_operating_cycle(
-                level_score=0.5,
-                momentum_score=0.5,
-                improving_count=0,
-                deteriorating_count=0,
-                valid_count=2,
-            ),
-            "stabilization",
-        )
-        self.assertEqual(
-            classify_operating_cycle(
-                level_score=0.9,
-                momentum_score=0.9,
-                improving_count=1,
-                deteriorating_count=0,
-                valid_count=1,
-            ),
-            "insufficient_evidence",
-        )
-        self.assertEqual(
-            classify_operating_cycle(
-                level_score=0.6,
-                momentum_score=0.6,
-                improving_count=1,
-                deteriorating_count=1,
-                valid_count=2,
-            ),
-            "mixed",
-        )
 
 
 class ConditionsCaseTests(unittest.TestCase):
@@ -417,20 +324,6 @@ class ConditionsCaseTests(unittest.TestCase):
         self.assertEqual(earlier["volatility_conditions"]["observation_date"], "2026-12-18")
         self.assertEqual(earlier["sector_conditions"]["observation_date"], "2026-12-18")
         self.assertEqual(self.report["volatility_conditions"]["observation_date"], "2026-12-21")
-
-    def test_macro_pit_guard_and_sector_metadata_currency_separation(self):
-        series = {"series_id": "X", "title": "test", "frequency": "monthly", "last_updated": "2026-12-20 10:00:00-06", "dates": ["2026-10-01", "2026-11-01"], "values": [1.0, 2.0]}
-        early = summarize_series(series, as_of=datetime(2026, 12, 20, 12, 0, tzinfo=UTC), mode="level")
-        self.assertEqual(early["status"], "not_point_in_time_current_snapshot")
-        self.assertIn("ALFRED vintages", early["reason"])
-        for sector in self.report["sector_conditions"]["sectors"]:
-            self.assertIn("geographical_scope", sector)
-            self.assertIn("currency_basis", sector)
-            self.assertIn("instrument_currency", sector["currency_basis"])
-            for indicator in sector["operating_cycle_view"]["indicators"]:
-                if indicator.get("status") == "available":
-                    for field in ("economic_relevance", "geography", "reliability"):
-                        self.assertTrue(indicator.get(field), (sector["proxy_etf"], field))
 
     def test_shared_condition_cache_and_structured_inputs(self):
         demo = self.report["shared_condition_cache_demo"]

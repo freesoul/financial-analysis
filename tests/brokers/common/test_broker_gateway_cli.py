@@ -12,6 +12,7 @@ from invest.brokers.base import Acquisition, batch
 from invest.brokers.cli import default_portfolio_name, handle_brokers, resolve_portfolio_path
 from invest.brokers.errors import BrokerConfigurationError
 from invest.brokers.storage import PrivateBrokerStore
+from invest.cli import LIVE_PORTFOLIO_ID
 from invest.portfolio.accounting import new_portfolio
 
 
@@ -52,6 +53,13 @@ class BrokerGatewayCliTests(unittest.TestCase):
         self.assertEqual(resolve_portfolio_path(str(self.root / "abs.json"), "ibkr"), self.root / "abs.json")
         with self.assertRaises(BrokerConfigurationError):
             resolve_portfolio_path(None, "ibkr", "bad id!")
+        # Live and demo portfolio ids are namespaced into distinct files.
+        with patch("invest.brokers.cli.BROKER_CACHE_DIR", self.root):
+            live = resolve_portfolio_path(None, "manual", LIVE_PORTFOLIO_ID)
+            demo = resolve_portfolio_path(None, "manual", "demo")
+        self.assertNotEqual(live, demo)
+        self.assertEqual(live.name, "manual-default.json")
+        self.assertEqual(demo.name, "manual-demo.json")
 
     def test_disabled_fails_before_constructing_connector(self):
         with self.assertRaises(BrokerConfigurationError):

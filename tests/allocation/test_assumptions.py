@@ -34,7 +34,7 @@ class InvestorProfileTests(unittest.TestCase):
 
 
 class CapitalMarketAssumptionTests(unittest.TestCase):
-    def test_all_asset_classes_and_horizons_present(self):
+    def test_all_asset_classes_horizons_and_ordering(self):
         cmas = build_capital_market_assumptions()
         for asset in ASSET_CLASSES:
             self.assertIn(asset, cmas["assumptions"])
@@ -42,28 +42,21 @@ class CapitalMarketAssumptionTests(unittest.TestCase):
                 block = cmas["assumptions"][asset]["horizons"][horizon]
                 for key in ("nominal_annual_central", "nominal_annual_downside", "nominal_annual_upside", "real_annual_central", "confidence"):
                     self.assertIn(key, block)
-
-    def test_downside_le_central_le_upside(self):
-        cmas = build_capital_market_assumptions()
+        # Scenario ordering holds for every asset/horizon, via the raw table and the selector API.
         for _asset, data in cmas["assumptions"].items():
             for block in data["horizons"].values():
                 self.assertLessEqual(block["nominal_annual_downside"], block["nominal_annual_central"])
                 self.assertLessEqual(block["nominal_annual_central"], block["nominal_annual_upside"])
+        central = cma_annual_returns(cmas, "central_5y")
+        downside = cma_annual_returns(cmas, "downside_5y")
+        self.assertTrue(all(downside[a] <= central[a] for a in central))
+        # Crypto assumptions carry only low confidence.
+        self.assertEqual(cmas["assumptions"]["crypto"]["horizons"][5]["confidence"], "low")
 
     def test_anchors_override_and_cash_tracks_policy(self):
         cmas = build_capital_market_assumptions({"policy_rate": 0.03, "inflation": 0.025})
         self.assertAlmostEqual(cma_annual_returns(cmas)["cash"], 0.03)
         self.assertAlmostEqual(cmas["inflation_assumption"], 0.025)
-
-    def test_crypto_is_low_confidence(self):
-        cmas = build_capital_market_assumptions()
-        self.assertEqual(cmas["assumptions"]["crypto"]["horizons"][5]["confidence"], "low")
-
-    def test_horizon_selector_variants(self):
-        cmas = build_capital_market_assumptions()
-        central = cma_annual_returns(cmas, "central_5y")
-        downside = cma_annual_returns(cmas, "downside_5y")
-        self.assertTrue(all(downside[a] <= central[a] for a in central))
 
 
 if __name__ == "__main__":

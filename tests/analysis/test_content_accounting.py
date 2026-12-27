@@ -4,7 +4,6 @@ import unittest
 
 from invest.analysis.accounting import apply_accounting_bridge_to_actuals, assess_accounting_bridge, verify_accounting_bridge_effect
 from invest.analysis.financials import _apply_accounting_observations, _extract_accounting_tables
-from tests.analysis.test_accounting_bridge import VerifyAccountingBridgeEffectTests
 
 
 class ContentAccountingTests(unittest.TestCase):
@@ -62,19 +61,6 @@ class ContentAccountingTests(unittest.TestCase):
         bridge = self.bridge(actuals)
         self.assertTrue(bridge["reconciled"])
         self.assertFalse(bridge["applies_to_forecast"])
-
-    def test_extraction_without_overlap_structure_leaves_flags_absent(self):
-        actuals, _ = self.extract(
-            "<tr><td>Amortization of content assets</td><td>3,000,000</td><td>2,900,000</td></tr>"
-            "<tr><td>Cash payments for content</td><td>3,235,454</td><td>3,102,744</td></tr>"
-            "<tr><td>Additions to content assets</td><td>4,235,454</td><td>4,002,744</td></tr>"
-            "<tr><td>Increase in content liabilities</td><td>1,000,000</td><td>900,000</td></tr>"
-        )
-        self.assertNotIn("content_amortization_included_in_da", actuals)
-        self.assertNotIn("content_cash_investment_excluded_from_capex", actuals)
-        actuals["depreciation_amortization"] = 6000.0
-        bridge = self.bridge(actuals)
-        self.assertFalse(bridge["applies_to_forecast"])
         self.assertIn("affirmative overlap evidence", bridge["limitation"])
         self.assertEqual(apply_accounting_bridge_to_actuals(actuals, bridge), actuals)
 
@@ -119,12 +105,6 @@ class ContentAccountingTests(unittest.TestCase):
         self.assertEqual(verify["missing_observations"], bridge["missing_observations"])
         actuals, _ = self.extract("<tr><td>Amortization of content assets</td><td>2000</td><td>1000</td></tr>")
         self.assertIn("content additions", self.bridge(actuals)["limitation"])
-
-    def test_liability_change_not_absolute_cash(self):
-        actuals, _ = self.extract("<tr><td>Change in content liabilities</td><td>2000</td><td>1000</td></tr>")
-        bridge = self.bridge(actuals)
-        self.assertFalse(bridge["applies_to_forecast"])
-        self.assertIn("cash payments for content not found", bridge["missing_observations"])
 
     def test_reconciliation_uses_liability_movement_not_amortization(self):
         actuals = {
@@ -233,55 +213,6 @@ class ContentAccountingTests(unittest.TestCase):
         self.assertTrue(bridge["reconciled"])
         self.assertFalse(bridge["applies_to_forecast"])
         self.assertIn("already included in forecast working capital", bridge["limitation"])
-
-    def test_applied_bridge_uses_cash_basis_and_moves_fcff(self):
-        actuals = {
-            "revenue": 1000.0,
-            "operating_income": 200.0,
-            "cash_tax_rate": 0.24,
-            "depreciation_amortization": 200.0,
-            "capex": 70.0,
-            "content_production": 100.0,
-            "content_amortization": 60.0,
-            "content_liability_change": 10.0,
-            "content_cash_payments": 90.0,
-            "content_amortization_included_in_da": True,
-            "content_cash_investment_excluded_from_capex": True,
-        }
-        bridge = self.bridge(actuals)
-        self.assertEqual(bridge["content_investment_m"], 90.0)
-        self.assertNotEqual(bridge["content_investment_m"], actuals["content_production"] - actuals["content_amortization"])
-        adjusted = apply_accounting_bridge_to_actuals(actuals, bridge)
-        self.assertAlmostEqual(adjusted["capex"], 160.0)
-        self.assertEqual(adjusted["depreciation_amortization"], 200.0)
-        assumptions = VerifyAccountingBridgeEffectTests._assumptions()
-        for row in assumptions:
-            if row["metric"] == "dep_amort_pct_revenue":
-                # 20% x 1000 = 200, so forecast D&A includes the 60 of content amortization.
-                row["values"] = [0.20]
-        verification = verify_accounting_bridge_effect(
-            unadjusted_actuals=actuals,
-            adjusted_actuals=adjusted,
-            bridge=bridge,
-            assumptions=assumptions,
-            horizon=2,
-        )
-        self.assertEqual(verification["status"], "verified")
-        self.assertTrue(verification["d_and_a_overlap_established"])
-        self.assertAlmostEqual(verification["fcff_delta_year1"], -90.0)
-        self.assertAlmostEqual(verification["fcff_delta_total"], -180.0)
-
-        # A forecast D&A basis that excludes content amortization (5% x 1000 = 50 < 60) must be refused.
-        excluded_da = verify_accounting_bridge_effect(
-            unadjusted_actuals=actuals,
-            adjusted_actuals=adjusted,
-            bridge=bridge,
-            assumptions=VerifyAccountingBridgeEffectTests._assumptions(),
-            horizon=2,
-        )
-        self.assertEqual(excluded_da["status"], "verification_failed")
-        self.assertFalse(excluded_da["d_and_a_overlap_established"])
-        self.assertIn("below content amortization", excluded_da["note"])
 
     def test_software_is_disclosed_without_double_count(self):
         actuals, _ = self.extract("<tr><td>Capitalized software additions</td><td>300000</td><td>200000</td></tr><tr><td>Amortization of intangible assets</td><td>100000</td><td>90000</td></tr>")

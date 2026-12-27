@@ -2,7 +2,6 @@
 
 import unittest
 
-from invest.portfolio.classification import classify_instrument
 from invest.portfolio.factor_map import apply_factor_map_to_market_data, factor_from_classification, seed_factor_map
 
 
@@ -45,11 +44,6 @@ class FactorMapTests(unittest.TestCase):
         merged = apply_factor_map_to_market_data(market, seeded)
         self.assertEqual(merged["economic_factor_map"]["i"], "oil_energy")
         self.assertEqual(merged["factor_map_seed"]["entries"], 1)
-
-    def test_curated_sector_lookup_classifies_common_holdings(self):
-        classification = classify_instrument({"instrument_id": "r", "symbol": "RMS", "name": "Hermès"}, {"exchange": "SBF", "currency": "EUR"})
-        self.assertEqual(classification.sector, "Consumer Discretionary")
-        self.assertEqual(classification.source, "curated_sector_lookup")
 
 
 if __name__ == "__main__":

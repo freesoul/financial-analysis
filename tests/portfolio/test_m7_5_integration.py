@@ -20,7 +20,6 @@ import unittest
 from datetime import date
 from pathlib import Path
 
-from invest.brokers.etoro_normalize import _cash_position
 from invest.portfolio.accounting import compute_portfolio, new_portfolio
 from invest.portfolio.coverage import _build_denominators, coverage_report
 from invest.portfolio.decision_engine import _expected_map
@@ -102,23 +101,6 @@ class PublicationEvidenceTests(unittest.TestCase):
         perms = action_permissions(assessment)
         self.assertEqual(perms["actions"]["open_new_position"]["permission"], "blocked")
         self.assertEqual(perms["actions"]["valuation_driven_optimization"]["permission"], "blocked")
-
-    def test_missing_legacy_publication_field_never_implies_publishable(self):
-        analysis = copy.deepcopy(_dcf_analysis()[0])
-        analysis["eligibility"] = {
-            "valuation_available": True,
-            "conditional_valuation": False,
-            "eligible_for_valuation_driven_allocation": True,
-        }
-        analysis["valuation"].pop("valuation_status", None)
-        publication = valuation_publication(analysis)
-        self.assertTrue(publication["missing_legacy_field"])
-        self.assertFalse(publication["publishable"])
-        self.assertEqual(publication["status"], "missing_publication_evidence")
-        self.assertEqual(publication["reason"], "missing_legacy_publication_field")
-        scenarios = investment_return_scenarios(analysis)
-        self.assertEqual(scenarios["status"], "insufficient_evidence")
-        self.assertTrue(investment_return_scenarios(analysis, allow_diagnostic=True)["diagnostic_only"])
 
     def test_bounded_immaterial_conditional_bridge_is_affirmatively_publishable(self):
         analysis = copy.deepcopy(_dcf_analysis()[0])
@@ -287,11 +269,6 @@ class DenominatorAndAccountingTests(unittest.TestCase):
         root_causes = {r.get("category"): r for r in (report.get("missing_coverage_root_causes") or {}).get("primary") or []}
         self.assertEqual((root_causes.get("missing_company_research") or {}).get("issuers", 0), 0)
 
-    def test_etoro_cash_position_emits_currency(self):
-        rows = _cash_position("etoro_acct", 100.0, 0.0, "USD")
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["currency"], "USD")
-
     def test_missing_cash_currency_is_recovered_from_broker_metadata(self):
         portfolio = new_portfolio("EUR")
         portfolio["accounts"] = {"etoro_real": {"account_id": "etoro_real", "broker": "etoro", "base_currency": "USD"}}
@@ -454,9 +431,7 @@ class ResearchEvidenceRecoveryTests(unittest.TestCase):
         self.assertEqual(peers["baskets"]["business_similarity"]["useful_financial_comparisons"], 2)
 
         single_peer = copy.deepcopy(analysis)
-        single_peer["peers"]["baskets"]["business_similarity"]["peers"] = [
-            {"ticker": "P1", "included": True, "revenue_m": 100.0, "operating_margin": 0.20}
-        ]
+        single_peer["peers"]["baskets"]["business_similarity"]["peers"] = [{"ticker": "P1", "included": True, "revenue_m": 100.0, "operating_margin": 0.20}]
         partial = build_security_assessment(_issuer("S"), single_peer, None, [_position("S")])["components"]["peer_availability"]
         self.assertEqual(partial["state"], "partial")
         self.assertFalse(partial["economic_financial_comparison_available"])

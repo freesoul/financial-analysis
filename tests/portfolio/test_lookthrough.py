@@ -26,12 +26,11 @@ class LookthroughTests(unittest.TestCase):
         self.assertLess(total, 1.0)
         self.assertGreater(result["coverage"]["residual_weight"], 0.0)
 
-    def test_non_equity_structure_is_not_looked_through(self):
+    def test_non_equity_and_unavailable_holdings_not_looked_through(self):
         result = resolve_fund_holdings({"ticker": "WGLD", "fund_structure": "etc", "value_base": 500.0})
         self.assertEqual(result["coverage"]["status"], "lookthrough_not_applicable")
         self.assertEqual(result["holdings"], [])
-
-    def test_unavailable_holdings_not_backfilled(self):
+        # Unknown fund: holdings stay unavailable, residual is the full weight.
         result = resolve_fund_holdings({"ticker": "UNKNOWN-ETF", "fund_structure": "etf", "value_base": 500.0})
         self.assertEqual(result["coverage"]["status"], "holdings_unavailable")
         self.assertEqual(result["residual_weight"] if "residual_weight" in result else result["coverage"]["residual_weight"], 1.0)
@@ -90,14 +89,7 @@ class LookthroughTests(unittest.TestCase):
         self.assertAlmostEqual(envelope["eligible_equity_value_covered_pct"], 100.0)
         self.assertAlmostEqual(envelope["nav_weight_coverage_pct"], 6.25)
         self.assertAlmostEqual(envelope["count_coverage_pct"], 100.0)
-
-
-if __name__ == "__main__":
-    unittest.main()
-
-
-class ReadinessCoverageTests(unittest.TestCase):
-    def test_readiness_coverage_block_discloses_engine_coverage(self):
+        # The readiness coverage block surfaces the same coverage disclosures.
         from invest.portfolio.readiness import _coverage_block
 
         report = {
@@ -111,3 +103,7 @@ class ReadinessCoverageTests(unittest.TestCase):
         self.assertEqual(block["correlation_effective_observations"], 120)
         self.assertTrue(block["hypothetical_performance"])
         self.assertEqual(block["fund_lookthrough_weight_pct_of_fund_nav"], 5.2)
+
+
+if __name__ == "__main__":
+    unittest.main()

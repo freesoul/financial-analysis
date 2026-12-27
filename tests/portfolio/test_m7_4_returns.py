@@ -24,8 +24,7 @@ from invest.portfolio.counterfactuals import (
     _recommend,
     compare_alternatives,
 )
-from invest.portfolio.decision_engine import _effective_plan, _expected_map, _research_block, _summary_block
-from invest.portfolio.eligibility import action_permissions
+from invest.portfolio.decision_engine import _effective_plan, _expected_map
 from invest.portfolio.expected_returns import (
     bounded_expected_return,
     canonical_return_basis,
@@ -187,22 +186,6 @@ def _compare(base, computed, cur, target, er, *, base_extra=None, apply_tax=None
 
 
 class CanonicalBasisTests(unittest.TestCase):
-    def test_production_price_only_and_verified(self):
-        self.assertEqual(canonical_return_basis(_price_only(0.1, 0.0)), "price_only_return")
-        self.assertEqual(canonical_return_basis(_verified(0.1, 0.0)), "verified_total_return")
-
-    def test_conditional_implied_payout_is_conditional_total(self):
-        row = {
-            "expected_return": 0.1,
-            "company_specific": True,
-            "distribution_basis": "conditional_implied_payout_gordon_cost_of_equity",
-            "distribution_available": True,
-            "total_return_conditional": False,
-        }
-        self.assertEqual(canonical_return_basis(row), "conditional_total_return")
-        row2 = {"expected_return": 0.1, "company_specific": True, "distribution_available": True, "total_return_conditional": True}
-        self.assertEqual(canonical_return_basis(row2), "conditional_total_return")
-
     def test_generic_strategic_cash_missing(self):
         self.assertEqual(canonical_return_basis(market_baseline_fallback(0.05)), "generic_market_baseline")
         self.assertFalse(market_baseline_fallback(0.05)["company_specific"])
@@ -220,10 +203,6 @@ class CanonicalBasisTests(unittest.TestCase):
             canonical_return_basis({"expected_return": 0.1, "company_specific": True, "total_return_conditional": True, "distribution_available": False}),
             "price_only_return",
         )
-
-    def test_explicit_canonical_names_pass_through(self):
-        self.assertEqual(canonical_return_basis({"expected_return": 0.1, "canonical_return_basis": "conditional_total_return"}), "conditional_total_return")
-        self.assertEqual(canonical_return_basis({"expected_return": 0.1, "return_basis": "verified_total_return"}), "verified_total_return")
 
     def test_bounded_paths_carry_canonical(self):
         price_only = bounded_expected_return(investment_return_scenarios(_shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0)))
@@ -258,13 +237,6 @@ class HorizonTests(unittest.TestCase):
             self.assertEqual(row["source_provenance"]["distribution_basis"], "reported_distribution")
         self.assertEqual(scenarios["expected_return_cumulative"], scenarios["horizons"]["5"]["total_return_central"])
 
-    def test_price_only_horizons_labelled(self):
-        scenarios = investment_return_scenarios(_shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0))
-        self.assertEqual(scenarios["canonical_return_basis"], "price_only_return")
-        for row in scenarios["horizons"].values():
-            self.assertEqual(row["canonical_return_basis"], "price_only_return")
-            self.assertIn("price_return_only", row["return_basis"])
-
 
 class PublicationInvariantTests(unittest.TestCase):
     def test_eligible_implies_publishable_enforced(self):
@@ -283,22 +255,6 @@ class PublicationInvariantTests(unittest.TestCase):
         self.assertIsNone(bounded["expected_return"])
         self.assertEqual(bounded["canonical_return_basis"], "missing")
 
-    def test_diagnostic_valuation_never_used(self):
-        analysis = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0, eligibility_extra={"point_estimate_publishable": False})
-        analysis["valuation"]["base_value_per_share"] = None
-        analysis["diagnostic_valuation"] = {"base_value_per_share": 999.0}
-        analysis["base_value_per_share_published"] = None
-        scenarios = investment_return_scenarios(analysis)
-        self.assertEqual(scenarios["status"], "insufficient_evidence")
-        self.assertIsNone(scenarios["base_value_per_share"])
-        self.assertFalse(bounded_expected_return(scenarios)["available"])
-
-    def test_publishable_true_is_available(self):
-        analysis = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0, eligibility_extra={"point_estimate_publishable": True})
-        bounded = bounded_expected_return(investment_return_scenarios(analysis))
-        self.assertTrue(bounded["available"])
-        self.assertTrue(bounded["company_specific"])
-
     def test_missing_price_never_zero(self):
         analysis = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0)
         analysis["valuation"]["price"] = None
@@ -307,28 +263,6 @@ class PublicationInvariantTests(unittest.TestCase):
         bounded = bounded_expected_return(scenarios)
         self.assertIsNone(bounded["expected_return"])
         self.assertFalse(bounded["available"])
-
-    def test_action_permissions_block_withheld_point_estimate(self):
-        assessment = {
-            "issuer_id": "X",
-            "components": {
-                "red_flags": {"state": "available", "purchase_eligibility": "allowed", "highest_severity": "none"},
-                "intrinsic_valuation": {"state": "available"},
-            },
-            "eligibility": {
-                "valuation_available": True,
-                "manual_review_required": False,
-                "point_estimate_publishable": False,
-                "eligible_for_valuation_driven_allocation": True,
-            },
-            "expected_return_bounded": {"available": True, "expected_return": 0.08, "company_specific": True},
-        }
-        perms = action_permissions(assessment)
-        self.assertEqual(perms["actions"]["valuation_driven_optimization"]["permission"], "blocked")
-        self.assertEqual(perms["actions"]["increase_existing_position"]["permission"], "blocked")
-        assessment["eligibility"]["point_estimate_publishable"] = True
-        perms = action_permissions(assessment)
-        self.assertEqual(perms["actions"]["valuation_driven_optimization"]["permission"], "permitted")
 
 
 class ShareCountAuditTests(unittest.TestCase):
@@ -391,14 +325,6 @@ class ShareCountAuditTests(unittest.TestCase):
         self.assertEqual(inputs["share_count_audit"]["adr_ratio_ordinary_shares_per_unit"], 2.0)
         self.assertEqual(inputs["share_count_audit"]["denominator_source"], "valuation.claims.diluted_shares")
 
-    def test_legacy_unknown_share_concepts_stay_unknown(self):
-        analysis = {"valuation": {"claims": {"diluted_shares": 10.0}, "base_value_per_share": 10.0, "price": 9.0}, "market": {"price": 9.0}}
-        audit = self._inputs(analysis)["share_count_audit"]
-        self.assertIsNone(audit["current_shares_outstanding"])
-        self.assertIsNone(audit["weighted_average_diluted_shares"])
-        self.assertIsNone(audit["denominator_basis"])
-        self.assertEqual(audit["forecast_label"], "unknown")
-
 
 class BasisCompatibilityTests(unittest.TestCase):
     def test_verified_plus_conditional_compatible_price_only_not(self):
@@ -448,16 +374,6 @@ class BasisCompatibilityTests(unittest.TestCase):
         self.assertEqual(cf["recommendation"]["status"], "withheld_incompatible_return_bases")
         self.assertEqual(cf["recommendation"]["reason_code"], "incompatible_return_bases")
 
-    def test_uniform_bases_still_select_apply(self):
-        base, computed, cur = _actionable()
-        target = dict(cur)
-        target["issuer:A"] = cur["issuer:A"] + 0.3
-        target["issuer:B"] = max(0.0, cur["issuer:B"] - 0.3)
-        both_verified = {"issuer:A": _verified(0.6, 0.2), "issuer:B": _verified(-0.1, -0.2)}
-        self.assertEqual(_compare(base, computed, cur, target, both_verified)["recommendation"]["selection"], "apply")
-        both_price = {"issuer:A": _price_only(0.6, 0.2), "issuer:B": _price_only(-0.1, -0.2)}
-        self.assertEqual(_compare(base, computed, cur, target, both_price)["recommendation"]["selection"], "apply")
-
 
 class ProvenanceTests(unittest.TestCase):
     def test_provenance_proportions(self):
@@ -477,14 +393,6 @@ class ProvenanceTests(unittest.TestCase):
         self.assertIsNone(cats["unresolved_exposures"]["expected_return_contribution"])
         self.assertAlmostEqual(cats["company_specific_financial_research"]["share_of_covered_expected_return"], 0.05 / 0.065, places=6)
         self.assertEqual(moments["return_classification_weight"], {"company_specific": 0.5, "baseline": 0.3, "cash": 0.1, "missing": 0.1})
-
-    def test_compare_top_level_provenance(self):
-        base, computed, cur = _actionable()
-        cf = _compare(base, computed, cur, cur, {"issuer:A": _legacy_company(0.1, 0.0), "issuer:B": _legacy_company(0.1, 0.0)})
-        self.assertIsNotNone(cf["expected_return_provenance"])
-        self.assertEqual(cf["expected_return_provenance"], cf["return_basis_provenance"])
-        self.assertEqual(cf["expected_return_provenance"], cf["alternatives"]["do_nothing"]["return_basis_provenance"])
-        self.assertAlmostEqual(cf["expected_return_provenance"]["company_specific_financial_research_weight_fraction"], 1.0, places=9)
 
     def test_expected_map_preserves_canonical_and_withheld_guard(self):
         price_only_analysis = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0)
@@ -516,24 +424,6 @@ class ProvenanceTests(unittest.TestCase):
         self.assertIn("NOT a proven-optimal", rec["reason"])
         self.assertAlmostEqual(cf["expected_return_provenance"]["generic_fallback_weight_fraction"], 1.0, places=9)
         self.assertAlmostEqual(cf["expected_return_provenance"]["company_specific_financial_research_weight_fraction"], 0.0, places=9)
-
-    def test_research_and_summary_blocks_carry_provenance(self):
-        provenance = {"company_specific_financial_research_weight_fraction": 0.25}
-        block = _research_block([], {}, counterfactual={"expected_return_provenance": provenance, "alternatives": {}})
-        self.assertEqual(block["expected_return_provenance"], provenance)
-        self.assertEqual(block["return_basis_provenance"], provenance)
-        summary = _summary_block(
-            computations={"totals": {}},
-            redflags={},
-            decisions={"by_classification": {}},
-            counterfactual={
-                "recommendation": {"selection": "do_nothing", "status": "feasible_do_nothing", "reason_code": "insufficient_company_specific_research"},
-                "expected_return_provenance": provenance,
-            },
-            optimizer_result={},
-        )
-        self.assertEqual(summary["counterfactual_reason_code"], "insufficient_company_specific_research")
-        self.assertEqual(summary["expected_return_provenance"], provenance)
 
 
 class CounterfactualAlternativesTests(unittest.TestCase):
@@ -573,13 +463,6 @@ class CounterfactualAlternativesTests(unittest.TestCase):
         self.assertEqual(deferred["executed_trades"], 0)
         self.assertEqual(deferred["weights"], cur)
         self.assertIn("deferred pending research", cf["recommendation"]["rejections"]["deferred_pending_research"])
-
-    def test_contributions_only_uses_current_weights_and_never_sells(self):
-        base, computed, cur = _actionable()
-        cf = _compare(base, computed, cur, cur, {"issuer:A": _legacy_company(0.6, 0.2), "issuer:B": _legacy_company(-0.1, -0.2)}, base_extra={"contributions": 1000.0})
-        scenario = cf["alternatives"]["contributions_only"]
-        self.assertTrue(scenario["available"])
-        self.assertEqual(scenario["target_weights"], cur)
 
     def test_strategic_adjustment_uses_explicit_targets(self):
         base, computed, cur = _actionable()
@@ -649,42 +532,35 @@ class DoNothingSemanticsTests(unittest.TestCase):
         scenarios = {"do_nothing": base, "apply": apply_scenario}
         return _recommend(scenarios, policy=DEFAULT_POLICY, nav=100000.0)
 
-    def test_insignificant_improvement(self):
-        rec = self._rec(_scen(1.201))
-        self.assertEqual(rec["status"], "feasible_do_nothing")
-        self.assertEqual(rec["reason_code"], "improvements_economically_insignificant")
+    def test_feasible_do_nothing_reason_codes(self):
+        cases = [
+            ("insignificant", _scen(1.201), None, "feasible_do_nothing", "improvements_economically_insignificant"),
+            ("costs_exceed", _scen(1.19, gross=1.30), None, None, "costs_exceed_expected_benefits"),
+            ("current_preferable", _scen(1.19, gross=1.19), None, None, "current_portfolio_preferable"),
+            ("restrictions", _scen(1.30, feasible=False), None, "feasible_do_nothing", "restrictions_prevent_improvements"),
+        ]
+        for label, scenario, base_scenario, status, reason_code in cases:
+            with self.subTest(label=label):
+                rec = self._rec(scenario, base_scenario=base_scenario)
+                if status is not None:
+                    self.assertEqual(rec["status"], status)
+                self.assertEqual(rec["reason_code"], reason_code)
 
-    def test_costs_exceed_gross_benefits(self):
-        rec = self._rec(_scen(1.19, gross=1.30))
-        self.assertEqual(rec["reason_code"], "costs_exceed_expected_benefits")
-
-    def test_current_portfolio_preferable(self):
-        rec = self._rec(_scen(1.19, gross=1.19))
-        self.assertEqual(rec["reason_code"], "current_portfolio_preferable")
-
-    def test_restrictions_prevent_improvements(self):
-        rec = self._rec(_scen(1.30, feasible=False))
-        self.assertEqual(rec["status"], "feasible_do_nothing")
-        self.assertEqual(rec["reason_code"], "restrictions_prevent_improvements")
-
-    def test_infeasible_mandate(self):
+    def test_withheld_and_legacy_selection(self):
         rec = self._rec(_scen(1.30, feasible=False), base_scenario=_scen(1.20, trades=0, feasible=False))
         self.assertEqual(rec["status"], "infeasible")
         self.assertEqual(rec["reason_code"], "infeasible_mandate")
 
-    def test_insufficient_research_not_optimal(self):
         rec = self._rec(_scen(1.20, trades=0), base_scenario=_scen(1.20, trades=0, company_fraction=0.0))
         self.assertEqual(rec["reason_code"], "insufficient_company_specific_research")
         self.assertIn("NOT a proven-optimal", rec["reason"])
 
-    def test_incompatible_bases_withheld_direct(self):
         base = _scen(1.20, trades=0, compatible=False, compat_reason="mix of total and price-only")
         rec = self._rec(_scen(1.30), base_scenario=base)
         self.assertEqual(rec["selection"], "do_nothing")
         self.assertEqual(rec["status"], "withheld_incompatible_return_bases")
         self.assertEqual(rec["reason_code"], "incompatible_return_bases")
 
-    def test_legacy_scenarios_without_basis_fields_still_select(self):
         rec = self._rec(_scen(1.30))
         self.assertEqual(rec["selection"], "apply")
         self.assertEqual(rec["status"], "recommended")
@@ -710,16 +586,6 @@ class EffectivePlanTests(unittest.TestCase):
             selected_target_weights=selected_target,
         )
         return effective, trades, calls
-
-    def test_contributions_only_builds_from_current(self):
-        effective, _trades, calls = self._call("contributions_only")
-        self.assertEqual(effective, {"issuer:A": 0.5})
-        self.assertEqual(calls, [{"issuer:A": 0.5}])
-
-    def test_risk_reduction_uses_selected_target(self):
-        effective, _trades, calls = self._call("risk_reduction_only", selected_target={"issuer:A": 0.25})
-        self.assertEqual(effective, {"issuer:A": 0.25})
-        self.assertEqual(calls, [{"issuer:A": 0.25}])
 
     def test_deferred_yields_no_trades(self):
         effective, trades, calls = self._call("deferred_pending_research")

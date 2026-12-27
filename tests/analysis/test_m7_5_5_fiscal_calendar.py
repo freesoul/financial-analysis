@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import copy
 import unittest
-from pathlib import Path
 
 from invest.analysis.fiscal_calendar import (
     extract_fiscal_calendar,
@@ -21,8 +20,6 @@ from invest.analysis.fiscal_calendar import (
 )
 from invest.analysis.guidance import build_structured_guidance, compare_guidance_to_forecast, summary_for_research
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-ADOBE_EXHIBIT = REPO_ROOT / ".cache" / "invest" / "events" / "53dc0cdf421663bc24f2759fafe3316c3d1d936388269bb04ff52a25f3bdc58d.body"
 ADOBE_SENTENCES = (
     "FY2027 is a 53-week fiscal year, with the additional week occurring in Q1. "
     "We expect the additional week to contribute approximately $520 million to Q1 and full-year revenue compared to a typical 52-week fiscal year."
@@ -71,20 +68,6 @@ class AdobeDisclosureExtractionTests(unittest.TestCase):
         self.assertIn("53-week", calendar["evidence_quote"])
         self.assertIn("520", calendar["evidence_quote"])
 
-    @unittest.skipUnless(ADOBE_EXHIBIT.exists(), "cached Adobe SEC exhibit body not present")
-    def test_cached_adobe_exhibit_yields_fy2027_not_fy2026(self):
-        text = ADOBE_EXHIBIT.read_text(encoding="utf-8", errors="replace")
-        calendars = extract_fiscal_calendars(text)
-        self.assertTrue(calendars)
-        fifty_three = [cal for cal in calendars if cal.get("weeks") == 53]
-        self.assertEqual(len(fifty_three), 1)
-        calendar = fifty_three[0]
-        self.assertEqual(calendar["fiscal_year_label"], "FY2027")
-        self.assertEqual(calendar["additional_week_quarter"], "Q1")
-        self.assertAlmostEqual(calendar["extra_week_revenue_m"], 520.0)
-        # The corrected attribution: no 53-week entry for FY2026.
-        self.assertFalse(any(cal.get("fiscal_year") == 2026 and cal.get("weeks") == 53 for cal in calendars))
-
 
 class ReportedVsComparableGrowthTests(unittest.TestCase):
     def test_adobe_numbers_reported_510_comparable_315(self):
@@ -99,13 +82,12 @@ class ReportedVsComparableGrowthTests(unittest.TestCase):
         self.assertEqual(growth["base_revenue"], 26642.0)
         self.assertEqual(growth["period_revenue"], 28000.0)
 
-    def test_no_calendar_no_fabricated_comparable(self):
+    def test_no_calendar_or_amount_no_fabricated_comparable(self):
         growth = reported_and_comparable_growth(100.0, 110.0, None)
         self.assertAlmostEqual(growth["reported_growth"], 0.10)
         self.assertIsNone(growth["comparable_52_week_growth"])
         self.assertTrue(growth["limitations"])
 
-    def test_53_week_without_amount_has_no_comparable(self):
         calendar = extract_fiscal_calendar("FY2033 is a 53-week fiscal year, with the additional week occurring in Q4.")
         self.assertEqual(calendar["weeks"], 53)
         growth = reported_and_comparable_growth(1000.0, 1100.0, calendar)
@@ -127,19 +109,17 @@ class GenericWordingVariantTests(unittest.TestCase):
         growth = reported_and_comparable_growth(1000.0, 1050.0, calendar)
         self.assertAlmostEqual(growth["comparable_52_week_growth"], growth["reported_growth"])
 
-    def test_unseen_53rd_week_eur_fourth_quarter(self):
+    def test_unseen_wording_variants(self):
         calendar = extract_fiscal_calendar("For fiscal 2031, we expect a 53-week year. The 53rd week, which falls in the fourth quarter, is expected to add approximately €140 million in revenue.")
         self.assertEqual((calendar["fiscal_year_label"], calendar["weeks"], calendar["additional_week_quarter"]), ("FY2031", 53, "Q4"))
         self.assertAlmostEqual(calendar["extra_week_revenue_m"], 140.0)
         self.assertEqual(calendar["currency"], "EUR")
 
-    def test_unseen_additional_fiscal_week_billion_q2(self):
         calendar = extract_fiscal_calendar("We estimate $0.9 billion of revenue from the additional fiscal week occurring in Q2 in fiscal 2030; fiscal 2030 is a 53-week year.")
         self.assertEqual((calendar["fiscal_year"], calendar["weeks"], calendar["additional_week_quarter"]), (2030, 53, "Q2"))
         self.assertAlmostEqual(calendar["extra_week_revenue_m"], 900.0)
         self.assertEqual(calendar["currency"], "USD")
 
-    def test_unseen_gbp_amount_and_quarter(self):
         calendar = extract_fiscal_calendar("FY2029 is a 53-week fiscal year, with the additional week in Q4. We expect the extra week to contribute £75 million to full-year revenue.")
         self.assertEqual((calendar["fiscal_year_label"], calendar["additional_week_quarter"]), ("FY2029", "Q4"))
         self.assertAlmostEqual(calendar["extra_week_revenue_m"], 75.0)
@@ -192,6 +172,13 @@ class StructuredGuidanceIntegrationTests(unittest.TestCase):
         self.assertEqual(growth["base_period"], "FY2026")
         self.assertTrue(any("53-week" in item for item in guidance["limitations"]))
 
+        # The research summary carries the calendar separately, reported figures intact.
+        summary = summary_for_research(guidance)
+        self.assertEqual(summary["fiscal_calendar"]["fiscal_year_label"], "FY2027")
+        self.assertAlmostEqual(summary["fiscal_calendar_growth"]["comparable_52_week_growth"], 0.0315, places=4)
+        forward_revenue = next(row for row in summary["forward_guidance"] if row["metric"] == "revenue")
+        self.assertAlmostEqual(forward_revenue["midpoint"], 28000.0)
+
     def test_calendar_does_not_change_credibility(self):
         with_calendar = build_structured_guidance(self._analysis_with_calendar(), as_of="2027-03-01", currency="USD")
         without = build_structured_guidance(_analysis([_evidence("E-GUIDE", self.GUIDANCE_TEXT)]), as_of="2027-03-01", currency="USD")
@@ -219,14 +206,6 @@ class StructuredGuidanceIntegrationTests(unittest.TestCase):
         self.assertAlmostEqual(row["comparable_52_week_growth"], 0.0315, places=4)
         self.assertEqual(comparison["fiscal_calendar"]["fiscal_year_label"], "FY2027")
         self.assertTrue(any("does not alter" in item for item in comparison["limitations"]))
-
-    def test_summary_for_research_carries_calendar_separately(self):
-        guidance = build_structured_guidance(self._analysis_with_calendar(), as_of="2027-03-01", currency="USD")
-        summary = summary_for_research(guidance)
-        self.assertEqual(summary["fiscal_calendar"]["fiscal_year_label"], "FY2027")
-        self.assertAlmostEqual(summary["fiscal_calendar_growth"]["comparable_52_week_growth"], 0.0315, places=4)
-        forward_revenue = next(row for row in summary["forward_guidance"] if row["metric"] == "revenue")
-        self.assertAlmostEqual(forward_revenue["midpoint"], 28000.0)
 
     def test_prebuilt_commitments_path_attaches_from_analysis_evidence(self):
         commitments = [

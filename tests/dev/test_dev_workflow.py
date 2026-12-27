@@ -26,11 +26,10 @@ FROZEN_NFLX = Path(__file__).resolve().parents[2] / "fixtures" / "real" / "resea
 
 
 class OfflineTransportTests(unittest.TestCase):
-    def test_offline_transport_refuses_network(self):
+    def test_offline_client_serves_cached_and_refuses_miss(self):
         with self.assertRaises(OfflineViolation):
             OfflineTransport().request("GET", "https://example.invalid/x", {}, None, None)
 
-    def test_offline_client_serves_cached_and_refuses_miss(self):
         class _Transport:
             def request(self, method, url, headers, body, timeout):
                 return 200, "application/json", b'{"ok": true}', {}

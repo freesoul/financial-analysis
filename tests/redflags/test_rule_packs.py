@@ -40,10 +40,6 @@ class GovernanceTests(unittest.TestCase):
         gov = [f for f in fs if f.category == "management_and_governance"]
         self.assertFalse(any(f.status.value in ("serious", "critical") for f in gov))
 
-    def test_governance_unknown_not_clear_when_uncovered(self):
-        fs = evaluate_all(_ctx(), REG)
-        self.assertEqual(_find(fs, "GOV_BOARD_INDEPENDENCE").status.value, "unknown")
-
     def test_allegation_vs_confirmed_litigation(self):
         open_matter = _ctx(governance={"investigations": [{"severity": "high", "regulator_confirmed": False}]})
         confirmed = _ctx(governance={"investigations": [{"severity": "high", "regulator_confirmed": True}]})

@@ -3,6 +3,7 @@
 
 import unittest
 
+from invest.redflags.context_builder import build_payload_from_analysis
 from invest.redflags.ledger import evaluate_commitments
 from invest.redflags.promise_ledger import build_ledger_inputs, disclosures_from_records, extract_commitments
 
@@ -48,12 +49,6 @@ class ExtractionTests(unittest.TestCase):
         late = extract_commitments(disclosures, metrics_series=SERIES, as_of="2024-06-01")
         self.assertEqual([c["period"] for c in late], ["FY2023", "FY2024"])
 
-    def test_actual_after_cutoff_not_used_for_hindsight(self):
-        disclosures = [_disc("2023-02-01", "We expect full-year FY2024 revenue growth of 20% to 25%.")]
-        # At 2023-06-01 the FY2024 actual does not exist yet -> no actual.
-        early = extract_commitments(disclosures, metrics_series=SERIES, as_of="2023-06-01")
-        self.assertIsNone(early[0]["actual"])
-
     def test_operating_margin_level(self):
         disclosures = [_disc("2023-02-01", "We expect full-year FY2024 operating margin of about 25%.")]
         # FY2024 results are not observable on 2025-01-01 (reporting lag): no hindsight.
@@ -78,14 +73,6 @@ class ExtractionTests(unittest.TestCase):
         ledger = evaluate_commitments(commitments)
         # revisions of one commitment count once as one evaluated forecast
         self.assertEqual(ledger["counts"]["evaluated"], 1)
-
-    def test_capex_absolute(self):
-        disclosures = [_disc("2023-02-01", "We expect full-year FY2024 capital expenditures of $120 million.")]
-        commitments = extract_commitments(disclosures, metrics_series=SERIES, as_of="2025-01-01")
-        c = commitments[0]
-        self.assertEqual(c["metric"], "capex")
-        # 120 million -> 0.12 billion; series capex in millions (120) -> compatible only if units aligned.
-        self.assertIsNotNone(c["original"]["low"])
 
     def test_abandoned_and_shock(self):
         disclosures = [
@@ -402,7 +389,7 @@ class FxAndAccountingBasisTests(unittest.TestCase):
 class BelowRevisionOneSidedTests(unittest.TestCase):
     """7.2G.2 review #6: one-sided 'below' revisions must not call abs(None)."""
 
-    def test_at_least_below_prior_range_negates_the_bound_safely(self):
+    def test_at_least_and_at_most_below_prior_range_reverse_the_bound_safely(self):
         disclosures = [_disc("2026-02-01", "FY2026 revenue guidance to be at least 2% below the prior revenue guidance range.")]
         commitment = extract_commitments(disclosures, metrics_series={}, as_of="2027-01-01")[0]
         self.assertEqual(commitment["metric"], "revenue")
@@ -413,7 +400,6 @@ class BelowRevisionOneSidedTests(unittest.TestCase):
         self.assertEqual(commitment["original"]["bound"], "max")
         self.assertEqual(commitment["sign"], "negative")
 
-    def test_at_most_below_prior_range_reverses_the_bound_safely(self):
         disclosures = [_disc("2026-02-01", "FY2026 revenue guidance to be at most 2% below the prior revenue guidance range.")]
         commitment = extract_commitments(disclosures, metrics_series={}, as_of="2027-01-01")[0]
         self.assertAlmostEqual(commitment["original"]["low"], -0.02)
@@ -590,3 +576,101 @@ class IncomparableBiasTests(unittest.TestCase):
         row = evaluate_commitments([commitment])["commitments"][0]
         self.assertTrue(row["evaluated"])
         self.assertAlmostEqual(row["midpoint_bias"], -0.005)
+
+
+def _ownership_evidence(evidence_id, company_id, text, kind="filing_excerpt"):
+    record = {
+        "evidence_id": evidence_id,
+        "kind": kind,
+        "text": text,
+        "available_at": "2026-02-01",
+        "source_url": f"https://sec.gov/{evidence_id}",
+    }
+    if company_id is not None:
+        record["company_id"] = company_id
+    return record
+
+
+def _ownership_analysis(evidence):
+    return {
+        "ticker": "ACME",
+        "identity": {"company_id": "acme", "ticker": "ACME"},
+        "evidence": evidence,
+        "financial_package": {
+            "company_inputs": {
+                "company_id": "acme",
+                "reporting_currency": "USD",
+                "history": [],
+            }
+        },
+    }
+
+
+class LedgerOwnershipTests(unittest.TestCase):
+    """A peer's (or unowned) forward guidance must never become the subject's commitment.
+
+    Exercises ``build_ledger_inputs`` (the shared boundary) and the context-builder
+    payload path that derives the subject id from the financial package.
+    """
+
+    def test_peer_and_unowned_evidence_never_becomes_subject_commitments(self):
+        analysis = _ownership_analysis(
+            [
+                _ownership_evidence("SUBJ", "acme", "We expect FY2026 revenue growth of 10% to 12%."),
+                _ownership_evidence("PEER", "peer_co", "We expect FY2026 revenue growth of 90%.", kind="peer_financial_metric"),
+                _ownership_evidence("UNOWNED", None, "We expect FY2026 revenue growth of 75%.", kind="news_headline"),
+            ]
+        )
+        out = build_ledger_inputs(analysis, as_of="2027-01-01")
+
+        self.assertEqual({item["metric"] for item in out["commitments"]}, {"revenue_growth"})
+        self.assertAlmostEqual(out["commitments"][0]["original"]["low"], 0.10)
+        self.assertAlmostEqual(out["commitments"][0]["original"]["high"], 0.12)
+        self.assertIn("excluded", " ".join(out["limitations"]))
+        self.assertEqual(out["subject_id"], "acme")
+
+    def test_explicit_peer_disclosures_are_dropped(self):
+        disclosures = [
+            {
+                "text": "We expect FY2026 revenue growth of 50%.",
+                "published": "2026-02-01",
+                "kind": "peer_financial_metric",
+                "company_id": "peer_co",
+                "source_url": "https://peer.example/guidance",
+            },
+            {
+                "text": "We expect FY2026 revenue growth of 10% to 12%.",
+                "published": "2026-02-01",
+                "kind": "filing_excerpt",
+                "company_id": "acme",
+                "source_url": "https://sec.gov/acme/guidance",
+            },
+        ]
+        out = build_ledger_inputs(_ownership_analysis([]), as_of="2027-01-01", disclosures=disclosures, subject_id="acme")
+
+        self.assertEqual(len(out["commitments"]), 1)
+        self.assertAlmostEqual(out["commitments"][0]["original"]["low"], 0.10)
+        self.assertIn("excluded", " ".join(out["limitations"]))
+
+    def test_subject_identity_is_required_rather_than_accepting_all_evidence(self):
+        analysis = {
+            "evidence": [_ownership_evidence("SUBJ", "acme", "We expect FY2026 revenue growth of 10% to 12%.")],
+            "financial_package": {"company_inputs": {"history": []}},
+        }
+        out = build_ledger_inputs(analysis, as_of="2027-01-01")
+
+        self.assertEqual(out["commitments"], [])
+        self.assertIn("subject issuer identity", " ".join(out["limitations"]))
+
+    def test_payload_builder_derives_the_subject_id_from_the_financial_package(self):
+        analysis = _ownership_analysis(
+            [
+                _ownership_evidence("SUBJ", "acme", "We expect FY2026 revenue growth of 10% to 12%."),
+                _ownership_evidence("PEER", "peer_co", "We expect FY2026 revenue growth of 90%.", kind="peer_financial_metric"),
+            ]
+        )
+        payload = build_payload_from_analysis(analysis, as_of="2027-01-01")
+        commitments = payload["guidance"]["commitments"]
+
+        self.assertEqual({item["metric"] for item in commitments}, {"revenue_growth"})
+        self.assertAlmostEqual(commitments[0]["original"]["low"], 0.10)

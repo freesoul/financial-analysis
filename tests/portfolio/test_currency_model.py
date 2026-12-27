@@ -28,9 +28,7 @@ class Om3gCurrencyRegressionTests(unittest.TestCase):
         self.assertEqual(model["hedge_ratio"], 0.0)
         self.assertEqual(model["asset_risk_class"], "corporate_bond")
         self.assertFalse(model["price_currency_equals_economic"])
-
-    def test_om3g_double_counting_guard_flags_embedded_fx(self):
-        model = resolve_instrument_currency({"currency": "EUR"}, OM3G, {})
+        # Double-counting guard: EUR price already embeds the USD FX move.
         self.assertTrue(model["price_embeds_economic_fx_move"])
         self.assertTrue(model["double_counting_guard"]["economic_fx_already_in_price"])
 

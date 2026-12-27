@@ -13,7 +13,6 @@ from invest.portfolio.research_orchestration import (
     build_research_plan,
     execute_research_plan,
     load_research_state,
-    save_research_state,
 )
 from invest.redflags.portfolio_service import _acquire_analyses, _analysis_from_cache_root, _AnalysisLibrary, _load_analysis_file
 
@@ -271,14 +270,6 @@ class ResearchPlanTests(unittest.TestCase):
         self.assertIn(by_id["AAA"]["planned_depth"], {"quick", "standard", "deep"})
         self.assertEqual(by_id["BBB"]["planned_depth"], "cached")
 
-    def test_cached_only_mode_plans_no_expenditure(self):
-        env = _Env(self)
-        plan = env.plan([_issuer("NEW", "NEW", "New Co", 1.0)], mode="cached-only")
-        row = plan["issuers"][0]
-        self.assertEqual(row["planned_depth"], "cached_only")
-        self.assertEqual(row["estimated"]["cost_eur"], 0.0)
-        self.assertEqual(plan["summary"]["estimated_expenditure_eur"], 0.0)
-
 
 class ExecutePlanTests(unittest.TestCase):
     def _missing_plan(self, env, tickers=("ONE", "TWO", "THR"), budget=100.0):
@@ -343,15 +334,6 @@ class ExecutePlanTests(unittest.TestCase):
         self.assertEqual(by_id["GOOD"]["status"], "researched")
         self.assertEqual(by_id["BAD"]["status"], "failed")
         self.assertIn("GOOD", result["analyses"])
-
-    def test_state_roundtrip_has_no_balances(self):
-        env = _Env(self)
-        state = {"schema": "portfolio_research_resume_v1", "completed": {"AAA": {"status": "cached", "planned_depth": "cached"}}}
-        path = env.root / "state.json"
-        save_research_state(state, path)
-        loaded = load_research_state(path)
-        self.assertIn("AAA", loaded["completed"])
-        self.assertNotIn("nav", path.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

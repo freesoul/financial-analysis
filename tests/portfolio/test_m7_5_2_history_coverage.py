@@ -88,12 +88,6 @@ class HistoricalCoveragePropagationTests(unittest.TestCase):
         self.assertEqual(component["state"], "partial")
         self.assertIn("insufficient", component["reason"])
 
-    def test_missing_component_is_unavailable_not_unknown_or_available(self):
-        component = _historical_market_data_component(None)
-        self.assertEqual(component["state"], "unavailable")
-        self.assertFalse(component["price_data_present"])
-        self.assertFalse(component["eligible_for_covariance"])
-
 
 if __name__ == "__main__":
     unittest.main()

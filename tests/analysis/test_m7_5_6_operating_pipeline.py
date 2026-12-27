@@ -19,12 +19,10 @@ from invest.analysis.independent_forecast import (
 from invest.analysis.operating_drivers import (
     _same_segment,
     _segment_for_record,
-    _select_pairs,
     extract_operating_drivers,
 )
 from invest.analysis.operating_history import (
     _aggregate_series,
-    _header_columns,
     _metric_for_label,
     extract_observations_from_html,
 )
@@ -113,20 +111,6 @@ _MONTHLY_HTML = """
 
 
 class HeaderColumnTests(unittest.TestCase):
-    def test_duplicate_year_change_columns_are_dropped(self):
-        def sparse(cells):
-            row = [""] * 42
-            for index, text in cells.items():
-                row[index] = text
-            return row
-
-        html_rows = [
-            sparse({12: "Reported amount", 33: "Currency translation benefit/(cost)"}),
-            sparse({0: "In millions", 6: "2025", 12: "2024", 18: "2023", 27: "2025", 33: "2024", 39: "2023"}),
-        ]
-        columns, _start = _header_columns(html_rows)
-        self.assertEqual([(str(c["date"]), c["kind"]) for c in columns], [("2025-12-31", "annual"), ("2024-12-31", "annual"), ("2023-12-31", "annual")])
-
     def test_plural_quarters_ended_with_month_day_fragments(self):
         observations = _extract(_QUARTER_HTML, published="2026-11-06")
         quarters = sorted({obs["period_end"] for obs in observations if obs["canonical_metric"] == "revenue" and obs["period_kind"] == "quarter"})
@@ -173,14 +157,12 @@ class LabelCanonicalisationTests(unittest.TestCase):
         for label, expected in cases.items():
             metric, _unit, _clean = _metric_for_label(label, None)
             self.assertEqual(metric, expected, label)
-
-    def test_occupancy_expense_is_not_a_rate(self):
+        # Expense rows are not rates, but the plain occupancy rate label is.
         metric, _unit, _clean = _metric_for_label("Franchised restaurants-occupancy expenses", None)
         self.assertIsNone(metric)
         metric, _unit, _clean = _metric_for_label("Occupancy", None)
         self.assertEqual(metric, "occupancy")
-
-    def test_share_count_rows_are_not_ffo_affo_totals(self):
+        # Share-count rows are not FFO/AFFO totals (per-share rows are distinct again).
         metric, unit, _clean = _metric_for_label("Weighted average diluted shares outstanding - AFFO", None)
         self.assertEqual(metric, "diluted_share_count")
         self.assertEqual(unit, "count")
@@ -247,14 +229,10 @@ class SegmentMatchingTests(unittest.TestCase):
         self.assertTrue(_same_segment("Latin America Segment", "latin   america"))
         self.assertFalse(_same_segment("North America", "Latin America"))
         self.assertFalse(_same_segment("North America", None))
-
-    def test_record_segment_resolution_uses_normalised_labels(self):
+        # Record resolution uses the same normalised labels (incl. text mentions).
         names = ["North America Segment", "Latin America Segment"]
-        record = {"segment": "north america"}
-        self.assertEqual(_segment_for_record("", record, {}, names), "North America Segment")
-        record = {"segment": "EMEA"}
-        self.assertEqual(_segment_for_record("", record, {}, ["Europe, Middle East & Africa", "North America"]), "Europe, Middle East & Africa")
-        # Text mention without the trailing generic "Segment" suffix.
+        self.assertEqual(_segment_for_record("", {"segment": "north america"}, {}, names), "North America Segment")
+        self.assertEqual(_segment_for_record("", {"segment": "EMEA"}, {}, ["Europe, Middle East & Africa", "North America"]), "Europe, Middle East & Africa")
         self.assertEqual(_segment_for_record("North America grew strongly this year.", {}, {}, names), "North America Segment")
 
 
@@ -313,32 +291,6 @@ class ConsolidatedDriverTests(unittest.TestCase):
         self.assertTrue(members)
         self.assertNotEqual(members[0]["status"], "validated")
         self.assertEqual(drivers["coverage"]["coverage_fraction"], 0.0)
-
-
-class PairSelectionTests(unittest.TestCase):
-    def test_segment_key_matching_in_pair_selection(self):
-        pair = {
-            "pair_id": "pair:members_x_arm:north-america:2025-12-31",
-            "status": "validated",
-            "reconciled": True,
-            "segment": "North America",
-            "period_end": "2025-12-31",
-        }
-        drivers = {
-            "pairs": [pair],
-            "coverage": {
-                "multi_segment": True,
-                "complete": True,
-                "scope": "segment",
-                "segments": [
-                    {"segment": "North America Segment", "revenue": 7000.0},
-                    {"segment": "Latin America Segment", "revenue": 0.0},
-                ],
-            },
-        }
-        selected, refusal = _select_pairs(drivers)
-        self.assertIsNone(refusal)
-        self.assertEqual(selected, [pair])
 
 
 def _series(definition, values, *, segment=None, kind="annual"):

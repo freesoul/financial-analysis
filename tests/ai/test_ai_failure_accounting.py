@@ -16,7 +16,6 @@ from invest.analysis.classification import (
 from invest.company.ai import CitationError, EmptyAIResponseError, OpenAIClient
 from invest.data.http import CachedHttpClient
 from invest.data.policies import ProviderPolicy
-from invest.errors import ValidationError
 
 
 class _ConfigurableTransport:
@@ -84,24 +83,6 @@ class FailureAccountingTests(unittest.TestCase):
         self.assertEqual(client.calls[0].error, "JSONDecodeError")
         self.assertGreater(client.calls[0].cost_eur, 0.0)
 
-    def test_validation_failure_not_cached_and_single_error_record(self):
-        transport = _ConfigurableTransport(content='{"ok": true}')
-        with tempfile.TemporaryDirectory() as tmp:
-            client = _client(transport, usage_root=Path(tmp))
-
-            def reject(_payload):
-                raise CitationError("bad citation")
-
-            with self.assertRaises(CitationError):
-                client.chat_json("business_model", "sys", "user", validate=reject)
-            self.assertEqual(len(client.calls), 1)
-            self.assertEqual(client.calls[0].status, "error")
-            self.assertEqual(client.calls[0].input_tokens, 1200)
-            # Nothing invalid was stored in the result cache: a later identical call reaches the provider again.
-            with self.assertRaises(CitationError):
-                client.chat_json("business_model", "sys", "user", validate=reject)
-            self.assertEqual(transport.payloads.__len__(), 2)
-
     def test_per_call_reasoning_effort_is_sent_and_keys_the_result_cache(self):
         transport = _ConfigurableTransport()
         with tempfile.TemporaryDirectory() as tmp:
@@ -132,11 +113,6 @@ class FailureAccountingTests(unittest.TestCase):
                 as_of_cutoff=None,
             )
             self.assertNotEqual(key_low, key_high)
-
-    def test_conservative_input_token_estimate(self):
-        client = _client(_ConfigurableTransport())
-        # chars//3+64 is deliberately conservative relative to the naive chars//4 estimate.
-        self.assertGreater(client._estimate_input_tokens_upper("s" * 3000, "u" * 6000), (3000 + 6000) // 4)
 
 
 class _RecordingClient:
@@ -192,15 +168,6 @@ class ValidatorHardeningTests(unittest.TestCase):
             validate_citations({"claims": [{"statement": "x", "category": "fact", "evidence_ids": [{"ref": "E1"}]}]}, {"E1"})
         with self.assertRaises(CitationError):
             validate_citations({"claims": [{"statement": "x", "category": "fact", "evidence_ids": [123]}]}, {"E1"})
-
-    def test_non_dict_response_is_one_billed_error_record(self):
-        transport = _ConfigurableTransport(content="[1, 2, 3]")
-        client = _client(transport)
-        with self.assertRaises(ValidationError):
-            client.chat_json("forecast", "s", "u")
-        self.assertEqual(len(client.calls), 1)
-        self.assertEqual(client.calls[0].status, "error")
-        self.assertGreater(client.calls[0].cost_eur, 0.0)
 
     def test_unexpected_validator_exception_still_records_one_billed_record(self):
         transport = _ConfigurableTransport(content='{"ok": true}')

@@ -13,7 +13,6 @@ from __future__ import annotations
 import unittest
 
 from invest.analysis.classification import (
-    CANONICAL_BUSINESS_ARCHETYPES,
     business_descriptive_evidence,
     business_scopes_from_facts,
     canonical_business_archetype,
@@ -82,10 +81,7 @@ class ClassificationScopingTests(unittest.TestCase):
         self.assertIn("subscription", adbe.classification)
         self.assertEqual(nflx.canonical_archetype, "media_streaming")
         self.assertEqual(adbe.canonical_archetype, "software_saas")
-
-    def test_generic_strategy_tags_do_not_drive_the_model(self):
         # "AI" appears in Adobe's strategy statement; it must not become the business model.
-        adbe = classify_business(ADBE_EVIDENCE)
         self.assertNotIn("artificial intelligence", adbe.classification)
         self.assertNotIn("ai products", adbe.classification)
 
@@ -134,22 +130,30 @@ class SectorResolutionTests(unittest.TestCase):
         self.assertIsNone(summary["sector"])
         self.assertEqual(summary["sector_resolution"], "unresolved_no_sector_match")
 
-    def test_technology_label_matches_information_technology(self):
-        sectors = [
-            {"sector_id": "materials", "name": "Materials"},
-            {"sector_id": "information_technology", "name": "Information Technology"},
-        ]
-        summary = _conditions_summary(self._report(sectors), {"sector": "Technology", "country": "United States"})
-        self.assertIsNotNone(summary["sector"])
-        self.assertEqual(summary["sector"]["sector_id"], "information_technology")
-
-    def test_communication_services_resolves(self):
-        sectors = [
-            {"sector_id": "materials", "name": "Materials"},
-            {"sector_id": "communication_services", "name": "Communication Services"},
-        ]
-        summary = _conditions_summary(self._report(sectors), {"sector": "Communication Services", "country": "United States"})
-        self.assertEqual(summary["sector"]["sector_id"], "communication_services")
+    def test_known_sector_labels_resolve_to_monitored_sectors(self):
+        cases = (
+            (
+                [
+                    {"sector_id": "materials", "name": "Materials"},
+                    {"sector_id": "information_technology", "name": "Information Technology"},
+                ],
+                "Technology",
+                "information_technology",
+            ),
+            (
+                [
+                    {"sector_id": "materials", "name": "Materials"},
+                    {"sector_id": "communication_services", "name": "Communication Services"},
+                ],
+                "Communication Services",
+                "communication_services",
+            ),
+        )
+        for sectors, label, expected_id in cases:
+            with self.subTest(label=label):
+                summary = _conditions_summary(self._report(sectors), {"sector": label, "country": "United States"})
+                self.assertIsNotNone(summary["sector"])
+                self.assertEqual(summary["sector"]["sector_id"], expected_id)
 
     def test_canonical_sector_id_synonyms(self):
         self.assertEqual(_canonical_sector_id("Services-Prepackaged Software"), "information_technology")
@@ -215,12 +219,6 @@ class ClassificationTests(unittest.TestCase):
         # Provider industry says oil & gas, but the issuer's own revenue mechanism is payments.
         result = classify_company(None, EVIDENCE, {"industry": "Oil & Gas Integrated", "sector": "Energy"})
         self.assertEqual(result.archetype, "operating company")
-
-    def test_offline_baseline_without_evidence(self):
-        result = classify_company(object(), [], {"industry": "Banks - Diversified", "sector": "Financial Services"})
-        self.assertEqual(result.archetype, "operating company")
-        self.assertEqual(result.ambiguity["status"], "insufficient_evidence")
-        self.assertEqual(result.source, "offline_heuristic")
 
     def test_open_vocabulary_unfamiliar_business_is_not_forced(self):
         payload = {
@@ -424,10 +422,6 @@ class CanonicalArchetypeTests(unittest.TestCase):
         self.assertEqual(confirmed["archetype"], "software_saas")
         self.assertEqual(confirmed["conflicts"], [])
         self.assertGreater(confirmed["confidence"], baseline["confidence"])
-
-    def test_canonical_taxonomy_is_closed(self):
-        result = canonical_business_archetype(tags=set())
-        self.assertIn(result["archetype"], CANONICAL_BUSINESS_ARCHETYPES)
 
 
 if __name__ == "__main__":

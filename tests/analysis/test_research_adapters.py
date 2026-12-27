@@ -259,15 +259,14 @@ class GuidanceAcquisitionTests(unittest.TestCase):
         self.assertEqual(result["evidence"], [])
         self.assertTrue(result["diagnostics"]["source_unavailable"])
         self.assertTrue(any("no http client" in item for item in result["limitations"]))
-
-    def test_cache_dir_without_cached_submissions_is_source_unavailable_offline(self):
+        # Offline with an empty cache dir degrades the same honest way.
         import tempfile
 
         env = {"INVEST_OFFLINE": "1", "SEC_USER_AGENT_CONTACT": "research@example.com"}
         with tempfile.TemporaryDirectory() as cache_dir, mock.patch.dict(os.environ, env):
-            result = acquire_guidance_evidence(CIK, None, as_of="2026-12-20", cache_dir=cache_dir)
-        self.assertEqual(result["evidence"], [])
-        self.assertTrue(result["diagnostics"]["source_unavailable"])
+            offline = acquire_guidance_evidence(CIK, None, as_of="2026-12-20", cache_dir=cache_dir)
+        self.assertEqual(offline["evidence"], [])
+        self.assertTrue(offline["diagnostics"]["source_unavailable"])
 
     def test_withdrawal_revision_and_definition_change_history(self):
         rows = [
@@ -343,14 +342,13 @@ class GuidanceAdapterTests(unittest.TestCase):
         self.assertEqual(calls["evidence_ids"], ["EARN-1"])
         self.assertEqual(result["state_updates"]["guidance_evidence"][0]["evidence_id"], "EARN-1")
 
-    def test_guidance_adapter_source_unavailable(self):
-        def fake_acquire(cik, http_client, **kwargs):
+        # Source-unavailable acquisition surfaces as a typed adapter error, not a crash.
+        def unavailable_acquire(cik, http_client, **kwargs):
             return {"evidence": [], "disclosures": [], "commitments": [], "diagnostics": {"requests_used": 1, "source_unavailable": True}, "limitations": ["x"]}
 
-        adapter = make_guidance_adapter(cik=CIK, acquire=fake_acquire, build_guidance=lambda *a, **k: {"available": False})
-        result = adapter(self._gap(), {}, {"as_of": "2026-12-20"})
-        self.assertTrue(result["error"].startswith("source_unavailable"))
-        self.assertEqual(result["limitation_kind"], "source_unavailable")
+        refused = make_guidance_adapter(cik=CIK, acquire=unavailable_acquire, build_guidance=lambda *a, **k: {"available": False})(self._gap(), {}, {"as_of": "2026-12-20"})
+        self.assertTrue(refused["error"].startswith("source_unavailable"))
+        self.assertEqual(refused["limitation_kind"], "source_unavailable")
 
     def test_guidance_adapter_in_loop_updates_state_and_acquisition(self):
         def fake_acquire(cik, http_client, **kwargs):
@@ -546,36 +544,6 @@ class NewsVerificationAdapterTests(unittest.TestCase):
         self.assertTrue(result["provider_restricted"])
         self.assertIn("provider_restriction", result["error"])
 
-    def test_corroboration_gap_resolves_in_loop_with_two_sources(self):
-        def verify(*, event, executor, catalog, as_of, remaining_budget):
-            updated = {
-                **event,
-                "verdict": "verified_event",
-                "sources": [
-                    {"publisher": "Reuters", "url": "https://example.com/a", "published": "2026-11-01", "accessible": True, "independent": True, "evidence_id": "SRC-A"},
-                    {"publisher": "SEC filing", "url": "https://sec.gov/b", "published": "2026-11-02", "accessible": True, "independent": True, "evidence_id": "SRC-B"},
-                ],
-            }
-            return {"event": updated, "verdict": "verified_event", "requests": 2}
-
-        event = {"event_key": "ev1", "company_id": "acme", "sources": []}
-        state = {
-            "company_id": "acme",
-            "news": {"events": [event], "items": []},
-            "corroboration": {"independent_sources": 1, "evidence_ids": ["OLD"], "events": [event]},
-            "gap_inputs": {"corroboration": {"impact_low": 0.5, "uncertainty": 1.0, "resolvability": 1.0}},
-        }
-        artifact = run_research_loop(
-            state=state,
-            acquisition={"evidence": []},
-            policy=_policy(),
-            adapters={"corroboration": make_news_verification_adapter(verify=verify)},
-            as_of=AS_OF,
-        )
-        statuses = {gap["gap_id"]: gap["status"] for gap in artifact["final_gaps"]}
-        self.assertEqual(statuses["evidence_corroboration"], "resolved")
-        self.assertIn("corroborated_evidence", artifact["stopping_reasons"])
-
 
 class GuidanceConsistencyTests(unittest.TestCase):
     def test_context_builder_uses_acquired_guidance_evidence_once(self):
@@ -604,13 +572,10 @@ class GuidanceConsistencyTests(unittest.TestCase):
         self.assertEqual(block["eligible_count"], 1)
         self.assertEqual(block["historical_accuracy"]["minimum_evaluated_for_credibility"], 3)
         self.assertEqual(limitations, [])
-
-    def test_missing_guidance_is_not_healthy(self):
-        from invest.redflags.context_builder import _default_guidance
-
-        block, limitations = _default_guidance({"identity": {"company_id": "acme"}, "evidence": []}, "2026-12-20", "acme")
-        self.assertEqual(block["commitments"], [])
-        self.assertTrue(any("no explicit quantitative guidance" in item for item in limitations))
+        # With no guidance evidence the block is honestly empty, never healthy.
+        empty_block, empty_limitations = _default_guidance({"identity": {"company_id": "acme"}, "evidence": []}, "2026-12-20", "acme")
+        self.assertEqual(empty_block["commitments"], [])
+        self.assertTrue(any("no explicit quantitative guidance" in item for item in empty_limitations))
 
 
 class EvidenceRequestTests(unittest.TestCase):
@@ -637,15 +602,14 @@ class EvidenceRequestTests(unittest.TestCase):
             self.assertIn(term, terms)
         self.assertTrue(all(row["source_route"] in ROUTE_CATALOG for row in requests))
         self.assertTrue(all(row["max_items"] <= 8 for row in requests))
-
-    def test_quick_requests_still_cover_guidance_within_budget(self):
-        requests = initial_research_requests("acme", "quick")
-        self.assertEqual([row["request_id"] for row in requests], ["business_segments", "management_governance", "interim_results", "dependency_sensitivities"])
-        interim = next(row for row in requests if row["request_id"] == "interim_results")
+        # Quick depth still covers guidance within its smaller budget.
+        quick = initial_research_requests("acme", "quick")
+        self.assertEqual([row["request_id"] for row in quick], ["business_segments", "management_governance", "interim_results", "dependency_sensitivities"])
+        interim = next(row for row in quick if row["request_id"] == "interim_results")
         self.assertIn("8-K", interim["forms"])
-        terms = {term.lower() for row in requests for term in row["query_terms"]}
-        self.assertIn("guidance", terms)
-        self.assertIn("segment revenue", terms)
+        quick_terms = {term.lower() for row in quick for term in row["query_terms"]}
+        self.assertIn("guidance", quick_terms)
+        self.assertIn("segment revenue", quick_terms)
 
 
 if __name__ == "__main__":

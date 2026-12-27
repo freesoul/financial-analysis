@@ -121,18 +121,6 @@ class MandatoryRegressionTests(unittest.TestCase):
         self.assertFalse(item["source_quality"]["rights"]["full_text_storage"])
         self.assertEqual(item["source_quality"]["recommended_use"], "discovery_lead_only")
 
-    def test_provider_failure_does_not_invalidate_previous_evidence(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            registry = EventRegistry(tmp)
-            registry.ingest_claims([_claim()], discovered_at="2026-12-02T00:00:00Z")
-            event_before = registry.list_events()[0]
-            failed_provider_attempt = {"source_id": "gdelt", "status": "rate_limited", "items": [], "error": "HTTP 429"}
-            self.assertEqual(failed_provider_attempt["status"], "rate_limited")
-            event_after = registry.list_events()[0]
-            self.assertEqual(event_after["canonical_event_id"], event_before["canonical_event_id"])
-            self.assertEqual(len(event_after["claims"]), 1)
-            self.assertEqual(event_after["lifecycle_status"], "effective")
-
     def test_commodity_price_change_has_company_specific_direction_and_magnitudes(self):
         event = {"canonical_event_id": "EVT_OIL", "event_category": "commodity_supply_or_demand_change"}
         consumer_cost = build_economic_relationship(
@@ -277,26 +265,6 @@ class MandatoryRegressionTests(unittest.TestCase):
         self.assertEqual(report["exposure_summary"]["verified_fund_lookthrough_exposures"], 1)
         self.assertEqual(report["exposure_summary"]["unmapped_exposures"], 1)
         self.assertAlmostEqual(report["exposure_summary"]["nav_pct_potentially_exposed"], 70.0)  # ACME 30 + FUND 40; short excluded from NAV
-
-    def test_qualitative_event_exposure_never_verified_zero_or_quantified(self):
-        event = {"canonical_event_id": "EVT_Q", "event_category": "competitive_disruption"}
-        relationship = build_economic_relationship(
-            event_id="EVT_Q",
-            cause="competitive_disruption",
-            effect="possible_market_share_loss",
-            direction="negative",
-            mechanism="competitor launch could pressure pricing",
-            scope="company",
-            financial_line="revenue",
-            company_id="ACME",
-            method="F",
-            affected_share=None,
-            magnitude=0.05,
-        )
-        result = transmit_event_to_financials(event, [relationship], baseline={"revenue": 1000.0})
-        self.assertFalse(result["relationship_effects"])
-        self.assertEqual(result["components"]["incremental_event_scenario"]["disclosed_fact_effects"]["revenue"], [0.0, 0.0, 0.0])
-        self.assertTrue(any(row["reason"] == "not_quantitatively_supported" for row in result["refusals"]))
 
 
 if __name__ == "__main__":

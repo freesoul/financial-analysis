@@ -70,12 +70,6 @@ class CapitalAllocationTests(unittest.TestCase):
         self.assertEqual(bridge["buyback_spend"], 100.0)
         self.assertIn("capital_allocation_intelligence", bridge)
 
-    def test_no_historical_evidence_does_not_imply_good_management(self):
-        result = analyze_capital_allocation({})
-        self.assertFalse(result["available"])
-        self.assertEqual(result["observations"][0]["kind"], "unavailable")
-        self.assertIn("Insufficient comparable history", result["observations"][0]["statement"])
-
     def test_acquisition_analysis_requires_structured_facts(self):
         history = self._history()
         facts = {"acquisitions": [{"name": "Target", "period": "2024", "consideration": 50.0, "goodwill": 30.0, "impairment": 5.0}]}

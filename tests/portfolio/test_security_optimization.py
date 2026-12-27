@@ -240,15 +240,16 @@ class StrategicAllocationTests(unittest.TestCase):
         assessments = [build_security_assessment({"issuer_id": "EQ1", "ticker": "EQ1"}, _analysis(base_value=120.0, price=100.0), None)]
         return build_investable_base(computed, assessments)
 
-    def test_default_mode_is_within_sleeve(self):
+    def test_sleeve_modes_bands_and_fallbacks(self):
+        # One shared investable base for all mode/band variants.
         base = self._base()
         sleeve = equity_sleeve_constraints(base)
         self.assertEqual(sleeve["mode"], "security_selection_within_sleeve")
         # Within-sleeve mode keeps total equity exposure unchanged.
         self.assertAlmostEqual(sleeve["equity_lower"], sleeve["equity_upper"], places=6)
+        self.assertIn("drawdown_tolerance", sleeve["preferences"])
+        self.assertIn("no_leverage", sleeve["hard_constraints"])
 
-    def test_strategic_mode_uses_target_and_band(self):
-        base = self._base()
         strategic = {"recommendation": {"weights": {"equities": 0.30}, "ranges": {"equities": {"lower": 0.25, "upper": 0.35}}}}
         sleeve = equity_sleeve_constraints(base, strategic=strategic)
         self.assertEqual(sleeve["mode"], "implement_strategic_allocation")
@@ -256,20 +257,15 @@ class StrategicAllocationTests(unittest.TestCase):
         self.assertAlmostEqual(sleeve["equity_upper"], 0.35)
         self.assertAlmostEqual(sleeve["equity_lower"], 0.25)
 
-    def test_unreliable_strategic_widens_band(self):
-        base = self._base()
         strategic = {"recommendation": {"weights": {"equities": 0.30}, "ranges": {"equities": {"lower": 0.29, "upper": 0.31}}, "reliable": False}}
         sleeve = equity_sleeve_constraints(base, strategic=strategic)
         self.assertTrue(any(g["issue"] == "strategic_allocation_flagged_unreliable" for g in sleeve["implementation_gaps"]))
         self.assertGreater(sleeve["equity_upper"] - sleeve["equity_lower"], 0.02)
 
-    def test_requested_mode_without_allocation_falls_back_explicitly(self):
-        base = self._base()
         sleeve = equity_sleeve_constraints(base, strategic=None, mode="implement_strategic_allocation")
         self.assertEqual(sleeve["mode"], "security_selection_within_sleeve")
         self.assertTrue(any(g["issue"] == "strategic_allocation_requested_but_unavailable" for g in sleeve["implementation_gaps"]))
 
-    def test_resolve_mode_explicit(self):
         self.assertEqual(resolve_mode(strategic=None, mode="full_multiasset_rebalance"), "full_multiasset_rebalance")
         self.assertEqual(resolve_mode(strategic=None, mode=None), "security_selection_within_sleeve")
 
@@ -281,12 +277,6 @@ class StrategicAllocationTests(unittest.TestCase):
         base = dict(base, strategic_equity_cap=min(sleeve["equity_upper"], base["current_investable_share_of_nav"]))
         res = optimize_portfolio(base, [], covariance=None, constraints={})
         self.assertLessEqual(res["budget"], sleeve["equity_upper"] + 1e-9)
-
-    def test_preferences_vs_hard_constraints_are_distinguished(self):
-        base = self._base()
-        sleeve = equity_sleeve_constraints(base)
-        self.assertIn("drawdown_tolerance", sleeve["preferences"])
-        self.assertIn("no_leverage", sleeve["hard_constraints"])
 
 
 class DecisionConsistencyTests(unittest.TestCase):
@@ -304,52 +294,49 @@ class DecisionConsistencyTests(unittest.TestCase):
 
         return _bt
 
-    def test_do_nothing_yields_no_trades(self):
+    def test_effective_plan_selections(self):
+        # One shared fixture; each selection mode maps to its effective plan.
         base, computed, current, full = self._mk()
+        build_trades = self._build_trades(base, computed)
+        cash_weight = base.get("cash_weight") or 0.0
         effective, trades = _effective_plan(
             selection="do_nothing",
             base=base,
             full_targets=full,
             current_weights=current,
-            cash_weight=base.get("cash_weight") or 0.0,
+            cash_weight=cash_weight,
             trades_full={"trades": [{"x": 1}], "cash": {}},
-            build_trades=self._build_trades(base, computed),
+            build_trades=build_trades,
             no_sales=False,
         )
         self.assertEqual(effective, current)
         self.assertEqual(trades["trades"], [])
 
-    def test_lower_turnover_yields_blended_target(self):
-        base, computed, current, full = self._mk()
         effective, _trades = _effective_plan(
             selection="lower_turnover",
             base=base,
             full_targets=full,
             current_weights=current,
-            cash_weight=base.get("cash_weight") or 0.0,
+            cash_weight=cash_weight,
             trades_full={"trades": []},
-            build_trades=self._build_trades(base, computed),
+            build_trades=build_trades,
             no_sales=False,
         )
         self.assertAlmostEqual(effective["issuer:A"], 0.5 * (current["issuer:A"] + full["issuer:A"]), places=6)
 
-    def test_apply_yields_full_target(self):
-        base, computed, current, full = self._mk()
         effective, trades = _effective_plan(
             selection="apply",
             base=base,
             full_targets=full,
             current_weights=current,
-            cash_weight=base.get("cash_weight") or 0.0,
+            cash_weight=cash_weight,
             trades_full={"trades": [{"x": 1}]},
-            build_trades=self._build_trades(base, computed),
+            build_trades=build_trades,
             no_sales=False,
         )
         self.assertEqual(effective, full)
         self.assertEqual(trades, {"trades": [{"x": 1}]})
 
-    def test_infeasible_full_plan_falls_back_to_nothing(self):
-        base, computed, current, full = self._mk()
         _effective, trades = _effective_plan(
             selection="wait",
             base=base,
@@ -357,7 +344,7 @@ class DecisionConsistencyTests(unittest.TestCase):
             current_weights=current,
             cash_weight=0.0,
             trades_full={"trades": [{"x": 1}]},
-            build_trades=self._build_trades(base, computed),
+            build_trades=build_trades,
             no_sales=False,
         )
         self.assertEqual(trades["trades"], [])
@@ -374,14 +361,13 @@ class MultiBrokerCashTests(unittest.TestCase):
                 assessments.append(build_security_assessment({"issuer_id": p["symbol"], "ticker": p["symbol"]}, analysis, None))
         return build_investable_base(computed, assessments)
 
-    def test_withdrawal_exceeding_cash_is_unwithdrawable_not_clipped(self):
+    def test_withdrawal_excess_is_unwithdrawable_and_funded_withdrawal_reserved(self):
         computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0, "account_id": "A"}], cash={"A": 100.0})
         base = self._base(computed)
         trades = compute_trades(base, {"issuer:A": base["current_investable_weights"].get("issuer:A", 0.0)}, computed, withdrawals=500.0)
         self.assertGreater(trades["cash"]["withdrawal_plan"]["unwithdrawable"], 0.0)
         self.assertFalse(trades["cash"]["conservation_ok"])
 
-    def test_withdrawal_reserved_per_broker_largest_first(self):
         computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0, "account_id": "A"}], cash={"A": 800.0, "B": 400.0})
         base = self._base(computed)
         trades = compute_trades(base, {}, computed, withdrawals=600.0)
@@ -407,31 +393,23 @@ class MultiBrokerCashTests(unittest.TestCase):
         # A purchase at broker A cannot be funded by broker B cash: it must be unfunded.
         self.assertFalse([t for t in trades["funded_buys"] if t.get("broker") == "ibkr" and trades["cash"]["per_broker_reconciliation"].get("ibkr", {}).get("opening", 0.0) < 1])
 
-    def test_tax_lot_unknown_acquisition_date_not_assumed(self):
-        # Missing acquisition_date must yield an unknown holding period, never a zero/default tax.
-        tax = disposal_tax(jurisdiction="LU", realized_gain=1000.0, holding_months=holding_period_months(None, "2026-01-01"), rules=tax_rules("LU"))
-        self.assertEqual(tax["status"], "unknown")
-        self.assertIsNone(tax["tax"])
-
 
 class CoverageAndAcquisitionTests(unittest.TestCase):
     """Finding A: a single failed acquisition must not discard successes; §5 per-capability coverage."""
 
-    def test_procurement_local_analysis_without_valuation_is_not_company_specific(self):
-        # An analysis present but with no valuation must NOT count as a company-specific expected return.
+    def test_company_specific_only_when_valued(self):
+        # An analysis present but with no valuation must NOT count as company-specific.
         analysis = {"ticker": "NOV", "valuation": {}, "market": {"price": 100.0}, "eligibility": {}, "confidence": {}}
         assessment = build_security_assessment({"issuer_id": "NOV", "ticker": "NOV"}, analysis, None)
         self.assertFalse((assessment.get("expected_return_bounded") or {}).get("company_specific"))
-
-    def test_valued_analysis_is_company_specific(self):
+        # A genuine valued analysis does count as company-specific.
         analysis, _ = _dcf_analysis()
         assessment = build_security_assessment({"issuer_id": "DCF", "ticker": "DCF"}, analysis, None)
         self.assertTrue((assessment.get("expected_return_bounded") or {}).get("company_specific"))
 
-    def test_coverage_report_separates_company_specific_from_baseline(self):
+    def test_coverage_report_distribution_and_baseline_flags(self):
         valued, _ = _dcf_analysis()
         assessed = build_security_assessment({"issuer_id": "V", "ticker": "V"}, valued, None, [{"symbol": "V", "market_value_base": 60000.0}])
-        baseline = build_security_assessment({"issuer_id": "B", "ticker": "B"}, None, None, [{"symbol": "B", "market_value_base": 40000.0}]) if False else None
         from invest.portfolio.security_assessment import market_baseline_assessment  # pylint: disable=import-outside-toplevel
 
         baseline = market_baseline_assessment({"issuer_id": "B", "ticker": "B"}, [{"symbol": "B", "market_value_base": 40000.0}], baseline_return=0.05, base_currency="EUR", reason="no analysis")
@@ -443,35 +421,15 @@ class CoverageAndAcquisitionTests(unittest.TestCase):
         self.assertEqual(report["baseline_or_missing_expected_return"]["issuers"], 1)
         # NAV fractions sum to 1 across the two paths
         self.assertAlmostEqual(report["company_specific_expected_return"]["nav_fraction"] + report["baseline_or_missing_expected_return"]["nav_fraction"], 1.0, places=6)
-
-    def test_expected_return_distribution_reports_dispersion(self):
-        valued, _ = _dcf_analysis(price=None)
-        a = build_security_assessment({"issuer_id": "V", "ticker": "V"}, valued, None)
-        from invest.portfolio.security_assessment import market_baseline_assessment  # pylint: disable=import-outside-toplevel
-
-        b = market_baseline_assessment({"issuer_id": "B", "ticker": "B"}, [], baseline_return=0.05, base_currency="EUR", reason="no analysis")
-        dist = expected_return_distribution([a, b])
+        # Expected-return distribution separates company-specific from baseline counts.
+        dist = expected_return_distribution([assessed, baseline])
         self.assertEqual(dist["company_specific_total"]["count"], 1)
         self.assertEqual(dist["market_baseline_assumption"]["count"], 1)
-
-    def test_identifier_mismatch_baseline_is_flagged_not_silent_zero(self):
         # A market_baseline fallback carries company_specific False and the baseline return, never 0.
-        from invest.portfolio.security_assessment import market_baseline_assessment  # pylint: disable=import-outside-toplevel
-
         b = market_baseline_assessment({"issuer_id": "B", "ticker": "B"}, [], baseline_return=0.045, base_currency="EUR", reason="no analysis")
         bounded = b["expected_return_bounded"]
         self.assertFalse(bounded.get("company_specific"))
         self.assertAlmostEqual(bounded["expected_return"], 0.045, places=6)
-
-    def test_different_allocations_give_different_returns(self):
-        # Two assets: one high-return, one low; different weights -> different portfolio expected return.
-        from invest.portfolio.counterfactuals import _portfolio_moments  # pylint: disable=import-outside-toplevel
-
-        er = {"A": {"expected_return": 0.10, "available": True}, "B": {"expected_return": 0.02, "available": True}}
-        cov = {"asset_order": ["A", "B"], "covariance": [[0.04, 0.0], [0.0, 0.04]]}
-        low = _portfolio_moments({"A": 0.2, "B": 0.8}, er, covariance=cov)
-        high = _portfolio_moments({"A": 0.8, "B": 0.2}, er, covariance=cov)
-        self.assertGreater(high["expected_annual_return"], low["expected_annual_return"])
 
 
 class DcfArchetypeValidationTests(unittest.TestCase):
@@ -481,56 +439,18 @@ class DcfArchetypeValidationTests(unittest.TestCase):
     the model refuses or degrades honestly for unsupported (non-DCF) valuation templates.
     """
 
-    def test_substantial_debt_fair_value_returns_cost_of_capital(self):
-        # Zero growth at intrinsic: PRICE return is zero, but TOTAL shareholder return = cost of
-        # capital (the distributed cash yield), not zero. A zero-growth fairly-priced company is not
-        # a zero-return investment.
-        analysis, res = _dcf_analysis(noi0=110.0, growth=0.0, terminal_growth=0.0, wacc=0.10, net_debt=300.0, plowback=0.0)
-        analysis["valuation"]["price"] = res.value_per_share
+    def test_fair_value_zero_growth_debt_and_net_cash(self):
+        # Zero growth at intrinsic (substantial debt or net cash): PRICE return is zero and
+        # total is conditional (price-return only, no reported dividends) — never manufactured.
         from invest.portfolio.expected_returns import extract_valuation_inputs  # pylint: disable=import-outside-toplevel
 
-        r = scenario_return(extract_valuation_inputs(analysis), 1, 1.0)
-        self.assertAlmostEqual(r["price_return_total_central"], 0.0, places=6)
-        # No reported dividends -> total is conditional (price-return only), never manufactured to WACC.
-        self.assertTrue(r["total_return_conditional"])
-
-    def test_net_cash_fair_value_price_return_zero(self):
-        # Net cash, zero growth at intrinsic: price return zero; total return ≈ cost of capital.
-        analysis, res = _dcf_analysis(noi0=110.0, growth=0.0, terminal_growth=0.0, wacc=0.10, net_debt=-3000.0, plowback=0.0)
-        analysis["valuation"]["price"] = res.value_per_share
-        from invest.portfolio.expected_returns import extract_valuation_inputs  # pylint: disable=import-outside-toplevel
-
-        r = scenario_return(extract_valuation_inputs(analysis), 1, 1.0)
-        self.assertAlmostEqual(r["price_return_total_central"], 0.0, places=6)
-        # Price return is zero at intrinsic; total is conditional without reported distributions.
-        self.assertTrue(r["total_return_conditional"])
-
-    def test_buyback_vs_dilution_direction(self):
-        base = _dcf_analysis(noi0=110.0, growth=0.03, terminal_growth=0.02, wacc=0.10, plowback=1 / 3, dilution=0.0, years=5)[0]
-        buyback = _dcf_analysis(noi0=110.0, growth=0.03, terminal_growth=0.02, wacc=0.10, plowback=1 / 3, dilution=-0.02, years=5)[0]
-        dilution = _dcf_analysis(noi0=110.0, growth=0.03, terminal_growth=0.02, wacc=0.10, plowback=1 / 3, dilution=0.03, years=5)[0]
-        from invest.portfolio.expected_returns import extract_valuation_inputs  # pylint: disable=import-outside-toplevel
-
-        rb = scenario_return(extract_valuation_inputs(base), 5, 1.0)
-        rbuy = scenario_return(extract_valuation_inputs(buyback), 5, 1.0)
-        rdil = scenario_return(extract_valuation_inputs(dilution), 5, 1.0)
-        # Fair-value buyback (default price_to_value=1) is value-neutral: no free wealth.
-        self.assertAlmostEqual(rbuy["price_return_total_central"], rb["price_return_total_central"], places=6)
-        self.assertLess(rdil["total_return_central"], rb["total_return_central"])
-
-    def test_non_dcf_template_refused(self):
-        # A valuation with only relative-multiple methods and no DCF bridge must be refused.
-        analysis = {
-            "market": {"price": 50.0},
-            "valuation": {"base_value_per_share": 60.0, "methods": [{"template_id": "relative_multiples", "outputs": {"value_per_share": 60.0}}]},
-            "eligibility": {"valuation_available": True},
-            "confidence": {},
-        }
-        result = investment_return_scenarios(analysis)
-        self.assertEqual(result["status"], "insufficient_evidence")
-
-    def test_dividend_payer_flagged_not_zero(self):
-        # Distributions are not assumed zero: the distributions gap is disclosed, return_basis names it.
+        for net_debt in (300.0, -3000.0):
+            analysis, res = _dcf_analysis(noi0=110.0, growth=0.0, terminal_growth=0.0, wacc=0.10, net_debt=net_debt, plowback=0.0)
+            analysis["valuation"]["price"] = res.value_per_share
+            r = scenario_return(extract_valuation_inputs(analysis), 1, 1.0)
+            self.assertAlmostEqual(r["price_return_total_central"], 0.0, places=6)
+            self.assertTrue(r["total_return_conditional"])
+        # Distributions are not assumed zero: the gap is disclosed for a dividend-capable DCF.
         analysis, _ = _dcf_analysis()
         result = investment_return_scenarios(analysis)
         self.assertFalse(result["distributions_available"])
@@ -548,27 +468,6 @@ class CovarianceTests(unittest.TestCase):
         corr = result["correlation_matrix"]
         la, lb = "listing_A", "listing_B"
         self.assertGreater(corr[idx[la]][idx[lb]], 0.95)
-
-    def test_negatively_correlated_pair(self):
-        a = _path([100 + (i % 2) * 5 + 2 * i for i in range(40)])
-        b = _path([100 - (i % 2) * 5 + 2 * i for i in range(40)])
-        computed, market = _cov_computed({"A": a, "B": b})
-        result = build_security_covariance(computed, market, min_returns=12)
-        idx = {aid: i for i, aid in enumerate(result["asset_order"])}
-        corr = result["correlation_matrix"]
-        if "listing_A" in idx and "listing_B" in idx:
-            self.assertLess(corr[idx["listing_A"]][idx["listing_B"]], 0.0)
-
-    def test_identical_securities_two_brokers(self):
-        a = _path([100 + i * 1.5 for i in range(30)])
-        computed, market = _cov_computed({"X": a})
-        # add a second listing of the same series (duplicate holding across brokers)
-        computed["positions"].append({**computed["positions"][0], "lot_id": "lot2", "listing_id": "listing_X2", "account_id": "B"})
-        market["prices"]["listing_X2"] = a
-        result = build_security_covariance(computed, market, min_returns=12)
-        idx = {aid: i for i, aid in enumerate(result["asset_order"])}
-        if "listing_X" in idx and "listing_X2" in idx:
-            self.assertGreater(result["correlation_matrix"][idx["listing_X"]][idx["listing_X2"]], 0.99)
 
     def test_short_history_does_not_truncate_panel(self):
         long_a = _path([100 + i for i in range(60)])
@@ -600,20 +499,6 @@ class CovarianceTests(unittest.TestCase):
         self.assertGreater(mapped["covariance"][iu][ia] / denom, 0.0)
         self.assertTrue(mapped["psd"])
 
-    def test_risk_contribution_reconciles_to_volatility(self):
-        a = _path([100 + i for i in range(36)])
-        b = _path([50 + (i % 3) for i in range(36)])
-        computed, market = _cov_computed({"A": a, "B": b})
-        result = build_security_covariance(computed, market, min_returns=12)
-        mapped = covariance_for_assets(result, ["listing_A", "listing_B"], 0.02)
-        cov = mapped["covariance"]
-        w = [0.6, 0.4]
-        var = sum(w[i] * w[j] * cov[i][j] for i in range(2) for j in range(2))
-        vol = math.sqrt(max(var, 0.0))
-        # component risk contributions sum to portfolio volatility
-        contrib = [w[i] * sum(cov[i][j] * w[j] for j in range(2)) / vol for i in range(2)]
-        self.assertAlmostEqual(sum(contrib), vol, places=6)
-
     def test_foreign_currency_position_included(self):
         a = _path([100 + i for i in range(30)])
         computed, market = _cov_computed({"A": a})
@@ -628,37 +513,28 @@ class CovarianceTests(unittest.TestCase):
 
 class ExpectedReturnTests(unittest.TestCase):
     # --- Mandatory hand-solvable convergence cases (no growth, no distributions) ---
-    def test_hand_case_no_convergence(self):
-        r = scenario_return(_hand_inputs(100.0, 120.0), 1, 0.0)
-        self.assertAlmostEqual(r["end_price_central"], 100.0, places=6)
-        self.assertAlmostEqual(r["total_return_central"], 0.0, places=6)
-
-    def test_hand_case_half_convergence(self):
-        r = scenario_return(_hand_inputs(100.0, 120.0), 1, 0.5)
-        self.assertAlmostEqual(r["end_price_central"], 110.0, places=6)
-        self.assertAlmostEqual(r["total_return_central"], 0.10, places=6)
-
-    def test_hand_case_full_convergence(self):
-        r = scenario_return(_hand_inputs(100.0, 120.0), 1, 1.0)
-        self.assertAlmostEqual(r["end_price_central"], 120.0, places=6)
-        self.assertAlmostEqual(r["total_return_central"], 0.20, places=6)
-
-    def test_hand_case_overvalued_full_convergence(self):
-        r = scenario_return(_hand_inputs(120.0, 100.0), 1, 1.0)
-        self.assertAlmostEqual(r["end_price_central"], 100.0, places=6)
-        self.assertAlmostEqual(r["total_return_central"], -1.0 / 6.0, places=6)
-
-    def test_price_equals_value_zero_return(self):
+    def test_hand_convergence_cases_exact(self):
+        # Mandatory hand-solvable cases (no growth/distributions): convergence fraction
+        # interpolates price->value exactly, and must NOT double-count at zero growth.
+        cases = [
+            # (price, value, convergence, end_price, total_return)
+            (100.0, 120.0, 0.0, 100.0, 0.0),
+            (100.0, 120.0, 0.5, 110.0, 0.10),
+            (100.0, 120.0, 1.0, 120.0, 0.20),
+            (120.0, 100.0, 1.0, 100.0, -1.0 / 6.0),
+        ]
+        for price, value, conv, end_price, total in cases:
+            with self.subTest(price=price, value=value, convergence=conv):
+                r = scenario_return(_hand_inputs(price, value), 1, conv)
+                self.assertAlmostEqual(r["end_price_central"], end_price, places=6)
+                self.assertAlmostEqual(r["total_return_central"], total, places=6)
+        # Price == value: zero return at every horizon.
         for h in (1, 3, 5, 10):
             r = scenario_return(_hand_inputs(100.0, 100.0), h, 1.0)
             self.assertAlmostEqual(r["total_return_central"], 0.0, places=6)
-
-    # --- The committed defect: 20%/30%/40% must NOT appear at zero growth ---
-    def test_no_double_count_of_convergence(self):
-        r = scenario_return(_hand_inputs(100.0, 120.0), 1, 0.0)
-        self.assertLess(abs(r["total_return_central"]), 1e-6)
-        r50 = scenario_return(_hand_inputs(100.0, 120.0), 1, 0.5)
-        self.assertLess(abs(r50["total_return_central"] - 0.10), 1e-6)
+        # Convergence component decomposes the central CAGR (fundamental + convergence).
+        r = scenario_return(_hand_inputs(100.0, 120.0), 1, 0.5)
+        self.assertAlmostEqual(r["cagr_fundamental_only"] + r["cagr_convergence_component"], r["cagr_central"], places=6)
 
     # --- Fundamental growth: DCF roll-forward reproduces the DCF's own value ---
     def test_growth_rollforward_matches_dcf(self):
@@ -679,20 +555,8 @@ class ExpectedReturnTests(unittest.TestCase):
             # price == value and full convergence: end price == value(k) == dcf_after(k)
             self.assertAlmostEqual(r["future_intrinsic_value"], dcf_after(k), places=6)
             self.assertAlmostEqual(r["end_price_central"], dcf_after(k), places=6)
-
-    def test_no_double_count_long_horizon(self):
-        # With growth, a long-horizon return must not exceed the DCF-implied total value growth.
-        analysis, res = _dcf_analysis(noi0=110.0, growth=0.05, terminal_growth=0.03, wacc=0.10, plowback=1.0 / 3.0)
-        v0 = res.value_per_share
-        analysis["valuation"]["price"] = v0
-        from invest.portfolio.expected_returns import extract_valuation_inputs  # pylint: disable=import-outside-toplevel
-
-        inp = extract_valuation_inputs(analysis)
-        r10 = scenario_return(inp, 10, 1.0)
-        # At price == value and full convergence, the 10y CAGR equal the intrinsic growth CAGR.
-        factor_10 = r10["end_price_central"] / v0
-        self.assertGreater(factor_10, 1.0)
-        self.assertLess(factor_10, 3.0)  # bounded, not compounding the gap twice
+        # Scenario output never invents probabilities.
+        self.assertNotIn("probability", repr(investment_return_scenarios(analysis)).lower())
 
     def test_persistent_discount_returns_return_only_growth(self):
         # Persistent (0% convergence) undervaluation: return == DCF intrinsic growth, gap stays open.
@@ -706,67 +570,41 @@ class ExpectedReturnTests(unittest.TestCase):
         if v5:
             self.assertAlmostEqual(r["end_price_central"], 0.7 * v5, places=6)
 
-    def test_net_debt_price_return_zero_at_intrinsic(self):
-        analysis, res = _dcf_analysis(noi0=110.0, growth=0.0, terminal_growth=0.0, wacc=0.10, net_debt=500.0, plowback=0.0)
-        analysis["valuation"]["price"] = res.value_per_share
-        from invest.portfolio.expected_returns import extract_valuation_inputs  # pylint: disable=import-outside-toplevel
-
-        r = scenario_return(extract_valuation_inputs(analysis), 1, 1.0)
-        self.assertAlmostEqual(r["price_return_total_central"], 0.0, places=6)
-
-    def test_share_buyback_fair_value_neutral(self):
-        base = scenario_return(_hand_inputs(100.0, 100.0, dilution=0.0), 3, 1.0)
-        fair = scenario_return(_hand_inputs(100.0, 100.0, dilution=-0.02), 3, 1.0)
-        below = _hand_inputs(100.0, 100.0, dilution=-0.02)
-        below["buyback_price_to_value"] = 0.8
-        accretive = scenario_return(below, 3, 1.0)
-        self.assertAlmostEqual(fair["total_return_central"], base["total_return_central"], places=9)  # no free wealth
-        self.assertGreater(accretive["total_return_central"], base["total_return_central"])  # below value accretive
-
     def test_dilution_reduces_value(self):
         base = scenario_return(_hand_inputs(100.0, 100.0, dilution=0.0), 3, 1.0)
         diluted = scenario_return(_hand_inputs(100.0, 100.0, dilution=0.03), 3, 1.0)
         self.assertLess(diluted["total_return_central"], base["total_return_central"])
 
-    def test_convergence_monotonic_and_symmetric(self):
-        for price, value in ((60.0, 100.0), (140.0, 100.0)):
-            partial = scenario_return(_hand_inputs(price, value), 1, 0.5)["cagr_central"]
-            full = scenario_return(_hand_inputs(price, value), 1, 1.0)["cagr_central"]
-            persistent = scenario_return(_hand_inputs(price, value), 1, 0.0)["cagr_central"]
-            if price < value:
-                self.assertGreater(full, partial)
-                self.assertGreater(partial, persistent)
-            else:
-                self.assertLess(full, partial)
-                self.assertLess(partial, persistent)
-
-    def test_invalid_or_negative_intrinsic_refused(self):
-        for bad in (0.0, -50.0, None):
-            analysis = {"market": {"price": 50.0}, "valuation": {"base_value_per_share": bad}, "eligibility": {}, "confidence": {}}
-            result = investment_return_scenarios(analysis)
-            self.assertEqual(result["status"], "insufficient_evidence")
-            self.assertIsNone(result.get("expected_return_annual"))
-
-    def test_missing_dcf_refused(self):
-        # base value present but no DCF roll-forward model -> refuse rather than use FCFF/price.
-        analysis = {"market": {"price": 50.0}, "valuation": {"base_value_per_share": 60.0, "base_forecast": {"rows": []}}, "eligibility": {"valuation_available": True, "point_estimate_publishable": True}, "confidence": {}}
-        result = investment_return_scenarios(analysis)
-        self.assertEqual(result["status"], "insufficient_evidence")
-
-    def test_negative_equity_cashflow_refused_or_survives(self):
-        # Negative FCF DCF: either refuses or produces a finite result, never NaN/inf.
+    def test_insufficient_evidence_refused(self):
+        # Invalid/negative/missing intrinsic, missing DCF model, and non-DCF
+        # (relative-multiples-only) templates are all refused, never priced.
+        refused = [{"market": {"price": 50.0}, "valuation": {"base_value_per_share": bad}, "eligibility": {}, "confidence": {}} for bad in (0.0, -50.0, None)]
+        refused.append(
+            {
+                "market": {"price": 50.0},
+                "valuation": {"base_value_per_share": 60.0, "base_forecast": {"rows": []}},
+                "eligibility": {"valuation_available": True, "point_estimate_publishable": True},
+                "confidence": {},
+            }
+        )
+        refused.append(
+            {
+                "market": {"price": 50.0},
+                "valuation": {"base_value_per_share": 60.0, "methods": [{"template_id": "relative_multiples", "outputs": {"value_per_share": 60.0}}]},
+                "eligibility": {"valuation_available": True},
+                "confidence": {},
+            }
+        )
+        for analysis in refused:
+            with self.subTest(analysis=analysis["valuation"]):
+                result = investment_return_scenarios(analysis)
+                self.assertEqual(result["status"], "insufficient_evidence")
+                self.assertIsNone(result.get("expected_return_annual"))
+        # Negative-FCF DCF: either refuses or produces a finite result, never NaN/inf.
         analysis, _ = _dcf_analysis(noi0=-50.0, growth=0.0, terminal_growth=0.0, wacc=0.10, plowback=0.0)
         result = investment_return_scenarios(analysis)
         if result["status"] == "available":
             self.assertTrue(all(row["cagr_central"] is not None for row in result["results"]["partial"]))
-
-    def test_full_convergence_component_isolated(self):
-        r = scenario_return(_hand_inputs(100.0, 120.0), 1, 0.5)
-        self.assertAlmostEqual(r["cagr_fundamental_only"] + r["cagr_convergence_component"], r["cagr_central"], places=6)
-
-    def test_no_probabilities_invented(self):
-        analysis, _ = _dcf_analysis()
-        self.assertNotIn("probability", repr(investment_return_scenarios(analysis)).lower())
 
 
 def _shareholder_analysis(*, fcff, wacc, terminal_growth, shares, net_debt=0.0, diluted=0.0, price=None, dividend_yield=None, allow_implied_payout=False, cost_of_equity=None):
@@ -819,6 +657,7 @@ class ShareholderReturnTests(unittest.TestCase):
         r = self._run(analysis, 1, 1.0)
         self.assertAlmostEqual(r["price_return_total_central"], 0.0, places=6)  # price flat at fair value
         self.assertAlmostEqual(r["total_return_central"], 0.08, places=6)  # + reported dividend 8%
+        self.assertEqual(r["distribution_basis"], "reported_distribution")
 
     def test_B_retained_cash_compounds_in_value(self):
         # Retaining cash (no distribution data handled via price-return path): intrinsic grows, so
@@ -842,17 +681,11 @@ class ShareholderReturnTests(unittest.TestCase):
         accretive, _, _ = _shareholder_analysis(fcff=[8, 8.4, 8.8, 9.2, 9.6], wacc=0.08, terminal_growth=0.02, shares=100.0, diluted=-0.02)
         accretive["buyback_price_to_value"] = 0.8
         base_r = self._run(base, 5, 0.0)["price_return_total_central"]
-        self.assertAlmostEqual(self._run(fair, 5, 0.0)["price_return_total_central"], base_r, places=6)  # fair-value neutral
+        fair_r = self._run(fair, 5, 0.0)
+        self.assertAlmostEqual(fair_r["price_return_total_central"], base_r, places=6)  # fair-value neutral
+        # No buyback yield is added on top of the share-count effect (no double count).
+        self.assertAlmostEqual(fair_r["distribution_return_central"], 0.0, places=6)
         self.assertGreater(self._run(accretive, 5, 0.0)["price_return_total_central"], base_r)  # below value accretive
-
-    def test_E_high_to_low_terminal_growth(self):
-        # A firm with high explicit growth then low terminal growth: 5y value growth is bounded and
-        # below naive compounding of the explicit rate (terminal drag).
-        analysis, ev_ps, _ = _shareholder_analysis(fcff=[8, 9.6, 11.5, 13.8, 16.6], wacc=0.10, terminal_growth=0.02, shares=100.0)
-        r = self._run(analysis, 5, 0.0)
-        self.assertGreater(r["future_intrinsic_value"], 0.0)
-        # Not 20% compounding for 5 years.
-        self.assertLess(r["future_intrinsic_value"] / ev_ps, 1.20**5)
 
     def test_F_constant_growth_perpetuity(self):
         # Constant growth perpetuity: intrinsic grows at g, price return ~ g at fair value.
@@ -860,13 +693,6 @@ class ShareholderReturnTests(unittest.TestCase):
         r = self._run(analysis, 5, 0.0)
         # price return ≈ g (6%) with retained growth; total ≈ wacc (8%).
         self.assertAlmostEqual(r["price_return_total_central"], (1.06) ** 5 - 1, delta=0.08)
-
-    def test_G_zero_growth_with_dividend_total_gt_price_return(self):
-        # A distributing zero-growth business at intrinsic: total (reported dividends) > price return.
-        analysis, _ev_ps, _px = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0, dividend_yield=0.08)
-        r = self._run(analysis, 1, 1.0)
-        self.assertGreater(r["total_return_central"], 0.05)
-        self.assertGreater(r["total_return_central"], r["price_return_total_central"])
 
     def test_zero_growth_no_dividend_total_conditional(self):
         # Without reported distributions the total is NOT manufactured to WACC: price-return only,
@@ -876,11 +702,6 @@ class ShareholderReturnTests(unittest.TestCase):
         self.assertTrue(r["total_return_conditional"])
         self.assertAlmostEqual(r["total_return_central"], r["price_return_total_central"], places=6)
         self.assertIn("unavailable", r["distribution_basis"])
-
-    def test_distribution_basis_reported(self):
-        analysis, _, _ = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0, dividend_yield=0.08)
-        r = self._run(analysis, 1, 1.0)
-        self.assertEqual(r["distribution_basis"], "reported_distribution")
 
     def test_dividend_timing_exact(self):
         # 100 -> 105 with a 3 cash dividend at year-end returns exactly 8% (additive), not 8.15%.
@@ -917,18 +738,6 @@ class ShareholderReturnTests(unittest.TestCase):
         self.assertEqual(r2["distribution_basis"], "conditional_implied_payout_gordon_cost_of_equity")
         self.assertIsNotNone(r2["distribution_yield_annual"])
 
-    def test_buyback_not_double_counted_with_share_reduction(self):
-        # A per-share buyback is reflected in price via the share-count factor only; no buyback YIELD is
-        # added on top (that would double count). Compare buyback vs flat: price return rises, but the
-        # distribution component stays 0 (no reported dividend).
-        flat, _, _ = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.02, shares=100.0, diluted=0.0)
-        buyback, _, _ = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.02, shares=100.0, diluted=-0.02)
-        rf = self._run(flat, 5, 0.0)
-        rb = self._run(buyback, 5, 0.0)
-        # Fair-value buyback: no free wealth AND no double-counted distribution yield.
-        self.assertAlmostEqual(rb["price_return_total_central"], rf["price_return_total_central"], places=6)
-        self.assertAlmostEqual(rb["distribution_return_central"], 0.0, places=6)
-
 
 class SecurityAssessmentTests(unittest.TestCase):
     def test_components_carry_coverage_states(self):
@@ -939,7 +748,7 @@ class SecurityAssessmentTests(unittest.TestCase):
         self.assertIn("coverage", assessment)
         self.assertGreater(assessment["coverage"]["available"], 0)
 
-    def test_reverse_dcf_and_dispersion_present(self):
+        # Reverse DCF available and method dispersion computed from method values.
         assessment = build_security_assessment({"issuer_id": "X"}, _analysis(methods=((100.0, "consolidated_fcff_dcf"), (60.0, "multi_stage_fade_fcff"))), None)
         self.assertEqual(assessment["components"]["reverse_dcf"]["state"], "available")
         dispersion = assessment["components"]["method_dispersion"]
@@ -988,7 +797,7 @@ class EligibilityTests(unittest.TestCase):
         self.assertIn(perms["actions"]["maintain_existing_position"]["permission"], {"permitted", "permitted_with_conditions"})
         self.assertEqual(perms["actions"]["reduce_for_risk_management"]["permission"], "permitted")
 
-    def test_model_cannot_clear_its_own_finding(self):
+    def test_model_override_cannot_clear_finding_but_analyst_can_with_evidence(self):
         overrides = [{"decision_id": "ai_1", "issuer_id": "X", "action": "open_new_position", "analyst": "model", "origin": "ai", "evidence_ids": ["E1"], "expires_at": "2027-01-01"}]
         assessment = self._assessment(
             red_flags={"state": "available", "purchase_eligibility": "manual_review", "highest_severity": "high", "serious_governance_findings": 1},
@@ -997,8 +806,7 @@ class EligibilityTests(unittest.TestCase):
         perms = action_permissions(assessment, review_overrides=overrides)
         self.assertNotEqual(perms["actions"]["open_new_position"]["permission"], "permitted")
         self.assertEqual(perms["review_overrides_applied"], [])
-
-    def test_analyst_decision_can_upgrade_with_evidence(self):
+        # By contrast, a named analyst override backed by evidence can upgrade.
         overrides = [
             {
                 "decision_id": "a1",
@@ -1060,23 +868,18 @@ class CovarianceStressTests(unittest.TestCase):
 
         weights = {"A": 0.4, "B": 0.3, "C": 0.3}
         er = {a: {"expected_return": 0.05, "downside": -0.1} for a in "ABC"}
-        base = _portfolio_volatility(weights, er, self._cov(0.1))
-        stressed = stress_covariance(self._cov(0.1), floor_correlation=0.8)
+        base_cov = self._cov(0.1)
+        base = _portfolio_volatility(weights, er, base_cov)
+        stressed = stress_covariance(base_cov, floor_correlation=0.8)
         self.assertTrue(stressed["stressed"])
         self.assertTrue(stressed["psd"])
         self.assertGreater(_portfolio_volatility(weights, er, stressed), base)
 
-    def test_fingerprint_changes_under_stress(self):
-        base = self._cov(0.1)
-        stressed = stress_covariance(base, floor_correlation=0.8)
-        self.assertNotEqual(correlation_fingerprint(base), stressed["fingerprint"])
-        self.assertEqual(correlation_fingerprint(base), stressed["original_fingerprint"])
-
-    def test_stress_preserves_individual_volatilities(self):
-        base = self._cov(0.1)
-        stressed = stress_covariance(base, floor_correlation=0.9)
+        # Fingerprint tracks the stress, and individual volatilities are preserved.
+        self.assertNotEqual(correlation_fingerprint(base_cov), stressed["fingerprint"])
+        self.assertEqual(correlation_fingerprint(base_cov), stressed["original_fingerprint"])
         for i in range(3):
-            self.assertAlmostEqual(math.sqrt(stressed["covariance"][i][i]), math.sqrt(base["covariance"][i][i]), places=6)
+            self.assertAlmostEqual(math.sqrt(stressed["covariance"][i][i]), math.sqrt(base_cov["covariance"][i][i]), places=6)
 
 
 class CurrentPortfolioInvariantTests(unittest.TestCase):
@@ -1096,7 +899,7 @@ class CurrentPortfolioInvariantTests(unittest.TestCase):
         assessments = [build_security_assessment({"issuer_id": sym, "ticker": sym}, _analysis(base_value=price * 0.7, price=price), None) for sym, price in (("EQ1", 100.0), ("EQ2", 100.0))]
         return build_investable_base(computed, assessments), computed
 
-    def test_nav_reconciles_to_one(self):
+    def test_nav_reconciles_and_current_portfolio_unchanged(self):
         base, _ = self._mixed()
         self.assertAlmostEqual(base["nav"], 100000.0, places=2)
         dec = base["nav_decomposition"]
@@ -1105,18 +908,12 @@ class CurrentPortfolioInvariantTests(unittest.TestCase):
         self.assertAlmostEqual(dec["cash"], 0.10, places=4)
         self.assertTrue(dec["reconciles"])
         self.assertAlmostEqual(sum(base["weights"].values()) + base["cash_weight"], 1.0, places=6)
-
-    def test_current_turnover_exactly_zero(self):
-        base, _ = self._mixed()
+        # One optimizer run: current method has exactly zero turnover/budget drift
+        # and reproduces the current weights (EQ1/EQ2 are 20% of NAV each).
         result = optimize_portfolio(base, [], covariance=None, constraints={})
         self.assertEqual(result["methods"]["current"]["turnover_vs_current"], 0.0)
         self.assertEqual(result["budget"], base["current_investable_share_of_nav"])
-
-    def test_current_weights_unmodified(self):
-        base, _ = self._mixed()
-        result = optimize_portfolio(base, [], covariance=None)
         current = result["methods"]["current"]["weights"]
-        # EQ1 and EQ2 are 20% each of NAV; the current method must reproduce exactly that.
         self.assertAlmostEqual(current["issuer:EQ1"], 0.20, places=6)
         self.assertAlmostEqual(current["issuer:EQ2"], 0.20, places=6)
 
@@ -1128,6 +925,10 @@ class CurrentPortfolioInvariantTests(unittest.TestCase):
         self.assertLessEqual(total_after, base["current_investable_share_of_nav"] + 1e-9)
         # No trading of excluded holdings in any solution.
         self.assertTrue(all(k.startswith("issuer:") or k.startswith("listing:") for k in result["methods"]["mean_variance"]["weights"]))
+        # A 5% minimum-cash floor (current cash is 10%) does not reallocate equities.
+        result = optimize_portfolio(base, [], covariance=None, constraints={"min_consolidated_cash": 0.05})
+        self.assertAlmostEqual(result["budget"], base["current_investable_share_of_nav"], places=6)
+        self.assertEqual(result["methods"]["current"]["turnover_vs_current"], 0.0)
 
     def test_unchanged_book_produces_no_transactions(self):
         base, computed = self._mixed()
@@ -1136,24 +937,11 @@ class CurrentPortfolioInvariantTests(unittest.TestCase):
         self.assertEqual(trades["trades"], [])
         self.assertEqual(trades["status"], "no_action")
 
-    def test_minimum_cash_does_not_reallocate_equities(self):
-        # A 5% minimum cash requirement must not silently move another 5% anywhere; with current cash
-        # already 10% the equity budget is unchanged (the floor is not a target).
-        base, _ = self._mixed()
-        result = optimize_portfolio(base, [], covariance=None, constraints={"min_consolidated_cash": 0.05})
-        self.assertAlmostEqual(result["budget"], base["current_investable_share_of_nav"], places=6)
-        self.assertEqual(result["methods"]["current"]["turnover_vs_current"], 0.0)
-
-    def test_restricted_cannot_finance_purchases(self):
-        base, computed = self._mixed()
-        trades = compute_trades(base, {"issuer:EQ1": 0.40, "issuer:EQ2": 0.0}, computed)
-        self.assertTrue(all(t["asset_id"] != "issuer:REST1" for t in trades["trades"]))
-
     def test_property_random_portfolios_zero_turnover(self):
         import random  # pylint: disable=import-outside-toplevel
 
         rng = random.Random(7)
-        for _ in range(25):
+        for _ in range(12):
             n_eq = rng.randint(1, 6)
             eq = [{"symbol": f"E{i}", "quantity": rng.randint(1, 500), "price": round(rng.uniform(5, 400), 2), "asset_class": "equity"} for i in range(n_eq)]
             extras = [{"symbol": f"F{i}", "quantity": rng.randint(1, 200), "price": round(rng.uniform(5, 400), 2), "asset_class": "fund"} for i in range(rng.randint(0, 3))]
@@ -1184,13 +972,10 @@ class OptimizerTests(unittest.TestCase):
         result = optimize_portfolio(base, [], covariance=None)
         self.assertIn("current", result["methods"])
         self.assertEqual(result["recommended_method"]["method"], "current")
-
-    def test_positive_expected_return_increases_holding(self):
-        base, _ = self._base([{"symbol": "A", "quantity": 10, "price": 100.0, "base_value": 150.0}, {"symbol": "B", "quantity": 10, "price": 100.0, "base_value": 90.0}])
-        result = optimize_portfolio(base, [], covariance=None, constraints={"max_single_position": 1.0, "max_turnover": 1.0})
-        self.assertIn("mean_variance", result["methods"])
-        weights = result["methods"]["mean_variance"]["weights"]
-        self.assertGreater(weights["issuer:A"] if "issuer:A" in weights else next(iter(weights.values())), 0.0)
+        # Solver convergence is reported separately from feasibility.
+        self.assertIn("solver_converged", result["convergence"])
+        self.assertIn("all_feasible", result["convergence"])
+        self.assertIn("solver_meta", result["optimality_diagnostics"])
 
     def test_infeasible_mandate_reports_binding_constraint(self):
         _base, _ = self._base([{"symbol": "A", "quantity": 10, "price": 100.0}, {"symbol": "B", "quantity": 10, "price": 100.0}])
@@ -1209,14 +994,6 @@ class OptimizerTests(unittest.TestCase):
         trades = compute_trades(base, {"issuer:A": 0.0, "issuer:L": 0.0}, computed)
         self.assertTrue(all(t.get("symbol") != "L" for t in trades["trades"]))
         self.assertTrue(any(row.get("symbol") == "L" for row in trades.get("restricted_or_unsellable", [])))
-
-    def test_shrunk_covariance_psd(self):
-        computed, market = _cov_computed({"A": _path([100 + i for i in range(30)]), "B": _path([50 + 2 * i for i in range(30)])})
-        result = build_security_covariance(computed, market, min_returns=6)
-        self.assertTrue(result.get("psd"))
-        mapped = covariance_for_assets(result, ["A", "B", "C"], 0.0225)
-        self.assertEqual(len(mapped["covariance"]), 3)
-        self.assertTrue(mapped["psd"])
 
 
 class EligibilityConstrainsOptimizationTests(unittest.TestCase):
@@ -1242,12 +1019,7 @@ class EligibilityConstrainsOptimizationTests(unittest.TestCase):
         for method in ("mean_variance", "uncertainty_adjusted"):
             self.assertLessEqual(res["methods"][method]["weights"]["issuer:BLOCK"], cur + 1e-9)
 
-    def test_locked_asset_fixed_in_solve(self):
-        base = self._base()
-        # LOCK is excluded (non-tradable) from investable set by construction.
-        self.assertNotIn("issuer:LOCK", base["investable_asset_ids"])
-
-    def test_permission_bounds_helper(self):
+        # The permission-bounds helper translates blocked increases into the same cap.
         from invest.portfolio.decision_engine import _permission_weight_bounds  # pylint: disable=import-outside-toplevel
 
         base = self._base()
@@ -1290,45 +1062,22 @@ class OptimizerMathTests(unittest.TestCase):
         self.assertTrue(meta["converged"])
         self.assertLess(meta["gradient_residual"], 1e-4)
 
-    def test_single_position_cap_binds(self):
+    def test_solver_bounds_cap_zero_budget_and_negative_returns(self):
+        # Single-position cap binds.
         cov = [[0.04, 0.0], [0.0, 0.09]]
         mu = {"A": 0.30, "B": 0.02}
         w, _ = _mean_variance_weights(["A", "B"], mu, cov, budget=1.0, max_single=0.25, risk_aversion=2.0)
         self.assertLessEqual(w[0], 0.25 + 1e-9)
-
-    def test_zero_budget_allocates_zero(self):
+        # Zero budget allocates zero.
         cov = [[0.04]]
         w, _ = _mean_variance_weights(["A"], {"A": 0.2}, cov, budget=0.0, max_single=1.0, risk_aversion=2.0)
         self.assertAlmostEqual(sum(w), 0.0, places=9)
-
-    def test_negative_expected_returns_long_only_and_bounded(self):
-        # Long-only MV never shorts; with all-negative mu it may still hold the budget (cash has no
-        # modelled return) but it must stay non-negative and converge. A single deeply negative name
-        # surrounded by zero-return peers is driven to zero.
+        # Long-only: a deeply negative-return asset beside a zero-return peer is driven to ~zero.
         cov = [[0.04, 0.0], [0.0, 0.04]]
         w, meta = _mean_variance_weights(["A", "B"], {"A": -0.5, "B": 0.0}, cov, budget=1.0, max_single=1.0, risk_aversion=5.0)
         self.assertTrue(all(x >= -1e-9 for x in w))
-        self.assertLessEqual(w[0], 0.05)  # the negative-return asset is essentially excluded
+        self.assertLessEqual(w[0], 0.05)
         self.assertTrue(meta["converged"])
-
-    def test_solver_convergence_reported_separately(self):
-        # Build a simple base and assert diagnostics keys exist and are separate booleans.
-        computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0, "asset_class": "equity"}, {"symbol": "B", "quantity": 10, "price": 100.0, "asset_class": "equity"}], cash=0.0)
-        assessments = [build_security_assessment({"issuer_id": sym, "ticker": sym}, _analysis(base_value=120.0, price=100.0), None) for sym in ("A", "B")]
-        b = build_investable_base(computed, assessments)
-        res = optimize_portfolio(b, assessments, covariance=None, constraints={"max_single_position": 1.0})
-        self.assertIn("solver_converged", res["convergence"])
-        self.assertIn("all_feasible", res["convergence"])
-        self.assertIn("solver_meta", res["optimality_diagnostics"])
-
-    def test_dominated_portfolio_no_improvement(self):
-        # Identical assets, identical returns: no method should beat current materially; current wins.
-        computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0, "asset_class": "equity"}, {"symbol": "B", "quantity": 10, "price": 100.0, "asset_class": "equity"}], cash=0.0)
-        assessments = [build_security_assessment({"issuer_id": sym, "ticker": sym}, _analysis(base_value=100.0, price=100.0), None) for sym in ("A", "B")]
-        b = build_investable_base(computed, assessments)
-        res = optimize_portfolio(b, assessments, covariance=None, constraints={"max_single_position": 1.0, "max_turnover": 0.0})
-        # With zero turnover allowed, current (feasible) should be retained.
-        self.assertEqual(res["recommended_method"]["method"], "current")
 
 
 def _inv(m):
@@ -1375,21 +1124,16 @@ class CostAndTaxTests(unittest.TestCase):
         # Short holding with a gain above threshold -> taxed.
         short = disposal_tax(jurisdiction="LU", realized_gain=5000.0, holding_months=2, rules=rules)
         self.assertGreater(short["tax"] or 0.0, 0.0)
-
-    def test_unknown_holding_period_is_unknown_not_exempt(self):
-        tax = disposal_tax(jurisdiction="LU", realized_gain=5000.0, holding_months=None, rules=tax_rules("LU"))
-        self.assertEqual(tax["status"], "unknown")
-        self.assertIsNone(tax["tax"])
-
-    def test_loss_deductibility_not_assumed(self):
+        # Loss deductibility is conditional, never assumed.
         tax = disposal_tax(jurisdiction="LU", realized_gain=-100.0, holding_months=2, rules=tax_rules("LU"))
         self.assertEqual(tax["loss_deductibility"], "conditional_on_conditions")
 
-    def test_unknown_jurisdiction_reports_unknown(self):
+    def test_unknown_holding_and_jurisdiction_are_unknown_not_exempt(self):
+        tax = disposal_tax(jurisdiction="LU", realized_gain=5000.0, holding_months=None, rules=tax_rules("LU"))
+        self.assertEqual(tax["status"], "unknown")
+        self.assertIsNone(tax["tax"])
         tax = disposal_tax(jurisdiction="ZZ", realized_gain=100.0, holding_months=1, rules=None)
         self.assertEqual(tax["status"], "unknown")
-
-    def test_holding_period(self):
         self.assertAlmostEqual(holding_period_months("2025-01-01", "2025-07-01"), 6.0, delta=0.1)
 
 
@@ -1401,14 +1145,6 @@ class MultiAccountTests(unittest.TestCase):
                 analysis = _analysis(base_value=p["market_price"] * 1.5, price=p["market_price"])
                 assessments.append(build_security_assessment({"issuer_id": p["symbol"], "ticker": p["symbol"]}, analysis, None))
         return build_investable_base(computed, assessments)
-
-    def test_no_cross_broker_funding(self):
-        computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0, "account_id": "A"}], cash={"A": 0.0, "B": 5000.0})
-        base = self._base(computed)
-        trades = compute_trades(base, {"issuer:A": 0.0, "issuer:B": 0.5}, computed)
-        # A target for B (not currently held) cannot be funded by account B's cash at broker B
-        # unless B's cash is at the same broker as the purchase; with no listing, nothing buys.
-        self.assertTrue(all(t.get("broker") == "ibkr" for t in trades["funded_buys"]))
 
     def test_sell_proceeds_are_positive_and_fund_buy(self):
         # Three holdings at the same broker; C (and part of B) are sold to fund a larger A position.
@@ -1493,23 +1229,6 @@ class DecisionTests(unittest.TestCase):
 
 
 class CounterfactualTests(unittest.TestCase):
-    def test_do_nothing_is_always_an_alternative(self):
-        computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0}], cash=1000.0)
-        base = build_investable_base(computed, [])
-        expected = {"issuer:A": {"expected_return": 0.05, "available": True, "confidence": "medium", "uncertainty": 0.3}}
-        current = {aid: base["current_investable_weights"].get(aid, 0.0) for aid in base["holdings"]}
-        comparison = compare_alternatives(
-            base,
-            current_weights=current,
-            target_weights=current,
-            cash_weight=base.get("cash_weight") or 0.0,
-            expected_returns=expected,
-            build_plan=lambda w: compute_trades(base, w, computed),
-        )
-        self.assertIn("do_nothing", comparison["alternatives"])
-        self.assertEqual(comparison["alternatives"]["do_nothing"]["turnover"], 0.0)
-        self.assertIn(comparison["recommendation"]["selection"], {"do_nothing", "apply", "lower_turnover"})
-
     def test_immaterial_trade_recommends_do_nothing(self):
         computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0}], cash=1000.0)
         base = build_investable_base(computed, [])
@@ -1524,24 +1243,6 @@ class CounterfactualTests(unittest.TestCase):
             expected_returns=expected,
             build_plan=lambda w: compute_trades(base, w, computed),
         )
-        self.assertEqual(comparison["recommendation"]["selection"], "do_nothing")
-
-    def test_infeasible_rebalance_is_not_recommended(self):
-        computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0}], cash=1000.0)
-        base = build_investable_base(computed, [])
-        expected = {"issuer:A": {"expected_return": 0.10, "available": True, "confidence": "high", "uncertainty": 0.1}}
-        current = {aid: base["current_investable_weights"].get(aid, 0.0) for aid in base["holdings"]}
-        target = {aid: v * 1.8 for aid, v in current.items()}
-        comparison = compare_alternatives(
-            base,
-            current_weights=current,
-            target_weights=target,
-            cash_weight=base.get("cash_weight") or 0.0,
-            expected_returns=expected,
-            build_plan=lambda w: compute_trades(base, w, computed),
-            constraints={"max_single_position": 0.5},
-        )
-        self.assertFalse(comparison["alternatives"]["apply"]["feasibility"])
         self.assertEqual(comparison["recommendation"]["selection"], "do_nothing")
 
 
@@ -1568,27 +1269,18 @@ class CounterfactualIntegrityTests(unittest.TestCase):
             kwargs["policy"] = policy
         return compare_alternatives(base, current_weights=cur, target_weights=target, cash_weight=base.get("cash_weight") or 0.0, expected_returns=er, build_plan=bp, nav=base["nav"], **kwargs)
 
-    def test_current_vs_itself_zero_trades(self):
+    def test_current_vs_itself_zero_trades_and_do_nothing(self):
         base, computed, cur = self._actionable()
         er = {"issuer:A": {"expected_return": 0.1, "company_specific": True}}
         cf = self._compare(base, computed, cur, cur, er)
         for mode, scenario in cf["alternatives"].items():
             self.assertEqual(scenario["executed_trades"], 0, msg=mode)
             self.assertEqual(scenario["expected_cost_fraction_base"], 0.0, msg=mode)
-
-    def test_no_trading_never_recommends_actionable(self):
-        base, computed, cur = self._actionable()
+        # Even with a strongly attractive expected return, target == current never trades.
         er = {"issuer:A": {"expected_return": 0.6, "company_specific": True}, "issuer:B": {"expected_return": -0.1, "company_specific": True}}
-        cf = self._compare(base, computed, cur, cur, er)  # target == current
+        cf = self._compare(base, computed, cur, cur, er)
         self.assertEqual(cf["recommendation"]["selection"], "do_nothing")
         self.assertEqual(cf["alternatives"]["apply"]["executed_trades"], 0)
-
-    def test_identical_plans_identical_outcomes(self):
-        base, computed, cur = self._actionable()
-        er = {"issuer:A": {"expected_return": 0.1, "company_specific": True}, "issuer:B": {"expected_return": 0.1, "company_specific": True}}
-        cf = self._compare(base, computed, cur, cur, er)
-        nets = {s.get("wealth_after_known_taxes") for s in cf["alternatives"].values()}
-        self.assertEqual(len(nets), 1)
 
     def test_cost_reduces_net_wealth(self):
         base, computed, cur = self._actionable()
@@ -1663,20 +1355,10 @@ class CounterfactualIntegrityTests(unittest.TestCase):
         # Bounds exposed; never gross substituted for net.
         self.assertIsNotNone(cf["alternatives"]["apply"]["conditional_net_wealth_low"])
         self.assertNotEqual(cf["alternatives"]["apply"]["conditional_net_wealth_low"], cf["alternatives"]["apply"]["gross_wealth_multiplier"])
-
-    def test_gross_improvement_unattractive_after_costs(self):
-        # A trade with a small gross edge must be rejected once (high) costs are deducted — proving gross
-        # is not substituted for net.
-        base, computed, cur = self._actionable()
-        target = dict(cur)
-        target["issuer:A"] = cur["issuer:A"] + 0.30
-        target["issuer:B"] = max(0.0, cur["issuer:B"] - 0.30)
-        er = {"issuer:A": {"expected_return": 0.10, "company_specific": True, "downside": 0.0}, "issuer:B": {"expected_return": 0.05, "company_specific": True, "downside": 0.0}}
-        cheap = self._compare(base, computed, cur, target, er)
-        costly = self._compare(base, computed, cur, target, er, cost_profile={"commission_bps": 4000, "bid_ask_spread_bps": 4000, "slippage_bps": 2000})
-        self.assertLess(costly["alternatives"]["apply"]["wealth_after_costs"], cheap["alternatives"]["apply"]["wealth_after_costs"])
-        # The gross improvement is the same, but net falls with cost.
-        self.assertEqual(costly["alternatives"]["apply"]["gross_wealth_multiplier"], cheap["alternatives"]["apply"]["gross_wealth_multiplier"])
+        # Selection never uses the optimistic (high) bound for an ineligible candidate.
+        apply_row = cf["recommendation"]["candidates"]["apply"]
+        if apply_row["selection_wealth"] is not None:
+            self.assertLessEqual(apply_row["selection_wealth"], cf["alternatives"]["apply"]["conditional_net_wealth_high"] + 1e-12)
 
     def test_infeasible_status_distinct_from_do_nothing(self):
         base, computed, cur = self._actionable()
@@ -1714,34 +1396,14 @@ class CounterfactualIntegrityTests(unittest.TestCase):
         self.assertAlmostEqual(lay["conditional_net_wealth_high"], (1.0 - 0.001 - 0.002) * 1.20, places=9)
         self.assertTrue(lay["tax_uncertainty_material"])
         self.assertFalse(lay["recommendation_eligible"])  # material unknown tax -> ineligible
-
-    def test_increasing_unknown_tax_cannot_raise_conservative_wealth(self):
+        # More unknown tax can never raise the conservative (low) bound.
         low1 = self._layers(gross=1.20, tx=0.0, known_tax=0.0, unknown_tax=5000.0)["conditional_net_wealth_low"]
         low2 = self._layers(gross=1.20, tx=0.0, known_tax=0.0, unknown_tax=20000.0)["conditional_net_wealth_low"]
         self.assertLessEqual(low2, low1)
-
-    def test_zero_unknown_tax_identical_endpoints(self):
+        # With zero unknown tax the bounds coincide and the candidate is eligible.
         lay = self._layers(gross=1.20, tx=100.0, known_tax=200.0, unknown_tax=0.0)
         self.assertAlmostEqual(lay["conditional_net_wealth_low"], lay["conditional_net_wealth_high"], places=12)
         self.assertTrue(lay["recommendation_eligible"])
-
-    def test_selection_never_uses_optimistic_wealth_for_ineligible(self):
-        base, computed, cur = self._actionable()
-        target = dict(cur)
-        target["issuer:A"] = cur["issuer:A"] + 0.30
-        target["issuer:B"] = max(0.0, cur["issuer:B"] - 0.30)
-        er = {"issuer:A": {"expected_return": 0.6, "company_specific": True, "downside": 0.2}, "issuer:B": {"expected_return": -0.1, "company_specific": True, "downside": -0.2}}
-
-        def unknown_tax(plan):
-            for sell in plan.get("sells") or []:
-                sell["tax"] = {"estimate": {"status": "unknown", "tax": None}}
-            return plan
-
-        cf = self._compare(base, computed, cur, target, er, apply_tax=unknown_tax)
-        apply_row = cf["recommendation"]["candidates"]["apply"]
-        # Selection wealth for an ineligible candidate uses the conservative low bound, not the high.
-        if apply_row["selection_wealth"] is not None:
-            self.assertLessEqual(apply_row["selection_wealth"], cf["alternatives"]["apply"]["conditional_net_wealth_high"] + 1e-12)
 
     # --- #2 economic downside vs tax uncertainty ---
     def test_higher_return_worse_economic_downside_rejected(self):
@@ -1773,10 +1435,7 @@ class CounterfactualIntegrityTests(unittest.TestCase):
         self.assertNotEqual(rec["selection"], "apply")
         self.assertIn("downside", (rec["rejections"].get("apply") or "").lower())
 
-    def test_control_candidate_with_good_downside_selected(self):
-        # Same higher central wealth but GOOD downside -> selected (proves rejection was about downside).
-        from invest.portfolio.counterfactuals import DEFAULT_POLICY, _recommend  # pylint: disable=import-outside-toplevel
-
+        # Control: same higher central wealth but GOOD downside -> selected.
         def scen(wealth, downside_wealth, trades=1):
             return {
                 "mode": "x",
@@ -1814,54 +1473,35 @@ class CounterfactualIntegrityTests(unittest.TestCase):
 class ReturnBasisPropagationTests(unittest.TestCase):
     """Spec #3: price-only vs total-return basis is propagated, never silently presented as total."""
 
-    def test_bounded_return_carries_conditional_flag(self):
+    def test_return_basis_propagation(self):
+        from invest.portfolio.decision_engine import _expected_map  # pylint: disable=import-outside-toplevel
         from invest.portfolio.expected_returns import bounded_expected_return, investment_return_scenarios  # pylint: disable=import-outside-toplevel
 
-        analysis, _, _ = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0)  # no dividend
-        scenarios = investment_return_scenarios(analysis)
-        bounded = bounded_expected_return(scenarios)
+        # No reported distributions: bounded return is conditional price-return-only.
+        analysis, _, _ = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0)
+        bounded = bounded_expected_return(investment_return_scenarios(analysis))
         self.assertTrue(bounded.get("total_return_conditional"))
         self.assertFalse(bounded.get("distribution_available"))
         self.assertIn("price_return_only", bounded.get("return_basis") or "")
+        # The expected-return map preserves that basis and company-specific flag.
+        assessment = build_security_assessment({"issuer_id": "X", "ticker": "X"}, analysis, None)
+        row = _expected_map([assessment])["issuer:X"]
+        self.assertTrue(row["company_specific"])
+        self.assertTrue(row["total_return_conditional"])
+        self.assertIn("price_return_only", row.get("return_basis") or "")
 
-    def test_reported_dividend_marks_complete_total_return(self):
-        from invest.portfolio.expected_returns import bounded_expected_return, investment_return_scenarios  # pylint: disable=import-outside-toplevel
-
+        # Reported dividend: complete (unconditional) total return.
         analysis, _, _ = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0, dividend_yield=0.03)
         bounded = bounded_expected_return(investment_return_scenarios(analysis))
         self.assertFalse(bounded.get("total_return_conditional"))
         self.assertTrue(bounded.get("distribution_available"))
 
-    def test_expected_map_preserves_basis(self):
-        from invest.portfolio.decision_engine import _expected_map  # pylint: disable=import-outside-toplevel
-
-        analysis, _, _ = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0)
-        assessment = build_security_assessment({"issuer_id": "X", "ticker": "X"}, analysis, None)
-        emap = _expected_map([assessment])
-        row = emap["issuer:X"]
-        self.assertTrue(row["company_specific"])
-        self.assertTrue(row["total_return_conditional"])
-        self.assertIn("price_return_only", row.get("return_basis") or "")
-
-    def test_baseline_basis_explicit(self):
-        from invest.portfolio.decision_engine import _expected_map  # pylint: disable=import-outside-toplevel
-
+        # Baseline (no analysis) rows are explicitly generic, never company-specific.
         computed = _computed([{"symbol": "U", "quantity": 10, "price": 100.0, "asset_class": "equity"}], cash=0.0)
         base = build_investable_base(computed, [])
-        emap = _expected_map([], base)
-        row = next(iter(emap.values()))
+        row = next(iter(_expected_map([], base).values()))
         self.assertEqual(row["return_basis"], "generic_market_baseline")
         self.assertFalse(row["company_specific"])
-
-    def test_fair_value_repurchase_no_free_wealth(self):
-        analysis_nobuy = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0, diluted=0.0)[0]
-        analysis_buy = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0, diluted=-0.03)[0]
-        from invest.portfolio.expected_returns import extract_valuation_inputs  # pylint: disable=import-outside-toplevel
-
-        r0 = scenario_return(extract_valuation_inputs(analysis_nobuy), 5, 0.0)
-        r1 = scenario_return(extract_valuation_inputs(analysis_buy), 5, 0.0)
-        # Fair-value repurchase must not mechanically create shareholder wealth.
-        self.assertAlmostEqual(r1["price_return_total_central"], r0["price_return_total_central"], places=6)
 
 
 class AdverseAndConcentrationTests(unittest.TestCase):

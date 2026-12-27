@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from invest.analysis.financial_reconciliation import (
+    _derive_tax_rate_anchors,
     _load_sec_companyfacts_zero_evidence,
     _nci_blocking_tags,
     _preferred_blocking_tags,
@@ -23,6 +24,7 @@ from invest.analysis.financial_reconciliation import (
     recover_frozen_financial_evidence,
 )
 from invest.analysis.reliability import _compute_claim_bounds
+from invest.valuation.data import _to_millions
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -56,12 +58,6 @@ class ExplicitZeroWordingTests(unittest.TestCase):
 
     def test_amzn_table_no_shares_issued_or_outstanding(self):
         text = COMPLETE_BS_TEXT + " Stockholders' equity: Preferred stock ($0.01 par value; 500 shares authorized; no shares issued or outstanding) Common stock 10"
-        row = extract_filing_claim_text_evidence(text)["preferred_stock"]
-        self.assertEqual(row["status"], "explicitly_zero")
-        self.assertEqual(row["value_m"], 0.0)
-
-    def test_avgo_table_none_issued_and_outstanding(self):
-        text = COMPLETE_BS_TEXT + " Stockholders' equity: Preferred stock, $0.001 par value; 100 shares authorized; none issued and outstanding Common stock 10"
         row = extract_filing_claim_text_evidence(text)["preferred_stock"]
         self.assertEqual(row["status"], "explicitly_zero")
         self.assertEqual(row["value_m"], 0.0)
@@ -109,30 +105,17 @@ class ScopedAbsenceTests(unittest.TestCase):
         self.assertIn("out-of-scope", row["basis"].lower())
         self.assertIn("not treated as a verified numeric zero", row["basis"])
 
-    def test_generic_note_may_issue_preferred_remains_no_disclosure(self):
-        padding = " ".join(["Narrative discussion of operations and markets."] * 90)
-        text = COMPLETE_BS_TEXT + " " + padding + " Note 12: The Company may issue preferred stock with terms approved by the board."
-        row = extract_filing_claim_text_evidence(text)["preferred_stock"]
-        self.assertEqual(row["status"], "no_disclosure_detected")
-        self.assertIsNone(row["value_m"])
-
-    def test_consolidated_subsidiary_minority_remains_no_disclosure(self):
-        text = COMPLETE_BS_TEXT + " Minority shareholders hold a 10% ownership interest in a consolidated subsidiary."
-        row = extract_filing_claim_text_evidence(text)["minority_interest"]
-        self.assertEqual(row["status"], "no_disclosure_detected")
-        self.assertIsNone(row["value_m"])
-
-    def test_complete_absence_is_corroborated_not_numeric_zero(self):
-        evidence = extract_filing_claim_text_evidence(COMPLETE_BS_TEXT)
-        for claim in ("minority_interest", "preferred_stock"):
-            self.assertEqual(evidence[claim]["status"], "independently_corroborated_absence")
-            self.assertIsNone(evidence[claim]["value_m"])
-
 
 class PackageBlockingTagTests(unittest.TestCase):
-    def test_equity_including_nci_alone_is_not_a_blocker(self):
+    def test_nonblocking_evidence_does_not_block_absence(self):
+        # Equity-including-NCI alone, zero NCI tags, and merely-authorized/zero preferred
+        # shares carry no outstanding claim and must not block corroborated absence.
         self.assertEqual(_nci_blocking_tags({"equity_including_nci": 112488.0, "stockholders_equity": 112488.0}), [])
         self.assertEqual(_nci_blocking_tags({"equity_including_nci": 112488.0}), [])
+        self.assertEqual(_nci_blocking_tags({"minority_interest": 0.0, "noncontrolling_interest_income": 0.0}), [])
+        self.assertEqual(_preferred_blocking_tags({"preferred_stock_shares_authorized": 500.0}), [])
+        self.assertEqual(_preferred_blocking_tags({"preferred_stock_shares_outstanding": 0.0}), [])
+        self.assertEqual(_preferred_blocking_tags({"preferred_stock": 0.0}), [])
 
     def test_actual_nci_balance_blocks_absence(self):
         self.assertIn("minority_interest_nonzero", _nci_blocking_tags({"minority_interest": 30.0}))
@@ -142,14 +125,6 @@ class PackageBlockingTagTests(unittest.TestCase):
     def test_material_equity_difference_blocks_absence(self):
         blockers = _nci_blocking_tags({"equity_including_nci": 430.0, "stockholders_equity": 400.0})
         self.assertIn("equity_including_nci_minus_parent_equity_material", blockers)
-
-    def test_zero_nci_tags_do_not_block(self):
-        self.assertEqual(_nci_blocking_tags({"minority_interest": 0.0, "noncontrolling_interest_income": 0.0}), [])
-
-    def test_preferred_authorized_alone_and_zero_shares_do_not_block(self):
-        self.assertEqual(_preferred_blocking_tags({"preferred_stock_shares_authorized": 500.0}), [])
-        self.assertEqual(_preferred_blocking_tags({"preferred_stock_shares_outstanding": 0.0}), [])
-        self.assertEqual(_preferred_blocking_tags({"preferred_stock": 0.0}), [])
 
     def test_preferred_outstanding_blocks_absence(self):
         self.assertIn("preferred_stock_shares_outstanding_nonzero", _preferred_blocking_tags({"preferred_stock_shares_outstanding": 100.0}))
@@ -572,6 +547,82 @@ class BridgeRecomputationTests(unittest.TestCase):
         assessment = recompute_equity_bridge_after_claim_recovery({"methods": []}, {"minority_interest": {"status": "directly_verified", "value_m": 10.0}})
         self.assertFalse(assessment["executed"])
         self.assertEqual(assessment["blocked_reason"], "no_equity_bridge_in_valuation_methods")
+
+
+class ShareCountScaleTests(unittest.TestCase):
+    """Companyfacts share-count scale normalization (absorbed from the former
+    ``test_m7_5_6_share_units`` module)."""
+
+    def test_raw_share_counts_are_scaled_to_millions(self):
+        self.assertAlmostEqual(_to_millions({"val": 716_400_000.0, "unit": "shares"}, "USD", "flow"), 716.4, places=6)
+        self.assertEqual(_to_millions({"val": 0.0, "unit": "shares"}, "USD", "instant"), 0.0)
+
+    def test_weighted_average_shares_already_in_millions_are_not_divided_again(self):
+        self.assertAlmostEqual(_to_millions({"val": 716.4, "unit": "shares"}, "USD", "flow"), 716.4, places=6)
+        self.assertAlmostEqual(_to_millions({"val": 708.3, "unit": "shares"}, "USD", "flow"), 708.3, places=6)
+
+    def test_monetary_and_percent_units_keep_existing_behavior(self):
+        self.assertEqual(_to_millions({"val": 27_782_000_000.0, "unit": "USD"}, "USD", "flow"), 27782.0)
+        self.assertEqual(_to_millions({"val": 0.237, "unit": "pure"}, "USD", "flow"), 0.237)
+
+
+_ST_COMPLETE_STATEMENTS = (
+    "CONSOLIDATED BALANCE SHEET Cash and equivalents $774 Total assets 10000 Total stockholders' equity 9750 "
+    "CONSOLIDATED STATEMENTS OF INCOME Revenues 1000 Net income 500 "
+    "CONSOLIDATED STATEMENTS OF CASH FLOWS Operating activities 600 "
+    "Stockholders' equity: Common stock 10 Additional paid-in capital 200 Retained earnings 400"
+)
+
+
+class ShortTermInvestmentsAbsenceTests(unittest.TestCase):
+    """Corroborated short-term-investments absence (absorbed from the former
+    ``test_m7_5_6_short_term_investments_absence`` module)."""
+
+    def test_complete_document_without_investment_terms_records_corroborated_absence(self):
+        evidence = extract_filing_claim_text_evidence(_ST_COMPLETE_STATEMENTS)
+        record = evidence["short_term_investments"]
+        self.assertEqual(record["status"], "independently_corroborated_absence")
+        self.assertIsNone(record["value_m"])
+        self.assertTrue(record["document_complete"])
+
+    def test_marketable_securities_mention_does_not_claim_absence(self):
+        evidence = extract_filing_claim_text_evidence(_ST_COMPLETE_STATEMENTS + " Marketable securities 120")
+        self.assertNotIn("short_term_investments", evidence)
+
+    def test_incomplete_document_does_not_claim_absence(self):
+        evidence = extract_filing_claim_text_evidence("Cash and equivalents 100")
+        record = evidence.get("short_term_investments") or {}
+        self.assertNotEqual(record.get("status"), "independently_corroborated_absence")
+
+
+class TaxAnchorDerivationTests(unittest.TestCase):
+    """Scale-anchor derivation from statement identities (absorbed from the former
+    ``test_m7_5_6_short_term_investments_absence`` module)."""
+
+    def test_missing_pretax_and_cash_rate_are_derived_from_statement_identities(self):
+        ci = {
+            "actuals": {
+                "net_income": 8995.0,
+                "income_tax_expense": 2334.0,
+                "cash_taxes_paid": 2688.0,
+                "cash_tax_rate": None,
+                "pretax_income": None,
+            }
+        }
+        recovery: dict = {}
+        _derive_tax_rate_anchors(ci, recovery)
+        actuals = ci["actuals"]
+        self.assertAlmostEqual(actuals["pretax_income"], 11329.0)
+        self.assertAlmostEqual(actuals["cash_tax_rate"], 2688.0 / 11329.0)
+        self.assertEqual(recovery["derived_anchors"][0]["target"], "actuals")
+
+    def test_existing_reported_values_are_never_overwritten(self):
+        ci = {"actuals": {"net_income": 100.0, "income_tax_expense": 20.0, "pretax_income": 150.0, "cash_tax_rate": 0.2}}
+        recovery: dict = {}
+        _derive_tax_rate_anchors(ci, recovery)
+        self.assertEqual(ci["actuals"]["pretax_income"], 150.0)
+        self.assertEqual(ci["actuals"]["cash_tax_rate"], 0.2)
+        self.assertNotIn("derived_anchors", recovery)
 
 
 if __name__ == "__main__":

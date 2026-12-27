@@ -36,7 +36,7 @@ class NavBridgeTests(unittest.TestCase):
         self.assertEqual(bridge["status"], "pass")
         self.assertEqual(bridge["by_mechanism"]["price_difference_valuation_timestamp"]["positions"], 1)
 
-    def test_unresolved_material_holding_fails(self):
+    def test_unresolved_material_holding_fails_and_immaterial_warns(self):
         broker = _computed([_position("a", currency="EUR", price=100.0, value_base=1000.0, source="statement")], 1100.0)
         market = _computed([_position("a", currency="EUR", price=100.0, value_base=1000.0, source="statement")], 1100.0)
         coverage = {"missing": [{"instrument_id": "a"}], "converted_cross_listing": [], "unit_certificates": {}}
@@ -46,11 +46,9 @@ class NavBridgeTests(unittest.TestCase):
         self.assertEqual(bridge["status"], "fail")
         self.assertAlmostEqual(bridge["unresolved_exposure_base"], 1000.0)
         self.assertGreater(bridge["unresolved_nav_fraction"], 0.005)
-
-    def test_immaterial_unresolved_holding_is_warning_not_fail(self):
+        # The same unresolved holding at immaterial size is a warning, not a fail.
         broker = _computed([_position("a", currency="EUR", price=10.0, value_base=10.0, source="statement")], 2000.0)
         market = _computed([_position("a", currency="EUR", price=10.0, value_base=10.0, source="statement")], 2000.0)
-        coverage = {"missing": [{"instrument_id": "a"}], "converted_cross_listing": [], "unit_certificates": {}}
         bridge = build_nav_bridge(broker, market, {"coverage": coverage}, as_of=date(2026, 12, 23))
         self.assertEqual(bridge["status"], "warning")
 

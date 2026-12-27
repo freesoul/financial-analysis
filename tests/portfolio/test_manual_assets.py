@@ -8,13 +8,11 @@ from invest.brokers.manual_assets import add_asset, build_asset_lot, load_manual
 
 
 class ManualAssetTests(unittest.TestCase):
-    def test_gold_valuation_fine_weight_times_spot(self):
+    def test_asset_lot_valuation_by_type(self):
         lot = build_asset_lot("gold", {"name": "Gold", "weight_grams": 100, "purity": 0.999, "spot_price_per_gram": 60, "currency": "EUR"})
         self.assertAlmostEqual(lot["market_value"], 100 * 0.999 * 60)
         self.assertTrue(lot["external_asset"] and lot["manual"])
         self.assertFalse(lot["metadata"]["liquid"])
-
-    def test_cash_and_crypto(self):
         self.assertEqual(build_asset_lot("cash", {"amount": 500, "currency": "EUR"})["market_value"], 500.0)
         self.assertEqual(build_asset_lot("crypto", {"quantity": 0.5, "unit_price": 100, "currency": "USD"})["market_value"], 50.0)
 

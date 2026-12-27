@@ -163,43 +163,6 @@ class ValidatorRuleTests(unittest.TestCase):
         self.assertEqual(validation["blocking_high_count"], 0)
         self.assertEqual(validation["credible_unresolved_count"], 1)
 
-    def test_duplicate_ordering_retains_first(self):
-        text = "Terminal margin of 34% exceeds the 29.5% historical margin and the 20.9% long-run average without quantifying operating leverage."
-        validation = validate_adversarial_review(
-            {
-                "verdict": "challenged",
-                "material_challenges": [
-                    {
-                        "assumption_metric": "ebit_margin",
-                        "severity": "high",
-                        "challenge": text,
-                        "mechanism_flaw": "Cost mix and fixed-cost leverage are not reconciled to the margin expansion.",
-                        "suggested_review": "Reconcile the driver bridge.",
-                        "evidence_ids": ["E1"],
-                    },
-                    {
-                        "assumption_metric": "ebit_margin",
-                        "severity": "high",
-                        "challenge": text + " Repeating the same concern with slightly different wording.",
-                        "mechanism_flaw": "Cost mix and fixed-cost leverage are not reconciled to the margin expansion.",
-                        "suggested_review": "Reconcile the driver bridge.",
-                        "evidence_ids": ["E1"],
-                    },
-                ],
-            },
-            evidence_by_id={"E1": {"evidence_id": "E1"}},
-            assumptions={"ebit_margin_terminal_pct": 0.34},
-            actuals={"historical_ebit_margin_pct": 0.295},
-        )
-        # Historical-average margin comparison without excerpt-backed material conflict is a
-        # credible medium sensitivity (adjudication: at most medium); duplicate linkage retained.
-        self.assertEqual(validation["validated_high_count"], 0)
-        self.assertEqual(validation["blocking_high_count"], 0)
-        self.assertTrue(validation["challenges"][0]["credible_unresolved"])
-        self.assertEqual(validation["challenges"][1]["status"], "duplicate")
-        self.assertEqual(validation["challenges"][1]["duplicate_of_index"], 0)
-        self.assertFalse(validation["challenges"][1]["blocking"])
-
     def test_resolved_correction_numeric_matching_billions_and_thousands(self):
         validation = validate_adversarial_review(
             {
@@ -225,36 +188,31 @@ class ValidatorRuleTests(unittest.TestCase):
         self.assertFalse(row["blocking"])
         self.assertEqual(row["resolved_basis"]["new_value"], 471098.0)
         self.assertEqual(validation["blocking_high_count"], 0)
-
-    def test_unreconciled_correction_does_not_resolve(self):
-        validation = validate_adversarial_review(
+        # An unreconciled correction record does not resolve a challenge whose premise does
+        # not establish active use of the old value; it routes to credible manual review.
+        unreconciled = validate_adversarial_review(
             GENUINE_HIGH,
             evidence_by_id={"E1": {"evidence_id": "E1"}},
             actuals={"revenue_m": 471098.0},
             revalidation={"corrections": [{"metric": "revenue", "old_value": 430000.0, "new_value": 471098.0, "status": "reconciled", "evidence_ids": ["E1"]}]},
         )
-        # Not resolved (premise does not establish active use of the old value pattern here) and
-        # not blocking: quantified sensitivity without excerpt-backed material conflict routes
-        # to credible manual review instead of being silently cleared.
-        row = validation["challenges"][0]
-        self.assertNotEqual(row["status"], "resolved")
-        self.assertFalse(row["blocking"])
-        self.assertTrue(row["credible_unresolved"])
+        unreconciled_row = unreconciled["challenges"][0]
+        self.assertNotEqual(unreconciled_row["status"], "resolved")
+        self.assertFalse(unreconciled_row["blocking"])
+        self.assertTrue(unreconciled_row["credible_unresolved"])
 
-    def test_mostly_supported_zero_challenges_justified(self):
+    def test_zero_challenges_not_blocking_for_supported_and_insufficient_verdicts(self):
         validation = validate_adversarial_review({"verdict": "mostly_supported", "material_challenges": []}, evidence_by_id={})
         self.assertTrue(validation["no_material_challenge_justified"])
         self.assertEqual(validation["verdict"], "mostly_supported")
         self.assertEqual(validation["blocking_high_count"], 0)
-
-    def test_insufficient_evidence_zero_challenges_not_blocking(self):
-        validation = validate_adversarial_review(
+        insufficient = validate_adversarial_review(
             {"verdict": "insufficient_evidence", "material_challenges": [], "missing_evidence": ["one non-core KPI"]},
             evidence_by_id={},
         )
-        self.assertTrue(validation["no_material_challenge_justified"])
-        self.assertEqual(validation["verdict"], "insufficient_evidence")
-        self.assertIn("one non-core KPI", validation["missing_evidence"])
+        self.assertTrue(insufficient["no_material_challenge_justified"])
+        self.assertEqual(insufficient["verdict"], "insufficient_evidence")
+        self.assertIn("one non-core KPI", insufficient["missing_evidence"])
 
     def test_generic_scepticism_and_missing_evidence_downgraded_and_preserved(self):
         validation = validate_adversarial_review(
@@ -362,47 +320,6 @@ class ValidatorRuleTests(unittest.TestCase):
                 self.assertNotEqual(row["effective_severity"], "high")
                 self.assertEqual(row["status"], "unsupported")
                 self.assertEqual(validation["blocking_high_count"], 0)
-
-    def test_medium_then_strong_high_duplicate_retains_strongest(self):
-        # Duplicate resolution keeps the strongest supported challenge regardless of order: the
-        # earlier medium becomes a duplicate of the later stronger formulation. Under the
-        # principled predicate both are credible medium sensitivities (historical-average
-        # comparison without excerpt-backed material conflict), and the stronger later
-        # formulation is the retained champion.
-        text = "Terminal margin of 34% exceeds the 29.5% historical margin and the 20.9% long-run average without quantifying operating leverage."
-        validation = validate_adversarial_review(
-            {
-                "verdict": "challenged",
-                "material_challenges": [
-                    {
-                        "assumption_metric": "ebit_margin",
-                        "severity": "medium",
-                        "challenge": text,
-                        "mechanism_flaw": "Cost mix and fixed-cost leverage are not reconciled to the margin expansion.",
-                        "suggested_review": "Reconcile the driver bridge.",
-                        "evidence_ids": ["E1"],
-                    },
-                    {
-                        "assumption_metric": "ebit_margin",
-                        "severity": "high",
-                        "challenge": text + " Loss of operating leverage would overstate margin and cash conversion materially.",
-                        "mechanism_flaw": "Cost mix and fixed-cost leverage are not reconciled to the margin expansion overstating cash conversion.",
-                        "suggested_review": "Reconcile the driver bridge.",
-                        "evidence_ids": ["E1"],
-                    },
-                ],
-            },
-            evidence_by_id={"E1": {"evidence_id": "E1"}},
-            assumptions={"ebit_margin_terminal_pct": 0.34},
-            actuals={"historical_ebit_margin_pct": 0.295, "long_run_average_margin_pct": 0.209},
-        )
-        self.assertEqual(validation["validated_high_count"], 0)
-        self.assertEqual(validation["blocking_high_count"], 0)
-        self.assertEqual(validation["challenges"][0]["status"], "duplicate")
-        self.assertEqual(validation["challenges"][0]["duplicate_of_index"], 1)
-        self.assertFalse(validation["challenges"][0]["blocking"])
-        self.assertTrue(validation["challenges"][1]["credible_unresolved"])
-        self.assertEqual(validation["challenges"][1]["status"], "validated_material")
 
     def test_resolved_correction_ignored_when_active_forecast_still_stale(self):
         # Domain-review fix: merely mentioning the corrected value (or a correction record

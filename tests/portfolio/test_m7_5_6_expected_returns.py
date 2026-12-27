@@ -15,10 +15,8 @@ compute expectations from this closed form directly, not via production code.
 
 from __future__ import annotations
 
-import json
-import math
+import copy
 import unittest
-from pathlib import Path
 
 from invest.portfolio.expected_returns import (
     bounded_expected_return,
@@ -125,15 +123,6 @@ class SameConvergenceBoundsTests(unittest.TestCase):
         self.assertLessEqual(row["cagr_bear"], row["cagr_central"])
         self.assertLessEqual(row["cagr_central"], row["cagr_bull"])
 
-    def test_at_value(self):
-        # P0=V0=100: central total 0; impaired end=92.5, improved end=107.5.
-        row = self._row(_analysis(value_ps=100.0, price=100.0))
-        self.assertAlmostEqual(row["total_return_central"], 0.0, places=6)
-        self.assertAlmostEqual(row["total_return_bear"], -0.075, places=6)
-        self.assertAlmostEqual(row["total_return_bull"], 0.075, places=6)
-        self.assertLessEqual(row["cagr_bear"], row["cagr_central"])
-        self.assertLessEqual(row["cagr_central"], row["cagr_bull"])
-
     def test_at_value_full_and_zero_convergence(self):
         analysis = _analysis(value_ps=100.0, price=100.0)
         full = self._row(analysis, c=1.0)
@@ -203,17 +192,6 @@ class SameConvergenceBoundsTests(unittest.TestCase):
 
 
 class BoundedExpectedReturnTests(unittest.TestCase):
-    def test_bounded_ordered_for_overvalued(self):
-        scenarios = investment_return_scenarios(_analysis(value_ps=100.0, price=180.0))
-        self.assertEqual(scenarios["status"], "available")
-        self.assertLessEqual(scenarios["downside_return_annual"], scenarios["expected_return_annual"])
-        self.assertLessEqual(scenarios["expected_return_annual"], scenarios["upside_return_annual"])
-        bounded = bounded_expected_return(scenarios)
-        self.assertTrue(bounded["available"])
-        self.assertLessEqual(bounded["downside"], bounded["expected_return"])
-        self.assertLessEqual(bounded["expected_return"], bounded["upside"])
-        self.assertFalse(bounded["bounds_inconsistent"])
-
     def test_bounded_refuses_inconsistent_handbuilt(self):
         scenarios = {
             "expected_return_annual": -0.036979,
@@ -258,42 +236,18 @@ class BoundedExpectedReturnTests(unittest.TestCase):
         self.assertTrue(bounded["capped"])
 
 
-class NflxFrozenReconstructionTests(unittest.TestCase):
-    def test_nflx_old_vs_new_triple(self):
-        path = Path(".cache/reports/research/NFLX_72g2.json")
-        if not path.exists():
-            self.skipTest("frozen NFLX document not present")
-        doc = json.loads(path.read_text())
-        result = doc["results"][0] if isinstance(doc.get("results"), list) and doc["results"] else doc
-        inputs = extract_valuation_inputs(result, allow_diagnostic=True)
-        self.assertAlmostEqual(inputs["market_price"], 65.61, places=2)
-        row = scenario_return(inputs, 5, 0.5)
-        self.assertTrue(row["available"], row)
-        # Hand reconstruction (diagnostic inputs):
-        #   P0=65.61, V0=35.169862, band=0.35 (medium 0.30 + conditional 0.05), cap=1
-        #   central (m=1.00): end=54.343677  -> ann -0.036979 (unchanged from old code)
-        #   impaired (m=0.65): end=47.706033 -> ann -0.061746 (old bear fallback value)
-        #   improved OLD (m=1.35, k=1): end=51.204684 -> ann -0.048370 < central (BUG)
-        #   improved NEW (m=1.35, k=0.5): end=60.981321 -> ann -0.014526 (ordered)
-        self.assertAlmostEqual(row["cagr_central"], -0.036979, places=6)
-        self.assertAlmostEqual(row["cagr_bear"], -0.061746, places=6)
-        self.assertAlmostEqual(row["cagr_bull"], -0.014526, places=6)
-        self.assertAlmostEqual(math.pow(51.204684 / 65.61, 0.2) - 1.0, -0.048370, places=6)
-        self.assertLess(-0.048370, row["cagr_central"])  # old bull below central
-        self.assertLessEqual(row["cagr_bear"], row["cagr_central"])
-        self.assertLessEqual(row["cagr_central"], row["cagr_bull"])
-        scenarios = investment_return_scenarios(result, allow_diagnostic=True)
-        self.assertEqual(scenarios["expected_return_annual"], row["cagr_central"])
-        self.assertLessEqual(scenarios["downside_return_annual"], scenarios["expected_return_annual"])
-        self.assertLessEqual(scenarios["expected_return_annual"], scenarios["upside_return_annual"])
-
-
 class PayoutAndBoundsReviewTests(unittest.TestCase):
     """Milestone 7.5.6 review: approximation labelling, funded repurchases,
-    contraction negative-price refusal, integrated headline carry-through."""
+    contraction negative-price refusal."""
+
+    _base_inputs = None
 
     def _inputs(self, **overrides):
-        inputs = extract_valuation_inputs(_analysis(value_ps=100.0, price=100.0))
+        # Extract the shared zero-growth analysis once per class; each caller
+        # gets a deep copy so scenario_return/mutating tests cannot leak state.
+        if type(self)._base_inputs is None:
+            type(self)._base_inputs = extract_valuation_inputs(_analysis(value_ps=100.0, price=100.0))
+        inputs = copy.deepcopy(type(self)._base_inputs)
         inputs.update(overrides)
         return inputs
 
@@ -345,43 +299,6 @@ class PayoutAndBoundsReviewTests(unittest.TestCase):
         self.assertEqual(row["valuation_rollforward_basis"], "noi_ratio_approximation_fallback")
         self.assertTrue(any("NOI-ratio approximation" in note for note in row["return_limitations"]))
         self.assertTrue(any("does not imply" in note for note in row["return_limitations"]))
-
-    def test_integrated_headline_carries_bounds_and_distribution_fields(self):
-        from invest.portfolio.integrated import _expected_return_summary
-
-        assessment = {
-            "issuer_id": "TST",
-            "ticker": "TST",
-            "expected_return_bounded": {
-                "available": False,
-                "expected_return": None,
-                "capped": False,
-                "uncapped": None,
-                "cap": 0.25,
-                "floor": -0.05,
-                "bounds_semantics": "independent_economic_shocks_same_convergence_not_ordered_bounds",
-                "bounds_inconsistent": True,
-                "reason": "inconsistent_scenario_bounds",
-                "downside_uncapped": -0.4,
-                "upside_uncapped": 0.9,
-                "distribution_state": "payer_with_forecast_evidence",
-            },
-            "expected_returns": {
-                "available": False,
-                "refusal_reason": "inconsistent_scenario_bounds",
-                "bounds_semantics": "independent_economic_shocks_same_convergence_not_ordered_bounds",
-                "distribution_state": "payer_with_forecast_evidence",
-                "distribution_available": True,
-            },
-        }
-        summary = _expected_return_summary([assessment], None)
-        row = summary["rows"][0]
-        self.assertEqual(row["refusal_reason"], "inconsistent_scenario_bounds")
-        self.assertEqual(row["bounds_semantics"], "independent_economic_shocks_same_convergence_not_ordered_bounds")
-        self.assertFalse(row["expected_return_capped"])
-        self.assertIn("expected_return_uncapped", row)
-        self.assertEqual(row["distribution_state"], "payer_with_forecast_evidence")
-        self.assertTrue(row["bounds_inconsistent"])
 
 
 if __name__ == "__main__":

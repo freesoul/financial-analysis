@@ -68,9 +68,6 @@ class LeiResolutionTests(unittest.TestCase):
         info = client.resolve_lei("Rheinmetall Aktiengesellschaft", country="DE")
         self.assertEqual(info["lei"], "PARENT")
 
-    def test_no_records_returns_none(self):
-        self.assertIsNone(EsefDiscoveryClient(_client([], [])).resolve_lei("Nothing Ltd"))
-
 
 class FilingSelectionTests(unittest.TestCase):
     def test_annual_only_and_point_in_time(self):

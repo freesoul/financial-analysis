@@ -93,15 +93,14 @@ def _compiled(registry, factor_id, effect_node, edges, *, effect_line="operating
 class CanonicalDirectionTests(unittest.TestCase):
     """Canonical direction representation and economic monotonicity rules."""
 
-    def test_numeric_and_string_direction_are_equivalent_and_missing_is_unknown(self):
+    def test_accounting_sign_distinguishes_affected_variable_from_profit_impact(self):
+        # Numeric and string directions are equivalent; missing is unknown, gibberish ambiguous.
         self.assertEqual(canonical_direction(-1), canonical_direction("negative"))
         self.assertEqual(canonical_direction(1), canonical_direction("positive"))
         self.assertEqual(canonical_direction(None), (0, "unknown"))
         self.assertEqual(canonical_direction(""), (0, "unknown"))
         self.assertEqual(canonical_direction("sideways-ish"), (0, "ambiguous"))
         self.assertEqual(canonical_direction(True), (0, "ambiguous"))
-
-    def test_accounting_sign_distinguishes_affected_variable_from_profit_impact(self):
         self.assertEqual(accounting_sign("co.revenue", "revenue"), 1)
         self.assertEqual(accounting_sign("co.operating_expense", "operating_expense"), -1)
         self.assertEqual(accounting_sign("co.interest_expense", "interest_expense"), -1)
@@ -294,20 +293,18 @@ class ValuationReliabilityTests(unittest.TestCase):
             "sensitivity": sensitivity,
         }
 
-    def test_narrow_spread_and_excessive_terminal_sensitivity_refuse_central_estimate(self):
+    def test_spread_gates_central_estimate(self):
+        # Narrow WACC-minus-growth spread with excessive terminal sensitivity: refuse.
         cost_cap = {"wacc": 0.0366, "beta_reliability": {"status": "low", "uncertainty_range": {"low": -0.2, "high": 0.8}}}
         valuation = self._valuation(0.0366, 0.03, 0.91, 51.0, 161.0)
         result = assess_cost_of_capital_valuation_reliability(cost_cap, valuation)
         self.assertTrue(result["central_estimate_refused"])
         self.assertIn("narrow_wacc_minus_terminal_growth_spread", result["refusal_reasons"])
         self.assertEqual(result["status"], "conditional_scenarios_only_wacc_terminal_unreliable")
-
-    def test_wide_spread_allows_central_estimate_with_checks(self):
-        cost_cap = {"wacc": 0.075, "beta_reliability": {"status": "medium"}}
-        valuation = self._valuation(0.075, 0.03, 0.65, 88.0, 108.0)
-        result = assess_cost_of_capital_valuation_reliability(cost_cap, valuation)
-        self.assertFalse(result["central_estimate_refused"])
-        self.assertEqual(result["refusal_reasons"], [])
+        # Wide spread with moderate terminal share: central estimate allowed.
+        wide = assess_cost_of_capital_valuation_reliability({"wacc": 0.075, "beta_reliability": {"status": "medium"}}, self._valuation(0.075, 0.03, 0.65, 88.0, 108.0))
+        self.assertFalse(wide["central_estimate_refused"])
+        self.assertEqual(wide["refusal_reasons"], [])
 
     def test_negative_or_noisy_beta_is_flagged_unreliable_not_silently_accepted(self):
         status, weight = _beta_reliability({"beta": -0.374, "correlation": 0.4, "observations": 60})

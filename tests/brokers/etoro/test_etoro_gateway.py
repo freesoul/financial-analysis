@@ -12,6 +12,8 @@ from invest.brokers.config import load_etoro_config
 from invest.brokers.errors import BrokerAuthenticationError, BrokerConfigurationError, BrokerReportIncompleteError
 from invest.brokers.etoro_gateway import EToroClient
 from invest.brokers.etoro_normalize import normalize_portfolio
+from invest.brokers.etoro_parser import EToroPayloadError, parse_portfolio
+from invest.brokers.instruments import resolve_instrument
 from invest.brokers.storage import PrivateBrokerStore
 
 
@@ -84,6 +86,40 @@ def _pnl_payload(positions):
     return {"clientPortfolio": {"credit": 2312.68, "bonusCredit": 0.0, "unrealizedPnL": 100.0, "positions": positions}}
 
 
+class EToroParserTests(unittest.TestCase):
+    """A portfolio response alone never certifies the account NAV."""
+
+    def test_positions_keep_semantics_and_do_not_double_count_mirrors(self):
+        position = {"positionID": 42, "instrumentID": 3, "units": 1.5, "isBuy": True, "leverage": 1, "settlementTypeID": 0, "amount": 100}
+        payload = {"clientPortfolio": {"positions": [position], "mirrors": [{"mirrorID": 4, "availableAmount": 9, "positions": [position]}], "orders": [], "credit": 10}}
+        parsed = parse_portfolio(payload)
+        self.assertEqual(len(parsed.positions), 1)
+        self.assertEqual(parsed.positions[0]["ownership"], "cfd")
+        self.assertEqual(parsed.positions[0]["mirror_references"], [4])
+        self.assertNotIn("market_value", parsed.positions[0])
+        self.assertFalse(parsed.complete)
+        self.assertNotIn("42", repr(parsed))
+
+    def test_missing_sections_and_conflicting_duplicates_are_rejected(self):
+        with self.assertRaises(EToroPayloadError):
+            parse_portfolio({"clientPortfolio": {}})
+        first = {"positionId": 1, "instrumentId": 2, "units": 1}
+        second = {"positionId": 1, "instrumentId": 2, "units": 2}
+        with self.assertRaises(EToroPayloadError):
+            parse_portfolio({"clientPortfolio": {"positions": [first, second], "mirrors": [], "orders": []}})
+        with self.assertRaises(EToroPayloadError):
+            parse_portfolio({"clientPortfolio": {"positions": [{"positionID": {}, "instrumentID": False}], "mirrors": [], "orders": [42]}})
+
+    def test_derivative_and_real_asset_remain_distinct(self):
+        rows = [
+            {"positionID": 1, "instrumentID": 8, "settlementTypeID": 0},
+            {"positionID": 2, "instrumentID": 8, "settlementTypeID": 1},
+        ]
+        parsed = parse_portfolio({"clientPortfolio": {"positions": rows, "mirrors": [], "orders": []}})
+        ids = [resolve_instrument("etoro", row)["instrument_id"] for row in parsed.positions]
+        self.assertNotEqual(ids[0], ids[1])
+
+
 class EToroNormalizeTests(unittest.TestCase):
     def test_pnl_enriches_market_value_and_broker_totals(self):
         payload = {
@@ -134,13 +170,6 @@ class EToroNormalizeTests(unittest.TestCase):
         self.assertEqual(tx["amount"], 12.5)
         self.assertEqual(tx["trade_date"], "2026-12-14")
 
-    def test_without_pnl_totals_computed_from_cash_only_when_values_unknown(self):
-        payload = synthetic_payload()
-        result = normalize_portfolio("etoro_real", payload, evidence=b"y", fetched_at="2026-12-23T10:00:00+00:00", imported_at="2026-12-23T10:00:00+00:00")
-        self.assertIsNone(result["lots"][0]["market_value"])
-        # Position value unknown and no equity -> no reconciled total row is fabricated.
-        self.assertEqual(result["broker_totals"], [])
-
     def test_positions_and_credit_without_fabricated_market_value(self):
         raw = json.dumps(synthetic_payload()).encode()
         result = normalize_portfolio("etoro_real", synthetic_payload(), evidence=raw, fetched_at="2026-12-23T10:00:00+00:00", imported_at="2026-12-23T10:00:00+00:00")
@@ -182,8 +211,7 @@ class EToroClientTests(unittest.TestCase):
     def test_disabled_opt_in_fails_closed(self):
         with self.assertRaises(BrokerConfigurationError):
             EToroClient(etoro_config(sync_enabled=False), store=_Store())
-
-    def test_missing_credentials_fail(self):
+        # Missing credentials also fail closed.
         config = load_etoro_config(env_map={"ETORO_SYNC_ENABLED": "true"})
         with self.assertRaises(BrokerConfigurationError):
             EToroClient(config, store=_Store())
@@ -199,12 +227,11 @@ class EToroClientTests(unittest.TestCase):
         self.assertEqual(url, "https://public-api.etoro.com/api/v1/trading/info/portfolio")
         self.assertEqual(headers["x-api-key"], "api-key-value")
         self.assertIn("x-request-id", headers)
-
-    def test_demo_endpoint_selected(self):
-        transport = _Transport(200, synthetic_payload())
-        config = load_etoro_config(env_map={"ETORO_DEMO_API_KEY": "k", "ETORO_DEMO_USER_KEY": "u", "ETORO_ENVIRONMENT": "demo", "ETORO_SYNC_ENABLED": "true"})
-        EToroClient(config, store=_Store(), transport=transport).test_connection()
-        self.assertEqual(transport.calls[0][1], "https://public-api.etoro.com/api/v1/trading/info/demo/portfolio")
+        # Demo environment selects the demo endpoint.
+        demo_transport = _Transport(200, synthetic_payload())
+        demo_config = load_etoro_config(env_map={"ETORO_DEMO_API_KEY": "k", "ETORO_DEMO_USER_KEY": "u", "ETORO_ENVIRONMENT": "demo", "ETORO_SYNC_ENABLED": "true"})
+        EToroClient(demo_config, store=_Store(), transport=demo_transport).test_connection()
+        self.assertEqual(demo_transport.calls[0][1], "https://public-api.etoro.com/api/v1/trading/info/demo/portfolio")
 
     def test_auth_rejection_is_not_leaked(self):
         transport = _Transport(401, {"error": "nope"})

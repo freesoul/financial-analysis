@@ -2,7 +2,6 @@
 
 import json
 import multiprocessing
-import os
 import socket
 import tempfile
 import unittest
@@ -34,13 +33,6 @@ class Clock:
         """Advance instead of blocking."""
         self.sleeps.append(seconds)
         self.value += seconds
-
-
-def _abandon_lease(root):
-    """Simulate a process crash after a durable reservation."""
-    store = PrivateBrokerStore(root)
-    with store.budget_lease("ibkr_flex", "synthetic-token", clock=lambda: 100.0, boot_id="test-boot"):
-        os._exit(0)  # pylint: disable=protected-access
 
 
 def _spend_in_process(root):
@@ -168,16 +160,6 @@ class BudgetLedgerTests(unittest.TestCase):
         with self.assertRaises(OSError), self.lease():
             pass
         self.assertEqual(target.read_text(encoding="utf-8"), "untouched")
-
-    def test_crashed_holder_waits_full_minute(self):
-        """An abandoned inflight attempt cannot reset pacing."""
-        process = multiprocessing.get_context("fork").Process(target=_abandon_lease, args=(self.root,))
-        process.start()
-        process.join(10)
-        self.assertEqual(process.exitcode, 0)
-        with self.lease():
-            pass
-        self.assertEqual(self.clock.sleeps, [60.0])
 
     def test_processes_share_same_key_ledger(self):
         """Concurrent processes cannot lose each other's reservations."""

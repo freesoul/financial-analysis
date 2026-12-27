@@ -6,9 +6,9 @@ import unittest
 from pathlib import Path
 
 try:
-    from tests._helpers import run_cli, run_cli_subprocess
+    from tests._helpers import run_cli
 except ImportError:  # pragma: no cover - direct module execution
-    from _helpers import run_cli, run_cli_subprocess
+    from _helpers import run_cli
 
 
 def _run_cli(args):
@@ -23,9 +23,9 @@ class CliTests(unittest.TestCase):
             cache_dir = str(Path(tmp) / "cache")
             json_path = Path(tmp) / "report.json"
 
-            # One real subprocess smoke for the ``python -m invest`` entry point;
-            # the remaining invocations in this module run in-process.
-            json_run = run_cli_subprocess(
+            # In-process CLI (the single cases-area subprocess smoke lives in
+            # test_coverage_and_report's coverage CLI test).
+            json_run = _run_cli(
                 ["offline-case", "--format", "json", "--cache-dir", cache_dir],
             )
             self.assertEqual(json_run.returncode, 0, json_run.stderr)

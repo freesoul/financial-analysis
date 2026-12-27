@@ -50,7 +50,8 @@ class StubTransport:
 
 
 def _client(transport, cache_dir=None):
-    return CachedHttpClient(transport=transport, cache_dir=Path(cache_dir) if cache_dir else None, min_interval_seconds=0)
+    # Stub transport: no real backoff/rate-limit waiting is needed for retry-count semantics.
+    return CachedHttpClient(transport=transport, cache_dir=Path(cache_dir) if cache_dir else None, min_interval_seconds=0, sleep=lambda _seconds: None)
 
 
 class SourceCatalogTests(unittest.TestCase):
@@ -82,6 +83,11 @@ class SourceCatalogTests(unittest.TestCase):
             self.assertEqual(assessment["evidence_status"], "event_reported")
             self.assertFalse(assessment["quantitative_use_allowed"])
             self.assertTrue(assessment["material_quantitative_claim_rejected"])
+        # Even a tier-A source cannot support a headline-only material numeric claim.
+        headline = assess_claim(source_id="sec_edgar", claim={"claim_type": "verified_fact", "numeric": True}, text="Company revenue grew 25%", accessible=False)
+        self.assertFalse(headline["quantitative_use_allowed"])
+        self.assertTrue(headline["material_quantitative_claim_rejected"])
+        self.assertEqual(headline["recommended_use"], "discovery_lead_only")
 
     def test_primary_sources_keep_claim_specific_authority(self):
         sec = assess_claim(
@@ -103,25 +109,13 @@ class SourceCatalogTests(unittest.TestCase):
         )
         self.assertNotEqual(self_assertion["source_tier"], "A")
 
-    def test_headline_only_material_numeric_claim_rejected(self):
-        assessment = assess_claim(
-            source_id="sec_edgar",
-            claim={"claim_type": "verified_fact", "numeric": True},
-            text="Company revenue grew 25%",
-            accessible=False,
-        )
-        self.assertFalse(assessment["quantitative_use_allowed"])
-        self.assertTrue(assessment["material_quantitative_claim_rejected"])
-        self.assertEqual(assessment["recommended_use"], "discovery_lead_only")
-
     def test_rumor_allegation_and_management_expectation_classification(self):
         self.assertEqual(classify_claim("public_publisher_rss", text="Reportedly the company may acquire a rival"), "rumor")
         self.assertEqual(classify_claim("federal_register", claim={"official_document": True}, text="Final rule enacted"), "verified_fact")
         self.assertEqual(classify_claim("sec_edgar", text="We expect full-year revenue growth of 5%"), "management_expectation")
         self.assertEqual(classify_claim("finnhub", text="Analyst upgrades stock and raises price target"), "analyst_interpretation")
         self.assertIn(classify_claim("google_news_rss", text="Something happened"), CLAIM_CLASSES)
-
-    def test_evidence_status_ladder_only_advances_with_explicit_evidence(self):
+        # The evidence-status ladder only advances with explicit evidence.
         self.assertEqual(upgrade_evidence_status("event_reported", {}), "event_reported")
         self.assertEqual(upgrade_evidence_status("event_reported", {"announcement_verified": True}), "announcement_verified")
         self.assertEqual(upgrade_evidence_status("announcement_verified", {"consequence_hypothesized": True}), "economic_consequence_hypothesized")

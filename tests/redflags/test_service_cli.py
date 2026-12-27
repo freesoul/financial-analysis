@@ -8,6 +8,11 @@ from tempfile import TemporaryDirectory
 
 from invest.redflags.service import render_markdown, render_text, run_portfolio_red_flags, run_red_flags
 
+try:
+    from tests._helpers import run_cli
+except ImportError:  # pragma: no cover - direct module execution
+    from _helpers import run_cli  # type: ignore[no-redef]
+
 
 def _payload(**kw):
     base = {
@@ -24,8 +29,14 @@ def _payload(**kw):
 
 
 class ServiceTests(unittest.TestCase):
+    # The base-payload service run is shared (read-only) across tests; the
+    # filtered/ledger variants below still run the service with their own payloads.
+    @classmethod
+    def setUpClass(cls):
+        cls.base_result = run_red_flags(_payload())
+
     def test_run_produces_findings_and_consequence(self):
-        r = run_red_flags(_payload())
+        r = self.base_result
         self.assertGreater(r["summary"]["total"], 20)
         self.assertIn("by_cause", r["consequence"])
         self.assertTrue(any(f.rule_id == "ACC_CASH_CONVERSION" for f in r["findings"]))
@@ -35,7 +46,7 @@ class ServiceTests(unittest.TestCase):
         self.assertTrue(all(f.category == "capital_allocation" for f in r["findings"]))
 
     def test_markdown_and_text_render(self):
-        r = run_red_flags(_payload())
+        r = self.base_result
         md = render_markdown(r)
         txt = render_text(r)
         self.assertIn("Red-flag report", md)
@@ -74,17 +85,12 @@ class PortfolioTests(unittest.TestCase):
 
 
 class CliTests(unittest.TestCase):
-    def _run(self, argv):
-        from invest.cli import main
-
-        return main(argv)
-
     def test_red_flags_cli_json(self):
         with TemporaryDirectory() as d:
             ctx = Path(d) / "ctx.json"
             ctx.write_text(json.dumps(_payload()), encoding="utf-8")
             out = Path(d) / "out.json"
-            rc = self._run(["red-flags", "ACME", "--context", str(ctx), "--format", "json", "--output", str(out)])
+            rc = run_cli(["red-flags", "ACME", "--context", str(ctx), "--format", "json", "--output", str(out)]).returncode
             self.assertEqual(rc, 0)
             data = json.loads(out.read_text(encoding="utf-8"))
             self.assertEqual(data["issuer_id"], "ACME")
@@ -97,7 +103,7 @@ class CliTests(unittest.TestCase):
             store = Path(d) / "thesis.json"
             create_thesis(store, {"issuer_id": "ACME", "origin": "user", "rationale": "moat", "as_of": "2024-01-01"})
             out = Path(d) / "o.txt"
-            rc = self._run(["thesis", "ACME", "--thesis-file", str(store), "--history", "--output", str(out)])
+            rc = run_cli(["thesis", "ACME", "--thesis-file", str(store), "--history", "--output", str(out)]).returncode
             self.assertEqual(rc, 0)
             self.assertIn("moat", out.read_text(encoding="utf-8"))
 

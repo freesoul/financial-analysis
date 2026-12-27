@@ -52,32 +52,28 @@ def _evidence():
 
 
 class PromptCacheOrderingTests(unittest.TestCase):
+    """One shared _run_ai_roles capture serves both assertions (no repeated role suites)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.client = _CaptureClient()
+        cls.client.prompt_cache_key = "original-key"
+        cls.outputs, _status = _run_ai_roles(cls.client, _company(), _evidence(), facts={}, metrics={}, conditions={}, ai_snapshot={})
+
     def test_shared_context_is_the_stable_prefix_before_role_tail(self):
-        client = _CaptureClient()
-        outputs, _status = _run_ai_roles(client, _company(), _evidence(), facts={}, metrics={}, conditions={}, ai_snapshot={})
-        self.assertTrue(outputs)
-        # Every user prompt must start with the shared context block, not the role label.
-        for call in client.calls:
+        self.assertTrue(self.outputs)
+        for call in self.client.calls:
             self.assertTrue(call["user"].startswith("Evidence/facts/context (JSON):"), call["user"][:60])
             context_end = call["user"].index("Role:")
             prefix = call["user"][:context_end]
-            # The shared compact context carries the evidence text and short references (not long ids).
             self.assertIn("Revenue grew 12%", prefix)
             self.assertIn('"ref":"E1"', prefix)
-
-    def test_shared_prefix_identical_across_roles(self):
-        client = _CaptureClient()
-        _run_ai_roles(client, _company(), _evidence(), facts={}, metrics={}, conditions={}, ai_snapshot={})
-        prefixes = {call["user"][: call["user"].index("Role:")] for call in client.calls}
+        prefixes = {call["user"][: call["user"].index("Role:")] for call in self.client.calls}
         self.assertEqual(len(prefixes), 1, "all role calls must share one identical reusable prefix")
 
     def test_prompt_cache_key_set_and_restored(self):
-        client = _CaptureClient()
-        client.prompt_cache_key = "original-key"
-        _run_ai_roles(client, _company(), _evidence(), facts={}, metrics={}, conditions={}, ai_snapshot={})
-        self.assertTrue(all(call["cache_key"] == "company_roles:test_co" for call in client.calls))
-        # Restored after the role suite.
-        self.assertEqual(client.prompt_cache_key, "original-key")
+        self.assertTrue(all(call["cache_key"] == "company_roles:test_co" for call in self.client.calls))
+        self.assertEqual(self.client.prompt_cache_key, "original-key")
 
 
 if __name__ == "__main__":

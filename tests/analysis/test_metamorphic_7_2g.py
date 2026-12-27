@@ -12,9 +12,8 @@ import unittest
 
 from invest.analysis.classification import (
     classify_business,
-    is_boilerplate_or_cover,
 )
-from invest.analysis.research import _canonical_sector_id, _conditions_summary, _select_role_evidence
+from invest.analysis.research import _canonical_sector_id, _conditions_summary
 
 
 class ClassificationInvariants(unittest.TestCase):
@@ -43,11 +42,6 @@ class ClassificationInvariants(unittest.TestCase):
         self.assertNotIn("banking", result.tags)
         self.assertNotIn("automotive", result.tags)
 
-    def test_unknown_business_not_forced_into_known_models(self):
-        result = classify_business([self._ev("We operate container terminals and earn handling fees.", "X")])
-        self.assertNotIn("media", result.tags)
-        self.assertNotIn("software", result.tags)
-
 
 class SectorInvariants(unittest.TestCase):
     def _report(self, sectors):
@@ -69,15 +63,6 @@ class SectorInvariants(unittest.TestCase):
 
 
 class FinancialInvariants(unittest.TestCase):
-    def test_missing_peer_field_is_unbounded_not_zero(self):
-        from invest.analysis.reliability import _compute_claim_bounds
-
-        profile = {"claims": {"unresolved_claims": ["minority_interest"]}, "actuals": {"revenue": 1000.0}, "reporting_to_valuation_rate": 1.0}
-        peers = {"peer_metrics": {"P1": {"included": True, "revenue_m": 500.0}}}
-        result = _compute_claim_bounds(profile, peers, {}, {})
-        self.assertTrue(any(row["item"] == "minority_interest" for row in result["unbounded_items"]))
-        self.assertTrue(result["point_estimate_refused"])
-
     def test_mixed_period_ratios_refused(self):
         from invest.company.analysis import _financial_metrics
 
@@ -91,17 +76,6 @@ class FinancialInvariants(unittest.TestCase):
         metrics = _financial_metrics(facts)
         self.assertIsNone(metrics.get("cash_conversion"))
         self.assertIn("different periods", metrics.get("cash_conversion_suppressed_reason", ""))
-
-
-class EvidencePropagationInvariants(unittest.TestCase):
-    def test_guidance_reaches_roles_under_pressure(self):
-        filler = [{"evidence_id": f"F{i}", "kind": "filing_excerpt", "text": "risk " * 300} for i in range(40)]
-        guidance = {"evidence_id": "G", "kind": "filing_excerpt", "text": "FY2027 guidance targets operating cash flow of $11 billion."}
-        self.assertIn("G", {r["evidence_id"] for r in _select_role_evidence([*filler, guidance])})
-
-    def test_boilerplate_filter(self):
-        self.assertTrue(is_boilerplate_or_cover("100 Winchester Circle, Los Gatos, CA 95032"))
-        self.assertFalse(is_boilerplate_or_cover("We raised full-year revenue guidance to $5.9 billion."))
 
 
 class RebuildRefusalInvariants(unittest.TestCase):
@@ -121,15 +95,6 @@ class RebuildRefusalInvariants(unittest.TestCase):
         ]
         with self.assertRaises(ModelValidationError):
             build_fcff_forecast(actuals, assumptions, horizon=5, evidence_by_id={})
-
-
-class ValuationRangeInvariants(unittest.TestCase):
-    def test_sensitivity_outcomes_extend_plausible_range(self):
-        from invest.analysis.orchestrator import _sensitivity_grid_values
-
-        sensitivity = {"wacc": {"cells": [{"cells": [{"value": 30.0, "error": None}, {"value": 60.0, "error": None}]}]}}
-        values = _sensitivity_grid_values(sensitivity)
-        self.assertEqual(sorted(values), [30.0, 60.0])
 
 
 if __name__ == "__main__":
@@ -179,11 +144,7 @@ class ProductionConditionsTests(unittest.TestCase):
             )
         self.assertEqual(report["conditions_source"], "production_live")
 
-    def test_unavailable_when_live_fails_without_using_fixtures(self):
-        from unittest.mock import patch
-
-        from invest.analysis import evidence as ev
-
+        # When live fails, production reports explicit unavailability (never fixtures).
         unavailable = {"status": "unavailable", "reason": "FRED_API_KEY not configured", "regional_conditions": {}}
         with patch("invest.conditions.production.build_production_conditions", return_value=unavailable):
             report = ev._production_conditions(

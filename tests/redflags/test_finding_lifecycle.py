@@ -23,20 +23,47 @@ def _ctx(restatements=None, weaknesses=None, as_of="2026-12-24", filings_complet
 
 
 class ClassificationTests(unittest.TestCase):
-    def test_nvidia_icfr_non_reliance_is_not_a_financial_restatement(self):
-        sentence = "Management's conclusion with respect to the effectiveness of our internal control over financial reporting as of January 25, 2026 should no longer be relied upon."
-        self.assertEqual(classify_disclosure(sentence), NON_RELIANCE_INTERNAL_CONTROL)
-
-    def test_nvidia_auditor_icfr_opinion(self):
-        sentence = (
-            "PricewaterhouseCoopers LLP's report included in such Form 10-K (insofar as it relates to the "
-            "effectiveness of our internal control over financial reporting) should no longer be relied upon."
+    def test_nvidia_disclosure_sentences_are_classified_correctly(self):
+        # Verbatim NVIDIA 10-Q sentences (2026-10-25, CIK 1045810) plus straight-apostrophe variants:
+        # ICFR non-reliance and auditor-opinion non-reliance are control-integrity concerns, and a
+        # material weakness without misstatement is not a financial-statement restatement.
+        self.assertEqual(
+            classify_disclosure(
+                "Management\u2019s conclusion with respect to the effectiveness of our internal control over financial reporting "
+                "as of January 25, 2026, included in Item 9A of our Annual Report on Form 10-K for the fiscal year ended "
+                "January 25, 2026, should no longer be relied upon."
+            ),
+            NON_RELIANCE_INTERNAL_CONTROL,
         )
-        self.assertEqual(classify_disclosure(sentence), AUDITOR_OPINION_INTERNAL_CONTROL)
-
-    def test_nvidia_weakness_without_misstatement(self):
-        sentence = "These material weaknesses did not result in a misstatement of our previously issued historical consolidated financial statements."
-        self.assertEqual(classify_disclosure(sentence), MATERIAL_WEAKNESS_NO_MISSTATEMENT)
+        self.assertEqual(
+            classify_disclosure("Management's conclusion with respect to the effectiveness of our internal control over financial reporting as of January 25, 2026 should no longer be relied upon."),
+            NON_RELIANCE_INTERNAL_CONTROL,
+        )
+        self.assertEqual(
+            classify_disclosure(
+                "PricewaterhouseCoopers LLP\u2019s report included in such Form 10-K (insofar as it relates to the effectiveness "
+                "of our internal control over financial reporting as of January 25, 2026) should no longer be relied upon."
+            ),
+            AUDITOR_OPINION_INTERNAL_CONTROL,
+        )
+        self.assertEqual(
+            classify_disclosure(
+                "PricewaterhouseCoopers LLP's report included in such Form 10-K (insofar as it relates to the "
+                "effectiveness of our internal control over financial reporting) should no longer be relied upon."
+            ),
+            AUDITOR_OPINION_INTERNAL_CONTROL,
+        )
+        self.assertEqual(
+            classify_disclosure(
+                "These material weaknesses did not result in a misstatement of our previously issued historical consolidated "
+                "financial statements or the Condensed Consolidated Financial Statements for the fiscal quarter ended October 25, 2026."
+            ),
+            MATERIAL_WEAKNESS_NO_MISSTATEMENT,
+        )
+        self.assertEqual(
+            classify_disclosure("These material weaknesses did not result in a misstatement of our previously issued historical consolidated financial statements."),
+            MATERIAL_WEAKNESS_NO_MISSTATEMENT,
+        )
 
     def test_risk_factor_hypothetical_is_not_an_event(self):
         self.assertIsNone(classify_disclosure("we may be required to restate our financial statements"))

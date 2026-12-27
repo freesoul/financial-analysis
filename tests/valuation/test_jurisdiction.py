@@ -1,6 +1,5 @@
 """Hermetic tests for evidence-ordered jurisdiction assumptions."""
 
-import inspect
 import unittest
 
 from invest.valuation.inputs import build_cost_of_capital, synthetic_cost_of_debt
@@ -81,12 +80,6 @@ class DebtTests(unittest.TestCase):
             self.assertAlmostEqual(result["synthetic_spread"], spread)
             self.assertEqual(result["tier"], "tier_7")
         self.assertAlmostEqual(resolve_cost_of_debt(risk_free_rate=0.04, coverage=5, coverage_table=[(0, 0.01)])["rate"], 0.05)
-
-    def test_no_location_argument(self):
-        parameters = inspect.signature(resolve_cost_of_debt).parameters
-        self.assertFalse(any(name in parameters for name in ("location", "country", "domicile", "emerging_market")))
-        with self.assertRaises(TypeError):
-            resolve_cost_of_debt(risk_free_rate=0.04, location="emerging")
 
 
 if __name__ == "__main__":

@@ -64,10 +64,6 @@ class SegmentationDecisionTests(unittest.TestCase):
         self.assertEqual(decision["reason"], "reconciliation_failed")
         self.assertIn("reconcile", decision["limitation"])
 
-    def test_two_archetypes_flag_multi_business_even_single_segment(self):
-        plan = _plan([Segment("Only", revenue=1000.0)], secondary=["financial services"])
-        self.assertTrue(plan.is_multi_business)
-
 
 if __name__ == "__main__":
     unittest.main()

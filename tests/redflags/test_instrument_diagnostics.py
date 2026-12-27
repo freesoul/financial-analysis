@@ -40,13 +40,12 @@ class DiagnosticsTests(unittest.TestCase):
             self.assertIn("root_cause", row)
             self.assertGreaterEqual(row["pct_eligible_nav"], 0.0)
 
-    def test_no_resolver_still_classifies(self):
+    def test_no_resolver_still_classifies_and_excludes_ineligible_from_nav(self):
         rows = [_row(issuer_id="ABEC", name="ABEC", sector="Unknown", exchange="IBIS")]
         diag = build_instrument_diagnostics(rows, resolver=None)
         self.assertEqual(len(diag["rows"]), 1)
         self.assertIsNone(diag["rows"][0]["classified_status"])
 
-    def test_ineligible_excluded_from_eligible_nav(self):
         rows = [_row(issuer_id="A", name="A Inc", nav=100.0), _row(issuer_id="CASHX", name="Cash", sector="Cash & Money Market", nav=900.0)]
         diag = build_instrument_diagnostics(rows, resolver=None)
         self.assertEqual(diag["total_eligible_nav"], 100.0)

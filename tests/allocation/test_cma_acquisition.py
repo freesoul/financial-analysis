@@ -37,6 +37,9 @@ class AcquireInputsTests(unittest.TestCase):
         self.assertGreaterEqual(acq["data_quality"]["fallback_default_count"], 1)
         self.assertEqual(acq["inputs"]["policy_rate"]["data_class"], "fallback_default")
         self.assertTrue(acq["data_quality"]["all_observed"] is False)
+        # The earnings-yield input is an explicit assumption, never a fallback default.
+        acq2 = acquire_cma_inputs(_FakeFred({"ECBDFR": 2.75}), as_of=date(2026, 12, 23))
+        self.assertEqual(acq2["inputs"]["equity_earnings_yield"]["data_class"], "assumption")
 
     def test_stale_observation_flagged(self):
         # German 10y observed on an old date is flagged stale (max age 45d).
@@ -50,10 +53,6 @@ class AcquireInputsTests(unittest.TestCase):
         entry = acq["inputs"]["credit_spread_ig"]
         self.assertEqual(entry["data_class"], "derived")
         self.assertEqual(entry["confidence"], "low")
-
-    def test_earnings_yield_is_assumption_not_fallback(self):
-        acq = acquire_cma_inputs(_FakeFred({"ECBDFR": 2.75}), as_of=date(2026, 12, 23))
-        self.assertEqual(acq["inputs"]["equity_earnings_yield"]["data_class"], "assumption")
 
     def test_build_and_compare(self):
         fred = _FakeFred({"ECBDFR": 2.75, "DGS10": 5.02, "BAMLC0A0CM": 1.1})

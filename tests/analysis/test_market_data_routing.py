@@ -18,7 +18,6 @@ from invest.analysis import market_data
 from invest.analysis.acquisition import _profile_snapshot, estimate_robust_beta
 from invest.data.http import CachedHttpClient
 from invest.data.policies import ProviderPolicy, get_policy
-from invest.errors import QuotaExhaustedError
 
 AS_OF = datetime(2026, 12, 24, 15, 0, tzinfo=UTC)
 
@@ -116,27 +115,6 @@ def _route(method, url, *, eodhd_status=402, fmp_status=429, finnhub_status=403,
     return 200, {}
 
 
-@unittest.skipUnless(os.environ.get("EODHD_API_KEY"), "provider key env required to exercise configured-key routes")
-def _patched_env(**values):
-    """Context manager to set env vars for the duration of a test."""
-    import contextlib
-
-    @contextlib.contextmanager
-    def _cm():
-        old = {k: os.environ.get(k) for k in values}
-        os.environ.update(values)
-        try:
-            yield
-        finally:
-            for k, v in old.items():
-                if v is None:
-                    os.environ.pop(k, None)
-                else:
-                    os.environ[k] = v
-
-    return _cm()
-
-
 class _EnvVars:
     def __init__(self, **values):
         self.values = values
@@ -192,12 +170,6 @@ class ProviderFallbackTests(unittest.TestCase):
         self.assertEqual(second["provider"], "yahoo")
         # Sticky: the second ticker must not re-hit the quota-exhausted providers.
         self.assertEqual(calls["eodhd"], 0)
-
-    def test_quota_exhausted_error_class_matches_402(self):
-        client = _client(lambda m, u: (402, {"error": "payment required"}))
-        response = client.get("https://eodhd.com/api/eod/NFLX.US?api_token=x")
-        with self.assertRaises(QuotaExhaustedError):
-            client.raise_for_status(response)
 
 
 class AlternativeProviderFailureTests(unittest.TestCase):

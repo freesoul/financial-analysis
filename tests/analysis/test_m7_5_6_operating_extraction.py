@@ -28,13 +28,13 @@ def _series(definition: str, values: list[float]) -> dict:
 
 
 class RevenueLabelTests(unittest.TestCase):
-    def test_common_revenue_labels_canonicalize(self):
+    def test_revenue_labels_canonicalize_selectively(self):
         for label in ("Net operating revenues", "Net Operating Revenues", "Total net revenues", "Operating revenues", "Net sales", "Revenues", "Total revenues"):
             metric, unit, _clean = _metric_for_label(label, None)
             self.assertEqual(metric, "revenue", label)
             self.assertEqual(unit, "currency", label)
 
-    def test_non_total_revenue_labels_do_not_become_revenue(self):
+        # Non-total revenue labels must not canonicalize to revenue.
         cases = {
             "Cost of revenues": "cost_of_revenue",
             "Deferred revenue": "deferred_revenue",

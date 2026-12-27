@@ -34,25 +34,19 @@ def _zero_model():
 class TerminalWealthMappingTests(unittest.TestCase):
     """Absolute-wealth mapping from real terminal multipliers (production helpers)."""
 
-    def test_zero_return_zero_inflation_is_principal(self):
+    def test_terminal_wealth_mappings(self):
         # A multiplier of exactly 1.0 (no return, no inflation) leaves principal unchanged.
         self.assertAlmostEqual(terminal_multiplier_to_wealth(1.0), 100_000.0, places=6)
         self.assertAlmostEqual(terminal_multiplier_to_gain(1.0), 0.0, places=6)
-
-    def test_deterministic_five_percent_five_year_annual_compound(self):
         # 100,000 * 1.05^5 = 127,628.15625 -> 127,628.16 (annual compounding).
         mult = 1.05**5
         self.assertAlmostEqual(terminal_multiplier_to_wealth(mult), 127_628.16, places=2)
         self.assertAlmostEqual(geometric_annual_from_multiplier(mult, 5), 0.05, places=10)
-
-    def test_multiplier_1p097_is_109700(self):
+        # Fractional multipliers map linearly (no double-counted principal).
         self.assertAlmostEqual(terminal_multiplier_to_wealth(1.097), 109_700.0, places=2)
-
-    def test_multiplier_0p905_is_90500(self):
         self.assertAlmostEqual(terminal_multiplier_to_wealth(0.905), 90_500.0, places=2)
         self.assertAlmostEqual(terminal_multiplier_to_gain(0.905), -9_500.0, places=2)
-
-    def test_multiplier_zero_is_zero_wealth(self):
+        # Zero multiplier is zero wealth / -100% geometric.
         self.assertEqual(terminal_multiplier_to_wealth(0.0), 0.0)
         self.assertAlmostEqual(terminal_multiplier_to_gain(0.0), -100_000.0, places=6)
         self.assertEqual(geometric_annual_from_multiplier(0.0, 5), -1.0)

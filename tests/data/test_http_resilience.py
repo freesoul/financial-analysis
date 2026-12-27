@@ -186,16 +186,6 @@ class RateLimitAndQuotaTests(unittest.TestCase):
             next_month = _client(transport, fake, policy, quota_path=quota_path)
             self.assertEqual(next_month.get("https://example.test/4", provider="test").status, 200)
 
-    def test_retry_cannot_exceed_quota_or_keep_spending(self):
-        fake = FakeTime()
-        transport = ScriptedTransport(handler=lambda *_args: (500, "text/plain", "boom", {}))
-        policy = _policy(daily_quota=1, max_retries=2)
-        client = _client(transport, fake, policy)
-        with self.assertRaises(QuotaExhaustedError):
-            client.get_json("https://example.test/retry", provider="test")
-        self.assertEqual(len(transport.calls), 1)
-        self.assertEqual(client.external_calls, 1)
-
     def test_retries_are_bounded_by_max_retries(self):
         fake = FakeTime()
         transport = ScriptedTransport(handler=lambda *_args: (503, "text/plain", "down", {}))

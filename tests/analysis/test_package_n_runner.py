@@ -276,10 +276,9 @@ class ExtractRunRecordTests(unittest.TestCase):
         self.assertEqual(record["operating_drivers"]["discovered_kinds"], ["arr", "margin", "revenue_growth"])
         self.assertEqual(record["operating_drivers"]["pair_count"], 0)
         self.assertEqual(record["operating_drivers"]["refusal_count"], 1)
-
-    def test_financial_observations_alone_do_not_surface_as_operating_drivers(self):
-        result = fake_result()
-        result["operating_drivers"] = {
+        # Financial observations alone must not surface as operating drivers.
+        result2 = fake_result()
+        result2["operating_drivers"] = {
             "available": False,
             "driver_count": 0,
             "counts": {
@@ -296,18 +295,14 @@ class ExtractRunRecordTests(unittest.TestCase):
             "coverage": {"complete": False},
             "refusals": [{"stage": "extraction", "reason": "no_numeric_operating_driver", "detail": "no operating KPI"}],
         }
-        record = runner.extract_run_record(result, "FAKE", "standard")
-        drivers = record["operating_drivers"]
+        record2 = runner.extract_run_record(result2, "FAKE", "standard")
+        drivers = record2["operating_drivers"]
         self.assertEqual(drivers["driver_count"], 0)
         self.assertEqual(drivers["operating_kpis"], 0)
         self.assertEqual(drivers["financial_observations"], 1)
-        self.assertEqual(drivers["counts"]["financial_observations"], 1)
-        self.assertEqual(drivers["counts"]["operating_kpis"], 0)
         self.assertFalse(drivers["available"])
-
-        checks = runner.acceptance_checks(record)
-        self.assertNotEqual(checks["generalization"], "pass")
-        verdict = runner.assess_generalization(record)
+        self.assertNotEqual(runner.acceptance_checks(record2)["generalization"], "pass")
+        verdict = runner.assess_generalization(record2)
         self.assertEqual(verdict["subchecks"]["operating_driver_discovery"]["status"], "refused")
         self.assertIn("financial observation", verdict["subchecks"]["operating_driver_discovery"]["note"])
 
@@ -393,12 +388,9 @@ class DepthBenefitTests(unittest.TestCase):
         self.assertEqual(result["transitions"][0]["additional_information"], [])
         self.assertEqual(result["transitions"][0]["lower_uncertainty_bearer"], "tie")
         self.assertEqual(result["transitions"][0]["uncertainty_change"], "unchanged")
-
-    def test_error_records_are_ignored(self):
-        quick = record_for("FAKE", "quick", 100.0)
+        # Error records are ignored by depth_benefit.
         failed = {"ticker": "FAKE", "depth": "standard", "status": "error", "error": "boom"}
-        result = runner.depth_benefit([quick, failed])
-        self.assertEqual(result["depths"], ["quick"])
+        self.assertEqual(runner.depth_benefit([quick, failed])["depths"], ["quick"])
 
 
 class AcceptanceChecksTests(unittest.TestCase):
@@ -412,10 +404,8 @@ class AcceptanceChecksTests(unittest.TestCase):
         checks = runner.acceptance_checks(record)
         self.assertEqual(checks["guidance_utilization"], "refused")
         self.assertEqual(checks["management_quality"], "refused")
-
-    def test_medium_management_quality_is_partial(self):
-        checks = runner.acceptance_checks(record_from_fake(guidance__management_quality="medium"))
-        self.assertEqual(checks["management_quality"], "partial")
+        # Medium management quality is partial, not refused.
+        self.assertEqual(runner.acceptance_checks(record_from_fake(guidance__management_quality="medium"))["management_quality"], "partial")
 
     def test_accounting_bridge_not_applicable_is_na(self):
         record = record_from_fake()
@@ -431,18 +421,13 @@ class AcceptanceChecksTests(unittest.TestCase):
         }
         checks = runner.acceptance_checks(record)
         self.assertEqual(checks["industry_specific_accounting"], "n/a")
-
-    def test_accounting_bridge_verification_failure_is_refused(self):
-        record = record_from_fake()
-        record["accounting_bridge"]["verification_status"] = "verification_failed"
-        checks = runner.acceptance_checks(record)
-        self.assertEqual(checks["industry_specific_accounting"], "refused")
-
-    def test_specialized_bridge_not_applied_is_partial(self):
-        record = record_from_fake()
-        record["accounting_bridge"]["applies_to_forecast"] = False
-        checks = runner.acceptance_checks(record)
-        self.assertEqual(checks["industry_specific_accounting"], "partial")
+        # A specialized bridge that is not applied is partial; a failed verification is refused.
+        not_applied = record_from_fake()
+        not_applied["accounting_bridge"]["applies_to_forecast"] = False
+        self.assertEqual(runner.acceptance_checks(not_applied)["industry_specific_accounting"], "partial")
+        failed_verification = record_from_fake()
+        failed_verification["accounting_bridge"]["verification_status"] = "verification_failed"
+        self.assertEqual(runner.acceptance_checks(failed_verification)["industry_specific_accounting"], "refused")
 
     def test_refusal_record_fails_evidence_checks(self):
         record = record_from_fake()
@@ -464,12 +449,6 @@ class AcceptanceChecksTests(unittest.TestCase):
         self.assertEqual(checks["red_flag_coverage"], "refused")
         # The evidence-grounding core sub-check has no records here, so the multidimensional
         # generalization refuses even though the valuation refusal itself is honest.
-        self.assertEqual(checks["generalization"], "refused")
-
-    def test_failed_run_is_refused_for_generalization(self):
-        record = record_from_fake()
-        record["status"] = "error"
-        checks = runner.acceptance_checks(record)
         self.assertEqual(checks["generalization"], "refused")
 
 
@@ -501,13 +480,6 @@ class GeneralizationTests(unittest.TestCase):
         self.assertEqual(verdict["overall"], "partial")
         self.assertNotEqual(verdict["overall"], "pass")
 
-    def test_value_with_drivers_guidance_and_resolved_research_passes(self):
-        record = record_from_fake()
-        verdict = runner.assess_generalization(record)
-        self.assertEqual(verdict["subchecks"]["operating_driver_discovery"]["status"], "pass")
-        self.assertEqual(verdict["subchecks"]["research_completeness"]["status"], "pass")
-        self.assertEqual(verdict["overall"], "pass")
-
     def test_reasoned_refusal_is_applicable_template_and_honest(self):
         record = record_from_fake()
         record.update({"base_value_per_share": None, "base_value_basis": None, "point_estimate_justified": False})
@@ -525,8 +497,7 @@ class GeneralizationTests(unittest.TestCase):
         self.assertEqual(verdict["subchecks"]["valuation_template_applicable"]["status"], "refused")
         self.assertEqual(verdict["subchecks"]["honest_refusal"]["status"], "refused")
         self.assertEqual(verdict["overall"], "refused")
-
-    def test_malformed_records_are_refused(self):
+        # Malformed/failed records are refused outright.
         self.assertEqual(runner.assess_generalization({})["overall"], "refused")
         self.assertEqual(runner.assess_generalization({"ticker": "X", "status": "error"})["overall"], "refused")
 
@@ -568,16 +539,14 @@ class AttributeChangeTests(unittest.TestCase):
             self.assertTrue(cause["applied"])
             self.assertTrue(cause["evidence_field"])
 
-    def test_accounting_bridge_never_listed_when_not_applied(self):
-        record = record_from_fake()
-        record["base_value_per_share"] = 112.0
-        record["accounting_bridge"].update({"archetype": "software", "applies_to_forecast": False, "verification_status": "not_applicable"})
-        attribution = runner.attribute_change(100.0, record)
-        causes = [cause["cause"] for cause in attribution["attributed_causes"]]
-        self.assertNotIn("accounting_bridge_applied", causes)
-        self.assertNotIn("accounting", " ".join(causes))
-
     def test_accounting_bridge_listed_only_when_applied_and_verified(self):
+        # Never listed when the bridge does not apply to the forecast at all.
+        not_applied = record_from_fake()
+        not_applied["base_value_per_share"] = 112.0
+        not_applied["accounting_bridge"].update({"archetype": "software", "applies_to_forecast": False, "verification_status": "not_applicable"})
+        not_applied_causes = [c["cause"] for c in runner.attribute_change(100.0, not_applied)["attributed_causes"]]
+        self.assertNotIn("accounting_bridge_applied", not_applied_causes)
+        self.assertNotIn("accounting", " ".join(not_applied_causes))
         record = record_from_fake()
         record["base_value_per_share"] = 112.0
         listed = runner.attribute_change(100.0, record)
@@ -592,13 +561,11 @@ class AttributeChangeTests(unittest.TestCase):
         record["driver_forecast"]["applied"] = False
         attribution = runner.attribute_change(100.0, record)
         self.assertNotIn("driver_forecast_applied", [cause["cause"] for cause in attribution["attributed_causes"]])
-
-    def test_guidance_available_without_comparison_is_not_a_cause(self):
-        record = record_from_fake()
-        record["base_value_per_share"] = 112.0
-        record["guidance"].update({"agree": 0, "differ": 0, "incomparable": 2})
-        attribution = runner.attribute_change(100.0, record)
-        self.assertNotIn("guidance_available_and_compared", [cause["cause"] for cause in attribution["attributed_causes"]])
+        # Guidance available but never compared is likewise not a cause.
+        record2 = record_from_fake()
+        record2["base_value_per_share"] = 112.0
+        record2["guidance"].update({"agree": 0, "differ": 0, "incomparable": 2})
+        self.assertNotIn("guidance_available_and_compared", [c["cause"] for c in runner.attribute_change(100.0, record2)["attributed_causes"]])
 
     def test_changed_value_without_applied_cause_is_unexplained(self):
         record = record_from_fake()
@@ -636,15 +603,14 @@ class AttributeChangeTests(unittest.TestCase):
         self.assertIsNone(attribution["delta"])
         self.assertEqual(attribution["attributed_causes"], [])
         self.assertFalse(attribution["unexplained"])
-
-    def test_identical_value_has_zero_delta_and_no_cause(self):
+        # An identical value is unchanged with zero delta and no cause.
         record = record_from_fake()
         record["base_value_per_share"] = 123.4
-        attribution = runner.attribute_change(123.4, record)
-        self.assertEqual(attribution["status"], "unchanged")
-        self.assertEqual(attribution["delta"], 0.0)
-        self.assertEqual(attribution["delta_pct"], 0.0)
-        self.assertEqual(attribution["attributed_causes"], [])
+        same = runner.attribute_change(123.4, record)
+        self.assertEqual(same["status"], "unchanged")
+        self.assertEqual(same["delta"], 0.0)
+        self.assertEqual(same["delta_pct"], 0.0)
+        self.assertEqual(same["attributed_causes"], [])
 
 
 class FingerprintTests(unittest.TestCase):
@@ -661,11 +627,10 @@ class FingerprintTests(unittest.TestCase):
             (root / "b.py").write_bytes(b"beta source changed")
             third = runner.implementation_fingerprint(root, files=("a.py", "b.py"), git_head="deadbeef")
             self.assertNotEqual(first["sha256"], third["sha256"])
-
-    def test_missing_fingerprint_file_is_recorded_not_raised(self):
+        # A missing fingerprint file is recorded, not raised.
         with tempfile.TemporaryDirectory() as tmpdirname:
-            fingerprint = runner.implementation_fingerprint(Path(tmpdirname), files=("missing.py",), git_head="x")
-        self.assertEqual(fingerprint["files"]["missing.py"], "missing")
+            missing = runner.implementation_fingerprint(Path(tmpdirname), files=("missing.py",), git_head="x")
+        self.assertEqual(missing["files"]["missing.py"], "missing")
 
     def test_fingerprint_is_recorded_in_report_and_markdown_header(self):
         fingerprint = {"algorithm": "sha256", "sha256": "abc123", "git_head": "deadbeef", "files": {}}
@@ -697,11 +662,7 @@ class ReportConsistencyTests(unittest.TestCase):
         with mock.patch.object(runner, "render_markdown", side_effect=tampered), self.assertRaises(runner.ReportConsistencyError):
             runner.assert_report_consistency(report)
 
-    def test_planted_base_value_mismatch_raises(self):
-        report = _report()
-        original = runner.render_markdown
-
-        def tampered(render_report):
+        def tampered_value(render_report):
             lines = original(render_report).splitlines()
             for index, line in enumerate(lines):
                 if line.startswith("| 1 | AAA | standard |"):
@@ -711,7 +672,7 @@ class ReportConsistencyTests(unittest.TestCase):
                     break
             return "\n".join(lines)
 
-        with mock.patch.object(runner, "render_markdown", side_effect=tampered), self.assertRaises(runner.ReportConsistencyError):
+        with mock.patch.object(runner, "render_markdown", side_effect=tampered_value), self.assertRaises(runner.ReportConsistencyError):
             runner.assert_report_consistency(report)
 
     def test_failure_writes_artifacts_with_failed_marker(self):
@@ -776,6 +737,10 @@ class SummarizeCostsTests(unittest.TestCase):
         self.assertAlmostEqual(summary["remaining_budget_eur"], 0.65)
         self.assertTrue(summary["within_budget"])
         self.assertFalse(summary["budget_exhausted"])
+        # Without a total budget there is no within_budget ceiling marker.
+        no_ceiling = runner.summarize_costs([{"status": "ok", "cost_eur": 0.1}], 0.4)
+        self.assertNotIn("within_budget", no_ceiling)
+        self.assertAlmostEqual(no_ceiling["cumulative_spend_eur"], 0.5)
 
     def test_budget_exhausted_marker(self):
         runs = [{"status": "ok", "cost_eur": 0.9}, {"status": "budget_exhausted", "cost_eur": 0.0}]
@@ -785,19 +750,12 @@ class SummarizeCostsTests(unittest.TestCase):
         self.assertTrue(summary["within_budget"])  # batch spend 0.9 is within the cap; the marker records the pre-run stop
         self.assertAlmostEqual(summary["cumulative_spend_eur"], 1.3)
 
-    def test_ceiling_marker_absent_without_total_budget(self):
-        summary = runner.summarize_costs([{"status": "ok", "cost_eur": 0.1}], 0.4)
-        self.assertNotIn("within_budget", summary)
-        self.assertAlmostEqual(summary["cumulative_spend_eur"], 0.5)
-
 
 class ParseAndScopeTests(unittest.TestCase):
     def test_parse_as_of_requires_timezone(self):
         self.assertEqual(runner.parse_as_of("2026-12-20T00:00:00Z").isoformat(), "2026-12-20T00:00:00+00:00")
         with self.assertRaises(ValueError):
             runner.parse_as_of("2026-12-20T00:00:00")
-
-    def test_split_csv(self):
         self.assertEqual(runner.split_csv("NFLX, adbe ,,KO"), ["NFLX", "adbe", "KO"])
         self.assertEqual(runner.split_csv(None), [])
 

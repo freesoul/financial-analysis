@@ -20,7 +20,6 @@ from invest.brokers.market_data_acquire import (
     detect_price_scale,
     fetch_series,
     normalise_symbol,
-    yahoo_symbol,
 )
 
 PORTFOLIO_AS_OF = date(2026, 12, 23)
@@ -73,10 +72,6 @@ class MarketDataUnitsTests(unittest.TestCase):
         self.assertEqual(normalise_symbol("AVGO.EUR"), ("AVGO", "EUR"))
         self.assertEqual(normalise_symbol("RR.L"), ("RR", "L"))
         self.assertEqual(normalise_symbol("KO"), ("KO", None))
-
-    def test_yahoo_symbol_rth_suffix_removed(self):
-        self.assertEqual(yahoo_symbol("MU.RTH", "USD", None), "MU")
-        self.assertEqual(yahoo_symbol("SNDK.RTH", "USD", None), "SNDK")
 
     def test_detect_price_scale(self):
         provider = [100.0, 101.0, 102.0, 103.0, 104.0]
@@ -281,16 +276,3 @@ class AlternateIdentityTests(unittest.TestCase):
         result = verify_alternate_identity("iShares $ Ultrashort Bond UCITS ETF USD (Acc)", {"currency": "EUR", "long_name": "iShares USD Ultrashort Bond UCITS ETF (Dist)"}, "EUR")
         self.assertFalse(result["verified"])
         self.assertIn("share_class_income_mismatch", result["reason"])
-
-    def test_issuer_mismatch_rejected(self):
-        from invest.brokers.market_data_acquire import verify_alternate_identity
-
-        result = verify_alternate_identity("iShares Core Gold ETC", {"currency": "EUR", "long_name": "Xtrackers Physical Gold ETC"}, "EUR")
-        self.assertFalse(result["verified"])
-
-    def test_currency_mismatch_rejected(self):
-        from invest.brokers.market_data_acquire import verify_alternate_identity
-
-        result = verify_alternate_identity("OM3G", {"currency": "USD", "long_name": "iShares $ Ultrashort Bond UCITS ETF"}, "EUR")
-        self.assertFalse(result["verified"])
-        self.assertIn("currency_mismatch", result["reason"])

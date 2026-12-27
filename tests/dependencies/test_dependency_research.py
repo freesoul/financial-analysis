@@ -45,6 +45,25 @@ except ImportError:  # pragma: no cover - direct module execution
 
 ROOT = Path(__file__).resolve().parents[1] if (Path(__file__).resolve().parents[1] / "src" / "invest").is_dir() else Path(__file__).resolve().parents[2]
 
+# Deterministic fixture-derived inputs, parsed/built once per process and
+# deep-copied per call to preserve each test's isolation.
+_CATALOG_CACHE = None
+_CONDITIONS_CACHE = None
+
+
+def _catalog():
+    global _CATALOG_CACHE  # pylint: disable=global-statement
+    if _CATALOG_CACHE is None:
+        _CATALOG_CACHE = load_research_catalog(fixtures_dir())
+    return copy.deepcopy(_CATALOG_CACHE)
+
+
+def _conditions():
+    global _CONDITIONS_CACHE  # pylint: disable=global-statement
+    if _CONDITIONS_CACHE is None:
+        _CONDITIONS_CACHE = build_conditions_case_report(as_of=DEFAULT_M5_1_AS_OF)
+    return copy.deepcopy(_CONDITIONS_CACHE)
+
 
 class FakeTransport:
     """Deterministic in-memory HTTP transport for research acquisition tests."""
@@ -91,7 +110,7 @@ class ResearchAcquisitionTests(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as tmp:
             http = CachedHttpClient(transport=transport, cache_dir=Path(tmp), user_agent="PersonalResearchInvest/0.1 test@example.com", min_interval_seconds=0)
-            catalog = load_research_catalog(fixtures_dir())
+            catalog = _catalog()
             executor = ResearchExecutor(http, fred_api_key="test", config=ResearchConfig(max_requests=2))
             requests = [
                 {
@@ -129,9 +148,9 @@ class ResearchAcquisitionTests(unittest.TestCase):
         transport = FakeTransport({"news.google.com/rss/search": (200, "application/rss+xml", rss)})
         with tempfile.TemporaryDirectory() as tmp:
             http = CachedHttpClient(transport=transport, cache_dir=Path(tmp), user_agent="PersonalResearchInvest/0.1", min_interval_seconds=0)
-            conditions = build_conditions_case_report(as_of=DEFAULT_M5_1_AS_OF)
+            conditions = _conditions()
             executor = ResearchExecutor(http, config=ResearchConfig(max_requests=3, max_news_items=2), conditions_report=conditions)
-            catalog = load_research_catalog(fixtures_dir())
+            catalog = _catalog()
             result = executor.execute(
                 [
                     {
@@ -170,7 +189,7 @@ class ResearchAcquisitionTests(unittest.TestCase):
             self.assertTrue(any(item["reason"] == "source_route_not_allowed:arbitrary_url" for item in result["rejected_requests"]))
 
     def test_validate_research_plan_bounds_and_allowlist(self):
-        catalog = load_research_catalog(fixtures_dir())
+        catalog = _catalog()
         config = ResearchConfig(max_requests=2, max_items_per_request=3)
         payload = {
             "assessment": {"initial_evidence_sufficient": False, "missing_information": ["fuel sensitivity"]},
@@ -773,6 +792,41 @@ class RealDependencyResearchReportTests(unittest.TestCase):
             "metric_basis_and_unit_consistency",
         ):
             self.assertIn(required, names)
+        # Research provenance: sources actually retrieved, cache reuse, per-company
+        # planner coverage and recorded cost metadata (all on the same shared report).
+        research = self.report["research"]
+        self.assertEqual(research["initial_evidence_counts"]["xom"], 0)
+        self.assertGreater(research["initial_evidence_counts"]["ferrari"], 0)
+        self.assertGreater(research["ai_new_evidence_count"], 0)
+        self.assertGreaterEqual(research["pre_acquired_seed_evidence_count"], 50)
+        self.assertGreater(research["cache_reuse"]["cache_hits"], 0)
+        self.assertEqual(research["cache_reuse"]["external_calls"], 0)
+        self.assertTrue(research["external_sources_actually_retrieved"])
+        self.assertTrue(all(url.startswith(("http://", "https://", "fixtures/")) for url in research["external_sources_actually_retrieved"]))
+        self.assertTrue(all("api_key=" not in url or "REDACTED" in url for url in research["external_sources_actually_retrieved"]))
+        for cid in ("xom", "dal", "tsmc", "ferrari", "salesforce"):
+            coverage = research["per_company"][cid]
+            self.assertGreaterEqual(len(coverage["planner_requests"]), 1)
+            self.assertTrue(coverage["planner_requests"])
+            self.assertTrue(coverage["execution_ledger"])
+            self.assertTrue(coverage["planner_assessment"]["missing_information"])
+        cost = self.report["cost_and_cache"]
+        self.assertEqual(cost["recorded_snapshot_ai_calls"], 10)
+        self.assertEqual(cost["recorded_snapshot_input_tokens"], 67251)
+        self.assertEqual(cost["recorded_snapshot_output_tokens"], 18002)
+        self.assertAlmostEqual(cost["recorded_snapshot_cost_usd"], 0.157261, places=5)
+        self.assertAlmostEqual(cost["recorded_snapshot_cost_eur"], 0.146876, places=4)
+        self.assertEqual(cost["global_development_ai_calls"], 21)
+        self.assertEqual(cost["global_development_attempted_calls"], 22)
+        self.assertEqual(cost["global_development_failed_calls"], 1)
+        self.assertEqual(cost["global_development_input_tokens"], 162392)
+        self.assertEqual(cost["global_development_output_tokens"], 40348)
+        self.assertAlmostEqual(cost["global_development_cost_usd"], 0.364132, places=5)
+        self.assertAlmostEqual(cost["global_development_cost_eur"], 0.340088, places=4)
+        self.assertEqual(cost["milestone_budget_eur"], 3.0)
+        self.assertGreater(cost["budget_remaining_eur"], 2.0)
+        self.assertTrue(cost["replay"])
+        self.assertEqual(cost["external_calls"], 0)
 
     def test_real_quantitative_sensitivities_and_methodology(self):
         companies = self.report["companies"]
@@ -841,41 +895,6 @@ class RealDependencyResearchReportTests(unittest.TestCase):
         self.assertGreater(summary["quantified_A_B_C"], 0)
         self.assertGreater(summary["materiality_bands"]["high"], 0)
 
-    def test_research_metadata_sources_cache_and_cost(self):
-        research = self.report["research"]
-        self.assertEqual(research["initial_evidence_counts"]["xom"], 0)
-        self.assertGreater(research["initial_evidence_counts"]["ferrari"], 0)
-        self.assertGreater(research["ai_new_evidence_count"], 0)
-        self.assertGreaterEqual(research["pre_acquired_seed_evidence_count"], 50)
-        self.assertGreater(research["cache_reuse"]["cache_hits"], 0)
-        self.assertEqual(research["cache_reuse"]["external_calls"], 0)
-        self.assertTrue(research["external_sources_actually_retrieved"])
-        self.assertTrue(all(url.startswith(("http://", "https://", "fixtures/")) for url in research["external_sources_actually_retrieved"]))
-        self.assertTrue(all("api_key=" not in url or "REDACTED" in url for url in research["external_sources_actually_retrieved"]))
-        for cid in ("xom", "dal", "tsmc", "ferrari", "salesforce"):
-            coverage = research["per_company"][cid]
-            self.assertGreaterEqual(len(coverage["planner_requests"]), 1)
-            self.assertTrue(coverage["planner_requests"])
-            self.assertTrue(coverage["execution_ledger"])
-            self.assertTrue(coverage["planner_assessment"]["missing_information"])
-        cost = self.report["cost_and_cache"]
-        self.assertEqual(cost["recorded_snapshot_ai_calls"], 10)
-        self.assertEqual(cost["recorded_snapshot_input_tokens"], 67251)
-        self.assertEqual(cost["recorded_snapshot_output_tokens"], 18002)
-        self.assertAlmostEqual(cost["recorded_snapshot_cost_usd"], 0.157261, places=5)
-        self.assertAlmostEqual(cost["recorded_snapshot_cost_eur"], 0.146876, places=4)
-        self.assertEqual(cost["global_development_ai_calls"], 21)
-        self.assertEqual(cost["global_development_attempted_calls"], 22)
-        self.assertEqual(cost["global_development_failed_calls"], 1)
-        self.assertEqual(cost["global_development_input_tokens"], 162392)
-        self.assertEqual(cost["global_development_output_tokens"], 40348)
-        self.assertAlmostEqual(cost["global_development_cost_usd"], 0.364132, places=5)
-        self.assertAlmostEqual(cost["global_development_cost_eur"], 0.340088, places=4)
-        self.assertEqual(cost["milestone_budget_eur"], 3.0)
-        self.assertGreater(cost["budget_remaining_eur"], 2.0)
-        self.assertTrue(cost["replay"])
-        self.assertEqual(cost["external_calls"], 0)
-
     def test_company_report_completeness_sources_and_mermaid(self):
         for company in self.report["companies"].values():
             self.assertIn("material_dependencies", company)
@@ -929,8 +948,11 @@ def _run_cli(args):
 class DependencyResearchCliTests(unittest.TestCase):
     """CLI reports, Mermaid and replay."""
 
-    def test_cli_research_text_json_mermaid_and_replay(self):
+    def test_cli_research_text_json_and_replay(self):
         # One real subprocess smoke for the ``python -m invest`` entry point.
+        # (Mermaid CLI output is covered by the direct mermaid assertions in
+        # RealDependencyResearchReportTests; replay below reuses this run's JSON
+        # instead of paying for another full research-report build via --output.)
         text_run = run_cli_subprocess(["drivers-research", "--company", "dal", "--format", "text"])
         self.assertEqual(text_run.returncode, 0, text_run.stderr)
         self.assertIn("Real-world quantitative economic dependency research report", text_run.stdout)
@@ -942,17 +964,12 @@ class DependencyResearchCliTests(unittest.TestCase):
         self.assertEqual(report["milestone"], "5.1")
         self.assertEqual(set(report["companies"]), {"dal", "ferrari"})
         self.assertTrue(all(check["passed"] for check in report["validation_checks"]))
-        mermaid_run = _run_cli(["drivers-research", "--company", "dal", "--format", "mermaid"])
-        self.assertEqual(mermaid_run.returncode, 0, mermaid_run.stderr)
-        self.assertIn("flowchart LR", mermaid_run.stdout)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "m51.json"
-            write_run = _run_cli(["drivers-research", "--company", "dal", "--format", "json", "--output", str(path)])
-            self.assertEqual(write_run.returncode, 0, write_run.stderr)
-            written = json.loads(path.read_text(encoding="utf-8"))
+            path.write_text(json_run.stdout, encoding="utf-8")
             replay_run = _run_cli(["replay", str(path), "--format", "json"])
             self.assertEqual(replay_run.returncode, 0, replay_run.stderr)
             replayed = json.loads(replay_run.stdout)
             self.assertTrue(replayed["manifest"]["replay_verification"]["verified"])
-            self.assertEqual(replayed["manifest"]["fingerprint"], written["manifest"]["fingerprint"])
+            self.assertEqual(replayed["manifest"]["fingerprint"], report["manifest"]["fingerprint"])
             self.assertEqual(replayed["cost_summary"]["external_calls"], 0)

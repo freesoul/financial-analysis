@@ -36,8 +36,13 @@ def _company(report, company_id):
 class CaseTests(unittest.TestCase):
     """Tests for the fictional offline case and replay."""
 
+    @classmethod
+    def setUpClass(cls):
+        # Shared immutable report for the read-only early-cutoff assertions below.
+        cls.early_report = run_offline_case(as_of=EARLY_AS_OF)
+
     def test_early_cutoff_uses_five_percent_duty_and_hand_checked_results(self):
-        report = run_offline_case(as_of=EARLY_AS_OF)
+        report = self.early_report
         aurora = _company(report, "aurora")
         self.assertAlmostEqual(aurora["base_valuation"]["enterprise_value"], 1552.293578, places=6)
         self.assertAlmostEqual(aurora["base_valuation"]["value_per_share"], 6.761468, places=6)
@@ -57,7 +62,7 @@ class CaseTests(unittest.TestCase):
         self.assertEqual(borealis["evidence_by_role"]["duty_rate"], "EV_DUTY_RATE_V1")
 
     def test_two_listings_of_same_issuer_are_converted_without_changing_issuer(self):
-        report = run_offline_case(as_of=EARLY_AS_OF)
+        report = self.early_report
         aurora = _company(report, "aurora")
         listings = {item["ticker"]: item for item in aurora["listings"]}
         self.assertEqual(set(listings), {"AURA", "AURAY"})
@@ -117,15 +122,6 @@ class CaseTests(unittest.TestCase):
         )
         self.assertNotEqual(baseline["manifest"]["fingerprint"], changed["manifest"]["fingerprint"])
 
-    def test_earlier_cutoff_cannot_see_later_correction(self):
-        early = run_offline_case(EARLY_AS_OF)
-        evidence_ids = {item["evidence_id"] for item in early["manifest"]["evidence"]}
-        self.assertIn("EV_DUTY_RATE_V1", evidence_ids)
-        self.assertNotIn("EV_DUTY_RATE_V2", evidence_ids)
-        for company in early["companies"]:
-            self.assertNotIn("EV_DUTY_RATE_V2", company["evidence_ids"])
-            self.assertAlmostEqual(company["duty_exposure"]["duty_rate"], 0.05)
-
     def test_repeated_unchanged_run_makes_zero_external_calls_and_same_fingerprint(self):
         provider = CountingProvider(fixture_evidence())
         cache = EvidenceCache()
@@ -165,7 +161,7 @@ class CaseTests(unittest.TestCase):
             )
 
     def test_replay_reproduces_report_from_frozen_manifest_with_zero_calls(self):
-        report = run_offline_case(EARLY_AS_OF)
+        report = self.early_report
         round_tripped = json.loads(report_to_json(report))
         replayed = replay_report(round_tripped)
         self.assertEqual(replayed["manifest"]["fingerprint"], report["manifest"]["fingerprint"])

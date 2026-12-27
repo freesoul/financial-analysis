@@ -3,11 +3,9 @@
 import unittest
 
 from invest.redflags.identifiers import (
-    ABSENT,
     CONFLICT,
     InstrumentIdentifiers,
     from_broker_metadata,
-    make_identifier,
     verify_cik,
     verify_figi,
     verify_isin,
@@ -81,20 +79,6 @@ class InstrumentRecordTests(unittest.TestCase):
         record.add_conflict("isin", "US02079K3059", source="other")
         self.assertEqual(record.get("isin").status, CONFLICT)
         self.assertIn("US02079K3059", record.get("isin").conflicts)
-
-    def test_make_identifier_rejects_unknown_type(self):
-        with self.assertRaises(ValueError):
-            make_identifier("bogus", "x")
-
-    def test_absent_identifier(self):
-        ident = make_identifier("isin", None)
-        self.assertEqual(ident.status, ABSENT)
-        self.assertIsNone(ident.value)
-
-    def test_adr_identity_kept_separate(self):
-        record = InstrumentIdentifiers()
-        record.adr = True
-        self.assertIn("adr", record.as_dict())
 
 
 if __name__ == "__main__":

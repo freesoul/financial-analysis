@@ -4,11 +4,9 @@
 from __future__ import annotations
 
 import copy
-import io
 import json
 import unittest
 import zipfile
-from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -27,7 +25,16 @@ try:
 except ImportError:  # pragma: no cover - unittest discover from tests/redflags
     import _builder_fixtures as fixtures
 
+try:
+    from tests._helpers import run_cli
+except ImportError:  # pragma: no cover - direct module execution
+    from _helpers import run_cli  # type: ignore[no-redef]
+
 AS_OF = "2026-03-31"
+
+# Immutable analysis templates built once; _analysis_for deep-copies per call.
+_RICH_TEMPLATE = fixtures.rich_analysis()
+_MANIPULATED_TEMPLATE = fixtures.manipulated_analysis()
 
 
 def _position(
@@ -76,7 +83,7 @@ def _portfolio(positions, *, cash=0.0, cash_rows=None):
 
 
 def _analysis_for(ticker, name, *, manipulated=False):
-    analysis = copy.deepcopy(fixtures.manipulated_analysis() if manipulated else fixtures.rich_analysis())
+    analysis = copy.deepcopy(_MANIPULATED_TEMPLATE if manipulated else _RICH_TEMPLATE)
     analysis["ticker"] = ticker
     analysis["identity"] = dict(analysis.get("identity") or {})
     analysis["identity"].update({"ticker": ticker, "name": name})
@@ -344,9 +351,10 @@ class BuildReportTests(unittest.TestCase):
         self.assertEqual(guidance_ids, {"ACME", "BETA", "GAMMA", "MISSING"})
         self.assertIn("finding_count", report["management"])
         self.assertIn("hit_rate", report["guidance_history"])
+        public = public_report(report)
         for view in ("red-flags", "thesis-changes", "management", "guidance-history"):
             self.assertIn("Portfolio red flags", render_portfolio_text(report, view=view))
-            self.assertIn("Portfolio red flags", render_portfolio_text(public_report(report), view=view))
+            self.assertIn("Portfolio red flags", render_portfolio_text(public, view=view))
 
     def test_public_report_removes_portfolio_amounts(self):
         report = self.report
@@ -384,8 +392,6 @@ class WriteReportsTests(unittest.TestCase):
 
 class CliTests(unittest.TestCase):
     def test_portfolio_red_flags_cli_replay(self):
-        from invest.cli import main
-
         with TemporaryDirectory() as directory:
             root = Path(directory)
             analyses = root / "analyses"
@@ -403,35 +409,33 @@ class CliTests(unittest.TestCase):
             empty_cache = _empty_cache(directory)
             out_dir = root / "private"
             json_out = root / "explicit.json"
-            stdout, stderr = io.StringIO(), io.StringIO()
-            with redirect_stdout(stdout), redirect_stderr(stderr):
-                rc = main(
-                    [
-                        "portfolio",
-                        "red-flags",
-                        "--portfolio",
-                        str(portfolio_path),
-                        "--analyses-dir",
-                        str(analyses),
-                        "--cache-dir",
-                        str(empty_cache),
-                        "--thesis-file",
-                        str(root / "thesis.json"),
-                        "--as-of",
-                        AS_OF,
-                        "--offline",
-                        "--no-governance",
-                        "--out-dir",
-                        str(out_dir),
-                        "--format",
-                        "json",
-                        "--json",
-                        str(json_out),
-                        "--max-workers",
-                        "2",
-                    ]
-                )
-            self.assertEqual(rc, 0, stderr.getvalue())
+            result = run_cli(
+                [
+                    "portfolio",
+                    "red-flags",
+                    "--portfolio",
+                    str(portfolio_path),
+                    "--analyses-dir",
+                    str(analyses),
+                    "--cache-dir",
+                    str(empty_cache),
+                    "--thesis-file",
+                    str(root / "thesis.json"),
+                    "--as-of",
+                    AS_OF,
+                    "--offline",
+                    "--no-governance",
+                    "--out-dir",
+                    str(out_dir),
+                    "--format",
+                    "json",
+                    "--json",
+                    str(json_out),
+                    "--max-workers",
+                    "2",
+                ]
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(json_out.is_file())
             payload = json.loads(json_out.read_text(encoding="utf-8"))
             self.assertEqual(payload["total_nav"], 135.0)
@@ -439,7 +443,7 @@ class CliTests(unittest.TestCase):
             self.assertEqual(payload["portfolio_id"], "test-portfolio")
             for name in ("portfolio-red-flags.md", "portfolio-red-flags.json", "portfolio-red-flags.xlsx"):
                 self.assertTrue((out_dir / name).is_file(), name)
-            self.assertNotIn('"total_nav"', stdout.getvalue())
+            self.assertNotIn('"total_nav"', result.stdout)
 
 
 if __name__ == "__main__":

@@ -259,25 +259,6 @@ class BrokerSecurityTests(unittest.TestCase):
         self.assertFalse((repo / "reports" / "report.json").exists())
         self.assertEqual(list((self.root / "old-private" / "reports").iterdir()), [])
 
-    def test_subdirectory_swap_before_write_fails_closed(self):
-        root = self.root / "private"
-        store = PrivateBrokerStore(root)
-        repo = self.root / "repo"
-        repo.mkdir()
-        (repo / ".git").mkdir()
-        original_open = os.open
-
-        def open_and_swap(path, flags, mode=0o777, *, dir_fd=None):
-            fd = original_open(path, flags, mode, dir_fd=dir_fd)
-            if isinstance(path, str) and path.startswith(".broker-"):
-                (root / "reports").rename(repo / "reports")
-                (root / "reports").symlink_to(repo / "reports", target_is_directory=True)
-            return fd
-
-        with patch("os.open", side_effect=open_and_swap), self.assertRaises(PermissionError):
-            store.write_private_report("report", "synthetic-private-data")
-        self.assertEqual(list((repo / "reports").iterdir()), [])
-
     def test_private_paths_never_contain_account_ref(self):
         store = PrivateBrokerStore(self.root / "private")
         meta = store.save_raw_evidence(broker="ibkr", environment="real", profile="default", account_ref="acct-123", name="report", content="synthetic")

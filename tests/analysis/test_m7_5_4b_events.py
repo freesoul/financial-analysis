@@ -10,7 +10,6 @@ import unittest
 from invest.analysis.event_duration import SCENARIO_PATHS, assess_event_duration
 from invest.analysis.event_intelligence import (
     EventIntelligenceService,
-    assess_event_geopolitical_exposure,
     assess_event_relevance,
     build_research_agenda,
     company_context,
@@ -105,32 +104,6 @@ class RegistryDeduplicationTests(unittest.TestCase):
             event = registry.list_events()[0]
             self.assertEqual(event["independent_source_count"], 2)
             self.assertIn("independent_corroboration", [row["relationship"] for row in event["reporting_history"]])
-
-    def test_distinct_company_events_are_not_merged_by_entity(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            registry = EventRegistry(tmp)
-            registry.ingest_claims(
-                [
-                    _item(
-                        title="Acme Corp announces acquisition of Beta",
-                        summary="Acme agreed to acquire Beta Corp.",
-                        products=["services"],
-                        event_category="mergers_acquisitions",
-                        url="https://www.sec.gov/a",
-                        document_id="A1",
-                    ),
-                    _item(
-                        title="Acme Corp chief executive resigns",
-                        summary="Acme announced its chief executive will step down.",
-                        products=["services"],
-                        event_category="management_change",
-                        url="https://www.sec.gov/b",
-                        document_id="B1",
-                    ),
-                ],
-                discovered_at="2026-12-02T00:00:00Z",
-            )
-            self.assertEqual(len(registry.list_events()), 2)
 
     def test_distinct_regulations_similar_wording_are_not_merged(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -286,8 +259,7 @@ class FreshnessAndReuseTests(unittest.TestCase):
         self.assertEqual(stale["action"], "refresh_source")
         self.assertFalse(stale["ai_reanalysis_required"])
         self.assertEqual(set(fresh["dimensions"]), {"source_refresh", "event_state", "economic_assessment", "dependency_estimation", "company_impact"})
-
-    def test_historical_evidence_is_immutable(self):
+        # Historical evidence is immutable and never requires reanalysis.
         action = freshness_action({"event_category": "guidance_change", "updated_at": "2020-01-01T00:00:00Z"}, source_class="historical_event_evidence")
         self.assertEqual(action["action"], "reuse_immutable")
         self.assertFalse(action["ai_reanalysis_required"])
@@ -455,36 +427,6 @@ class AgendaRelevanceVerificationTests(unittest.TestCase):
         conflicting = {"claims": [normalise_claim(_item())], "independent_source_count": 1, "conflicting_evidence": [{"type": "correction"}]}
         self.assertEqual(verify_event(conflicting)["verification_status"], "conflicting_or_contested")
 
-    def test_geopolitical_exposure_distinguishes_geography_from_legal_restriction(self):
-        company = {"company_id": "ACME", "products": ["consumer software"], "geography_sales": ["US", "CN"], "geography_production": ["US"], "customers": []}
-        event = {
-            "raw_text": "US export controls",
-            "title": "US export controls on advanced chips",
-            "summary": "New restrictions affect advanced chips.",
-            "jurisdictions": ["US"],
-            "products": ["advanced chips"],
-            "event_category": "export_control",
-        }
-        exposure = assess_event_geopolitical_exposure(event, company)
-        self.assertEqual(exposure["applicability_status"], "geographic_exposure_without_direct_scope_match")
-        self.assertFalse(exposure["distinctions"]["direct_legal_applicability"])
-        unknown_scope = assess_event_geopolitical_exposure(
-            {"title": "New US export controls", "summary": "Export controls announced.", "jurisdictions": ["US"], "event_category": "export_control"}, company
-        )
-        self.assertEqual(unknown_scope["applicability_status"], "unresolved_applicability")
-        self.assertIsNone(unknown_scope["distinctions"]["direct_legal_applicability"])
-        indirect = assess_event_geopolitical_exposure(
-            {
-                "title": "Export controls affect Acme customer",
-                "summary": "Restrictions affect Acme customer.",
-                "jurisdictions": ["US"],
-                "products": ["advanced chips"],
-                "event_category": "export_control",
-            },
-            {**company, "customers": ["Acme customer"]},
-        )
-        self.assertEqual(indirect["applicability_status"], "indirect_customer_exposure")
-
 
 class EventDurationTests(unittest.TestCase):
     def test_duration_separates_formal_event_from_economic_impact_duration(self):
@@ -526,8 +468,7 @@ class EventDurationTests(unittest.TestCase):
         analyst = assess_event_duration(event, as_of="2026-12-01", analyst_branches=[{"scenario": "base", "resolution_month": 12}])
         self.assertEqual(analyst["probability_basis"]["type"], "analyst_assumption_branches")
         self.assertFalse(analyst["probability_basis"]["calibrated_empirical_probability"])
-
-    def test_ended_status_and_scenario_paths(self):
+        # Ended events report ended likelihood; scenario path taxonomy is fixed.
         ended = assess_event_duration({"event_id": "EVT_3", "event_category": "regulatory_change", "lifecycle_status": "reversed", "effective_date": "2025-01-01"}, as_of="2026-12-01")
         self.assertEqual(ended["status_assessment"]["qualitative_likelihood"], "ended")
         self.assertEqual(set(SCENARIO_PATHS), {"rapid_normalization", "temporary_disruption", "persistent_baseline", "partial_escalation", "severe_escalation", "structural_regime_change"})

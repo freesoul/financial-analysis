@@ -58,11 +58,13 @@ class AllocationSimTests(unittest.TestCase):
         self.assertAlmostEqual(explicit["volatility_annual"], result["volatility_annual"], places=5)
         json.dumps(result)
 
-    def test_block_bootstrap_guard(self):
-        result = block_bootstrap_returns([0.01, -0.01], block_size=6)
-        self.assertEqual(result, {"status": "insufficient_observations"})
-
     def test_block_bootstrap_percentiles_and_histogram(self):
+        # Guard: fewer observations than the block size refuses to bootstrap.
+        self.assertEqual(block_bootstrap_returns([0.01, -0.01], block_size=6), {"status": "insufficient_observations"})
+        # Determinism under a fixed seed.
+        det_first = block_bootstrap_returns(MONTHLY_RETURNS, n_sims=100, horizon_years=2, block_size=4, seed=7)
+        det_second = block_bootstrap_returns(MONTHLY_RETURNS, n_sims=100, horizon_years=2, block_size=4, seed=7)
+        self.assertEqual(det_first, det_second)
         result = block_bootstrap_returns(MONTHLY_RETURNS, n_sims=200, horizon_years=3, block_size=4, seed=7)
         self.assertEqual(result["n_sims"], 200)
         self.assertEqual(result["horizon_years"], 3)
@@ -79,11 +81,6 @@ class AllocationSimTests(unittest.TestCase):
         for bucket in result["histogram"]:
             self.assertLessEqual(bucket["bucket_lo"], bucket["bucket_hi"])
         json.dumps(result)
-
-    def test_block_bootstrap_deterministic(self):
-        first = block_bootstrap_returns(MONTHLY_RETURNS, n_sims=100, horizon_years=2, block_size=4, seed=7)
-        second = block_bootstrap_returns(MONTHLY_RETURNS, n_sims=100, horizon_years=2, block_size=4, seed=7)
-        self.assertEqual(first, second)
 
     def test_monte_carlo_depletion_with_large_withdrawals(self):
         result = monte_carlo_wealth(

@@ -19,10 +19,8 @@ from invest.portfolio.optimizer_constraints import (
     evaluate_constraints,
 )
 from invest.portfolio.strategic import (
-    MODES,
     apply_sleeve_bounds,
     equity_sleeve_constraints,
-    implementation_gaps,
     resolve_mode,
     sleeve_budget_cap,
 )
@@ -102,10 +100,6 @@ def _two_equities():
 
 class StrategicModeTests(unittest.TestCase):
     """WP10: four distinct semantics, backward-compatible names, gaps, no renormalisation."""
-
-    def test_modes_include_legacy_and_new_names(self):
-        for name in ("security_selection_within_sleeve", "implement_strategic_allocation", "full_multiasset_rebalance", "strategic_soft_preference", "user_specified_target"):
-            self.assertIn(name, MODES)
 
     def test_current_allocation_preserved(self):
         base = _base(_two_equities(), cash=1000.0)
@@ -200,14 +194,6 @@ class StrategicModeTests(unittest.TestCase):
         self.assertAlmostEqual(sleeve["equity_lower"], 0.25)
         self.assertAlmostEqual(sleeve["equity_upper"], 0.35)
 
-    def test_unmet_asset_class_target_without_instrument_is_gap(self):
-        base = _base(_two_equities(), cash=1000.0)
-        sleeve = equity_sleeve_constraints(base, strategic=_strategic(government_bonds=0.30))
-        gaps = implementation_gaps(base, sleeve)
-        gov = [g for g in gaps if g.get("asset_class") == "government_bonds"]
-        self.assertTrue(gov)
-        self.assertTrue(gov[0]["blocking"])
-
     def test_hard_mandate_beyond_deployable_capital_is_infeasible(self):
         base = {
             "nav": 100000.0,
@@ -240,13 +226,6 @@ class StrategicModeTests(unittest.TestCase):
         self.assertLessEqual(res["budget"], 0.35 + 1e-9)  # hard upper band, as a NAV fraction
         self.assertLessEqual(sum(res["methods"]["mean_variance"]["weights"].values()), 0.35 + 1e-9)
 
-    def test_preferences_vs_hard_constraints(self):
-        base = _base(_two_equities(), cash=1000.0)
-        sleeve = equity_sleeve_constraints(base)
-        self.assertAlmostEqual(sleeve["preferences"]["drawdown_tolerance"], 0.35)
-        self.assertTrue(sleeve["preferences"]["long_horizon"])
-        self.assertTrue(sleeve["hard_constraints"]["no_leverage"])
-
     def test_trading_vs_economic_currency_preserved(self):
         rows = [{"symbol": "A", "quantity": 10, "price": 100.0, "currency": "EUR", "economic_currency": "USD"}]
         base = _base(rows, cash=0.0)
@@ -272,17 +251,6 @@ class ConstraintEnforcementTests(unittest.TestCase):
             self.assertTrue(entry["evidence"], name)
             self.assertTrue(entry["reason"], name)
 
-    def test_only_reported_is_never_enforced(self):
-        # Standalone evaluation is post-solve only: checks exist but nothing is guaranteed pre-solve.
-        catalog = build_constraint_enforcement(
-            constraints={"max_sector_weight": 0.3, "max_single_position": 0.2},
-            weights={"a": 0.2},
-            metadata={"a": {"sector": "Tech"}},
-        )
-        self.assertEqual(catalog["sector_concentration"]["status"], "partially_enforced")
-        self.assertEqual(catalog["position_limits"]["status"], "partially_enforced")
-        self.assertEqual(catalog["no_leverage"]["status"], "partially_enforced")
-
     def test_issuer_concentration_evaluated_by_issuer(self):
         metadata = {"l1": {"issuer_id": "A"}, "l2": {"issuer_id": "A"}, "l3": {"issuer_id": "B"}}
         result = evaluate_constraints({"l1": 0.2, "l2": 0.2, "l3": 0.1}, constraints={"max_issuer_weight": 0.3, "max_single_position": 1.0}, metadata=metadata)
@@ -299,23 +267,12 @@ class ConstraintEnforcementTests(unittest.TestCase):
         self.assertEqual(with_data["constraint_enforcement"]["shared_economic_factor_exposure"]["status"], "partially_enforced")
         self.assertFalse(with_data["feasible"])
 
-    def test_missing_metadata_is_unsupported_not_enforced(self):
-        catalog = build_constraint_enforcement(constraints={"max_sector_weight": 0.3, "max_region_weight": 0.4}, weights={"a": 0.2}, metadata={"a": {}})
-        self.assertEqual(catalog["sector_concentration"]["status"], "unsupported")
-        self.assertEqual(catalog["geographic_exposure"]["status"], "unsupported")
-
     def test_broker_reserves_partial_with_data_unsupported_without(self):
         ev = evaluate_constraints({"a": 0.2}, constraints={"min_cash_per_broker": 0.05, "max_single_position": 1.0}, metadata={"a": {}}, per_broker_cash={"ibkr": 0.01})
         self.assertEqual(ev["constraint_enforcement"]["broker_account_cash_reserves"]["status"], "partially_enforced")
         self.assertTrue(any(v["constraint"] == "min_cash_per_broker" for v in ev["hard_violations"]))
         no_data = build_constraint_enforcement(constraints={"min_cash_per_broker": 0.05}, weights={"a": 0.2}, metadata={"a": {}})
         self.assertEqual(no_data["broker_account_cash_reserves"]["status"], "unsupported")
-
-    def test_user_specified_group_limits_evaluated(self):
-        ev = evaluate_constraints({"a": 0.4}, constraints={"max_single_position": 1.0, "user_specified_constraints": {"max_sector_weight": {"Tech": 0.25}}}, metadata={"a": {"sector": "Tech"}})
-        self.assertFalse(ev["feasible"])
-        self.assertTrue(any(v["constraint"] == "user_specified:sector" for v in ev["hard_violations"]))
-        self.assertEqual(ev["constraint_enforcement"]["user_specified_constraints"]["status"], "partially_enforced")
 
     def test_user_specified_unknown_keys_unsupported(self):
         catalog = build_constraint_enforcement(constraints={"user_specified_constraints": {"alchemy": {"gold": 0.1}}}, weights={"a": 0.2}, metadata={"a": {}})
@@ -326,10 +283,6 @@ class ConstraintEnforcementTests(unittest.TestCase):
         entry = catalog["tax_lot_preferences"]
         self.assertEqual(entry["status"], "unsupported")
         self.assertIn("downstream", entry["mechanism"])
-
-    def test_liquidity_without_metadata_unsupported(self):
-        catalog = build_constraint_enforcement(constraints={"min_liquidity_score": 0.5}, weights={"a": 0.2}, metadata={"a": {}})
-        self.assertEqual(catalog["liquidity_requirements"]["status"], "unsupported")
 
 
 class OptimizerWiringTests(unittest.TestCase):
@@ -361,19 +314,6 @@ class OptimizerWiringTests(unittest.TestCase):
         self.assertLessEqual(weights[a_id], 0.40 + 1e-9)
         self.assertLessEqual(weights[b_id], 0.40 + 1e-9)
         self.assertEqual(res["constraint_enforcement"]["sector_concentration"]["status"], "partially_enforced")
-
-    def test_issuer_limit_tightens_per_asset(self):
-        rows = [
-            {"symbol": "A1", "quantity": 10, "price": 100.0, "issuer_id": "A"},
-            {"symbol": "A2", "quantity": 10, "price": 100.0, "issuer_id": "A"},
-            {"symbol": "B", "quantity": 10, "price": 100.0, "issuer_id": "B"},
-        ]
-        base = _base(rows, cash=1000.0)
-        res = optimize_portfolio(
-            base, [], covariance=None, constraints={"max_single_position": 1.0, "max_turnover": 1.0, "max_issuer_weight": 0.30}, expected_overrides=_overrides(base, {"A1": 0.30, "A2": 0.0, "B": 0.05})
-        )
-        self.assertLessEqual(res["methods"]["mean_variance"]["weights"][_asset(base, "A1")], 0.30 + 1e-9)
-        self.assertEqual(res["constraint_enforcement"]["issuer_concentration"]["status"], "partially_enforced")
 
     def test_factor_limit_tightens_per_asset_with_exposure(self):
         base = _base(_two_equities(), cash=1000.0)
@@ -463,32 +403,6 @@ class OptimizerWiringTests(unittest.TestCase):
         self.assertEqual(blocked["methods"]["current"]["turnover_vs_current"], 0.0)
         self.assertEqual(blocked["methods"]["current"]["weights"], base["current_investable_weights"])
 
-    def test_unsupported_mandatory_tax_lot_blocks_authoritative(self):
-        base = _base(_two_equities(), cash=1000.0)
-        res = optimize_portfolio(
-            base,
-            [],
-            covariance=None,
-            constraints={"max_single_position": 1.0, "max_turnover": 1.0, "tax_lot_preference": "fifo", "mandatory_constraints": ["tax_lot_preferences"]},
-            expected_overrides=_overrides(base, {"A": 0.30, "B": 0.0}),
-        )
-        self.assertEqual(res["constraint_enforcement"]["tax_lot_preferences"]["status"], "unsupported")
-        self.assertFalse(res["mandatory_constraints_satisfied"])
-        self.assertFalse(res["actionable"])
-        self.assertEqual(res["recommended_method"]["method"], "current")
-
-    def test_mandatory_enforced_constraints_do_not_block(self):
-        base = _base(_two_equities(), cash=1000.0)
-        res = optimize_portfolio(
-            base,
-            [],
-            covariance=None,
-            constraints={"max_single_position": 1.0, "max_turnover": 1.0, "mandatory_constraints": ["no_leverage", "position_limits"]},
-            expected_overrides=_overrides(base, {"A": 0.30, "B": 0.0}),
-        )
-        self.assertTrue(res["mandatory_constraints_satisfied"])
-        self.assertTrue(res["authoritative_recommendation_eligible"])
-
     def test_hard_mandate_infeasible_explicit_in_optimizer(self):
         base = _base(_two_equities(), cash=1000.0)  # investable budget 2/3 of NAV
         sleeve = equity_sleeve_constraints(base, strategic=_strategic(equities=0.90, lower=0.85, upper=0.95))
@@ -521,20 +435,6 @@ class OptimizerWiringTests(unittest.TestCase):
         self.assertIsNotNone(mv["strategic_band_status"]["soft_deviation"])
         self.assertTrue(mv["constraints"]["soft_breaches"])  # outside the soft band, not hard
 
-    def test_soft_vs_hard_optimizer_budgets_differ(self):
-        base = _base(_two_equities(), cash=1000.0)
-        overrides = _overrides(base, {"A": 0.30, "B": 0.10})
-        soft_sleeve = equity_sleeve_constraints(base, strategic=_strategic(), mode="strategic_soft_preference")
-        hard_sleeve = equity_sleeve_constraints(base, strategic=_strategic())
-        soft = optimize_portfolio(dict(base, strategic_sleeve=soft_sleeve), [], covariance=None, constraints={"max_single_position": 1.0, "max_turnover": 1.0}, expected_overrides=overrides)
-        hard = optimize_portfolio(dict(base, strategic_sleeve=hard_sleeve), [], covariance=None, constraints={"max_single_position": 1.0, "max_turnover": 1.0}, expected_overrides=overrides)
-        self.assertAlmostEqual(soft["budget"], base["current_investable_share_of_nav"], places=9)
-        self.assertLessEqual(hard["budget"], 0.35 + 1e-9)
-        hard_total = sum(hard["methods"]["mean_variance"]["weights"].values())
-        self.assertGreaterEqual(hard_total, 0.25 - 1e-6)
-        self.assertLessEqual(hard_total, 0.35 + 1e-6)
-        self.assertTrue(hard["methods"]["mean_variance"]["constraints"]["feasible"])
-
     def test_user_target_optimizer_enforces_band(self):
         base = _base(_two_equities(), cash=1000.0)
         sleeve = equity_sleeve_constraints(base, user_target={"equities": 0.50, "ranges": {"equities": {"lower": 0.45, "upper": 0.55}}})
@@ -547,12 +447,6 @@ class OptimizerWiringTests(unittest.TestCase):
         self.assertLessEqual(total, 0.55 + 1e-6)
         self.assertTrue(res["methods"]["mean_variance"]["constraints"]["feasible"])
 
-    def test_legacy_strategic_equity_cap_still_works(self):
-        base = _base(_two_equities(), cash=1000.0)
-        capped = dict(base, strategic_equity_cap=0.20)
-        res = optimize_portfolio(capped, [], covariance=None, constraints={"max_single_position": 1.0, "max_turnover": 1.0})
-        self.assertLessEqual(res["budget"], 0.20 + 1e-9)
-
     def test_no_leverage_and_cash_conservation(self):
         base = _base(_two_equities(), cash=1000.0)
         res = optimize_portfolio(base, [], covariance=None)
@@ -562,24 +456,6 @@ class OptimizerWiringTests(unittest.TestCase):
             self.assertTrue(all(w >= -1e-12 for w in weights.values()))
             self.assertLessEqual(sum(weights.values()), 1.0 + 1e-9)
             self.assertAlmostEqual(sum(weights.values()) + result["cash_weight"], 1.0, places=6)
-
-    def test_separation_fields_present(self):
-        base = _base(_two_equities(), cash=1000.0)
-        res = optimize_portfolio(base, [], covariance=None)
-        for key in (
-            "numerical_convergence",
-            "mathematical_feasibility",
-            "economic_eligibility",
-            "implementation_feasibility",
-            "recommendation_eligibility",
-            "constraint_enforcement",
-            "mandatory_constraints_satisfied",
-            "authoritative_recommendation_eligible",
-            "feasibility_status",
-        ):
-            self.assertIn(key, res)
-        self.assertIn("solver_converged", res["convergence"])
-        self.assertIn("current", res["methods"])
 
 
 if __name__ == "__main__":

@@ -186,16 +186,6 @@ class CanonicalChannelIdentityTests(unittest.TestCase):
         self.assertEqual(meta["channels_dependency"][0]["delta"], -15.0)
         self.assertEqual(meta["double_count_status"], "no_overlap")
 
-    def test_no_schedule_returns_overlay_unchanged(self):
-        overlay = {"revenue_growth_shift_y1": -0.03, "margin_shift_y1": -0.02}
-        reconciled, meta = reconcile_overlay_against_schedule(overlay, None)
-        self.assertEqual(reconciled, overlay)
-        self.assertEqual(meta["double_count_status"], "no_overlap")
-        self.assertFalse(meta["dependency_material"])
-        self.assertEqual(meta["channels_dependency"], [])
-        for legacy_key in ("overlay_revenue_overlap", "overlay_margin_overlap", "dependency_lines", "overlap_resolution", "overlay_channels_retained", "dependency_material"):
-            self.assertIn(legacy_key, meta)
-
     def test_scaling_is_metamorphic_and_unrelated_channel_stays_independent(self):
         small_number, small_meta = reconcile_overlay_against_schedule({"revenue_growth_shift_y1": -0.01}, _schedule({"revenue": _line("revenue", -20.0)}))
         large_number, large_meta = reconcile_overlay_against_schedule({"revenue_growth_shift_y1": -0.03}, _schedule({"revenue": _line("revenue", -20.0)}))

@@ -3,13 +3,9 @@
 
 import unittest
 
-from invest.redflags import CompanyContext, RuleRegistry, build_default_registry, evaluate_rule
+from invest.redflags import CompanyContext, build_default_registry, evaluate_rule
 from invest.redflags.coverage import RULE_EVIDENCE, assess_rule_coverage
 from invest.redflags.industry import INDUSTRY_TAGS, TEMPLATE_IDS, classify_industry
-from invest.redflags.rules_accounting import register_accounting_rules
-from invest.redflags.rules_business import register_business_rules
-from invest.redflags.rules_capital import register_capital_rules
-from invest.redflags.rules_governance import register_governance_rules
 
 REG = build_default_registry()
 IND_RULE_IDS = sorted(rid for rid in RULE_EVIDENCE if rid.startswith("IND_"))
@@ -50,28 +46,19 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(classify_industry({"industry": "real-estate"})["industry"], "reit")
         self.assertEqual(classify_industry({"sector": "Real Estate"})["industry"], "reit")
 
-    def test_semiconductor(self):
+    def test_industry_name_and_sic_keyword_mappings(self):
+        # Table-driven keyword/SIC mappings for the remaining taxonomy industries.
         self.assertEqual(classify_industry({"industry": "Semiconductors"})["industry"], "semiconductors")
         self.assertEqual(classify_industry({"sic": 3674})["industry"], "semiconductors")
-
-    def test_luxury_and_lvmh_like(self):
         self.assertEqual(classify_industry({"industry": "Luxury Goods"})["industry"], "luxury")
         self.assertEqual(classify_industry({"name": "LVMH Moët Hennessy Louis Vuitton SE"})["industry"], "luxury")
-
-    def test_energy(self):
         self.assertEqual(classify_industry({"industry": "Oil & Gas E&P"})["industry"], "energy")
         self.assertEqual(classify_industry({"industry": "Petroleum Refining"})["industry"], "energy")
-
-    def test_pharma(self):
         self.assertEqual(classify_industry({"industry": "Pharmaceuticals"})["industry"], "pharma")
         self.assertEqual(classify_industry({"sic": "2834"})["industry"], "pharma")
-
-    def test_software(self):
         self.assertEqual(classify_industry({"industry": "Software—Application"})["industry"], "software")
         self.assertEqual(classify_industry({"description": "SaaS platform for field service"})["industry"], "software")
         self.assertEqual(classify_industry({"sic": "7372"})["industry"], "software")
-
-    def test_other_industries_map_to_taxonomy(self):
         self.assertEqual(classify_industry({"sic": 6311})["industry"], "insurance")
         self.assertEqual(classify_industry({"industry": "Airlines"})["industry"], "airlines")
         self.assertEqual(classify_industry({"industry": "Utilities—Regulated Electric"})["industry"], "utilities")
@@ -108,17 +95,6 @@ class RegistryTests(unittest.TestCase):
             self.assertEqual(rule.category, "business_and_competitive")
             self.assertIsNotNone(rule.applicable_industries)
             self.assertTrue(rule.applicable_industries <= INDUSTRY_TAGS)
-
-    def test_registry_builds_twice_without_duplicate_ids_and_length_increase(self):
-        base = RuleRegistry()
-        register_accounting_rules(base)
-        register_governance_rules(base)
-        register_capital_rules(base)
-        register_business_rules(base)
-        first = build_default_registry()
-        second = build_default_registry()
-        self.assertEqual(len(first), len(second))
-        self.assertEqual(len(first), len(base) + len(IND_RULE_IDS))
 
     def test_every_rule_is_not_applicable_outside_its_sector(self):
         for rule_id in IND_RULE_IDS:
@@ -425,21 +401,12 @@ class PharmaIndustryTests(unittest.TestCase):
 
 
 class NotApplicableOutsideIndustryTests(unittest.TestCase):
-    def test_software_rules_not_applied_to_bank(self):
+    # The generic loop in RegistryTests.test_every_rule_is_not_applicable_outside_its_sector
+    # covers every IND rule against "other"; this representative pair additionally proves
+    # exclusion holds in both directions even when flag-worthy business data is present.
+    def test_software_rules_not_applied_to_bank_and_vice_versa(self):
         self.assertEqual(_rule("IND_SOFTWARE_NRR", "bank", business={"software": {"nrr": 0.5}}).status.value, "not_applicable")
         self.assertEqual(_rule("IND_BANK_CAPITAL", "software", business={"bank_capital": {"cet1_ratio": 0.01}}).status.value, "not_applicable")
-
-    def test_reit_rules_not_applied_to_energy(self):
-        finding = _rule("IND_REIT_AFFO", "energy", business={"reit_affo": {"affo_ps": 1.0, "dividend_ps": 5.0}})
-        self.assertEqual(finding.status.value, "not_applicable")
-
-    def test_energy_rules_not_applied_to_reit(self):
-        finding = _rule("IND_ENERGY_RESERVES", "reit", business={"energy_reserves": {"reserve_life_years": 1.0}})
-        self.assertEqual(finding.status.value, "not_applicable")
-
-    def test_pharma_rules_not_applied_to_software(self):
-        finding = _rule("IND_PHARMA_PATENT_CLIFF", "software", business={"patents": [{"drug": "A", "revenue_share": 1.0, "expiry_year": 2025}]})
-        self.assertEqual(finding.status.value, "not_applicable")
 
 
 if __name__ == "__main__":

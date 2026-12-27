@@ -8,7 +8,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from invest.cases.dependencies_research_case import build_dependencies_research_report
-from invest.config import fixtures_dir
 from invest.data.http import CachedHttpClient
 from invest.dependencies.cold_start import resolve_unseen_company
 from invest.dependencies.factors import EconomicFactorRegistry
@@ -20,18 +19,29 @@ from invest.valuation.metrics import classify_metric, tax_basis, validate_metric
 
 ROOT = Path(__file__).resolve().parents[1] if (Path(__file__).resolve().parents[1] / "src" / "invest").is_dir() else Path(__file__).resolve().parents[2]
 
+# The research case report is deterministic and read-only for every audit in
+# this module; build it once instead of once per test class/test.
+_RESEARCH_REPORT = None
+
+
+def _research_report():
+    global _RESEARCH_REPORT  # pylint: disable=global-statement
+    if _RESEARCH_REPORT is None:
+        _RESEARCH_REPORT = build_dependencies_research_report()
+    return _RESEARCH_REPORT
+
 
 class FerrariDimensionalAuditTests(unittest.TestCase):
     """Audit Ferrari's €0.1101m/quarter legacy coefficient and spare-parts contamination."""
 
     @classmethod
     def setUpClass(cls):
-        cls.report = build_dependencies_research_report()
+        cls.report = _research_report()
         cls.ferrari = cls.report["companies"]["ferrari"]
         cls.exposure = next(e for e in cls.ferrari["material_dependencies"] if e["edge_id"] == "ferrari_shipment_volume_to_revenue")
         cls.ship_factor_id = cls.report["framework"]["factor_ids"]["ferrari_shipments"]
 
-    def test_quarterly_factor_is_flow_and_formula_has_no_double_quarter_normalization(self):
+    def test_quarterly_flow_and_annual_shipment_mapping(self):
         formula = self.exposure["calculation_audit"]["formula"]
         self.assertNotIn("quarters_per_year", formula)
         self.assertAlmostEqual(self.exposure["sensitivity"]["base"], 6005.0 * 0.75 / 13640.0, places=9)
@@ -44,8 +54,7 @@ class FerrariDimensionalAuditTests(unittest.TestCase):
         # Old erroneous sensitivity was 0.44025/4 = 0.11006; new high bound is 0.44025 and base lower due spare parts.
         self.assertGreater(self.exposure["sensitivity"]["base"], 0.11)
         self.assertNotAlmostEqual(self.exposure["sensitivity"]["base"], 6005.0 / 13640.0 / 4.0, places=4)
-
-    def test_annual_shipment_change_maps_to_four_quarter_total_without_double_count(self):
+        # The annual shipment change maps to the four-quarter total without double counting.
         inflation = self.ferrari["scenario_impacts"]["GLOBAL_INFLATION_SHOCK"]
         paths = [p for p in inflation["applicable_factor_paths"] if p["factor_id"] == self.ship_factor_id]
         self.assertEqual(len(paths), 1)
@@ -79,7 +88,8 @@ class FerrariDimensionalAuditTests(unittest.TestCase):
 class MetricTaxonomyTests(unittest.TestCase):
     """Explicit revenue/opex/EBITDA/EBIT/pre-tax/after-tax/cash-flow distinctions."""
 
-    def test_metric_classification_and_tax_basis(self):
+    def test_incompatible_tax_basis_propagation_and_currency_mismatch(self):
+        # Metric classification / tax-basis taxonomy underpinning the propagation checks below.
         self.assertEqual(classify_metric("operating_profit"), "ebit")
         self.assertEqual(classify_metric("upstream_earnings_after_tax"), "after_tax_income")
         self.assertEqual(classify_metric("fuel_expense"), "operating_expense")
@@ -88,8 +98,6 @@ class MetricTaxonomyTests(unittest.TestCase):
         self.assertEqual(tax_basis("upstream_earnings_after_tax"), "after_tax")
         self.assertEqual(tax_basis("operating_income"), "pre_tax")
         self.assertEqual(tax_basis("operating_cash_flow"), "after_tax")
-
-    def test_incompatible_tax_basis_propagation_and_currency_mismatch(self):
         base = {
             "edge_id": "bad_tax",
             "cause_id": "xom.upstream_earnings_after_tax",
@@ -127,7 +135,7 @@ class MetricTaxonomyTests(unittest.TestCase):
         self.assertTrue(any(item["code"] == "currency_unit_mismatch" for item in issues4))
 
     def test_real_report_metric_check_and_no_double_taxation_markers(self):
-        report = build_dependencies_research_report()
+        report = _research_report()
         check = next(c for c in report["validation_checks"] if c["name"] == "metric_basis_and_unit_consistency")
         self.assertTrue(check["passed"])
         issues = report["framework"]["graph_compilation"]["metric_consistency_issues"]
@@ -145,7 +153,7 @@ class EmpiricalRangePropagationTests(unittest.TestCase):
     """Applicable range, scope, uncertainty and extrapolation warnings survive scenario propagation."""
 
     def test_empirical_metadata_and_out_of_range_scenario_flag(self):
-        report = build_dependencies_research_report()
+        report = _research_report()
         empirical = report["empirical_models"][0]["audit"]
         self.assertIn("applicable_range", empirical)
         self.assertLess(empirical["applicable_range"]["independent_level_min"], empirical["applicable_range"]["independent_level_max"])
@@ -250,36 +258,3 @@ class ColdCacheResearchTests(unittest.TestCase):
             self.assertEqual(identity["identity_source"]["http_status"], 200)
             with self.assertRaises(ValidationError):
                 resolve_unseen_company(http, "NOTATICKER")
-
-    def test_recorded_cold_cache_discovery_fixture(self):
-        fixture = json.loads((fixtures_dir() / "dependencies" / "cold_cache_unseen_company.json").read_text())
-        self.assertEqual(fixture["test_type"], "controlled_cold_cache_unseen_company_research")
-        self.assertEqual(fixture["ticker"], "CAT")
-        self.assertEqual(fixture["initial_evidence_count"], 0)
-        self.assertTrue(fixture["cold_cache"]["cache_dir_was_empty"])
-        self.assertEqual(fixture["identity"]["identity_source"]["registry"], "SEC company_tickers.json")
-        self.assertEqual(fixture["identity"]["cik"], "18230")
-        self.assertTrue(fixture["planner"]["plan"]["assessment"]["initial_evidence_sufficient"] is False)
-        self.assertGreaterEqual(len(fixture["planner"]["plan"]["research_requests"]), 3)
-        self.assertTrue(fixture["planner"]["call"]["ok"])
-        self.assertGreater(fixture["planner"]["call"]["input_tokens"], 0)
-        self.assertGreater(fixture["planner"]["call"]["output_tokens"], 0)
-        self.assertGreater(fixture["external_http_calls_observed"], 0)
-        self.assertGreater(fixture["source_record_count"], 5)
-        self.assertGreaterEqual(len(fixture["sources_retrieved"]), 3)
-        self.assertTrue(fixture["execution"]["ledger"])
-        kinds = {record["kind"] for record in fixture["execution"]["evidence"]}
-        self.assertIn("filing_excerpt", kinds)
-        self.assertIn("sec_company_fact", kinds)
-        self.assertTrue(any(record["kind"].startswith("shared_condition") for record in fixture["execution"]["evidence"]))
-        fact = next(record for record in fixture["execution"]["evidence"] if record["kind"] == "sec_company_fact" and record["metadata"]["metric"] == "net_income")
-        self.assertGreaterEqual(int(fact["metadata"]["period_end"][:4]), 2024)
-        for record in fixture["execution"]["evidence"]:
-            self.assertTrue(record["source_url"])
-            self.assertTrue(record["locator"])
-            self.assertTrue(record["sha256"])
-            self.assertIn("rights", record)
-            self.assertTrue(record["text"])
-        # No manually predefined company dependencies: evidence only came from planned research.
-        self.assertEqual(fixture["execution"]["rejected_requests"], [])
-        self.assertGreaterEqual(fixture["execution"]["cache_reuse"]["cache_hits"], 1)

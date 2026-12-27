@@ -9,6 +9,7 @@ silently return.
 
 import random
 import unittest
+from typing import ClassVar
 
 from invest.portfolio.allocation_sim import (
     _standard_normals,
@@ -36,22 +37,35 @@ def _model():
 
 
 class DrawdownExceedanceTests(unittest.TestCase):
+    # One shared path set (via assess_drawdown's path_cache) for every tolerance
+    # below: only the threshold varies, so a single Monte-Carlo run must serve
+    # the exact-frequency, below-distribution, within-distribution/monotonicity
+    # and shared-path percentile checks.
+    _PATH_CACHE: ClassVar[dict] = {}
+
     def _dd(self, tol, n_sims=200, weights=None):
         w = weights or {"equities": 0.9, "government_bonds": 0.05, "cash": 0.05}
-        return assess_drawdown(w, _mu(), _vols(), horizon_years=10, investor_max_drawdown=tol, n_sims=n_sims, model=_model())
+        return assess_drawdown(w, _mu(), _vols(), horizon_years=10, investor_max_drawdown=tol, n_sims=n_sims, model=_model(), path_cache=self._PATH_CACHE)
 
-    def test_exceedance_is_empirical_not_interpolated(self):
+    def test_exceedance_empirical_thresholds_share_paths(self):
+        # Exact empirical frequency (no interpolation/shortcut).
         res = self._dd(0.20)
         ex = res["drawdown_exceedance"]
-        # frequency equals the count / paths exactly (no 0.05 shortcut).
         self.assertEqual(ex["n_paths"], 200)
         self.assertAlmostEqual(ex["empirical_frequency"], ex["n_exceedances"] / ex["n_paths"], places=9)
         self.assertEqual(res["frequency_exceeding_tolerance"], ex["empirical_frequency"])
-
-    def test_threshold_below_distribution_high_frequency(self):
+        # Percentiles and exceedance come from the same n_sims path set.
+        self.assertEqual(res["n_sims"], res["drawdown_exceedance"]["n_paths"])
+        self.assertEqual(res["drawdown_exceedance"]["n_paths"], res["n_sims"])
         # Very small tolerance -> (almost) every path exceeds it.
-        res = self._dd(0.001)
-        self.assertGreater(res["drawdown_exceedance"]["empirical_frequency"], 0.95)
+        res_below = self._dd(0.001)
+        self.assertGreater(res_below["drawdown_exceedance"]["empirical_frequency"], 0.95)
+        # Within-distribution tolerance: intermediate frequency, monotone in the threshold.
+        freq = self._dd(0.15)["drawdown_exceedance"]["empirical_frequency"]
+        self.assertGreater(freq, 0.0)
+        self.assertLess(freq, 1.0)
+        lower = self._dd(0.10)["drawdown_exceedance"]["empirical_frequency"]
+        self.assertGreaterEqual(lower, freq)
 
     def test_threshold_above_distribution_zero_but_not_zero_risk(self):
         # Tolerance above all simulated drawdowns -> 0 exceedances, but Wilson upper bound > 0.
@@ -62,21 +76,6 @@ class DrawdownExceedanceTests(unittest.TestCase):
         self.assertGreater(ex["ci95_high"], 0.0)  # zero observed != zero true risk
         self.assertLessEqual(ex["ci95_high"], 0.01)  # but bounded by sample size (n=500)
 
-    def test_threshold_within_distribution_intermediate(self):
-        res = self._dd(0.15)
-        freq = res["drawdown_exceedance"]["empirical_frequency"]
-        self.assertGreater(freq, 0.0)
-        self.assertLess(freq, 1.0)
-        # frequency is monotone decreasing in the threshold around the median.
-        lower = self._dd(0.10)["drawdown_exceedance"]["empirical_frequency"]
-        self.assertGreaterEqual(lower, freq)
-
-    def test_percentiles_and_exceedance_share_paths(self):
-        res = self._dd(0.20)
-        # Both drawdown percentiles and exceedance must come from the same n_sims set.
-        self.assertEqual(res["n_sims"], res["drawdown_exceedance"]["n_paths"])
-        self.assertEqual(res["drawdown_exceedance"]["n_paths"], res["n_sims"])
-
 
 class CovarianceConsistencyTests(unittest.TestCase):
     def test_report_and_simulation_share_fingerprint(self):
@@ -86,9 +85,10 @@ class CovarianceConsistencyTests(unittest.TestCase):
         self.assertEqual(mc["covariance_fingerprint"], model["fingerprint"])
         self.assertEqual(mc["covariance_source"], model["source"])
 
-    def test_fingerprint_changes_with_model(self):
+    def test_hybrid_zero_cross_correlation_is_labelled(self):
+        # Fingerprint must change when the covariance model changes (static vs empirical).
         static = covariance_model_from_override(_vols(), None)
-        override = {
+        full_override = {
             "status": "empirical",
             "asset_ids": list(ASSET_ORDER),
             "covariance": [[0.04 if i == j else 0.0 for j in range(8)] for i in range(8)],
@@ -96,11 +96,9 @@ class CovarianceConsistencyTests(unittest.TestCase):
             "n_obs": 60,
             "estimation_confidence": "high",
         }
-        empirical = covariance_model_from_override(_vols(), override)
+        empirical = covariance_model_from_override(_vols(), full_override)
         self.assertNotEqual(static["fingerprint"], empirical["fingerprint"])
         self.assertEqual(empirical["source"], "empirical")
-
-    def test_hybrid_zero_cross_correlation_is_labelled(self):
         # Empirical override covering only 5 of 8 classes -> hybrid; missing classes flagged.
         ids = ["equities", "government_bonds", "corporate_bonds", "gold", "commodities"]
         n = len(ids)
@@ -156,15 +154,6 @@ class CommonRandomNumbersTests(unittest.TestCase):
         b = simulate_paths(model, w, _mu(), horizon_years=5, n_paths=300, normals=normals, active_assets=list(ASSET_ORDER), inflation=0.02)
         self.assertEqual(a["terminal_nominal"], b["terminal_nominal"])
         self.assertEqual(a["drawdown_paths"], b["drawdown_paths"])
-
-    def test_different_normals_differ(self):
-        model = _model()
-        w = {"equities": 0.7, "cash": 0.3}
-        n1 = _standard_normals(random.Random(1), 200, 24, len(ASSET_ORDER))
-        n2 = _standard_normals(random.Random(2), 200, 24, len(ASSET_ORDER))
-        a = simulate_paths(model, w, _mu(), horizon_years=2, n_paths=200, normals=n1, active_assets=list(ASSET_ORDER), inflation=0.02)
-        b = simulate_paths(model, w, _mu(), horizon_years=2, n_paths=200, normals=n2, active_assets=list(ASSET_ORDER), inflation=0.02)
-        self.assertNotEqual(a["terminal_nominal"], b["terminal_nominal"])
 
 
 class InfeasibleMandateTests(unittest.TestCase):

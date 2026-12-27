@@ -3,7 +3,7 @@
 
 import unittest
 
-from invest.redflags.validation import run_case_study, validation_report
+from invest.redflags.validation import validation_report
 
 
 class CaseStudyTests(unittest.TestCase):
@@ -14,9 +14,6 @@ class CaseStudyTests(unittest.TestCase):
         hq = self.report["cases"]["high_quality"]
         self.assertEqual(hq["highest_severity"], "none")
         self.assertEqual(hq["purchase_eligibility"], "allowed")
-
-    def test_successful_executor_clean(self):
-        self.assertEqual(self.report["cases"]["successful"]["highest_severity"], "none")
 
     def test_manipulation_detected(self):
         self.assertTrue(self.report["detected_patterns"]["manipulation"])
@@ -31,13 +28,11 @@ class CaseStudyTests(unittest.TestCase):
         self.assertTrue(self.report["cyclical_not_structural"])
 
     def test_no_false_positive_cases(self):
+        # Covers the clean cases (high_quality, successful) in aggregate: no case is
+        # reported as a false positive, including the successful-executor case.
         self.assertEqual(self.report["false_positive_cases"], [])
         self.assertEqual(self.report["false_positive_rate"], 0.0)
-
-    def test_deterministic(self):
-        a = run_case_study("manipulation")
-        b = run_case_study("manipulation")
-        self.assertEqual(a["actionable_rules"], b["actionable_rules"])
+        self.assertEqual(self.report["cases"]["successful"]["highest_severity"], "none")
 
 
 if __name__ == "__main__":

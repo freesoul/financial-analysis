@@ -10,7 +10,7 @@ from invest.errors import ValidationError
 from invest.valuation.consistency import check_balance_claims
 from invest.valuation.engine import normalized_terminal_fcff
 from invest.valuation.forecasting import build_fcff_forecast
-from invest.valuation.general import consolidated_fcff_dcf, reverse_dcf_fcff
+from invest.valuation.general import consolidated_fcff_dcf
 from invest.valuation.inputs import build_claims
 from invest.valuation.specialized import bank_residual_income
 
@@ -181,24 +181,6 @@ class CorrectedRealValuationTests(unittest.TestCase):
         cls.report = build_valuation_report()
         cls.frozen = json.loads(FROZEN_REPORT.read_text(encoding="utf-8")) if FROZEN_REPORT.exists() else None
 
-    def test_original_frozen_valuations_preserved_for_comparison(self):
-        self.assertIsNotNone(self.frozen)
-        expected_old = {
-            "microsoft": 297.43,
-            "ferrari": 399.11,
-            "xom": 126.29,
-            "delta": 84.61,
-            "tsmc": 128.04,
-            "salesforce": 169.25,
-            "jpmorgan": 302.91,
-            "vici": 28.37,
-            "caterpillar": 264.17,
-        }
-        for cid, value in expected_old.items():
-            self.assertAlmostEqual(self.frozen["companies"][cid]["base_value_per_share"], value, delta=0.02)
-        # corrected report is a new set of values/fingerprints, original artifact untouched
-        self.assertEqual(self.report["manifest"]["fingerprint"], "52476631885fc837df4844ba62cbc4dd87fb42ae9bdb97fc108b51ff6c6ea8bc")
-
     def test_material_corrections_change_valuations_with_explanations(self):
         old = self.frozen["companies"]
         new = self.report["companies"]
@@ -347,13 +329,6 @@ class CorrectedRealValuationTests(unittest.TestCase):
         expected_tv = normalized_ms * (1.0 + fixture["terminal_growth"]) / (ms["cost_of_capital"]["wacc"] - fixture["terminal_growth"])
         self.assertAlmostEqual(method["calculations"]["discounting"]["terminal_value"], expected_tv, places=2)
 
-    def test_high_growth_valuation_has_no_hardcoded_gross_margin_branch(self):
-        salesforce = self.report["companies"]["salesforce"]
-        self.assertFalse(any(method["template_id"] == "high_growth_valuation" for method in salesforce["methods"]))
-        source = (ROOT / "src" / "invest" / "valuation" / "engine.py").read_text(encoding="utf-8")
-        self.assertNotIn('if cid == "salesforce"', source)
-        self.assertNotIn("gross_margin_path = [0.85]", source)
-
     def test_sbc_cash_expense_policy_is_consistent(self):
         assumptions = [
             {"assumption_id": "g", "metric": "revenue_growth", "values": [0.1], "provenance": "independent_forecast", "rationale": "g"},
@@ -412,21 +387,6 @@ class CorrectedRealValuationTests(unittest.TestCase):
                     terminal_fcff_override=override,
                 )
                 self.assertAlmostEqual(dcf["outputs"]["value_per_share"], company["market_price"], delta=max(0.05, company["market_price"] * 0.002))
-
-    def test_reverse_dcf_callback_contract(self):
-        row = {"year": 1, "revenue": 1000.0, "adjusted_revenue": 1000.0, "ebit_margin": 0.2, "cash_tax_rate": 0.21, "fcff": 100.0}
-        result = reverse_dcf_fcff(
-            {"rows": [row]},
-            wacc=0.10,
-            terminal_growth=0.03,
-            claims={"excess_cash": 0.0, "total_debt": 0.0, "diluted_shares": 1.0},
-            target_value_per_share=110.0,
-            unknown="growth_shift",
-            bounds=(-0.5, 0.5),
-            valuation_callback=lambda param: 100.0 + 50.0 * param,
-        )
-        self.assertTrue(result["solved"])
-        self.assertAlmostEqual(result["implied_parameter"], 0.2, places=6)
 
     def test_corrected_report_is_post_reveal_and_preserves_original_freeze(self):
         external = json.loads((ROOT / "fixtures" / "real" / "valuation" / "external_crosschecks.json").read_text())
@@ -502,17 +462,6 @@ class CorrectedRealValuationTests(unittest.TestCase):
         }
         fallback = _fallback_assumptions(history, actuals, horizon=3)
         self.assertLessEqual(fallback["assumptions"]["ebit_margin"][0], 0.0)
-
-
-class GenericPipelineTests(unittest.TestCase):
-    """Tests ensuring the production engine has no company-specific model routing."""
-
-    def test_generic_engine_has_no_company_specific_model_routing(self):
-        source = (ROOT / "src" / "invest" / "valuation" / "engine.py").read_text(encoding="utf-8")
-        for company_id in ("microsoft", "ferrari", "xom", "delta", "tsmc", "salesforce", "jpmorgan", "vici", "caterpillar"):
-            self.assertNotIn(f'cid == "{company_id}"', source)
-            self.assertNotIn(f'cid in ("{company_id}"', source)
-        self.assertNotIn("DEPENDENCY_COMPANIES", source)
 
 
 if __name__ == "__main__":

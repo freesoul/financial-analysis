@@ -101,19 +101,16 @@ def _rich_payload(**kw):
 
 
 class MissingEvidenceEligibilityTests(unittest.TestCase):
-    def test_unknown_only_findings_are_unassessed(self):
+    def test_unknown_only_findings_are_unassessed_not_coverage(self):
         # A payload with no facts and no governance: every applicable rule returns UNKNOWN.
+        # The nonempty findings list is the original review bug: it must not qualify as coverage.
         r = run_red_flags({"issuer_id": "EMPTY", "as_of": "2024-12-31", "facts": {}, "metrics": {}})
         statuses = {f.status.value for f in r["all_findings"]}
         self.assertIn("unknown", statuses)
+        self.assertGreater(r["summary"]["total"], 0)
         self.assertEqual(r["coverage"]["overall"], UNASSESSED)
         self.assertEqual(r["assessment"]["purchase_eligibility"], "unassessed")
         self.assertTrue(r["assessment"]["unassessed"])
-
-    def test_nonempty_unknown_list_is_not_coverage(self):
-        # Directly exercise the review bug: findings exist but all are UNKNOWN.
-        r = run_red_flags({"issuer_id": "EMPTY", "as_of": "2024-12-31", "facts": {}, "metrics": {}})
-        self.assertGreater(r["summary"]["total"], 0)
         self.assertNotEqual(r["assessment"]["purchase_eligibility"], "allowed")
         self.assertFalse(r["assessment"]["covered"])
 
@@ -235,11 +232,6 @@ class CategoryFilterEligibilityTests(unittest.TestCase):
         self.assertEqual(filtered["view"]["issuer_wide_purchase_eligibility"], "blocked")
         self.assertTrue(filtered["view"]["issuer_wide_restrictions_hidden_if_read_alone"])
 
-    def test_filter_clear_view_still_not_allowed_when_blocked(self):
-        filtered = run_red_flags(self._blocked_payload(), category_filter="business_and_competitive")
-        # Nothing actionable in this category, but the issuer remains blocked.
-        self.assertNotEqual(filtered["assessment"]["purchase_eligibility"], "allowed")
-
 
 class PortfolioEligibilityTests(unittest.TestCase):
     def test_duplicate_issuer_not_double_counted_and_unknown_is_unassessed(self):
@@ -271,12 +263,11 @@ if __name__ == "__main__":
 
 
 class ExternalGateTests(unittest.TestCase):
-    def test_upstream_allowed_does_not_override_missing_evidence(self):
-        # An upstream "allowed" must never turn an unassessed issuer into allowed.
+    def test_upstream_allowed_does_not_override_missing_or_partial_evidence(self):
+        # An upstream "allowed" must never turn an unassessed issuer into allowed...
         r = run_red_flags({"issuer_id": "EMPTY", "facts": {}}, external_gate={"purchase_eligibility": "allowed"})
         self.assertNotEqual(r["assessment"]["purchase_eligibility"], "allowed")
-
-    def test_upstream_allowed_does_not_override_partial_coverage(self):
+        # ...nor override partial coverage.
         r = run_red_flags({"issuer_id": "P", "facts": {}, "governance": {}}, external_gate={"purchase_eligibility": "allowed"})
         self.assertIn(r["assessment"]["purchase_eligibility"], ("partial_coverage", "insufficient_evidence", "unassessed", "manual_review", "blocked"))
 

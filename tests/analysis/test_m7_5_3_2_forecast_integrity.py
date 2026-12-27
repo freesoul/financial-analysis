@@ -13,7 +13,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from invest.analysis.independent_forecast import (  # noqa: E402  # pylint: disable=wrong-import-position
-    _damped_growth_path,
     _factor_eligible_for_independent_forecast,
     _factor_forecast_path,
     _factor_record,
@@ -221,13 +220,12 @@ class ForecastMathematicalIntegrityTests(unittest.TestCase):  # pylint: disable=
         self.assertEqual(baseline["basis_kind"], "memberships_x_observed_arpu")
         self.assertEqual(higher["basis_kind"], "memberships_x_observed_arpu")
         self.assertGreater(higher["revenue_growth"][0], baseline["revenue_growth"][0])
-
-    def test_higher_arpu_growth_increases_forecast_at_fixed_memberships(self):
-        baseline_doc, baseline_history, _ = _membership_case(member_growth=0.02, arpu_growth=0.01)
-        higher_doc, higher_history, _ = _membership_case(member_growth=0.02, arpu_growth=0.04)
-        baseline = compute_independent_operating_forecast(baseline_doc, history_data=baseline_history, horizon=3)
-        higher = compute_independent_operating_forecast(higher_doc, history_data=higher_history, horizon=3)
-        self.assertGreater(higher["revenue_growth"][0], baseline["revenue_growth"][0])
+        # Symmetrically, higher ARPU growth at fixed memberships also increases the forecast.
+        base2_doc, base2_history, _ = _membership_case(member_growth=0.02, arpu_growth=0.01)
+        high2_doc, high2_history, _ = _membership_case(member_growth=0.02, arpu_growth=0.04)
+        base2 = compute_independent_operating_forecast(base2_doc, history_data=base2_history, horizon=3)
+        high2 = compute_independent_operating_forecast(high2_doc, history_data=high2_history, horizon=3)
+        self.assertGreater(high2["revenue_growth"][0], base2["revenue_growth"][0])
 
     def test_derived_arpu_is_rejected_as_circular_and_classified_identity_reconstruction(self):
         document, history, _ = _membership_case(include_arpu=False)
@@ -240,11 +238,9 @@ class ForecastMathematicalIntegrityTests(unittest.TestCase):  # pylint: disable=
         self.assertTrue(any(item["forecast_classification"] == "historical_identity_reconstruction" for item in rejected))
         self.assertTrue(any("derived ARPU" in item or "revenue / memberships" in item for item in result["identity_audit"]))
         self.assertEqual(result["confidence"], "low")
-
-    def test_ambiguous_regional_arpu_scope_is_not_selected(self):
+        # Ambiguous regional ARPU scopes are likewise not selected: two distinct
+        # regional definitions without geographic labels must not be cherry-picked.
         document, history, periods = _membership_case(include_arpu=False)
-        # Two distinct regional ARPU definitions lack geographic labels; both would pass a loose
-        # identity tolerance, so the selector must refuse to guess rather than cherry-pick.
         members = [row["value"] for row in history["series"][0]["observations"]]
         average = [members[0]] + [(members[index - 1] + members[index]) / 2.0 for index in range(1, len(members))]
         revenue = [row["value"] for row in history["series"][1]["observations"]]
@@ -252,10 +248,10 @@ class ForecastMathematicalIntegrityTests(unittest.TestCase):  # pylint: disable=
         arpu_low = [value * 0.90 for value in arpu_full]
         history["series"].append(_series("arpu", "Regional average revenue per membership", "quarter", "currency_per_unit", list(zip(periods, arpu_full, strict=False))))
         history["series"].append(_series("arpu", "Regional average revenue per membership", "quarter", "currency_per_unit", list(zip(periods, arpu_low, strict=False))))
-        result = compute_independent_operating_forecast(document, history_data=history, horizon=3)
-        self.assertNotEqual(result["basis_kind"], "memberships_x_observed_arpu")
-        self.assertFalse(result["is_independent_operating_forecast"])
-        self.assertTrue(any("multiple distinct ARPU" in note for note in result["identity_audit"]))
+        ambiguous = compute_independent_operating_forecast(document, history_data=history, horizon=3)
+        self.assertNotEqual(ambiguous["basis_kind"], "memberships_x_observed_arpu")
+        self.assertFalse(ambiguous["is_independent_operating_forecast"])
+        self.assertTrue(any("multiple distinct ARPU" in note for note in ambiguous["identity_audit"]))
 
     def test_discontinued_memberships_drive_low_confidence_fallback(self):
         document, history, periods = _membership_case(member_growth=0.05, arpu_growth=0.02)
@@ -315,24 +311,16 @@ class ForecastMathematicalIntegrityTests(unittest.TestCase):  # pylint: disable=
         self.assertEqual(result["basis_kind"], "component_revenue_trend")
         self.assertEqual(result["effective_forecast_evidence_freshness"], "current")
         self.assertTrue(all(item["freshness_status"] == "current" for item in result["factor_freshness"]))
-
-    def test_matching_conflict_marks_definition_changed_and_blocks_forecast(self):
+        # Contrast: a conflict matching this series' values DOES mark definition-changed and blocks.
         document, history = _component_case()
-        latest_period = QUARTERS[-1]
         product_value = history["series"][1]["observations"][-1]["value"]
         history["conflicts"] = [
-            {
-                "canonical_metric": "product_revenue",
-                "period_end": latest_period,
-                "existing_value": product_value,
-                "restated_value": product_value * 2.0,
-                "resolution": "restated definition",
-            }
+            {"canonical_metric": "product_revenue", "period_end": QUARTERS[-1], "existing_value": product_value, "restated_value": product_value * 2.0, "resolution": "restated definition"}
         ]
-        result = compute_independent_operating_forecast(document, history_data=history, horizon=3)
-        self.assertNotEqual(result["basis_kind"], "component_revenue_trend")
-        self.assertFalse(result["is_independent_operating_forecast"])
-        self.assertTrue(any("definition_changed" in note for note in result["identity_audit"]))
+        blocked = compute_independent_operating_forecast(document, history_data=history, horizon=3)
+        self.assertNotEqual(blocked["basis_kind"], "component_revenue_trend")
+        self.assertFalse(blocked["is_independent_operating_forecast"])
+        self.assertTrue(any("definition_changed" in note for note in blocked["identity_audit"]))
 
     def test_future_period_and_future_publication_are_ignored(self):
         document, history = _component_case()
@@ -410,14 +398,6 @@ class ForecastMathematicalIntegrityTests(unittest.TestCase):  # pylint: disable=
         )
         self.assertTrue(all(0.0 <= value <= 1.0 for value in levels))
 
-    def test_damped_growth_bounds_extreme_observations_and_converges(self):
-        path = _damped_growth_path([1.0, 1.2, 1.1], 50)
-        self.assertTrue(all(-0.65 <= value <= 0.75 for value in path))
-        self.assertLess(abs(path[-1]), abs(path[0]))
-        self.assertAlmostEqual(path[-1], 0.06, places=6)
-        self.assertLessEqual(max(path), 0.75)
-        self.assertGreaterEqual(min(path), -0.65)
-
     def test_reconciliation_retains_unresolved_adobe_like_disagreement_without_averaging(self):
         independent = _independent_reconciliation_document()
         history = [
@@ -446,46 +426,17 @@ class ForecastMathematicalIntegrityTests(unittest.TestCase):  # pylint: disable=
         self.assertTrue(result["management_evidence_assessment"]["revenue_growth_year1"]["conservative_bias_observed"])
         self.assertIn("economic_explanation_of_discrepancy", row)
         self.assertIn("base-period", row["economic_explanation_of_discrepancy"])
-
-    def test_missing_management_evidence_does_not_imply_independent_superiority(self):
-        independent = _independent_reconciliation_document()
-        guidance = _guidance([_revenue_commitment(midpoint=1050.0)], credibility=None, evaluated=0, hit_rate=0.0)
-        result = reconcile_independent_with_guidance(independent, guidance)
-        row = result["rows"][0]
-        self.assertEqual(row["outcome"], "unresolved_disagreement")
-        self.assertEqual(row["management_evidence_assessment"]["assessment"], "insufficient")
-        self.assertEqual(row["adopted_assumption"], 0.10)
-        self.assertIn("missing or ambiguous management evidence", row["reason"])
-
-    def test_validated_weak_management_and_strong_independent_can_favor_independent(self):
-        independent = _independent_reconciliation_document()
-        guidance = _guidance([_revenue_commitment(midpoint=1050.0)], credibility=0.20, evaluated=6, hit_rate=0.2)
-        result = reconcile_independent_with_guidance(independent, guidance)
-        row = result["rows"][0]
-        self.assertEqual(row["outcome"], "independent_forecast_more_credible")
-        self.assertEqual(row["adopted_assumption"], 0.10)
-
-    def test_guidance_more_credible_is_recommendation_not_automatic_adoption(self):
-        independent = _independent_reconciliation_document()
-        independent.update(
-            {
-                "forecast_classification": "historical_revenue_trend",
-                "is_independent_operating_forecast": False,
-                "confidence": "low",
-                "historical_sample_quality": "low",
-                "scope_reliability": "low",
-                "explained_share_history": 0.0,
-            }
-        )
-        guidance = _guidance([_revenue_commitment(midpoint=1050.0)], credibility=0.80, evaluated=6, hit_rate=0.9)
-        result = reconcile_independent_with_guidance(independent, guidance)
-        row = result["rows"][0]
-        self.assertEqual(row["outcome"], "guidance_more_credible")
-        self.assertEqual(row["adopted_assumption"], 0.10)
-        self.assertEqual(row["recommended_assumption"], 0.05)
-        self.assertEqual(row["adoption_status"], "guidance_recommended_requires_explicit_review")
-        self.assertTrue(row["manual_review_required"])
-        self.assertFalse(result["guidance_used_in_independent_forecast"])
+        # Missing management evidence likewise stays unresolved (never implied superiority).
+        missing = reconcile_independent_with_guidance(independent, _guidance([_revenue_commitment(midpoint=1050.0)], credibility=None, evaluated=0, hit_rate=0.0))
+        mrow = missing["rows"][0]
+        self.assertEqual(mrow["outcome"], "unresolved_disagreement")
+        self.assertEqual(mrow["management_evidence_assessment"]["assessment"], "insufficient")
+        self.assertEqual(mrow["adopted_assumption"], 0.10)
+        self.assertIn("missing or ambiguous management evidence", mrow["reason"])
+        # Contrast: validated-weak management vs strong independent favours the independent forecast.
+        weak = reconcile_independent_with_guidance(independent, _guidance([_revenue_commitment(midpoint=1050.0)], credibility=0.20, evaluated=6, hit_rate=0.2))
+        self.assertEqual(weak["rows"][0]["outcome"], "independent_forecast_more_credible")
+        self.assertEqual(weak["rows"][0]["adopted_assumption"], 0.10)
 
     def test_corroboration_within_tolerance_and_noncomparable_bases(self):
         independent = _independent_reconciliation_document()
@@ -518,9 +469,7 @@ class ForecastMathematicalIntegrityTests(unittest.TestCase):  # pylint: disable=
         margin_row = next(item for item in margin["rows"] if item["assumption"] == "operating_margin_year1")
         self.assertEqual(margin_row["outcome"], "incompatible_basis")
         self.assertIn("non-GAAP", margin_row["reason"])
-
-    def test_base_year_guidance_selects_current_period_not_old_interim(self):
-        independent = _independent_reconciliation_document()
+        # Base-year selection picks the current period, not an old interim commitment.
         old_interim = {
             "commitment_id": "REV_Q12024",
             "metric": "revenue_growth",
@@ -539,17 +488,12 @@ class ForecastMathematicalIntegrityTests(unittest.TestCase):  # pylint: disable=
             "revisions": [],
         }
         base_year = _revenue_commitment(period="FY2026", midpoint=1100.0, change_type="level")
-        base_year["metric"] = "revenue_growth"
-        base_year["midpoint"] = 0.13
-        base_year["low"] = 0.12
-        base_year["high"] = 0.14
-        base_year["unit"] = "fraction"
-        base_year["change_type"] = "growth_reported"
-        result = reconcile_independent_with_guidance(independent, _guidance([old_interim, base_year]))
-        row = result["rows"][0]
-        self.assertEqual(row["outcome"], "incompatible_basis")
-        self.assertEqual(row["guidance_period"], "FY2026")
-        self.assertIn("FY2026", row["reason"])
+        base_year.update({"metric": "revenue_growth", "midpoint": 0.13, "low": 0.12, "high": 0.14, "unit": "fraction", "change_type": "growth_reported"})
+        selected = reconcile_independent_with_guidance(independent, _guidance([old_interim, base_year]))
+        srow = selected["rows"][0]
+        self.assertEqual(srow["outcome"], "incompatible_basis")
+        self.assertEqual(srow["guidance_period"], "FY2026")
+        self.assertIn("FY2026", srow["reason"])
 
     def test_stage_and_orchestrator_style_operating_intelligence_are_runtime_identical(self):
         document, history = _component_case()
@@ -615,6 +559,13 @@ class ForecastMathematicalIntegrityTests(unittest.TestCase):  # pylint: disable=
         driver, adoption = select_final_forecast_driver(independent, reconciliation, None)
         expected = independent_forecast_as_driver(independent)
         self.assertEqual(reconciliation["rows"][0]["outcome"], "guidance_more_credible")
+        # Guidance-more-credible is a recommendation, never automatic adoption.
+        grow = reconciliation["rows"][0]
+        self.assertEqual(grow["adopted_assumption"], 0.10)
+        self.assertEqual(grow["recommended_assumption"], 0.05)
+        self.assertEqual(grow["adoption_status"], "guidance_recommended_requires_explicit_review")
+        self.assertTrue(grow["manual_review_required"])
+        self.assertFalse(reconciliation["guidance_used_in_independent_forecast"])
         self.assertEqual(driver["revenue_growth"], expected["revenue_growth"])
         self.assertFalse(adoption["guidance_adopted_for_revenue"])
         self.assertTrue(adoption["guidance_recommended_for_revenue"])

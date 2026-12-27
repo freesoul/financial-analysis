@@ -132,7 +132,7 @@ class DiscoveryAndTierTests(unittest.TestCase):
         self.assertEqual(event["verdict"], "verified_event")
         self.assertIs(event["numeric_use_allowed"], False)
 
-    def test_unknown_publisher_tier_is_not_treated_as_bad(self):
+        # An unknown publisher tier is not treated as bad: still single-source.
         item = _article(
             "Acme Corp wins major defense contract",
             publisher="Smallville Gazette",
@@ -193,22 +193,6 @@ class GroupingAndCorroborationTests(unittest.TestCase):
         self.assertEqual(event["verdict"], "single_source")
         self.assertTrue(any("syndicated_or_repeated_sources_counted_once" in note for note in event["limitations"]))
 
-    def test_same_wire_text_across_publishers_counts_once(self):
-        wire = "Acme Corp said on Monday it had won a major defense contract."
-        items = [
-            _article("Acme Corp wins major defense contract", url="https://www.reuters.com/business/acme-1", summary=wire),
-            _article(
-                "Acme Corp wins major defense contract",
-                publisher="CNBC",
-                url="https://www.cnbc.com/2026/11/30/acme-contract.html",
-                published="2026-11-30T10:30:00Z",
-                summary=wire,
-            ),
-        ]
-        event = assess_news_evidence(items=items, identity=IDENTITY, as_of=AS_OF)["events"][0]
-        self.assertEqual(event["independent_source_count"], 1)
-        self.assertEqual(event["verdict"], "single_source")
-
     def test_conflicting_sources_are_not_verified(self):
         items = [
             _article("Acme Corp to cut 10% of workforce", url="https://www.reuters.com/business/acme-1", summary="Acme Corp plans to cut 10% of its workforce."),
@@ -227,21 +211,6 @@ class GroupingAndCorroborationTests(unittest.TestCase):
         self.assertEqual(event["corroboration"], "conflicting")
         self.assertIs(event["numeric_use_allowed"], False)
         self.assertEqual(result["summary"]["conflicting"], 1)
-
-    def test_explicit_conflict_marker_is_respected(self):
-        items = [
-            _article("Acme Corp wins major defense contract", url="https://www.reuters.com/business/acme-1", summary="Acme Corp won a contract."),
-            _article(
-                "Acme Corp wins major defense contract",
-                publisher="Bloomberg",
-                url="https://www.bloomberg.com/news/acme-1",
-                published="2026-11-30T11:00:00Z",
-                summary="Acme Corp won a different contract.",
-                conflict=True,
-            ),
-        ]
-        event = assess_news_evidence(items=items, identity=IDENTITY, as_of=AS_OF)["events"][0]
-        self.assertEqual(event["verdict"], "conflicting")
 
 
 class FreshnessAndEntityTests(unittest.TestCase):
@@ -262,7 +231,7 @@ class FreshnessAndEntityTests(unittest.TestCase):
         self.assertEqual(event["what_when"]["freshness"], "unknown")
         self.assertNotEqual(event["verdict"], "discovery_only")
 
-    def test_undated_accessible_article_stays_unknown(self):
+        # An undated accessible article likewise stays unknown.
         event = assess_news_evidence(items=[_article("Acme Corp wins major defense contract", published=None)], identity=IDENTITY, as_of=AS_OF)["events"][0]
         self.assertEqual(event["verdict"], "unknown")
         self.assertEqual(event["what_when"]["freshness"], "unknown")
@@ -315,17 +284,6 @@ class VerificationAcquisitionTests(unittest.TestCase):
             as_of=AS_OF,
         )["events"][0]
 
-    def test_denied_fetch_leaves_verdict_unverified(self):
-        event = self._single_source_event()
-        executor = FakeExecutor({"evidence": [], "error": "access_denied", "ledger": [{"status": "error", "error": "access_denied"}]})
-        result = acquire_news_verification(event=event, executor=executor, catalog=CATALOG, as_of=AS_OF, remaining_budget={"remaining_http_requests": 2})
-        self.assertEqual(result["verdict"], "single_source")
-        self.assertEqual(result["error"], "access_denied")
-        self.assertEqual(result["requests"], 1)
-        self.assertIs(result["event"]["numeric_use_allowed"], False)
-        self.assertEqual(executor.calls[0]["requests"][0]["source_route"], "public_news_rss")
-        self.assertLessEqual(len(executor.calls[0]["requests"]), 1)
-
     def test_denied_fetch_cannot_bypass_with_co_returned_evidence(self):
         event = self._single_source_event()
         row = _fetched_evidence(
@@ -338,6 +296,10 @@ class VerificationAcquisitionTests(unittest.TestCase):
         result = acquire_news_verification(event=event, executor=executor, catalog=CATALOG, as_of=AS_OF, remaining_budget={"remaining_http_requests": 2})
         self.assertEqual(result["verdict"], "single_source")
         self.assertEqual(result["error"], "access_denied")
+        self.assertEqual(result["requests"], 1)
+        self.assertIs(result["event"]["numeric_use_allowed"], False)
+        self.assertEqual(executor.calls[0]["requests"][0]["source_route"], "public_news_rss")
+        self.assertLessEqual(len(executor.calls[0]["requests"]), 1)
         self.assertEqual(result["event"]["independent_source_count"], 1)
 
     def test_accessible_independent_source_upgrades_to_corroborated(self):

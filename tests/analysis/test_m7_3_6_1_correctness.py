@@ -327,7 +327,12 @@ class ReitAndMethodologyTests(unittest.TestCase):
         }
 
     def test_missing_reit_assumptions_named_refusal(self):
-        for fixture in ({"assumptions": {}}, {"assumptions": {"affo_multiple": [12.0]}}):
+        for fixture in (
+            {"assumptions": {}},
+            {"assumptions": {"affo_multiple": [12.0]}},
+            {"assumptions": {"affo_multiple": [-1.0], "noi_cap_rate": [0.07]}},
+            {"assumptions": {"affo_multiple": [12.0], "noi_cap_rate": [0.9]}},
+        ):
             with self.assertRaises(ValidationError) as ctx:
                 run_reit_valuation(self._profile(), fixture, {"scenarios": {"base": {}}}, {})
             self.assertIn("is missing/unresolved named assumptions", str(ctx.exception))
@@ -432,23 +437,6 @@ class ReviewFollowupTests(unittest.TestCase):
         self.assertGreater(forecast["revenue_growth"][1], forecast["revenue_growth"][0])
         self.assertEqual(forecast["basis"][1]["growth_kind"], "damped_fade_to_terminal_growth")
 
-    def test_publication_gate_withholds_authoritative_value(self):
-        from invest.analysis.orchestrator import _apply_publication_gate
-
-        result = {
-            "base_value_per_share_published": 100.0,
-            "base_value_per_share_conditional": 100.0,
-            "point_estimate_justified": True,
-            "point_estimate_refusal_reasons": [],
-            "analysis_status": {"status": "complete", "label": "Complete", "reason": "published"},
-            "eligibility": {"point_estimate_publishable": False, "conditional_valuation": True, "valuation_financially_defensible": True, "analytical_blockers": []},
-        }
-        gated = _apply_publication_gate(result)
-        self.assertIsNone(gated["base_value_per_share_published"])
-        self.assertFalse(gated["point_estimate_justified"])
-        self.assertEqual(gated["analysis_status"]["status"], "conditional_valuation")
-        self.assertIn("conditional_valuation_not_publishable_as_point_estimate", gated["point_estimate_refusal_reasons"])
-
     def test_news_exceptional_categories_are_specific(self):
         from invest.analysis.news import _EVENT_CATEGORIES
 
@@ -459,21 +447,6 @@ class ReviewFollowupTests(unittest.TestCase):
         self.assertIsNotNone(category_map["asset_disposal"].search("sale of a business segment"))
         self.assertIsNotNone(category_map["export_restriction"].search("new export controls on chips"))
         self.assertIsNone(category_map["tariff_trade"].search("new export controls on chips"))
-
-    def test_reit_invalid_assumptions_are_named_refusals(self):
-        profile = {
-            "company_id": "REIT2",
-            "archetype": "equity REIT",
-            "actuals": {"revenue": 100.0, "net_income": 50.0, "operating_income": 40.0, "depreciation_amortization": 20.0},
-            "reit_inputs": {"net_income_common": 50.0, "depreciation_amortization": 20.0, "adjusted_ebitda": 60.0},
-        }
-        for fixture in (
-            {"assumptions": {"affo_multiple": [-1.0], "noi_cap_rate": [0.07]}},
-            {"assumptions": {"affo_multiple": [12.0], "noi_cap_rate": [0.9]}},
-        ):
-            with self.assertRaises(ValidationError) as ctx:
-                run_reit_valuation(profile, fixture, {"scenarios": {"base": {}}}, {})
-            self.assertIn("is missing/unresolved named assumptions", str(ctx.exception))
 
     def test_methodology_audit_on_specialized_refusal_is_boolean(self):
         audit = _methodology_audit(

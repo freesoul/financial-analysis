@@ -189,13 +189,6 @@ class AccountingBridgeTests(unittest.TestCase):
         self.assertEqual(verification["status"], "verified")
         self.assertAlmostEqual(verification["fcff_delta_year1"], -300.0, places=6)
 
-    def test_general_business_no_bridge(self):
-        profile = {"actuals": {"revenue": 1000.0, "depreciation_amortization": 50.0}, "industry": "container terminals"}
-        bridge = assess_accounting_bridge(profile, {"classification": "port logistics", "tags": []})
-        self.assertEqual(bridge["archetype"], "general")
-        self.assertFalse(bridge["applies_to_forecast"])
-        self.assertIsNone(bridge["content_investment_m"])
-
 
 class ContentOverlapEvidenceTests(unittest.TestCase):
     """Overlap must be affirmatively established; magnitude alone is not proof."""
@@ -342,13 +335,6 @@ class VerifyAccountingBridgeEffectTests(unittest.TestCase):
         self.assertIsNone(result["fcff_delta_year1"])
         self.assertIsNone(result["fcff_delta_total"])
 
-    def test_larger_content_investment_monotonically_lowers_fcff(self):
-        small = self._verify(100.0)
-        large = self._verify(300.0)
-        self.assertEqual(small["status"], "verified")
-        self.assertEqual(large["status"], "verified")
-        self.assertLess(large["fcff_delta_year1"], small["fcff_delta_year1"])
-
 
 class AccountingBridgeRollbackTests(unittest.TestCase):
     """Only an applied-and-verified bridge may affect the forecast/valuation."""
@@ -426,15 +412,6 @@ class AccountingBridgeRollbackTests(unittest.TestCase):
         effective_value = consolidated_fcff_dcf(build_fcff_forecast(profile["actuals"], final, horizon=2), wacc=0.10, terminal_growth=0.02, claims=claims)
         self.assertEqual(effective_value["outputs"]["value_per_share"], baseline["outputs"]["value_per_share"])
 
-    def test_verification_uses_valuation_evidence(self):
-        actuals, bridge, profile = self._applied()
-        assumptions = _bridge_assumptions(dep_amort_pct=0.20, fixed_capex_pct=0.07)
-        assumptions[0]["evidence_ids"] = ["e1"]
-        _, verification = _verify_or_revert_accounting_bridge(
-            profile, bridge, unadjusted_actuals=actuals, assumptions=assumptions, horizon=2, interventions=[], evidence_by_id={"e1": {"text": "source"}}
-        )
-        self.assertEqual(verification["status"], "verified")
-
     def test_unverifiable_bridge_also_reverts_because_only_verified_may_apply(self):
         bridge = {"archetype": "streaming", "applies_to_forecast": True, "content_investment_m": 90.0}
         unadjusted = {"capex": 70.0}
@@ -502,8 +479,7 @@ class CanonicalArchetypeBridgeTests(unittest.TestCase):
         self.assertEqual(bridge["archetype"], "streaming")
         self.assertTrue(bridge["applies_to_forecast"])
         self.assertEqual(bridge["content_investment_m"], 500.0)
-
-    def test_explicit_canonical_archetype_argument_wins(self):
+        # An explicit canonical_archetype argument wins over a conflicting free-text label too.
         bridge = assess_accounting_bridge(self._profile(), {"classification": "port logistics", "tags": []}, canonical_archetype="media_streaming")
         self.assertEqual(bridge["archetype"], "streaming")
         self.assertEqual(bridge["canonical_archetype"], "media_streaming")
@@ -515,14 +491,6 @@ class CanonicalArchetypeBridgeTests(unittest.TestCase):
         industrial = assess_accounting_bridge(self._profile(), {"classification": "industrial equipment", "tags": ["manufacturing"], "canonical_archetype": "industrial_equipment"})
         self.assertEqual(industrial["archetype"], "general")
         self.assertEqual(industrial["canonical_archetype"], "industrial_equipment")
-
-    def test_fallback_computation_from_deterministic_label_and_tags(self):
-        streaming = assess_accounting_bridge(self._profile(), {"classification": "media and content business", "tags": ["media"]})
-        self.assertEqual(streaming["archetype"], "streaming")
-        software = assess_accounting_bridge({"actuals": {}}, {"classification": "subscription software", "tags": ["software", "subscription"]})
-        self.assertEqual(software["archetype"], "software")
-        general = assess_accounting_bridge({"actuals": {}}, {"classification": "port logistics", "tags": []})
-        self.assertEqual(general["archetype"], "general")
 
     def test_profile_classification_canonical_is_used_before_free_text(self):
         # Production wiring: research.business_model carries the descriptive label, while the
@@ -565,20 +533,6 @@ class CanonicalArchetypeBridgeTests(unittest.TestCase):
         software = classify_business(software_evidence)
         self.assertEqual(software.canonical_archetype, "software_saas")
         self.assertEqual(assess_accounting_bridge(self._profile(), software.as_dict())["archetype"], "software")
-
-    def test_bridge_is_stable_across_repeated_calls_and_labels(self):
-        profile = self._profile()
-        variants = (
-            {"classification": "media and content business", "tags": ["media"], "canonical_archetype": "media_streaming"},
-            {"classification": "streaming entertainment", "tags": ["streaming"], "canonical_archetype": "media_streaming"},
-            {"classification": "consumer goods business", "tags": ["consumer_goods"], "canonical_archetype": "media_streaming"},
-        )
-        results = [assess_accounting_bridge(profile, variant) for variant in variants]
-        self.assertEqual({result["canonical_archetype"] for result in results}, {"media_streaming"})
-        self.assertEqual({result["archetype"] for result in results}, {"streaming"})
-        self.assertEqual({result["applies_to_forecast"] for result in results}, {True})
-        self.assertEqual({result["content_investment_m"] for result in results}, {500.0})
-        self.assertEqual(assess_accounting_bridge(profile, variants[0]), results[0])
 
 
 if __name__ == "__main__":

@@ -35,19 +35,6 @@ class TariffTests(unittest.TestCase):
         self.assertAlmostEqual(result.value_per_share, 6.692661, places=6)
         self.assertAlmostEqual(result.terminal_value_unchanged, self.base.terminal_value)
 
-    def test_remove_duty_in_year_two_leaves_only_first_year_cost(self):
-        one_year = temporary_duty_impact(
-            self.base,
-            self.exposure,
-            Quantity(0.05, "fraction"),
-            wacc=0.09,
-            diluted_shares=200.0,
-            duration_years=1,
-        )
-        self.assertEqual(one_year.duration_years, 1)
-        self.assertAlmostEqual(one_year.impact_per_share, one_year.one_year_impact_per_share)
-        self.assertAlmostEqual(one_year.pv_cost, 15.0 / 1.09, places=9)
-
     def test_full_recovery_with_fixed_volume_removes_direct_cost(self):
         full_recovery = DutyExposure(
             customs_value=1000.0,

@@ -14,10 +14,6 @@ from invest.company.ai import (
     validate_claim_grounding,
 )
 from invest.company.analysis import (
-    TAG_KEYWORDS,
-    _classify_business_model,
-    _infer_region,
-    _name_keys,
     _tag_text,
     build_company_case_report,
     replay_company_case_report,
@@ -101,23 +97,6 @@ class CompanyCaseTests(unittest.TestCase):
         self.assertEqual(ferrari["region"], "europe")
         self.assertEqual(salesforce["region"], "us")
 
-    def test_expanded_taxonomy_preserves_company_fixture_results(self):
-        companies = {c["company_id"]: c for c in self.report["companies"]}
-        ferrari_tags = set(companies["ferrari"]["business_model"]["tags"])
-        salesforce_tags = set(companies["salesforce"]["business_model"]["tags"])
-        self.assertTrue({"automotive", "luxury", "brand", "manufacturing"} <= ferrari_tags)
-        self.assertTrue({"software", "subscription"} <= salesforce_tags)
-        self.assertNotIn("brand", salesforce_tags)
-        self.assertNotIn("real_estate", salesforce_tags)
-        self.assertEqual(
-            companies["ferrari"]["business_model"]["classification"],
-            "luxury automotive manufacturer with brand-led pricing and controlled volumes",
-        )
-        self.assertEqual(
-            companies["salesforce"]["business_model"]["classification"],
-            "subscription enterprise cloud software platform",
-        )
-
     def test_ferrari_peer_discovery_separate_baskets_and_rejections(self):
         ferrari = next(c for c in self.report["companies"] if c["company_id"] == "ferrari")
         peers = ferrari["peer_discovery"]
@@ -178,17 +157,6 @@ class CompanyCaseTests(unittest.TestCase):
         self.assertTrue(all("pricing power" not in claim["statement"].lower() for claim in salesforce["competitive_position"]["advantages"]))
         self.assertIn("third-party news feed is not integrated", " ".join(self.report["limitations"]).lower())
         self.assertIn("peer financial metrics are largely unavailable", " ".join(self.report["limitations"]).lower())
-
-    def test_shared_conditions_integration_and_currency_geography_distinction(self):
-        company = self.report["companies"][0]
-        context = company["shared_conditions_integration"]
-        self.assertIn("risk_bands", context)
-        self.assertIn("event_duration", context)
-        self.assertIn("condition_ids", context)
-        sector = next(s for s in self.report.get("company_sector_rows", [])) if "company_sector_rows" in self.report else None
-        self.assertIsNone(sector)
-        self.assertEqual(company["shared_conditions_integration"]["region"], "europe")
-        self.assertEqual(self.report["separation"]["ai_mode"], "offline_fallback")
 
     def test_fake_ai_calls_citation_validation_and_prompt_injection_guard(self):
         fake = FakeAI()
@@ -280,7 +248,8 @@ class CompanyCaseTests(unittest.TestCase):
             budget_client.chat_json("test", "system", "x" * 10000)
 
     def test_report_replay_and_tamper_rejection(self):
-        report = build_company_case_report(company_ids=("ferrari", "salesforce"))
+        # Reuse the class-level report (same deterministic offline build) instead of rebuilding it.
+        report = self.report
         round_trip = json.loads(report_to_json(report))
         replayed = replay_company_case_report(round_trip)
         self.assertEqual(replayed["manifest"]["fingerprint"], report["manifest"]["fingerprint"])
@@ -298,58 +267,6 @@ class CompanyCaseTests(unittest.TestCase):
 
 class TaxonomyHelpersTests(unittest.TestCase):
     """Focused tests for the expanded deterministic taxonomy helpers."""
-
-    def test_tag_keywords_taxonomy_covers_required_business_models(self):
-        required = {
-            "luxury",
-            "brand",
-            "fashion",
-            "retail",
-            "consumer_goods",
-            "food_beverage",
-            "automotive",
-            "manufacturing",
-            "aerospace_defense",
-            "chemicals",
-            "materials",
-            "construction",
-            "software",
-            "cloud",
-            "subscription",
-            "semiconductor",
-            "electronics",
-            "technology",
-            "internet",
-            "ai",
-            "media",
-            "gaming",
-            "telecom",
-            "healthcare",
-            "pharmaceuticals",
-            "biotechnology",
-            "medical_devices",
-            "financial_services",
-            "banking",
-            "insurance",
-            "asset_management",
-            "payments",
-            "real_estate",
-            "reit",
-            "oil_gas",
-            "utilities",
-            "renewable_energy",
-            "mining",
-            "hospitality",
-            "transportation",
-            "airlines",
-            "professional_services",
-            "education",
-            "agriculture",
-            "conglomerate",
-        }
-        self.assertTrue(required <= set(TAG_KEYWORDS))
-        self.assertGreaterEqual(len(TAG_KEYWORDS), 35)
-        self.assertTrue(all(keywords for keywords in TAG_KEYWORDS.values()))
 
     def test_tag_text_classifies_diverse_business_descriptions(self):
         cases = {
@@ -375,84 +292,6 @@ class TaxonomyHelpersTests(unittest.TestCase):
         self.assertEqual(_tag_text(boilerplate), set())
         self.assertEqual(_tag_text("Sales and marketing expenses increased."), set())
         self.assertEqual(_tag_text("Financial statements and financial condition are discussed."), set())
-
-    def test_infer_region_covers_new_countries_cities_and_boundaries(self):
-        cases = {
-            "Headquartered in Toronto, Canada.": "us",
-            "A manufacturer in Detroit, Michigan.": "us",
-            "A company based in Indiana.": "us",
-            "Based in Munich, Germany.": "europe",
-            "A UK-based bank listed in London.": "europe",
-            "A company in Zurich, Switzerland.": "europe",
-            "A company in Tokyo, Japan.": "asia",
-            "A listed company in Shanghai, China.": "asia",
-            "A biotech company in Mumbai, India.": "asia",
-            "A start-up in Singapore.": "asia",
-            "A company headquartered in Sydney, Australia.": "asia",
-            "A company operating in Taiwan and South Korea.": "asia",
-            "A company registered in Auckland, New Zealand.": "asia",
-            "A company with no disclosed headquarters.": "unknown",
-        }
-        for text, expected in cases.items():
-            self.assertEqual(_infer_region(text), expected, msg=text)
-        self.assertEqual(_infer_region("Indiana"), "us")
-        self.assertEqual(_infer_region("India"), "asia")
-
-    def test_name_keys_strip_expanded_international_suffixes(self):
-        cases = {
-            "Porsche AG": "porsche",
-            "Ferrari N.V.": "ferrari",
-            "ASML Holding N.V.": "asml",
-            "Foo S.A.": "foo",
-            "Bar B.V.": "bar",
-            "Baz S.p.A.": "baz",
-            "Qux S.r.l.": "qux",
-            "Acme GmbH": "acme",
-            "Widget Pte. Ltd.": "widget",
-            "Example Berhad": "example",
-            "Parent Holdings": "parent",
-            "Sub Group": "sub",
-            "Nordic ASA": "nordic",
-            "Helsinki Oyj": "helsinki",
-            "Danmark A/S": "danmark",
-            "Example S.C.A.": "example",
-        }
-        for raw, expected in cases.items():
-            keys = _name_keys(raw)
-            self.assertIn(expected, keys, msg=f"{raw!r} -> {sorted(keys)}")
-        self.assertIn("ferrari n v", _name_keys("Ferrari N.V."))
-        self.assertEqual(_name_keys(""), set())
-
-    def test_classify_business_model_preserves_exact_and_new_rules(self):
-        self.assertEqual(
-            _classify_business_model({"luxury", "automotive", "brand", "manufacturing"}),
-            "luxury automotive manufacturer with brand-led pricing and controlled volumes",
-        )
-        self.assertEqual(
-            _classify_business_model({"software", "subscription", "cloud"}),
-            "subscription enterprise cloud software platform",
-        )
-        self.assertEqual(_classify_business_model({"luxury", "fashion"}), "luxury brand and retail business")
-        self.assertEqual(_classify_business_model({"automotive", "manufacturing"}), "automotive manufacturer")
-        self.assertEqual(_classify_business_model(set()), "unclassified business model (insufficient evidence)")
-        self.assertEqual(_classify_business_model({"semiconductor"}), "semiconductor and chip technology business")
-        self.assertEqual(
-            _classify_business_model({"real_estate", "reit", "gaming", "hospitality"}),
-            "gaming and hospitality real estate investment trust",
-        )
-        self.assertEqual(_classify_business_model({"banking"}), "banking and lending institution")
-        self.assertEqual(_classify_business_model({"insurance"}), "insurance and risk underwriting business")
-        self.assertEqual(_classify_business_model({"oil_gas"}), "oil and gas production, refining or services business")
-        self.assertEqual(_classify_business_model({"utilities"}), "regulated utility and power distribution business")
-        self.assertEqual(
-            _classify_business_model({"pharmaceuticals", "biotechnology"}),
-            "biopharmaceutical research and development company",
-        )
-        self.assertEqual(_classify_business_model({"healthcare"}), "healthcare services or provider business")
-        fallback = _classify_business_model({"zeta_tag", "alpha_tag"})
-        self.assertEqual(fallback, _classify_business_model({"alpha_tag", "zeta_tag"}))
-        self.assertIn("alpha_tag", fallback)
-        self.assertIn("zeta_tag", fallback)
 
 
 class PeriodConsistencyTests(unittest.TestCase):

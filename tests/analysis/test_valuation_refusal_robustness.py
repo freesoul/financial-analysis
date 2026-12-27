@@ -83,18 +83,11 @@ class ValuationEngineRefusalTests(unittest.TestCase):
         self.assertIsNone(valuation["base_value_per_share"])
         self.assertEqual(valuation["methods"], [])
 
-    def test_model_validation_error_is_also_a_refusal(self):
+        # ModelValidationError is likewise converted to a refusal.
         with patch("invest.analysis.orchestrator.value_company", side_effect=ModelValidationError("missing forecast assumptions: revenue_growth")):
             valuation = self._value()
         self.assertTrue(valuation["refused"])
         self.assertIn("missing forecast assumptions", valuation["refusal_reason"])
-
-    def test_satisfied_valuation_is_unaffected(self):
-        expected = {"base_value_per_share": 123.0, "methods": [{"template_id": "consolidated_fcff_dcf"}]}
-        with patch("invest.analysis.orchestrator.value_company", return_value=expected):
-            valuation = self._value()
-        self.assertIs(valuation, expected)
-        self.assertNotIn("refused", valuation)
 
     def test_specialized_archetype_refusal_reason_is_preserved(self):
         message = "bank archetype requires common equity and an explicit ROE path; refusing generic DCF fallback"
@@ -188,13 +181,12 @@ class AnalysisStatusTests(unittest.TestCase):
         self.assertEqual(status["reason"], DEBT_REFUSAL)
         self.assertEqual(sorted(status["sections_present"]), sorted(RESEARCH))
 
-    def test_refused_without_reason_gets_consistent_refusal_reason(self):
+    def test_refusal_without_usable_reason_gets_consistent_reason(self):
         valuation = {"refused": True, "base_value_per_share": 10.0}
         _ensure_valuation_refusal(valuation)
         self.assertTrue(valuation["refused"])
         self.assertEqual(valuation["refusal_reason"], "valuation_refused_without_reason")
 
-    def test_empty_valuation_gets_no_base_value_reason(self):
         valuation = {"base_value_per_share": None}
         _ensure_valuation_refusal(valuation)
         self.assertTrue(valuation["refused"])

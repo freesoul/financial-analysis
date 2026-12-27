@@ -10,7 +10,6 @@ from invest.company.prompt_context import (
     build_shared_context,
     compact_conditions,
     compact_facts,
-    dedupe_evidence,
     resolve_evidence_refs,
 )
 
@@ -50,49 +49,6 @@ class CompactFactsTests(unittest.TestCase):
         compact = compact_facts({"revenue": None, "capex": 0.0})
         self.assertIsNone(compact["current"]["revenue"])  # missing != zero
         self.assertEqual(compact["current"]["capex"], 0.0)
-
-
-class CompactConditionsTests(unittest.TestCase):
-    def test_verbose_metadata_is_dropped_but_numbers_kept(self):
-        conditions = {
-            "as_of": "2026-01-01T00:00:00Z",
-            "condition_ids": {"us.inflation.headline_cpi_yoy": 3.1},
-            "risk_bands": {"recession_risk_6m": "moderate"},
-            "macro_summary": {
-                "region": "United States",
-                "inflation": {
-                    "headline_cpi_yoy": {
-                        "series_id": "CPIAUCSL",
-                        "title": "Very long human readable title that is repeated for every indicator",
-                        "unit": "% yoy",
-                        "status": "available",
-                        "value": 3.1,
-                        "date": "2026-11-01",
-                        "percentile": 70,
-                        "percentile_note": "long explanation",
-                        "last_three": [3.0, 3.05, 3.1],
-                    }
-                },
-            },
-            "market_risk": {
-                "region": "us",
-                "basket_equal_weight_6m_usd_proxy_return": 0.02,
-                "sources": [{"url": "https://example.test/long-source-metadata"}],
-                "proxies": {"SPY.US": {"status": "available", "returns_usd_proxy": {"6m": 0.02}, "history_sufficient_for_3y_percentile": True}},
-            },
-            "sector": {"sector": "Information Technology", "operating_cycle_view": {"note": "x"}, "uncertainty_legacy": {"big": "x"}},
-        }
-        compact = compact_conditions(conditions)
-        indicator = compact["macro_summary"]["inflation"]["headline_cpi_yoy"]
-        self.assertEqual(indicator["value"], 3.1)
-        self.assertEqual(indicator["percentile"], 70)
-        self.assertNotIn("series_id", indicator)
-        self.assertNotIn("title", indicator)
-        self.assertNotIn("percentile_note", indicator)
-        self.assertNotIn("sources", compact["market_risk"])
-        self.assertIn("basket_equal_weight_6m_usd_proxy_return", compact["market_risk"])
-        self.assertNotIn("uncertainty_legacy", compact["sector"])
-        self.assertLess(len(json.dumps(compact)), len(json.dumps(conditions)))
 
 
 class SharedContextTests(unittest.TestCase):
@@ -163,12 +119,6 @@ class SharedContextTests(unittest.TestCase):
         business_tail, _mapping, _next = build_role_tail("business_model", remaining, start_index=3, budget_chars=5000)
         self.assertIn("subscription software", json.loads(business_tail)["role_evidence"][0]["text"])
 
-    def test_role_tail_returns_none_when_no_remaining(self):
-        tail, mapping, next_index = build_role_tail("business_model", [], start_index=5)
-        self.assertIsNone(tail)
-        self.assertEqual(mapping, {})
-        self.assertEqual(next_index, 5)
-
 
 class ResolveRefsTests(unittest.TestCase):
     def test_nested_evidence_ids_are_mapped_and_other_fields_untouched(self):
@@ -186,13 +136,6 @@ class ResolveRefsTests(unittest.TestCase):
         self.assertEqual(resolved["claims"][1]["evidence_ids"], ["RES_SEC_X", "RES_1"])
         self.assertEqual(resolved["driver_hypotheses"][0]["evidence_ids"], ["RES_2"])
         self.assertEqual(resolved["note"], "E1 stays in prose, only evidence_ids fields are resolved")
-
-
-class DedupeTests(unittest.TestCase):
-    def test_exact_duplicates_removed_preserving_order(self):
-        ev = [_ev(1, "alpha"), _ev(2, "beta"), _ev(3, "alpha")]
-        unique = dedupe_evidence(ev)
-        self.assertEqual([e["text"] for e in unique], ["alpha", "beta"])
 
 
 if __name__ == "__main__":

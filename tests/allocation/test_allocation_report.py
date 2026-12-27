@@ -51,7 +51,7 @@ class AllocationReportTests(unittest.TestCase):
         # The report is deterministic and read-only for these assertions: build it once.
         cls.report = _report()
 
-    def test_all_sections_present(self):
+    def test_report_structure_amounts_and_no_action(self):
         report = self.report
         for key in (
             "1_current_portfolio",
@@ -75,12 +75,14 @@ class AllocationReportTests(unittest.TestCase):
             "19_evidence_trail",
         ):
             self.assertIn(key, report)
-
-    def test_capital_amounts_in_eur(self):
-        report = self.report
+        # Capital amounts are denominated in EUR at the proposed weights.
         eq = next(r for r in report["8_proposed_allocation"] if r["asset_class"] == "equities")
         self.assertAlmostEqual(eq["capital_eur"], 0.5 * 100000.0, places=0)
         self.assertLess(eq["band_low"], eq["band_high"])
+        # No-action comparison and probabilistic-drawdown guarantee language.
+        self.assertIn("drawdowns are probabilistic, not guaranteed", report["11_drawdown"]["guarantee"])
+        self.assertIn("zero observed exceedances is not zero risk", report["11_drawdown"]["guarantee"])
+        self.assertIn("delta_return", report["16_no_action_comparison"])
 
     def test_markdown_and_workbook(self):
         report = self.report
@@ -89,12 +91,6 @@ class AllocationReportTests(unittest.TestCase):
         self.assertIn("Proposed allocation", md)
         sheets = allocation_workbook_sheets(report)
         self.assertEqual({s["name"] for s in sheets}, {"Allocation", "Alternatives", "Stress"})
-
-    def test_no_action_and_guarantee(self):
-        report = self.report
-        self.assertIn("drawdowns are probabilistic, not guaranteed", report["11_drawdown"]["guarantee"])
-        self.assertIn("zero observed exceedances is not zero risk", report["11_drawdown"]["guarantee"])
-        self.assertIn("delta_return", report["16_no_action_comparison"])
 
 
 if __name__ == "__main__":

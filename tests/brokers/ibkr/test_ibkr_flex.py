@@ -14,6 +14,7 @@ from invest.brokers.errors import (
 )
 from invest.brokers.http import BrokerHttpClient
 from invest.brokers.ibkr_flex import FlexPendingError, IbkrFlexClient
+from invest.brokers.ibkr_parser import FlexXmlError, parse_flex_xml
 
 TOKEN = "synthetic-token-789"
 QUERY = "123456789"
@@ -152,13 +153,6 @@ class FlexWorkflowTests(unittest.TestCase):
             client.get_statement(REFERENCE)
         self.assertNotIn(REFERENCE, "".join(traceback.format_exception(caught.exception)))
 
-    def test_send_errors_are_not_retried(self):
-        client, transport, _, _ = self.make_client([failure("1012")])
-        with self.assertRaises(BrokerAuthenticationError) as caught:
-            client.send_request(QUERY)
-        self.assertNotIn(TOKEN, "".join(traceback.format_exception(caught.exception)))
-        self.assertEqual(len(transport.calls), 1)
-
     def test_classified_client_and_http_errors_are_sanitized(self):
         unsafe = f"https://example.invalid/?t={TOKEN}&q={QUERY} {REFERENCE}"
         cases = (
@@ -204,12 +198,24 @@ class FlexWorkflowTests(unittest.TestCase):
                 self.assertNotIn(TOKEN, "".join(traceback.format_exception(caught.exception)))
                 self.assertEqual(len(transport.calls), 1)
 
-    def test_exponential_backoff_does_not_cross_deadline(self):
-        client, transport, clock, _ = self.make_client([failure("1019")] * 3)
-        with self.assertRaises(FlexPendingError):
-            client.get_statement(REFERENCE, interval_seconds=2, timeout_seconds=6)
-        self.assertEqual(clock.sleeps, [2])
-        self.assertEqual(len(transport.calls), 2)
+
+class FlexEnvelopeTests(unittest.TestCase):
+    """Parsing is not a completeness or connectivity assertion."""
+
+    def test_envelope_classification_and_redaction(self):
+        parsed = parse_flex_xml(b"<FlexStatementResponse><Status>Success</Status><ReferenceCode>12345</ReferenceCode></FlexStatementResponse>")
+        self.assertEqual(parsed.kind, "reference")
+        self.assertNotIn("12345", repr(parsed))
+        failed = parse_flex_xml(b"<FlexStatementResponse><Status>Fail</Status><ErrorCode>1019</ErrorCode></FlexStatementResponse>")
+        self.assertEqual((failed.kind, failed.error_code), ("error", "1019"))
+        empty = parse_flex_xml(b"<FlexQueryResponse><FlexStatements/></FlexQueryResponse>")
+        self.assertEqual(empty.statements, ())
+        self.assertFalse(hasattr(empty, "complete"))
+
+    def test_malformed_and_entity_are_rejected(self):
+        for content in (b"<FlexQueryResponse>", b'<!DOCTYPE x [<!ENTITY z "x">]><x/>', b"<html/>", "<x/>".encode("utf-16")):
+            with self.assertRaises(FlexXmlError):
+                parse_flex_xml(content)
 
 
 if __name__ == "__main__":

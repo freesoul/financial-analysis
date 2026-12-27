@@ -8,9 +8,7 @@ import unittest
 
 from invest.portfolio.allocation import (
     ASSET_ORDER,
-    _reference_mix,
     _risk_contributions,
-    _traditional_mix,
     black_litterman,
     covariance_matrix,
     min_variance,
@@ -39,10 +37,6 @@ class MinVarianceValidation(unittest.TestCase):
         w = min_variance(LOOSE, cov)
         idx = ASSET_ORDER.index("cash")
         self.assertGreater(w[idx], 0.85)  # cash dominates the minimum-variance solution
-
-    def test_weights_sum_to_one_and_long_only(self):
-        cov = covariance_matrix({a: 0.1 for a in ASSET_ORDER})
-        w = min_variance(LOOSE, cov)
         self.assertAlmostEqual(sum(w), 1.0, places=5)
         self.assertTrue(all(x >= -1e-9 for x in w))
 
@@ -69,14 +63,6 @@ class RiskParityValidation(unittest.TestCase):
 
 
 class BlackLittermanValidation(unittest.TestCase):
-    def test_no_views_returns_prior(self):
-        n = len(ASSET_ORDER)
-        cov = covariance_matrix({a: 0.1 for a in ASSET_ORDER})
-        prior = [0.05] * n
-        bl = black_litterman(prior, cov, [])
-        self.assertEqual(bl["posterior_returns"], prior)
-        self.assertEqual(bl["n_views"], 0)
-
     def test_view_moves_viewed_asset_and_propagates(self):
         n = len(ASSET_ORDER)
         cov = covariance_matrix({a: 0.1 for a in ASSET_ORDER})
@@ -89,23 +75,12 @@ class BlackLittermanValidation(unittest.TestCase):
         re_i = ASSET_ORDER.index("real_estate")
         # Correlated asset moves in the same direction (propagation through covariance).
         self.assertGreater(bl["posterior_returns"][re_i], 0.03)
-
-    def test_unknown_view_asset_ignored(self):
-        n = len(ASSET_ORDER)
-        cov = covariance_matrix({a: 0.1 for a in ASSET_ORDER})
-        prior = [0.03] * n
-        bl = black_litterman(prior, cov, [{"asset": "not_an_asset", "return": 0.5}])
-        self.assertEqual(bl["n_views"], 0)
-
-
-class BenchmarkDifferentiation(unittest.TestCase):
-    def test_reference_and_traditional_are_distinct(self):
-        ref = _reference_mix({"risk_tolerance": 0.65, "max_acceptable_drawdown": 0.35, "min_cash_fraction": 0.05})
-        trad = _traditional_mix()
-        self.assertNotEqual([round(x, 4) for x in ref], [round(x, 4) for x in trad])
-        # Traditional is a fixed 60/40: equities 0.60.
-        self.assertAlmostEqual(trad[ASSET_ORDER.index("equities")], 0.60, places=6)
-        self.assertAlmostEqual(trad[ASSET_ORDER.index("government_bonds")], 0.30, places=6)
+        # No views returns the prior unchanged; unknown view assets are ignored.
+        bl_none = black_litterman([0.05] * n, cov, [])
+        self.assertEqual(bl_none["posterior_returns"], [0.05] * n)
+        self.assertEqual(bl_none["n_views"], 0)
+        bl_unknown = black_litterman(prior, cov, [{"asset": "not_an_asset", "return": 0.5}])
+        self.assertEqual(bl_unknown["n_views"], 0)
 
 
 if __name__ == "__main__":

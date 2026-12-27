@@ -47,15 +47,14 @@ class AllocationCliTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertEqual(payload["profile"]["currency_preference"], "EUR")
 
-    def test_assumptions_json_has_all_asset_classes(self):
-        result = _run_cli(["portfolio", "assumptions", "--portfolio", str(self.portfolio), "--format", "json"])
-        self.assertEqual(result.returncode, 0, result.stderr)
-        payload = json.loads(result.stdout)
-        self.assertIn("equities", payload["assumptions"])
-        self.assertIn("crypto", payload["assumptions"])
-
     def test_strategic_allocation_json(self):
-        result = _run_cli(["portfolio", "strategic-allocation", "--portfolio", str(self.portfolio), "--format", "json", "--preset", "growth"])
+        # Restrict to the reference method on the static covariance/default CMAs:
+        # CLI parsing/serialisation is the behaviour under test here (the full
+        # empirical-covariance, all-method solve is covered directly in
+        # test_allocation.py), and the unrestricted form costs ~4s largely in
+        # empirical-covariance acquisition.
+        args = ["portfolio", "strategic-allocation", "--portfolio", str(self.portfolio), "--format", "json", "--preset", "growth"]
+        result = _run_cli([*args, "--method", "reference", "--covariance", "static", "--cmas-source", "default"])
         self.assertEqual(result.returncode, 0, result.stderr)
         payload = json.loads(result.stdout)
         self.assertIn("methodologies", payload)

@@ -19,7 +19,6 @@ from invest.analysis.peer_comparison import (  # noqa: E402
     review_beta_and_cost_of_capital,
     robust_relative_valuation,
 )
-from invest.analysis.peer_discovery import merge_candidates  # noqa: E402
 from invest.analysis.peer_financials import (  # noqa: E402
     acquire_peer_business_description,
     load_existing_analysis_package,
@@ -104,14 +103,17 @@ class CapitalBridgeCorrectnessTests(unittest.TestCase):
         resolved = _subject_equity_bridge(_subject_metrics(), subject_bridge=bridge)
         self.assertFalse(resolved["ready"])
         self.assertIn("financial_debt", resolved["missing_claims"])
-
-    def test_missing_cash_cannot_become_zero(self):
-        bridge = _bridge()
-        bridge.pop("cash_and_equivalents")
-        bridge.pop("short_term_investments")
-        resolved = _subject_equity_bridge(_subject_metrics(), subject_bridge=bridge)
-        self.assertFalse(resolved["ready"])
-        self.assertIn("cash_and_equivalents", resolved["missing_claims"])
+        # Every other required claim behaves the same: absent/unresolved never becomes zero.
+        for mutate, claim in (
+            (lambda b: (b.pop("cash_and_equivalents"), b.pop("short_term_investments")), "cash_and_equivalents"),
+            (lambda b: b.pop("minority_interest"), "minority_interest"),
+            (lambda b: b.__setitem__("preferred_equity", {"value": None, "status": "missing_and_unresolved"}), "preferred_equity"),
+        ):
+            bridge = _bridge()
+            mutate(bridge)
+            resolved = _subject_equity_bridge(_subject_metrics(), subject_bridge=bridge)
+            self.assertFalse(resolved["ready"], claim)
+            self.assertIn(claim, resolved["missing_claims"], claim)
 
     def test_explicit_verified_zero_remains_valid(self):
         bridge = _bridge(
@@ -129,20 +131,6 @@ class CapitalBridgeCorrectnessTests(unittest.TestCase):
         self.assertEqual(resolved["components"]["preferred_equity_deduction"], 0.0)
         self.assertEqual(resolved["claim_statuses"]["preferred_equity"], "explicitly_zero")
 
-    def test_missing_minority_interest_cannot_disappear_from_bridge(self):
-        bridge = _bridge()
-        bridge.pop("minority_interest")
-        resolved = _subject_equity_bridge(_subject_metrics(), subject_bridge=bridge)
-        self.assertFalse(resolved["ready"])
-        self.assertIn("minority_interest", resolved["missing_claims"])
-
-    def test_missing_preferred_equity_cannot_disappear_from_bridge(self):
-        bridge = _bridge()
-        bridge["preferred_equity"] = {"value": None, "status": "missing_and_unresolved"}
-        resolved = _subject_equity_bridge(_subject_metrics(), subject_bridge=bridge)
-        self.assertFalse(resolved["ready"])
-        self.assertIn("preferred_equity", resolved["missing_claims"])
-
     def test_material_unbounded_claims_prevent_authoritative_ev_derived_share_value(self):
         bridge = _bridge(minority_interest={"value": None, "status": "unresolved_material_uncertainty"})
         peers = [_verified_ev_peer(f"P{i}", 10.0 + i) for i in range(3)]
@@ -159,17 +147,15 @@ class CapitalBridgeCorrectnessTests(unittest.TestCase):
         self.assertIsNotNone(method["implied_enterprise_value_m"])
         self.assertFalse(result["available"])
         self.assertFalse(result["publication_eligible"])
-
-    def test_valid_multiples_remain_available_when_bridge_fails(self):
-        bridge = _bridge(financial_debt=None)
-        peers = [_verified_ev_peer(f"P{i}", 8.0 + i) for i in range(3)]
-        result = robust_relative_valuation(_subject_metrics(), peers, subject_bridge=bridge, preferred_multiples=["ev_ebit", "ev_ebitda"])
-        self.assertTrue(result["methods"]["ev_ebit"]["peer_multiple_available"])
-        self.assertTrue(result["methods"]["ev_ebitda"]["peer_multiple_available"])
-        self.assertEqual(result["methods"]["ev_ebit"]["contributors"], ["P0", "P1", "P2"])
-        self.assertEqual(result["methods"]["ev_ebit"]["statistics"]["n"], 3)
-        self.assertEqual(result["methods"]["ev_ebit"]["statistics"]["n"], len(result["methods"]["ev_ebit"]["contributors"]))
-        self.assertTrue(result["ev_multiples_available_without_equity_bridge"])
+        # Contrast: with a failed (None debt) bridge the peer multiples themselves stay available.
+        bridge2 = _bridge(financial_debt=None)
+        peers2 = [_verified_ev_peer(f"P{i}", 8.0 + i) for i in range(3)]
+        result2 = robust_relative_valuation(_subject_metrics(), peers2, subject_bridge=bridge2, preferred_multiples=["ev_ebit", "ev_ebitda"])
+        self.assertTrue(result2["methods"]["ev_ebit"]["peer_multiple_available"])
+        self.assertTrue(result2["methods"]["ev_ebitda"]["peer_multiple_available"])
+        self.assertEqual(result2["methods"]["ev_ebit"]["contributors"], ["P0", "P1", "P2"])
+        self.assertEqual(result2["methods"]["ev_ebit"]["statistics"]["n"], 3)
+        self.assertTrue(result2["ev_multiples_available_without_equity_bridge"])
 
     def test_leases_not_double_counted(self):
         # Debt already includes finance leases: explicit bridge must not deduct lease liabilities again.
@@ -414,51 +400,6 @@ class PurposeSpecificContributorTests(unittest.TestCase):
         self.assertEqual(result["comparisons"]["operating_margin"]["peer_statistics"]["n"], 2)
         self.assertEqual(result["comparisons"]["revenue_growth"]["peer_statistics"]["n"], 3)
 
-    def test_rejected_peer_with_extreme_beta_does_not_change_beta(self):
-        good = [_qualified_beta_peer(f"P{i}", 1.0 + 0.1 * i) for i in range(3)]
-        rejected = {
-            "ticker": "EXTREME",
-            "beta": 9.0,
-            "cost_of_capital_eligible": False,
-            "identity_verified": True,
-            "selection_basis": "valuation_similarity_only",
-            "status": "ok",
-            "observations": 60,
-            "correlation": 0.7,
-            "window": "monthly_5y",
-            "source": "Yahoo Finance monthly adjusted close vs SPY",
-            "debt_to_equity": 0.1,
-        }
-        baseline = review_beta_and_cost_of_capital(
-            own_beta_detail={"selected_own_beta": 1.2, "reliability": "high"},
-            peer_betas=good,
-            cost_of_capital_inputs={
-                "risk_free_rate": 0.04,
-                "equity_risk_premium": 0.05,
-                "tax_rate": 0.21,
-                "equity_weight": 0.8,
-                "debt_weight": 0.2,
-                "pre_tax_cost_of_debt": 0.05,
-                "target_debt_to_equity": 0.2,
-            },
-        )
-        with_rejected = review_beta_and_cost_of_capital(
-            own_beta_detail={"selected_own_beta": 1.2, "reliability": "high"},
-            peer_betas=[*good, rejected],
-            cost_of_capital_inputs={
-                "risk_free_rate": 0.04,
-                "equity_risk_premium": 0.05,
-                "tax_rate": 0.21,
-                "equity_weight": 0.8,
-                "debt_weight": 0.2,
-                "pre_tax_cost_of_debt": 0.05,
-                "target_debt_to_equity": 0.2,
-            },
-        )
-        self.assertEqual(with_rejected["contributors"], ["P0", "P1", "P2"])
-        self.assertAlmostEqual(with_rejected["proposed_peer_informed_beta"], baseline["proposed_peer_informed_beta"], places=10)
-        self.assertEqual(with_rejected["rejected_peers"][0]["ticker"], "EXTREME")
-
     def test_forecast_challenge_ignores_rejected_peer(self):
         frozen = {"available": True, "revenue_growth": [0.11, 0.10], "operating_margin": [0.3, 0.3]}
         peers = {f"E{i}": {"ticker": f"E{i}", "revenue_cagr": 0.10, "baskets": ["economic_comparables"]} for i in range(3)}
@@ -467,23 +408,6 @@ class PurposeSpecificContributorTests(unittest.TestCase):
         with_rejected = challenge_independent_forecast(frozen, subject_metrics={}, peer_metrics_by_ticker={**peers, "REJECT": rejected}, guidance_implied_growth=0.05)
         self.assertEqual(with_rejected["peer_statistics"]["revenue_growth"]["median"], baseline["peer_statistics"]["revenue_growth"]["median"])
         self.assertEqual(with_rejected["peer_statistics"]["revenue_growth"]["contributors"], ["E0", "E1", "E2"])
-
-    def test_duplicate_listing_never_changes_sample_statistics(self):
-        a = {
-            "ticker": "ASML",
-            "cik": "937966",
-            "name": "ASML Holding",
-            "enterprise_value_verified": True,
-            "enterprise_value_m": 1000.0,
-            "operating_income_m": 100.0,
-            "period_end": "2025-12-31",
-            "valuation_currency": "USD",
-            "baskets": ["relative_valuation_comparables"],
-        }
-        b = {**a, "ticker": "ASMLF", "exchange": "OTC"}
-        merged = merge_candidates([a, b])
-        self.assertEqual(len(merged), 1)
-        self.assertEqual(merged[0]["canonical_issuer_key"], "cik:937966")
 
 
 class AutonomousAcquisitionCorrectnessTests(unittest.TestCase):

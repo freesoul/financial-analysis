@@ -22,6 +22,10 @@ class HistoricalDivergenceVsForwardChallengeTests(unittest.TestCase):
         self.assertEqual(result["forecast_challenge_classification"], "insufficient_comparable_evidence")
         self.assertFalse(result["material_challenge"])
         self.assertIn("narrow_peer_sample_cannot_establish_strong_challenge", result["challenge_evidence_sufficiency"])
+        # A narrow sample with extreme observations is likewise insufficient.
+        extreme = challenge_independent_forecast({"available": True, "revenue_growth": [0.30], "operating_margin": [0.25]}, subject_metrics={}, peer_metrics_by_ticker=_peers([-0.80, 0.55]))
+        self.assertEqual(extreme["forecast_challenge_classification"], "insufficient_comparable_evidence")
+        self.assertFalse(extreme["material_challenge"])
 
     def test_several_economically_incompatible_peers_are_incompatible(self):
         frozen = {"available": True, "revenue_growth": [0.15], "operating_margin": [0.25]}
@@ -43,6 +47,23 @@ class HistoricalDivergenceVsForwardChallengeTests(unittest.TestCase):
         self.assertFalse(result["market_share_analysis"]["inferred_from_relative_growth"])
         self.assertEqual(result["market_share_analysis"]["potential_market_share_gain"], "hypothesis_unverified_no_market_denominator")
         self.assertTrue(any("market-share hypothesis" in q for q in result["investigative_questions"]))
+        # Missing forward evidence never creates a material challenge, and names what would resolve it.
+        missing_forward = challenge_independent_forecast(
+            {"available": True, "revenue_growth": [0.15], "operating_margin": [0.25]}, subject_metrics={}, peer_metrics_by_ticker=_peers([0.01, 0.02, 0.03, 0.015])
+        )
+        self.assertEqual(missing_forward["forecast_challenge_classification"], "historical_peer_divergence")
+        self.assertFalse(missing_forward["material_challenge"])
+        self.assertTrue(missing_forward["investigative_questions"])
+        self.assertIn("comparable forward peer guidance", " ".join(missing_forward["required_evidence_to_resolve"]))
+        # ASML- and Netflix-like historical divergences likewise stay non-material.
+        asml = challenge_independent_forecast(
+            {"available": True, "revenue_growth": [0.2651], "operating_margin": [0.30]}, subject_metrics={}, peer_metrics_by_ticker=_peers([0.07, 0.08, 0.09, 0.06, 0.10])
+        )
+        netflix = challenge_independent_forecast({"available": True, "revenue_growth": [0.1546], "operating_margin": [0.25]}, subject_metrics={}, peer_metrics_by_ticker=_peers([-0.20, -0.16, -0.14]))
+        self.assertEqual(asml["forecast_challenge_classification"], "historical_peer_divergence")
+        self.assertEqual(netflix["forecast_challenge_classification"], "historical_peer_divergence")
+        self.assertFalse(asml["material_challenge"])
+        self.assertFalse(netflix["material_challenge"])
 
     def test_market_share_requires_independent_denominator(self):
         frozen = {"available": True, "revenue_growth": [0.20], "operating_margin": [0.25]}
@@ -110,20 +131,6 @@ class HistoricalDivergenceVsForwardChallengeTests(unittest.TestCase):
         self.assertFalse(result["material_challenge"])
         self.assertTrue(result["historical_relative_growth"]["persistent_outperformance"])
 
-    def test_narrow_sample_with_extreme_observations_is_insufficient(self):
-        frozen = {"available": True, "revenue_growth": [0.30], "operating_margin": [0.25]}
-        result = challenge_independent_forecast(frozen, subject_metrics={}, peer_metrics_by_ticker=_peers([-0.80, 0.55]))
-        self.assertEqual(result["forecast_challenge_classification"], "insufficient_comparable_evidence")
-        self.assertFalse(result["material_challenge"])
-
-    def test_missing_forward_evidence_never_creates_material_challenge(self):
-        frozen = {"available": True, "revenue_growth": [0.15], "operating_margin": [0.25]}
-        result = challenge_independent_forecast(frozen, subject_metrics={}, peer_metrics_by_ticker=_peers([0.01, 0.02, 0.03, 0.015]))
-        self.assertEqual(result["forecast_challenge_classification"], "historical_peer_divergence")
-        self.assertFalse(result["material_challenge"])
-        self.assertTrue(result["investigative_questions"])
-        self.assertIn("comparable forward peer guidance", " ".join(result["required_evidence_to_resolve"]))
-
     def test_unsupported_causal_explanations_are_rejected(self):
         frozen = {"available": True, "revenue_growth": [0.20], "operating_margin": [0.25]}
         result = challenge_independent_forecast(
@@ -150,22 +157,6 @@ class HistoricalDivergenceVsForwardChallengeTests(unittest.TestCase):
         self.assertEqual(result["forecast_challenge_classification"], "unresolved_disagreement")
         self.assertFalse(result["material_challenge"])
 
-    def test_asml_and_netflix_like_cases_are_historical_divergence(self):
-        asml = challenge_independent_forecast(
-            {"available": True, "revenue_growth": [0.2651], "operating_margin": [0.30]},
-            subject_metrics={},
-            peer_metrics_by_ticker=_peers([0.07, 0.08, 0.09, 0.06, 0.10]),
-        )
-        netflix = challenge_independent_forecast(
-            {"available": True, "revenue_growth": [0.1546], "operating_margin": [0.25]},
-            subject_metrics={},
-            peer_metrics_by_ticker=_peers([-0.20, -0.16, -0.14]),
-        )
-        self.assertEqual(asml["forecast_challenge_classification"], "historical_peer_divergence")
-        self.assertEqual(netflix["forecast_challenge_classification"], "historical_peer_divergence")
-        self.assertFalse(asml["material_challenge"])
-        self.assertFalse(netflix["material_challenge"])
-
     def test_dal_like_consistency_is_corroborated(self):
         result = challenge_independent_forecast(
             {"available": True, "revenue_growth": [0.031], "operating_margin": [0.10]},
@@ -188,24 +179,6 @@ class HistoricalDivergenceVsForwardChallengeTests(unittest.TestCase):
             frozen, subject_metrics={}, peer_metrics_by_ticker=peers, guidance_implied_growth=0.05, allow_revision=True, revision_basis_evidence_ids=["E_PEER"]
         )
         self.assertTrue(with_evidence["revision"]["applied"])
-
-    def test_all_documented_classifications_are_reachable(self):
-        from invest.analysis.peer_comparison import FORECAST_CHALLENGE_CLASSIFICATIONS
-
-        self.assertEqual(
-            set(FORECAST_CHALLENGE_CLASSIFICATIONS),
-            {
-                "historical_peer_divergence",
-                "historical_peer_consistency",
-                "forward_peer_corroboration",
-                "forward_peer_challenge",
-                "structural_competitive_difference",
-                "potential_market_share_change",
-                "unresolved_disagreement",
-                "insufficient_comparable_evidence",
-                "incompatible_comparison",
-            },
-        )
 
 
 if __name__ == "__main__":

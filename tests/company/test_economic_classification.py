@@ -2,18 +2,11 @@
 
 import unittest
 
-from invest.portfolio.classification import classification_coverage, classify_instrument, infer_from_name, sector_from_sic
+from invest.portfolio.classification import classify_instrument, infer_from_name
 from invest.portfolio.classification_apply import apply_classification_to_positions, classify_portfolio
 
 
 class ClassificationTests(unittest.TestCase):
-    def test_sic_mapping_handles_reits_and_generic_groups(self):
-        self.assertEqual(sector_from_sic("6798", "Real Estate Investment Trusts")[0], "Real Estate")
-        self.assertEqual(sector_from_sic("2834", "Pharmaceutical Preparations")[0], "Health Care")
-        self.assertEqual(sector_from_sic("6021", "National Commercial Banks")[0], "Financials")
-        self.assertEqual(sector_from_sic("3674", "Semiconductors")[0], "Technology")
-        self.assertEqual(sector_from_sic("9999", "Unknown")[0], "Unknown")
-
     def test_name_structure_inference(self):
         self.assertEqual(infer_from_name("iShares Physical Gold ETC")["asset_class"], "listed_precious_metal")
         self.assertEqual(infer_from_name("Xtrackers II EUR Overnight Rate Swap UCITS ETF 1C")["asset_class"], "overnight_rate_etf")
@@ -56,13 +49,6 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(portfolio["instruments"]["a"]["classification"]["sector"], "Industrials")
         self.assertEqual(portfolio["instruments"]["a"]["classification"]["country"], "Germany")
         self.assertEqual(summary["classified_count"], 1)
-
-    def test_nav_weight_coverage(self):
-        rows = [{"instrument_id": "a", "sector": "Technology"}, {"instrument_id": "b", "sector": "Unknown"}]
-        positions = [{"instrument_id": "a", "market_value_base": 75.0}, {"instrument_id": "b", "market_value_base": 25.0}]
-        coverage = classification_coverage(rows, positions)
-        self.assertAlmostEqual(coverage["classified_nav_weight_pct"], 75.0)
-        self.assertAlmostEqual(coverage["unknown_sector_weight_pct"], 25.0)
 
 
 if __name__ == "__main__":

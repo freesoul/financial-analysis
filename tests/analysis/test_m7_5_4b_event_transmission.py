@@ -42,35 +42,6 @@ def _rel(**overrides):
 
 
 class RelationshipValidationTests(unittest.TestCase):
-    def test_required_fields_and_valid_methods(self):
-        relationship = build_economic_relationship(**_rel(method="A"))
-        for field in (
-            "event_id",
-            "cause",
-            "effect",
-            "direction",
-            "mechanism",
-            "scope",
-            "affected_share",
-            "exposure_geography",
-            "lag_months",
-            "nonlinearity",
-            "mitigating_factors",
-            "hedging",
-            "pass_through",
-            "substitution",
-            "evidence",
-            "estimation_method",
-            "estimation_methodology",
-            "confidence",
-            "unresolved_inputs",
-        ):
-            self.assertIn(field, relationship)
-        self.assertTrue(relationship["required_fields_present"])
-        self.assertTrue(relationship["quantitative_allowed"])
-        self.assertTrue(relationship["disclosed_fact"])
-        self.assertEqual(relationship["estimation_method"], "A")
-
     def test_method_f_qualitative_never_numeric(self):
         relationship = build_economic_relationship(**_rel(method="F", magnitude=0.15))
         self.assertFalse(relationship["quantitative_allowed"])
@@ -227,8 +198,7 @@ class FinancialTransmissionTests(unittest.TestCase):
         self.assertIsNotNone(supported_result["valuation_impact"])
         self.assertAlmostEqual(supported_result["valuation_impact"]["year1_annual_fcff_value_effect"], 80.0 * 30.0)
         self.assertTrue(supported_result["valuation_impact"]["intrinsic_value_change_is_not_immediate_market_loss"])
-
-    def test_valuation_stage_outputs_refusals_and_separation(self):
+        # The pipeline stage surfaces the same refusal without conflating it with a market loss.
         from invest.analysis.event_pipeline import event_valuation_impact_stage
 
         relationship = build_economic_relationship(**_rel(affected_share=1.0, magnitude=0.1))

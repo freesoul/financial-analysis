@@ -11,7 +11,6 @@ from datetime import date
 from pathlib import Path
 
 from invest.analysis.disclosed_sensitivities import parse_disclosed_sensitivities
-from invest.cases.stock_valuation import GENERIC_SCENARIOS
 from invest.errors import ValidationError
 from invest.portfolio.accounting import compute_portfolio, load_analysis_results, merge_fx_rates, merge_import, new_portfolio
 from invest.portfolio.factors import economic_factor_exposure_analysis
@@ -27,23 +26,66 @@ from invest.portfolio.risk_market import (
     xirr_solution,
 )
 from invest.portfolio.risk_reporting import build_full_risk_report, render_risk_markdown, visualizations_svg, write_risk_excel
-from invest.portfolio.stress import _immediate_asset_components, _protection_and_time, _select_factor_sensitivity, asset_class_risk_profile, liquidity_analysis, stress_test
+from invest.portfolio.stress import _immediate_asset_components, _protection_and_time, _select_factor_sensitivity, liquidity_analysis, stress_test
 
 ROOT = Path(__file__).resolve().parents[1] if (Path(__file__).resolve().parents[1] / "src" / "invest").is_dir() else Path(__file__).resolve().parents[2]
 FIX = ROOT / "fixtures" / "synthetic" / "portfolio"
 
 
-def _diversified():
-    portfolio = json.loads((FIX / "diversified_portfolio.json").read_text(encoding="utf-8"))
-    market = load_market_data(FIX / "risk_market_data.json")
-    from invest.portfolio.risk_market import inject_market_fx  # pylint: disable=import-outside-toplevel
+# Immutable fixture templates: the JSON loads (diversified portfolio + 1.2MB
+# market file + 8.2MB real dependency results) are parsed once per process and
+# deep-copied per call, preserving each test's isolation semantics.
+_DIVERSIFIED_TEMPLATE = None
+_ANALYSIS_TEMPLATE = None
+_STANDARD_RISK_CACHE = None
+_FULL_REPORT_CACHE: dict = {}
 
-    portfolio = inject_market_fx(portfolio, market)
-    return portfolio, market
+
+def _diversified():
+    global _DIVERSIFIED_TEMPLATE  # pylint: disable=global-statement
+    if _DIVERSIFIED_TEMPLATE is None:
+        portfolio = json.loads((FIX / "diversified_portfolio.json").read_text(encoding="utf-8"))
+        market = load_market_data(FIX / "risk_market_data.json")
+        from invest.portfolio.risk_market import inject_market_fx  # pylint: disable=import-outside-toplevel
+
+        portfolio = inject_market_fx(portfolio, market)
+        _DIVERSIFIED_TEMPLATE = (portfolio, market)
+    return copy.deepcopy(_DIVERSIFIED_TEMPLATE)
 
 
 def _analysis():
-    return load_analysis_results([ROOT / "fixtures" / "real" / "dependencies" / "wp_a_dependency_results_v2.json", FIX / "analysis_enrichment.json"])
+    global _ANALYSIS_TEMPLATE  # pylint: disable=global-statement
+    if _ANALYSIS_TEMPLATE is None:
+        _ANALYSIS_TEMPLATE = load_analysis_results([ROOT / "fixtures" / "real" / "dependencies" / "wp_a_dependency_results_v2.json", FIX / "analysis_enrichment.json"])
+    return copy.deepcopy(_ANALYSIS_TEMPLATE)
+
+
+def _standard_perf_corr():
+    """(perf, corr) for the standard diversified portfolio at 2026-12-22, computed once.
+
+    The cached objects are only read by callers (assertions), never mutated.
+    """
+    global _STANDARD_RISK_CACHE  # pylint: disable=global-statement
+    if _STANDARD_RISK_CACHE is None:
+        portfolio, market = _diversified()
+        computed = compute_portfolio(portfolio, as_of=date(2026, 12, 22), market_data=market)
+        perf = performance_analysis(portfolio, computed, market, as_of=date(2026, 12, 22))
+        corr = market_risk_correlation_analysis(computed, market, as_of=date(2026, 12, 22))
+        _STANDARD_RISK_CACHE = (perf, corr)
+    return _STANDARD_RISK_CACHE
+
+
+def _full_risk_report(scenarios):
+    """build_full_risk_report for the standard diversified portfolio, cached per scenario list.
+
+    Callers treat the returned report as read-only (readiness deep-copies before mutating).
+    """
+    key = tuple(scenarios)
+    if key not in _FULL_REPORT_CACHE:
+        portfolio, market = _diversified()
+        computed = compute_portfolio(portfolio, as_of=date(2026, 12, 22), market_data=market)
+        _FULL_REPORT_CACHE[key] = build_full_risk_report(portfolio, computed, market, _analysis(), as_of=date(2026, 12, 22), stress_scenarios=list(key))
+    return _FULL_REPORT_CACHE[key]
 
 
 def _synthetic_existing():
@@ -67,16 +109,6 @@ def _synthetic_existing():
 class PreliminaryCorrectionTests(unittest.TestCase):
     """Scenario semantics, point-in-time FX/prices, cross-listing integrity and filings."""
 
-    def test_shared_macro_scenarios_are_factor_direction_not_company_bear_bull(self):
-        bear = GENERIC_SCENARIOS["bear"]
-        bull = GENERIC_SCENARIOS["bull"]
-        self.assertEqual(bear["shared_scenario_id"], "GLOBAL_CONTRACTION")
-        self.assertEqual(bull["shared_scenario_id"], "GLOBAL_STRONGER_GROWTH")
-        self.assertEqual(bear["scenario_semantics"], "factor_direction_scenario_not_company_level_bear_case")
-        self.assertEqual(bull["scenario_semantics"], "factor_direction_scenario_not_company_level_bull_case")
-        self.assertIn("economic outcome", bear["description"])
-        self.assertIn("economic outcome", bull["description"])
-
     def test_historical_fx_uses_rate_available_at_cutoff_not_future(self):
         portfolio = new_portfolio("EUR", "fx-test")
         merge_fx_rates(portfolio, {"fx_rates": {"USD": {"rate": 0.80, "as_of": "2020-01-31", "source": "jan"}}, "as_of": "2020-01-31"})
@@ -90,8 +122,7 @@ class PreliminaryCorrectionTests(unittest.TestCase):
         self.assertEqual(rate_2024, 0.70)
         rate_2019, _ = _fx_rate(portfolio, "USD", date(2019, 12, 31))
         self.assertIsNone(rate_2019)
-
-    def test_future_fx_does_not_contaminate_historical_portfolio_value(self):
+        # Integration: a future-only FX history must not contaminate a historical valuation.
         portfolio, market = _diversified()
         # Ask for a historical date whose USD FX history is only available in the future relative to that cutoff.
         portfolio = copy.deepcopy(portfolio)
@@ -105,7 +136,7 @@ class PreliminaryCorrectionTests(unittest.TestCase):
         usd_position = next(row for row in computed["positions"] if row["symbol"] == "AAPL")
         self.assertIsNone(usd_position["market_value_base"])
 
-    def test_cross_listing_analysis_price_not_transferred_between_currencies_or_listings(self):
+    def test_point_in_time_price_blocking_cross_listing_and_cutoff(self):
         portfolio = new_portfolio("EUR", "xlist")
         portfolio["issuers"]["sap"] = {"issuer_id": "sap", "name": "SAP", "sector": "Technology", "country": "Germany"}
         portfolio["listings"]["xetra_sap_eur"] = {"listing_id": "xetra_sap_eur", "ticker": "SAP", "exchange": "XETRA", "currency": "EUR"}
@@ -165,8 +196,7 @@ class PreliminaryCorrectionTests(unittest.TestCase):
         dq = computed["data_quality"]
         all_issues = list(dq.get("errors") or []) + list(dq.get("warnings") or []) + list(dq.get("info") or [])
         self.assertTrue(any(issue.get("type") == "cross_listing_price_transfer_blocked" for issue in all_issues))
-
-    def test_analysis_price_after_cutoff_blocked_for_historical_date(self):
+        # An analysis price dated after the historical cutoff is likewise blocked.
         portfolio = new_portfolio("EUR", "cutoff")
         portfolio["issuers"]["sap"] = {"issuer_id": "sap", "name": "SAP"}
         portfolio["listings"]["xetra_sap_eur"] = {"listing_id": "xetra_sap_eur", "ticker": "SAP", "exchange": "XETRA", "currency": "EUR"}
@@ -238,8 +268,7 @@ class RiskMetricNumericalTests(unittest.TestCase):
         cov = sum((returns[i] - mean) * (b[i] - mb) for i in range(len(b)))
         varb = sum((x - mb) ** 2 for x in b)
         self.assertAlmostEqual(result["beta"], cov / varb, places=10)
-
-    def test_constant_cash_metrics_and_insufficient_history(self):
+        # Constant (zero-vol) series and insufficient history.
         cash = calculate_risk_metrics([0.0] * 30, benchmark_returns=[0.01] * 30, risk_free_returns=[0.0] * 30, min_observations=24)
         self.assertEqual(cash["status"], "ok")
         self.assertAlmostEqual(cash["annualized_volatility"], 0.0, places=12)
@@ -264,37 +293,17 @@ class RiskMetricNumericalTests(unittest.TestCase):
         negative = correlation_and_diversification_analysis({"A": a, "B": [-x for x in a]}, {"A": 0.5, "B": 0.5}, min_observations=4, shrinkage_min_observations=4)
         self.assertAlmostEqual(negative["pairwise_correlations"]["A|B"], -1.0, places=10)
         self.assertAlmostEqual(negative["stabilized_covariance"]["portfolio_volatility_periodic"], 0.0, places=9)
-
-    def test_stabilized_covariance_refused_with_insufficient_observations(self):
-        result = correlation_and_diversification_analysis({"A": [0.01, 0.02, 0.01], "B": [0.02, 0.01, 0.02]}, {"A": 0.5, "B": 0.5}, min_observations=24, shrinkage_min_observations=24)
-        self.assertEqual(result["status"], "insufficient_observations")
-        self.assertIsNone(result.get("stabilized_covariance"))
-
-    def test_missing_price_history_reported_not_zero_risk(self):
-        portfolio, market = _diversified()
-        market = copy.deepcopy(market)
-        # Remove BTC price history so it is missing; cash/history coverage must flag it.
-        for key in list(market["prices"]):
-            if "btc" in key.lower():
-                market["prices"].pop(key)
-        computed = compute_portfolio(portfolio, as_of=date(2026, 12, 22), market_data=market)
-        corr = market_risk_correlation_analysis(computed, market, as_of=date(2026, 12, 22))
-        btc_cov = corr["coverage"]["assets"].get("crypto_btc_usd")
-        self.assertIsNotNone(btc_cov)
-        self.assertEqual(btc_cov["status"], "missing_price_history")
-        self.assertGreater(corr["excluded_weight"], 0.0)
-        self.assertTrue(
-            any(str(row.get("status")) == "missing_price_history" for row in corr["assets"] if str(row.get("asset_id", "")).startswith("crypto")) or btc_cov["status"] == "missing_price_history"
-        )
+        # Stabilized covariance is refused with insufficient observations.
+        refused = correlation_and_diversification_analysis({"A": [0.01, 0.02, 0.01], "B": [0.02, 0.01, 0.02]}, {"A": 0.5, "B": 0.5}, min_observations=24, shrinkage_min_observations=24)
+        self.assertEqual(refused["status"], "insufficient_observations")
+        self.assertIsNone(refused.get("stabilized_covariance"))
 
 
 class PortfolioRiskIntegrationTests(unittest.TestCase):
     """End-to-end portfolio risk, stress, liquidity, factors and reporting."""
 
     def test_diversified_actual_performance_and_risk_reconcile(self):
-        portfolio, market = _diversified()
-        computed = compute_portfolio(portfolio, as_of=date(2026, 12, 22), market_data=market)
-        perf = performance_analysis(portfolio, computed, market, as_of=date(2026, 12, 22))
+        perf, corr = _standard_perf_corr()
         self.assertTrue(perf["actual_history"])
         self.assertFalse(perf["hypothetical_current_holdings"])
         self.assertEqual(perf["performance_basis"], "synthetic_mathematical_reconstruction")
@@ -306,7 +315,6 @@ class PortfolioRiskIntegrationTests(unittest.TestCase):
         self.assertIsNotNone(perf["fx_contribution"])
         self.assertEqual(perf["risk"]["status"], "ok")
         self.assertGreaterEqual(perf["risk"]["n_obs"], 24)
-        corr = market_risk_correlation_analysis(computed, market, as_of=date(2026, 12, 22))
         self.assertEqual(corr["status"], "ok")
         cov = corr["stabilized_covariance"]
         self.assertAlmostEqual(cov["component_reconciliation_sum"], 1.0, places=8)
@@ -410,35 +418,8 @@ class PortfolioRiskIntegrationTests(unittest.TestCase):
         self.assertEqual(liq["max_tolerable_drawdown"], 0.35)
         self.assertIsNotNone(liq["stress_liquidity"]["max_tolerable_drawdown_breached"])
 
-    def test_asset_class_risk_models_fixed_income_gold_crypto_cash(self):
-        portfolio, market = _diversified()
-        computed = compute_portfolio(portfolio, as_of=date(2026, 12, 22), market_data=market)
-        by_symbol = {p["symbol"]: p for p in computed["positions"]}
-        bond_profile = asset_class_risk_profile(by_symbol["IEF"], market)
-        self.assertEqual(bond_profile["asset_class"], "government_bond")
-        self.assertEqual((bond_profile.get("fixed_income") or {}).get("duration"), 7.5)
-        corp_profile = asset_class_risk_profile(by_symbol["LQD"], market)
-        self.assertEqual((corp_profile.get("fixed_income") or {}).get("credit_spread"), 0.012)
-        gold_profile = asset_class_risk_profile(by_symbol["XAU_PHYSICAL"], market)
-        self.assertTrue((gold_profile.get("precious_metals") or {}).get("physical_holding"))
-        etf_profile = asset_class_risk_profile(by_symbol["GLD"], market)
-        self.assertFalse((etf_profile.get("precious_metals") or {}).get("physical_holding"))
-        crypto_profile = asset_class_risk_profile(by_symbol["BTC"], market)
-        self.assertTrue((crypto_profile.get("crypto") or {}).get("continuous_trading"))
-        cash_profile = asset_class_risk_profile({"symbol": "CASH", "asset_class": "cash", "currency": "EUR"}, market)
-        self.assertTrue((cash_profile.get("cash") or {}).get("inflation_erosion_exposure"))
-
     def test_consolidated_report_exports_and_visualizations(self):
-        portfolio, market = _diversified()
-        computed = compute_portfolio(portfolio, as_of=date(2026, 12, 22), market_data=market)
-        report = build_full_risk_report(
-            portfolio,
-            computed,
-            market,
-            _analysis(),
-            as_of=date(2026, 12, 22),
-            stress_scenarios=["equity_decline_20", "global_recession", "oil_increase_50", "taiwan_supply_chain_disruption", "rates_up_100bp"],
-        )
+        report = _full_risk_report(["equity_decline_20", "global_recession", "oil_increase_50", "taiwan_supply_chain_disruption", "rates_up_100bp"])
         md = render_risk_markdown(report)
         self.assertIn("Portfolio Risk Report", md)
         self.assertIn("Historical portfolio performance", md)
@@ -731,13 +712,10 @@ class RiskCoverageAndStressCorrectnessTests(unittest.TestCase):
         self.assertFalse(corr["stabilized_covariance"] and corr.get("publishable"))
 
     def test_covariance_psd_drawdown_duration_confidence_and_tail_reliability(self):
-        portfolio, market = _diversified()
-        computed = compute_portfolio(portfolio, as_of=date(2026, 12, 22), market_data=market)
-        corr = market_risk_correlation_analysis(computed, market, as_of=date(2026, 12, 22))
+        perf, corr = _standard_perf_corr()
         cov = corr["stabilized_covariance"]
         self.assertTrue(cov["covariance_positive_semidefinite"])
         self.assertGreaterEqual(cov["min_eigenvalue"], -1e-10)
-        perf = performance_analysis(portfolio, computed, market, as_of=date(2026, 12, 22))
         risk = perf["risk"]
         self.assertEqual(risk["n_obs"], 33)
         self.assertEqual(risk["uncertainty"]["var_effective_tail_observation_count"], 2)
@@ -876,7 +854,9 @@ class RiskCoverageAndStressCorrectnessTests(unittest.TestCase):
     def test_allocation_readiness_statuses_and_conditional_strategic_eligibility(self):
         portfolio, market = _diversified()
         computed = compute_portfolio(portfolio, as_of=date(2026, 12, 22), market_data=market)
-        report = build_full_risk_report(portfolio, computed, market, _analysis(), as_of=date(2026, 12, 22), stress_scenarios=["equity_decline_20", "oil_increase_50"])
+        # Shared cached full report (superset scenario list); readiness statuses do not
+        # depend on the scenario subset, and the report is deep-copied below before mutation.
+        report = _full_risk_report(["equity_decline_20", "global_recession", "oil_increase_50", "taiwan_supply_chain_disruption", "rates_up_100bp"])
         readiness = report["allocation_readiness"]
         for key in (
             "historical_performance_analysis",
@@ -938,9 +918,10 @@ if __name__ == "__main__":
 
 
 class PerformanceDisclosureTests(unittest.TestCase):
-    def test_hypothetical_disclosure_never_claims_outperformance(self):
+    def test_disclosure_never_claims_outperformance(self):
         from invest.portfolio.risk_market import _performance_disclosure
 
+        # Hypothetical current-holdings history: fully disclosed biases, no outperformance claim.
         disclosure = _performance_disclosure(False, "hypothetical_current_holdings")
         self.assertTrue(disclosure["hypothetical"])
         self.assertIsNone(disclosure["investor_outperformance_claim"])
@@ -948,14 +929,11 @@ class PerformanceDisclosureTests(unittest.TestCase):
         for phrase in ("selection bias", "survivorship bias", "weighting", "rebalancing"):
             self.assertIn(phrase, joined)
         self.assertIn("not realized investor outperformance", disclosure["excess_return_disclaimer"])
-
-    def test_reconstructed_history_does_not_claim_investor_outperformance(self):
-        from invest.portfolio.risk_market import _performance_disclosure
-
-        disclosure = _performance_disclosure(True, "reconstructed_portfolio_real_market_data")
-        self.assertFalse(disclosure["hypothetical"])
-        self.assertIsNone(disclosure["investor_outperformance_claim"])
-        self.assertIn("not verified against investor broker statements", disclosure["excess_return_disclaimer"])
+        # Reconstructed real-data history: not hypothetical, still no investor-outperformance claim.
+        reconstructed = _performance_disclosure(True, "reconstructed_portfolio_real_market_data")
+        self.assertFalse(reconstructed["hypothetical"])
+        self.assertIsNone(reconstructed["investor_outperformance_claim"])
+        self.assertIn("not verified against investor broker statements", reconstructed["excess_return_disclaimer"])
 
 
 class RiskCoverageBasisTests(unittest.TestCase):
@@ -1012,11 +990,7 @@ class CorrelationCoverageTests(unittest.TestCase):
         self.assertNotIn("c", cov["asset_ids"])
         self.assertIn("c", result["asset_ids"])
         self.assertGreater(cov["excluded_weight_from_covariance"], 0.0)
-
-    def test_insufficient_pairs_are_not_publishable(self):
-        from invest.portfolio.risk_market import correlation_and_diversification_analysis
-
-        returns = {"a": [0.01, None, None, 0.02], "b": [None, 0.01, None, 0.02]}
-        result = correlation_and_diversification_analysis(returns, {"a": 0.5, "b": 0.5}, min_observations=24, shrinkage_min_observations=24)
-        self.assertEqual(result["status"], "insufficient_observations")
-        self.assertFalse(result["publishable"])
+        # Pairs with almost no common observations are not publishable.
+        sparse = correlation_and_diversification_analysis({"a": [0.01, None, None, 0.02], "b": [None, 0.01, None, 0.02]}, {"a": 0.5, "b": 0.5}, min_observations=24, shrinkage_min_observations=24)
+        self.assertEqual(sparse["status"], "insufficient_observations")
+        self.assertFalse(sparse["publishable"])

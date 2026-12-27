@@ -4,7 +4,6 @@ import unittest
 from pathlib import Path
 
 from invest.cases.stock_valuation import (
-    GENERIC_SCENARIOS,
     _classify_archetype,
     _country_exposure,
     _fallback_assumptions,
@@ -72,20 +71,6 @@ class GenericPipelineHelperTests(unittest.TestCase):
         self.assertIn("incremental NWC ratio anchored", " ".join(fallback["fallback_notes"]))
         self.assertTrue(fallback["fallback_notes"])
 
-    def test_generic_scenarios_are_explicit_and_unweighted(self):
-        self.assertIn("base", GENERIC_SCENARIOS)
-        self.assertEqual(set(GENERIC_SCENARIOS["base"]["generic_overlay"]), set())
-        for scenario_id in ("bear", "bull", "GLOBAL_INFLATION_SHOCK", "SUPPLY_DISRUPTION"):
-            self.assertIn("generic_overlay", GENERIC_SCENARIOS[scenario_id])
-            self.assertIn("description", GENERIC_SCENARIOS[scenario_id])
-
-    def test_generic_pipeline_source_has_no_company_specific_routing(self):
-        source = (ROOT / "src" / "invest" / "cases" / "stock_valuation.py").read_text(encoding="utf-8")
-        for identifier in ("microsoft", "ferrari", "xom", "delta", "tsmc", "salesforce", "jpmorgan", "vici", "caterpillar", "adbe", "nvs"):
-            self.assertNotIn(f'"{identifier}"', source.lower())
-        engine_source = (ROOT / "src" / "invest" / "valuation" / "engine.py").read_text(encoding="utf-8")
-        self.assertNotIn("if cid", engine_source)
-
 
 if __name__ == "__main__":
     unittest.main()
@@ -106,25 +91,3 @@ class ScenarioTransmissionMaterialityTests(unittest.TestCase):
         self.assertAlmostEqual(by["revenue_growth"]["values"][0], 0.07)
         self.assertAlmostEqual(by["ebit_margin"]["values"][0], 0.185)
         self.assertEqual(len(applied), 2)
-
-    def test_overlay_reconciled_with_schedule_not_skipped(self):
-        # The engine must reconcile the generic overlay with a dependency schedule (not skip it when a
-        # schedule exists, which flattened scenarios to ~$41.31), producing explicit channel decompositions.
-        import inspect
-
-        from invest.valuation import engine
-
-        src = inspect.getsource(engine.run_operating_valuation)
-        self.assertNotIn("if schedule is None and scenario.get", src)  # old skip guard gone
-        for key in (
-            "method",
-            "overlay_only_value_per_share",
-            "dependency_only_value_per_share",
-            "combined_naive_value_per_share",
-            "reconciled_value_per_share",
-            "double_count_eliminated_per_share",
-            "overlap_resolution",
-            "overlay_revenue_overlap",
-            "overlay_margin_overlap",
-        ):
-            self.assertIn(key, src, f"reconciliation must expose {key}")

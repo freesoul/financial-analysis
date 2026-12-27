@@ -93,21 +93,19 @@ class Guidance735RegressionTests(unittest.TestCase):
         ledger = evaluate_commitments([{**commitments[0], "actual": 9.8, "actual_period": "FY2026", "actual_definition": {"accounting_basis": "gaap"}}])
         self.assertEqual(ledger["counts"]["evaluated"], 0)
         self.assertTrue(ledger["commitments"][0]["excluded_reason"])
-
-    def test_currency_neutral_not_treated_as_reported_and_duplicates_do_not_multiply_hits(self):
-        commitments = self._extract("We expect full-year 2026 revenue growth of 12% at constant currencies.", published="2026-02-01")
-        self.assertEqual(commitments[0]["basis"], "fx_neutral")
-        ledger = evaluate_commitments([{**commitments[0], "actual": 0.14, "actual_period": "FY2026", "actual_definition": {"basis": "reported"}}])
-        self.assertEqual(ledger["counts"]["evaluated"], 0)
-        # Duplicate identical statements produce one commitment and one evaluated forecast.
+        # Currency-neutral guidance is likewise never compared to a reported actual.
+        fx = self._extract("We expect full-year 2026 revenue growth of 12% at constant currencies.", published="2026-02-01")
+        self.assertEqual(fx[0]["basis"], "fx_neutral")
+        fx_ledger = evaluate_commitments([{**fx[0], "actual": 0.14, "actual_period": "FY2026", "actual_definition": {"basis": "reported"}}])
+        self.assertEqual(fx_ledger["counts"]["evaluated"], 0)
+        # Duplicate identical statements produce one evaluated forecast.
         duplicate = self._extract("We expect full-year 2026 revenue growth of 10%.", published="2026-02-01")
         duplicate += self._extract("We expect full-year 2026 revenue growth of 10%.", published="2026-02-01")
         unique = []
         seen = set()
         for row in duplicate:
-            key = row["commitment_id"]
-            if key not in seen:
-                seen.add(key)
+            if row["commitment_id"] not in seen:
+                seen.add(row["commitment_id"])
                 unique.append(row)
         evaluated = evaluate_commitments([{**row, "actual": 0.1, "actual_period": "FY2026", "actual_definition": {}} for row in unique])
         self.assertEqual(evaluated["counts"]["evaluated"], 1)

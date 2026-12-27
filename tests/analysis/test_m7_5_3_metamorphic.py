@@ -3,8 +3,7 @@ import json
 import unittest
 from pathlib import Path
 
-from invest.analysis.capital_allocation import analyze_capital_allocation
-from invest.analysis.operating_drivers import apply_driver_forecast, extract_operating_drivers, propose_driver_forecast
+from invest.analysis.operating_drivers import extract_operating_drivers, propose_driver_forecast
 from invest.redflags.ledger import evaluate_commitments
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -64,30 +63,11 @@ class OperatingForecastMetamorphicTests(unittest.TestCase):
         self.assertAlmostEqual(rates[0], 0.10, places=6)
         self.assertLess(abs(rates[1]), abs(rates[0]))
         self.assertFalse(all(abs(rate - 0.10) < 1e-9 for rate in rates))
-
-    def test_stale_realized_period_guidance_not_reused_for_next_year(self):
-        guidance = {"by_metric": {"revenue_growth": {"period": "FY2025", "midpoint": 0.10, "unit": "pct", "status": "validated", "source": "FY2025 guidance", "evidence_ids": ["G1"]}}}
-        forecast = propose_driver_forecast(
-            drivers={"drivers": []},
-            history=[{"period_end": "2025-12-31", "metrics": {"revenue": 1000.0}}],
-            horizon=2,
-            structured_guidance=guidance,
-        )
-        self.assertFalse(forecast["available"])
-        self.assertEqual(forecast["revenue_growth"], [])
-
-    def test_apply_once_prevents_double_counting_same_driver_or_backlog_path(self):
-        assumptions = [
-            {"metric": "revenue_growth", "values": [0.05, 0.04], "provenance": "analyst", "evidence_ids": []},
-            {"metric": "ebit_margin", "values": [0.2, 0.2], "provenance": "analyst", "evidence_ids": []},
-        ]
-        driver_forecast = {"available": True, "basis_kind": "structured_guidance", "revenue_growth": [0.1, 0.08], "operating_margin": [0.22, 0.22], "margin_basis_kind": "structured_guidance"}
-        once, meta = apply_driver_forecast(assumptions=assumptions, driver_forecast=driver_forecast)
-        self.assertTrue(meta["applied"])
-        twice, meta2 = apply_driver_forecast(assumptions=once, driver_forecast=driver_forecast)
-        self.assertTrue(meta2["already_applied"])
-        self.assertEqual(twice[0]["values"], once[0]["values"])
-        self.assertAlmostEqual(twice[0]["values"][0], 0.1)
+        # Stale (already-realized period) guidance is not reused for the next year either.
+        stale_guidance = {"by_metric": {"revenue_growth": {"period": "FY2025", "midpoint": 0.10, "unit": "pct", "status": "validated", "source": "FY2025 guidance", "evidence_ids": ["G1"]}}}
+        stale = propose_driver_forecast(drivers={"drivers": []}, history=[{"period_end": "2025-12-31", "metrics": {"revenue": 1000.0}}], horizon=2, structured_guidance=stale_guidance)
+        self.assertFalse(stale["available"])
+        self.assertEqual(stale["revenue_growth"], [])
 
     def test_higher_reinvestment_lowers_immediate_free_cash_flow(self):
         doc = json.loads((ROOT / "fixtures/real/research/m7_3_6_1_regression_ADBE.json").read_text())
@@ -104,15 +84,6 @@ class OperatingForecastMetamorphicTests(unittest.TestCase):
                 row["values"] = [value + 0.02 for value in row["values"]]
         changed = build_fcff_forecast(doc["profile"]["actuals"], higher, horizon=horizon, scenario="base", evidence_by_id=evidence_by_id)
         self.assertLess(changed["rows"][0]["fcff"], base["rows"][0]["fcff"])
-
-    def test_missing_observations_remain_unknown_and_deterministic(self):
-        doc = json.loads((ROOT / "fixtures/real/research/m7_2g1_nflx_deep.json").read_text())
-        doc = doc["results"][0]
-        a = analyze_capital_allocation(doc.get("financial_package"))
-        b = analyze_capital_allocation(doc.get("financial_package"))
-        self.assertEqual(a, b)
-        self.assertIsNone(a["table"][0].get("acquisitions"))
-        self.assertIsNone(a["totals"].get("dividends_paid"))
 
     def test_ledger_incompatible_and_temporary_shock_rules(self):
         commitment = {

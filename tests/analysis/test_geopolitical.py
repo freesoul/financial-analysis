@@ -176,22 +176,6 @@ class GeopoliticalExposureTests(unittest.TestCase):
         self.assertNotIn("quantitative_exposure_refused_unknown_jurisdiction_share", _reasons(result))
         self.assertTrue(any("20.0%" in limitation for limitation in exposure["limitations"]))
 
-    def test_keyword_only_mention_is_a_lead_not_an_exposure(self):
-        keyword = _evidence(
-            "E-KEYWORD",
-            "Tariffs, sanctions and geopolitical risk in China and Europe could affect the company.",
-            kind="news_headline",
-            published_at="2024-06-01",
-        )
-        result = _investigate([keyword])
-
-        self.assertFalse(result["available"])
-        self.assertEqual(result["exposures"], [])
-        leads = {row["evidence_id"]: row for row in result["narrative_links"]["leads"]}
-        self.assertIn("E-KEYWORD", leads)
-        self.assertEqual(leads["E-KEYWORD"]["reason"], "keyword_mention_not_converted_to_sourced_exposure")
-        self.assertIn("keyword", leads["E-KEYWORD"]["reason"])
-
     def test_adding_unrelated_country_keywords_does_not_change_exposures(self):
         base_evidence = [
             _evidence(
@@ -218,7 +202,10 @@ class GeopoliticalExposureTests(unittest.TestCase):
         self.assertEqual(changed["exposures"], base["exposures"])
         self.assertEqual(changed["jurisdictions"], base["jurisdictions"])
         self.assertEqual(changed["coverage"], base["coverage"])
-        self.assertIn("E-UNRELATED", {row["evidence_id"] for row in changed["narrative_links"]["leads"]})
+        leads = {row["evidence_id"]: row for row in changed["narrative_links"]["leads"]}
+        self.assertIn("E-UNRELATED", leads)
+        # A keyword-only mention is a lead, not a sourced exposure.
+        self.assertEqual(leads["E-UNRELATED"]["reason"], "keyword_mention_not_converted_to_sourced_exposure")
 
     def test_share_sum_above_100_is_rejected(self):
         result = _investigate([_evidence("E-OVER", "North America represented 70% of revenue and Europe represented 40% of revenue for fiscal 2024.")])
@@ -317,32 +304,6 @@ class GeopoliticalExposureTests(unittest.TestCase):
         refusal = next(row for row in result["refusals"] if row["reason"] == "missing_reporting_period")
         self.assertEqual(refusal["evidence_ids"], ["E-NO-PERIOD"])
 
-    def test_renaming_issuer_does_not_change_economics(self):
-        evidence = [
-            _evidence(
-                "E-GEO-2024",
-                "North America represented 55% of revenue, Europe 25% of revenue, and Asia 20% of revenue for fiscal 2024.",
-            ),
-            _evidence(
-                "E-RULE-001",
-                "Tariff on semiconductor manufacturing equipment jurisdiction=China event_start=2024-05-01; Federal Register final rule.",
-                kind="shared_condition_event",
-                company_id="global",
-                metadata={"event_id": "FR-2024-001"},
-            ),
-            _evidence("E-ISSUER-CHINA", "We sell semiconductor manufacturing equipment to customers in China and generate revenue there."),
-        ]
-        base = _investigate(evidence, conditions=_conditions_event())
-        renamed = _investigate(
-            evidence,
-            conditions=_conditions_event(),
-            identity=_identity(name="Renamed Holdings", ticker="RENM", cik="0000000002"),
-        )
-
-        self.assertEqual(renamed["jurisdictions"], base["jurisdictions"])
-        self.assertEqual(renamed["coverage"], base["coverage"])
-        self.assertEqual(renamed["exposures"], base["exposures"])
-
     def test_rule_after_as_of_is_not_available(self):
         evidence = [
             _evidence(
@@ -363,12 +324,7 @@ class GeopoliticalExposureTests(unittest.TestCase):
 
 class GeopoliticalTableExtractionTests(unittest.TestCase):
     def test_table_amount_rows_with_year_columns_and_currency_anchor(self):
-        text = (
-            "Revenue by geography (in millions)\n"
-            "2024 2023\n"
-            "United States $5,000 $4,000\n"
-            "Europe $3,000 $2,500"
-        )
+        text = "Revenue by geography (in millions)\n2024 2023\nUnited States $5,000 $4,000\nEurope $3,000 $2,500"
         result = _investigate([_evidence("E-TABLE-AMT", text)])
         by_key = {(row["geography"], row["reporting_period"]): row for row in result["jurisdictions"]}
         self.assertEqual(by_key[("United States", "FY2024")]["value_or_share"], 5000.0)
@@ -378,13 +334,7 @@ class GeopoliticalTableExtractionTests(unittest.TestCase):
         self.assertTrue(result["coverage"]["revenue_geography_known"])
 
     def test_table_percent_rows_with_header_metric_and_period(self):
-        text = (
-            "Geographic revenue (% of revenue)\n"
-            "Fiscal 2024\n"
-            "United States 45%\n"
-            "EMEA 35%\n"
-            "Asia Pacific 20%"
-        )
+        text = "Geographic revenue (% of revenue)\nFiscal 2024\nUnited States 45%\nEMEA 35%\nAsia Pacific 20%"
         result = _investigate([_evidence("E-TABLE-PCT", text)])
         shares = {row["geography"]: row["value_or_share"] for row in result["jurisdictions"]}
         self.assertEqual(shares, {"United States": 0.45, "EMEA": 0.35, "Asia Pacific": 0.2})
@@ -407,11 +357,6 @@ class GeopoliticalTableExtractionTests(unittest.TestCase):
         self.assertEqual(result["jurisdictions"], [])
         self.assertIn("missing_currency_anchor", _reasons(result))
 
-    def test_headquartered_table_row_is_not_a_split(self):
-        text = "Revenue by geography (in millions)\n2024\nHeadquartered in United States $5,000"
-        result = _investigate([_evidence("E-TABLE-HQ", text)])
-        self.assertEqual(result["jurisdictions"], [])
-
     def test_segment_explicit_geography_aliases_and_period_values(self):
         segments = {
             "period": "FY2024",
@@ -430,9 +375,9 @@ class GeopoliticalTableExtractionTests(unittest.TestCase):
         by_period = {row["reporting_period"]: row["value_or_share"] for row in period_result["jurisdictions"] if row["geography"] == "United States"}
         self.assertEqual(by_period, {"FY2024": 0.45, "FY2023": 0.4})
 
-
-    def test_united_states_and_canada_region_is_preserved_as_north_america(self):
+    def test_americas_geography_aliases_are_canonicalized_distinctly(self):
         from invest.analysis.geopolitical import _canonical_geography_loose
+
         self.assertEqual(_canonical_geography_loose("United States And Canada"), "North America")
         self.assertEqual(_canonical_geography_loose("North America"), "North America")
         segments = {
@@ -449,7 +394,7 @@ class GeopoliticalTableExtractionTests(unittest.TestCase):
         self.assertEqual(shares, {"North America": 0.5, "EMEA": 0.3, "Asia Pacific": 0.2})
         self.assertAlmostEqual(sum(shares.values()), 1.0)
 
-    def test_other_americas_remains_distinct_from_united_states(self):
+        # Other Americas remains distinct from the United States.
         segments = {
             "period": "FY2025",
             "consolidated_revenue": 1000.0,

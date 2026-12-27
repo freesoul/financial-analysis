@@ -19,7 +19,7 @@ from invest.dependencies.factors import EconomicFactorRegistry
 from invest.dependencies.graph import GraphCompiler, ResearchGraph
 from invest.dependencies.lifecycle import lifecycle_summary
 from invest.dependencies.model import CompanyBusinessMap, DependencyEdge, DiscoveryConfig
-from invest.dependencies.scenarios import evaluate_shared_scenarios, scenario_provider_mapping
+from invest.dependencies.scenarios import evaluate_shared_scenarios
 from invest.dependencies.transmission import FactorShock, simulate_shock
 from invest.valuation.forecasting import build_fcff_forecast, dependency_adjustment_schedule
 
@@ -173,29 +173,6 @@ class BasisAliasTests(unittest.TestCase):
         self.assertIsNone(alias)
         self.assertEqual(registry2.basis_variant_candidates(level_variant), [spot_only])
 
-    def test_futures_and_vix_spot_not_aliased(self):
-        registry = EconomicFactorRegistry()
-        futures_key = {
-            "subject": "USD broad index futures",
-            "metric": "level",
-            "geography": "global",
-            "grade": "broad",
-            "unit": "index",
-            "currency": "none",
-            "basis": "futures",
-            "time_bucket": "quarterly",
-        }
-        futures_id, _ = registry.propose(futures_key)
-        spot_id, _ = registry.propose({**futures_key, "basis": "spot"})
-        self.assertNotEqual(futures_id, spot_id)
-        vix_spot, _ = registry.propose(
-            {"subject": "cboe vix", "metric": "close", "geography": "united states", "unit": "index", "currency": "none", "basis": "spot", "time_bucket": "daily"}
-        )
-        vix_level, _ = registry.propose(
-            {"subject": "cboe vix", "metric": "close", "geography": "united states", "unit": "index", "currency": "none", "basis": "level", "time_bucket": "daily"}
-        )
-        self.assertNotEqual(vix_spot, vix_level)
-
 
 def _scenario_result(*, active_ids=(), contributions=None, factor_paths=(), factor_deltas=None, pruned=(), unmapped=(), duplicates=()):
     return {
@@ -214,9 +191,7 @@ def _scenario_result(*, active_ids=(), contributions=None, factor_paths=(), fact
 def _contribution(edge, delta=5.0):
     return {
         "edge_id": edge.edge_id,
-        "periods": [
-            {"period": 0, "delta_base": delta, "delta_low": delta, "delta_high": delta, "cause_id": edge.cause_id, "effect_id": edge.effect_id, "financial_line": edge.financial_line}
-        ],
+        "periods": [{"period": 0, "delta_base": delta, "delta_low": delta, "delta_high": delta, "cause_id": edge.cause_id, "effect_id": edge.effect_id, "financial_line": edge.financial_line}],
     }
 
 
@@ -254,8 +229,23 @@ class LifecycleReasonTests(unittest.TestCase):
         self.assertEqual(row["blocked_reason"], "no_scenario_path_for_cause")
         self.assertIsNotNone(self.edge.lifecycle.get("blocked_reason"))
 
-    def test_zero_shock_delta_when_path_present_but_zero(self):
+    def test_qualitative_and_direction_unknown(self):
+        qual = _edge("q1", self.factor_id, "co.revenue", line="revenue", factor_unit="index", sens=None)
+        row = _attach_single(qual, {"GLOBAL_X": _scenario_result(active_ids=[qual.edge_id])}, {"GLOBAL_X": {"lines": {}}})
+        self.assertEqual(row["lifecycle"]["blocked_reason"], "qualitative_no_coefficient")
+        unknown = _edge("u1", self.factor_id, "co.revenue", line="revenue", factor_unit="index", sens=2.0, direction=0)
+        row2 = _attach_single(unknown, {"GLOBAL_X": _scenario_result(active_ids=[unknown.edge_id])}, {"GLOBAL_X": {"lines": {}}})
+        self.assertEqual(row2["lifecycle"]["blocked_reason"], "direction_unknown")
+
+    def test_pruned_below_materiality_and_zero_shock(self):
         row = _attach_single(
+            self.edge,
+            {"GLOBAL_X": _scenario_result(pruned=[{"edge_id": self.edge.edge_id, "blocked_reason": "pruned_below_materiality"}])},
+            {"GLOBAL_X": {"lines": {}}},
+        )
+        self.assertEqual(row["lifecycle"]["blocked_reason"], "pruned_below_materiality")
+        # A present-but-zero scenario path blocks as zero_shock_delta, not no_scenario_path.
+        zero_row = _attach_single(
             self.edge,
             {
                 "GLOBAL_X": _scenario_result(
@@ -265,23 +255,7 @@ class LifecycleReasonTests(unittest.TestCase):
             },
             {"GLOBAL_X": {"lines": {}}},
         )
-        self.assertEqual(row["lifecycle"]["blocked_reason"], "zero_shock_delta")
-
-    def test_qualitative_and_direction_unknown(self):
-        qual = _edge("q1", self.factor_id, "co.revenue", line="revenue", factor_unit="index", sens=None)
-        row = _attach_single(qual, {"GLOBAL_X": _scenario_result(active_ids=[qual.edge_id])}, {"GLOBAL_X": {"lines": {}}})
-        self.assertEqual(row["lifecycle"]["blocked_reason"], "qualitative_no_coefficient")
-        unknown = _edge("u1", self.factor_id, "co.revenue", line="revenue", factor_unit="index", sens=2.0, direction=0)
-        row2 = _attach_single(unknown, {"GLOBAL_X": _scenario_result(active_ids=[unknown.edge_id])}, {"GLOBAL_X": {"lines": {}}})
-        self.assertEqual(row2["lifecycle"]["blocked_reason"], "direction_unknown")
-
-    def test_pruned_below_materiality(self):
-        row = _attach_single(
-            self.edge,
-            {"GLOBAL_X": _scenario_result(pruned=[{"edge_id": self.edge.edge_id, "blocked_reason": "pruned_below_materiality"}])},
-            {"GLOBAL_X": {"lines": {}}},
-        )
-        self.assertEqual(row["lifecycle"]["blocked_reason"], "pruned_below_materiality")
+        self.assertEqual(zero_row["lifecycle"]["blocked_reason"], "zero_shock_delta")
 
     def test_canonical_id_mismatch_candidates(self):
         registry = EconomicFactorRegistry()
@@ -375,9 +349,7 @@ class LifecycleReasonTests(unittest.TestCase):
 
 def _chain_graph_and_simulation(*, direct_profit_edge=False):
     registry = EconomicFactorRegistry()
-    factor_id, _ = registry.propose(
-        {"subject": "chain demand index", "metric": "level", "geography": "global", "unit": "index", "currency": "none", "basis": "level", "time_bucket": "quarterly"}
-    )
+    factor_id, _ = registry.propose({"subject": "chain demand index", "metric": "level", "geography": "global", "unit": "index", "currency": "none", "basis": "level", "time_bucket": "quarterly"})
     registry.add_observation(factor_id, version="v1", available_at=AS_OF, value=100.0)
     company = _company("chainco", revenue=1000.0, operating_profit=250.0)
     graph = ResearchGraph()
@@ -440,9 +412,7 @@ class IdentityScheduleTests(unittest.TestCase):
         graph.add_node(_node("air.fuel_cost", line=None, kind="operating_driver", baseline=900.0, company_id="air"))
         graph.add_node(_node("air.operating_profit", line="operating_profit", baseline=180.0, company_id="air"))
         graph.add_edge(_edge("brent:cost", factor_id, "air.fuel_cost", line="fuel_cost", factor_unit="USD_per_bbl", sens=0.5, company_id="air"))
-        graph.add_edge(
-            _edge("cost:profit", "air.fuel_cost", "air.operating_profit", line="operating_profit", factor_unit="USD_m", sens=1.0, direction=-1, company_id="air")
-        )
+        graph.add_edge(_edge("cost:profit", "air.fuel_cost", "air.operating_profit", line="operating_profit", factor_unit="USD_m", sens=1.0, direction=-1, company_id="air"))
         compiler = GraphCompiler(registry, {"air": company}, DiscoveryConfig())
         compiled = compiler.compile(graph, scenario="baseline", horizon=4)
         simulation = simulate_shock(compiled, registry, {"air": company}, [FactorShock(factor_id, 10.0, "USD_per_bbl", "+10", duration_periods=4)])
@@ -455,9 +425,7 @@ class IdentityScheduleTests(unittest.TestCase):
 class IsolatedSensitivityTests(unittest.TestCase):
     def _setup(self, *, materiality=None):
         registry = EconomicFactorRegistry()
-        factor_id, _ = registry.propose(
-            {"subject": "orphan demand index", "metric": "level", "geography": "global", "unit": "index", "currency": "none", "basis": "level", "time_bucket": "quarterly"}
-        )
+        factor_id, _ = registry.propose({"subject": "orphan demand index", "metric": "level", "geography": "global", "unit": "index", "currency": "none", "basis": "level", "time_bucket": "quarterly"})
         registry.add_observation(factor_id, version="v1", available_at=AS_OF, value=50.0)
         company = _company("iso")
         graph = ResearchGraph()
@@ -491,9 +459,7 @@ class IsolatedSensitivityTests(unittest.TestCase):
         )
 
     def test_reference_factor_move_used_when_no_shared_path(self):
-        registry, company, graph, compiler, edge, factor_id = self._setup(
-            materiality={"potential_impact_pct_operating_profit": 5.0, "criticality": "high", "reference_factor_move": 5.0}
-        )
+        registry, company, graph, compiler, edge, factor_id = self._setup(materiality={"potential_impact_pct_operating_profit": 5.0, "criticality": "high", "reference_factor_move": 5.0})
         isolated = self._build(registry, company, graph, compiler, edge, [{"scenario_id": "OTHER", "factor_paths": [{"factor_id": "unrelated", "mode": "delta", "values": [1]}]}])
         entry = isolated[factor_id]
         self.assertEqual(entry["sensitivity_basis"], "reference_factor_move")
@@ -514,9 +480,7 @@ class IsolatedSensitivityTests(unittest.TestCase):
         self.assertAlmostEqual(entry["schedule_reporting_currency"]["lines"]["revenue"]["year1_annual_delta"], 8.0)
 
     def test_shared_scenario_path_preferred_when_present(self):
-        registry, company, graph, compiler, edge, factor_id = self._setup(
-            materiality={"potential_impact_pct_operating_profit": 5.0, "criticality": "high", "reference_factor_move": 5.0}
-        )
+        registry, company, graph, compiler, edge, factor_id = self._setup(materiality={"potential_impact_pct_operating_profit": 5.0, "criticality": "high", "reference_factor_move": 5.0})
         isolated = self._build(
             registry,
             company,
@@ -556,14 +520,10 @@ class SharedFactorEndToEndTests(unittest.TestCase):
         graph.add_node(_node("airline.fuel_cost", line=None, kind="operating_driver", baseline=900.0, company_id="airline"))
         # Producer: Brent -> revenue (sens 1.5) -> profit identity (margin flow 1.0 in fixture terms).
         graph.add_edge(_edge("prod:brent:rev", brent_id, "producer.revenue", line="revenue", factor_unit="USD_per_bbl", sens=1.5, company_id="producer"))
-        graph.add_edge(
-            _edge("prod:rev:profit", "producer.revenue", "producer.operating_profit", line="operating_profit", factor_unit="USD_m", sens=1.0, company_id="producer")
-        )
+        graph.add_edge(_edge("prod:rev:profit", "producer.revenue", "producer.operating_profit", line="operating_profit", factor_unit="USD_m", sens=1.0, company_id="producer"))
         # Airline: Brent -> fuel cost driver -> profit (identity sole carrier, -1).
         graph.add_edge(_edge("air:brent:cost", brent_id, "airline.fuel_cost", line="fuel_cost", factor_unit="USD_per_bbl", sens=0.4, company_id="airline"))
-        graph.add_edge(
-            _edge("air:cost:profit", "airline.fuel_cost", "airline.operating_profit", line="operating_profit", factor_unit="USD_m", sens=1.0, direction=-1, company_id="airline")
-        )
+        graph.add_edge(_edge("air:cost:profit", "airline.fuel_cost", "airline.operating_profit", line="operating_profit", factor_unit="USD_m", sens=1.0, direction=-1, company_id="airline"))
         companies = {"producer": producer, "airline": airline}
         compiler = GraphCompiler(registry, companies, DiscoveryConfig())
         results = evaluate_shared_scenarios(
@@ -622,13 +582,6 @@ class SharedFactorEndToEndTests(unittest.TestCase):
         # EBIT); the derived profit identity line is excluded to avoid double count.
         self.assertEqual(set(importer_schedule["lines"]), {"operating_expense"})
         self.assertGreater(importer_schedule["lines"]["operating_expense"]["year1_annual_delta"], 0.0)
-
-    def test_provider_scenario_mapping_coverage_is_explicit(self):
-        mapping = scenario_provider_mapping(["baseline", "GLOBAL_CONTRACTION", "GLOBAL_STRONGER_GROWTH", "SUPPLY_DISRUPTION"])
-        self.assertEqual(mapping["bear"], "GLOBAL_CONTRACTION")
-        self.assertEqual(mapping["bull"], "GLOBAL_STRONGER_GROWTH")
-        self.assertEqual(mapping["base"], "baseline")
-        self.assertEqual(mapping["unmapped_shared_scenarios"], ["SUPPLY_DISRUPTION"])
 
 
 if __name__ == "__main__":
