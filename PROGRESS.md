@@ -45,10 +45,11 @@ See `docs/known_limitations.md` for current gaps and `docs/*_methodology.md` for
   observations, 18 guidance commitments and 4 transcript excerpts; O added 315 KPI observations;
   TSM added 30 KPI observations and 3 guidance commitments while its TWD statement facts were
   conservatively rejected because the recorded package's top-level and canonical input currencies
-  disagree (TWD vs USD) — no mixed-currency facts were written; RACE added 15 EUR actuals; 179
-  unique numerical filing checks matched (244 checks total); 48 cross-source conflicts and 60
-  rejected facts (including stale aliases and currency-context mismatches) were preserved for
-  investigation rather than overwritten. Offline replay confirmed canonical Equibles dividend-event
+  disagree (TWD vs USD) — no mixed-currency facts were written; RACE added 15 EUR actuals.
+  Independent comparison of provider raw facts against filing-derived package history matched
+  145 of 152 comparable observations (7 material differences preserved for investigation, e.g.
+  lease-liability definition, D&A basis, MELI revenue and RACE interest expense); 48 cross-source
+  conflicts and 60 rejected facts were preserved rather than overwritten. Offline replay confirmed canonical Equibles dividend-event
   evidence reaches the distribution classifier and expected-return yield path (KO accepted 13
   Equibles interim DPS events alongside filing-derived declarations, excluded 7 same-event
   duplicates, reported no conflicts and retained filing-derived annual DPS precedence; non-payer
