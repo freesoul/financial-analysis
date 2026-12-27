@@ -43,7 +43,7 @@ def _diversified():
 
 
 def _analysis():
-    return load_analysis_results([ROOT / "docs" / "audit" / "wp_a_dependency_results_v2.json", FIX / "analysis_enrichment.json"])
+    return load_analysis_results([ROOT / "fixtures" / "real" / "dependencies" / "wp_a_dependency_results_v2.json", FIX / "analysis_enrichment.json"])
 
 
 def _synthetic_existing():

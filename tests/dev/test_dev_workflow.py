@@ -22,7 +22,7 @@ from invest.dev.replay import (
 )
 from invest.errors import AuthenticationError, ProviderError
 
-FROZEN_NFLX = Path(__file__).resolve().parents[2] / "docs" / "audit" / "m7_2g1_nflx_deep.json"
+FROZEN_NFLX = Path(__file__).resolve().parents[2] / "fixtures" / "real" / "research" / "m7_2g1_nflx_deep.json"
 
 
 class OfflineTransportTests(unittest.TestCase):

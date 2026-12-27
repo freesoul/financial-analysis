@@ -159,4 +159,6 @@ print(
     "variants",
     {k: round(v, 2) for k, v in out["jpmorgan"]["variants"].items()},
 )
-Path("docs/audit/independent_reconstruction_results.json").write_text(json.dumps(out, indent=2))
+out_path = Path(".cache/validation/independent_reconstruction_results.json")
+out_path.parent.mkdir(parents=True, exist_ok=True)
+out_path.write_text(json.dumps(out, indent=2))

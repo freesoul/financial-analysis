@@ -14,7 +14,7 @@ Examples::
 
     python scripts/ai_efficiency_benchmark.py reconstruct \\
         --cache-root ~/projects/financial-analysis/.cache/invest/analyze/_ai_cache \\
-        --out-json docs/audit/m7_3_5_baseline_reconstruction.json
+        --out-json .cache/invest/dev/baseline_reconstruction.json
 
 The script never logs prompts, evidence text, holdings or credentials.
 """

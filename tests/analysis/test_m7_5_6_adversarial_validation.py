@@ -89,7 +89,7 @@ class FrozenBenchmarkTests(unittest.TestCase):
     def test_all_frozen_cases_match_labels(self):
         # Adjudication-aligned expectations: several frozen "blocking high" labels are
         # sensitivities/ambiguities on the supplied excerpts (see
-        # docs/audit/m7_5_6_existing_challenge_adjudication.json training observations):
+        # benchmarks/m7_5_6_existing_challenge_adjudication.json training observations):
         # R01/R02/R05/R10 are manual-review sensitivities, R03/R04 period/tax ambiguities,
         # R06 an unsupported peer comparison, R07/R09 period-bridge disputes whose decisive
         # bridge components are omitted from the frozen contexts, and S09/S10 historical-average

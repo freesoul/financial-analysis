@@ -192,7 +192,7 @@ def cmd_timings(_args) -> int:
         stderr=subprocess.DEVNULL,
     )
     results["L1_targeted_module_seconds"] = round(time.perf_counter() - started, 3)
-    frozen = ROOT / "docs" / "audit" / "m7_2g1_nflx_deep.json"
+    frozen = ROOT / "fixtures" / "real" / "research" / "m7_2g1_nflx_deep.json"
     if frozen.exists():
         from invest.dev.replay import load_analysis_report, recompute_valuation, regenerate_report, rerun_redflags
 
@@ -529,7 +529,6 @@ def cmd_run_stage(args) -> int:
     return 0
 
 
-
 def _resolve_event_cik(ticker: str | None, evidence: str | None = None) -> str | None:
     if not ticker:
         return None
@@ -641,8 +640,14 @@ def cmd_acquire_news(args) -> int:
         "results": [],
         "items": [],
         "summary": {
-            "providers_attempted": 0, "providers_operational": 0, "provider_errors": 0, "http_attempts": 0, "http_successes": 0,
-            "unique_items": 0, "discovery_only_items": 0, "primary_items": 0,
+            "providers_attempted": 0,
+            "providers_operational": 0,
+            "provider_errors": 0,
+            "http_attempts": 0,
+            "http_successes": 0,
+            "unique_items": 0,
+            "discovery_only_items": 0,
+            "primary_items": 0,
         },
     }
     offline_refusal = None

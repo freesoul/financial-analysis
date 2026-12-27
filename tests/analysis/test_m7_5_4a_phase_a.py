@@ -29,7 +29,7 @@ from invest.analysis.peer_intelligence import run_peer_intelligence  # noqa: E40
 
 
 def _load_adbe_document() -> dict:
-    raw = json.loads((ROOT / "docs/audit/m7_3_6_1_regression_ADBE.json").read_text())
+    raw = json.loads((ROOT / "fixtures/real/research/m7_3_6_1_regression_ADBE.json").read_text())
     return raw["results"][0] if isinstance(raw.get("results"), list) and raw["results"] else raw
 
 

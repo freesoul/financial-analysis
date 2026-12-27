@@ -16,7 +16,7 @@ Verified here (independently):
   * cash conservation for a two-broker funding example,
   * counterfactual wealth multipliers.
 
-Run:  python docs/audit/m7_3_1_reconstruction.py
+Run:  python tests/validation/m7_3_1_reconstruction.py
 Exit code 0 iff every check passes within tolerance.
 """
 

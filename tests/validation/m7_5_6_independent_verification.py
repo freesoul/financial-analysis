@@ -36,8 +36,8 @@ companyfacts bodies in ``.cache/invest/analyze/<ticker>`` (matched by the
 
 Final-cohort re-run (default selection: KO,MCD,TSM,MELI,RACE,AEM,ASML,MSFT,VICI)::
 
-    python3 docs/audit/m7_5_6_independent_verification.py
-    python3 docs/audit/m7_5_6_independent_verification.py --tickers KO,MCD,TSM,MELI,RACE,AEM,ASML,MSFT,VICI
+    python3 tests/validation/m7_5_6_independent_verification.py
+    python3 tests/validation/m7_5_6_independent_verification.py --tickers KO,MCD,TSM,MELI,RACE,AEM,ASML,MSFT,VICI
 
 Final-cohort notes: new docs may withhold authoritative valuation fields and
 present only a diagnostic/conditional bridge (recorded ``publication`` /
@@ -51,8 +51,8 @@ from the ``ifrs-full`` taxonomy in the cached companyfacts body (reporting-
 currency unit preferred, e.g. TSM TWD, RACE EUR), in addition to US-GAAP.
 
 Outputs (only files this script writes):
-  docs/audit/m7_5_6_independent_verification_results.json
-  docs/audit/m7_5_6_independent_verification_results.md
+  .cache/validation/m7_5_6_independent_verification_results.json
+  .cache/validation/m7_5_6_independent_verification_results.md
 """
 
 from __future__ import annotations
@@ -2101,7 +2101,7 @@ def render_markdown(result):
     lines.append("")
     lines.append(
         "Re-run: "
-        "`python3 docs/audit/m7_5_6_independent_verification.py --tickers KO,MCD,TSM,MELI,RACE,AEM,ASML,MSFT,VICI` "
+        "`python3 tests/validation/m7_5_6_independent_verification.py --tickers KO,MCD,TSM,MELI,RACE,AEM,ASML,MSFT,VICI` "
         "(same is the no-argument default when those docs are present). "
         "Effective results are read from the cached docs (the production revalidation/publication layer as recorded); "
         "all arithmetic below is independent and calls no production valuation/forecasting/expected-return/distribution function."
@@ -2301,8 +2301,8 @@ def main(argv=None):
     ap.add_argument("--tickers", default=None, help="comma-separated tickers; default auto-selects preferred present docs")
     ap.add_argument("--research-dir", default=".cache/reports/research")
     ap.add_argument("--cache-root", default=".cache/invest/analyze")
-    ap.add_argument("--out-json", default="docs/audit/m7_5_6_independent_verification_results.json")
-    ap.add_argument("--out-md", default="docs/audit/m7_5_6_independent_verification_results.md")
+    ap.add_argument("--out-json", default=".cache/validation/m7_5_6_independent_verification_results.json")
+    ap.add_argument("--out-md", default=".cache/validation/m7_5_6_independent_verification_results.md")
     args = ap.parse_args(argv)
 
     research_dir = Path(args.research_dir)
@@ -2377,7 +2377,7 @@ def main(argv=None):
         "selected_tickers": [c["ticker"] for c in companies],
         "missing_wanted_tickers": missing_wanted,
         "missing_preferred_at_runtime": missing_preferred,
-        "rerun_command": "python3 docs/audit/m7_5_6_independent_verification.py --tickers KO,MCD,TSM,MELI,RACE,AEM,ASML,MSFT,VICI",
+        "rerun_command": "python3 tests/validation/m7_5_6_independent_verification.py --tickers KO,MCD,TSM,MELI,RACE,AEM,ASML,MSFT,VICI",
         "companies": companies,
         "summary": {
             "n_companies": len(companies),

@@ -447,7 +447,7 @@ class CapabilitySemanticsTests(unittest.TestCase):
 class AccuracyFixtureRegressionTests(unittest.TestCase):
     def test_compact_public_accuracy_fixture_matches_independent_results(self):
         fixture = json.loads((ROOT / "fixtures" / "real" / "statements" / "m7_5_2_accuracy_fixtures.json").read_text())
-        results = json.loads((ROOT / "docs" / "audit" / "m7_5_2_financial_accuracy_results.json").read_text())
+        results = json.loads((ROOT / "fixtures" / "real" / "statements" / "m7_5_2_financial_accuracy_results.json").read_text())
         self.assertTrue(results["all_cases_match"])
         by_company = {row["company"]: row for row in results["cases"]}
         for case in fixture["cases"]:

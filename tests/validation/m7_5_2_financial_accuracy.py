@@ -520,7 +520,7 @@ def main() -> int:
         "ai_calls": 0,
         "ai_eur": 0.0,
     }
-    out = ROOT / "docs" / "audit" / "m7_5_2_financial_accuracy_results.json"
+    out = ROOT / "fixtures" / "real" / "statements" / "m7_5_2_financial_accuracy_results.json"
     out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"cases": [(c["company"], c["match"], c["disagreements"]) for c in cases], "ttm": ttm_case["match"], "out": str(out)}, indent=2))
     return 0 if payload["all_cases_match"] else 1

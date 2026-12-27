@@ -20,7 +20,7 @@ class ProductionIntegrationTests(unittest.TestCase):
         payload = run_stage(
             "production_integration_check",
             ticker="ADBE",
-            evidence=ROOT / "docs/audit/m7_3_6_1_regression_ADBE.json",
+            evidence=ROOT / "fixtures/real/research/m7_3_6_1_regression_ADBE.json",
             offline=True,
             mode="recompute",
         )

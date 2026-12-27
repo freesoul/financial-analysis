@@ -340,7 +340,8 @@ def main() -> int:
         "ai_calls": 0,
         "ai_cost_eur": 0.0,
     }
-    out = ROOT / "docs/audit/m7_5_2b_financial_accuracy_results.json"
+    out = ROOT / ".cache/validation/m7_5_2b_financial_accuracy_results.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"cases": [(case["issuer"], case["match"]) for case in cases], "all_cases_match": payload["all_cases_match"], "runtime": payload["runtime_seconds"]}, indent=2))
     return 0 if payload["all_cases_match"] else 1

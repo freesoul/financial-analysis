@@ -127,8 +127,7 @@ class TranslationTreatmentTests(unittest.TestCase):
         self.assertTrue(treatment["fx"]["verified"])
         self.assertEqual(treatment["treatment"], TREATMENT_VERIFIED_NON_IDENTITY)
 
-        generic = json.loads((ROOT / "docs" / "audit" / "generic_analysis_results_final.json").read_text(encoding="utf-8"))
-        nvo = next(row for row in generic["results"] if row.get("ticker") == "NVO")
+        nvo = json.loads((ROOT / "tests" / "fixtures" / "m7_5_2_nvo_translation_recorded.json").read_text(encoding="utf-8"))
         # Recorded low-confidence fallback is not accepted as ratio 1 by itself.
         unverified = assess_translation_treatment(document=nvo)
         self.assertEqual(unverified["instrument"]["kind"], "ambiguous")

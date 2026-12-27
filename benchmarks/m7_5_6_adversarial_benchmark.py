@@ -7,7 +7,7 @@ on tampering), runs the deterministic production validator
 and writes sanitized aggregate metrics to ``m7_5_6_adversarial_benchmark_results.json`` with separate
 ``training`` and ``holdout`` sections. The holdout section is populated only when
 ``tests/fixtures/m7_5_6_adversarial_holdout.json`` and
-``docs/audit/m7_5_6_adversarial_holdout_labels.sha256`` are present; otherwise it reports
+``benchmarks/m7_5_6_adversarial_holdout_labels.sha256`` are present; otherwise it reports
 ``available: false`` honestly.
 
 This is an offline deterministic evaluation: it makes no network or AI calls and never modifies
@@ -24,7 +24,7 @@ import json
 import sys
 from pathlib import Path
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT / "src"))
 
@@ -32,10 +32,10 @@ from invest.analysis.economic_validation import validate_adversarial_review  # n
 from invest.analysis.eligibility import assess_eligibility  # noqa: E402
 
 DEFAULT_FIXTURE = _REPO_ROOT / "tests" / "fixtures" / "m7_5_6_adversarial_benchmark.json"
-DEFAULT_LABELS = _REPO_ROOT / "docs" / "audit" / "m7_5_6_adversarial_benchmark_labels.sha256"
+DEFAULT_LABELS = _REPO_ROOT / "benchmarks" / "m7_5_6_adversarial_benchmark_labels.sha256"
 DEFAULT_HOLDOUT_FIXTURE = _REPO_ROOT / "tests" / "fixtures" / "m7_5_6_adversarial_holdout.json"
-DEFAULT_HOLDOUT_LABELS = _REPO_ROOT / "docs" / "audit" / "m7_5_6_adversarial_holdout_labels.sha256"
-DEFAULT_OUT = _REPO_ROOT / "docs" / "audit" / "m7_5_6_adversarial_benchmark_results.json"
+DEFAULT_HOLDOUT_LABELS = _REPO_ROOT / "benchmarks" / "m7_5_6_adversarial_holdout_labels.sha256"
+DEFAULT_OUT = _REPO_ROOT / ".cache" / "benchmarks" / "m7_5_6_adversarial_benchmark_results.json"
 
 
 def _clean_eligibility_inputs() -> dict:
@@ -407,6 +407,7 @@ def main() -> int:
     # Top-level legacy keys mirror the training section for backward compatibility; the
     # authoritative breakdown is the separate training/holdout sections.
     results = {**training, "training": training, "holdout": holdout}
+    args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(f"wrote {args.out} sha256={results['fixture_sha256']}")
     print("training:", json.dumps(results["metrics"], indent=2, sort_keys=True))

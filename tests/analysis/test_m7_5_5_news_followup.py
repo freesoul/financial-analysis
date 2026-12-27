@@ -290,7 +290,7 @@ class MaterialLeadFollowupTests(unittest.TestCase):
 
 class BenchmarkReevaluationTests(unittest.TestCase):
     def test_five_leads_reevaluated_without_label_changes(self):
-        benchmark_path = ROOT / "docs" / "audit" / "m7_5_4b_1_event_quality_benchmark.json"
+        benchmark_path = ROOT / "benchmarks" / "m7_5_4b_1_event_quality_benchmark.json"
         benchmark = json.loads(benchmark_path.read_text(encoding="utf-8"))
         cases_before = copy.deepcopy(benchmark["cases"])
         pool = accessible_evidence_pool_from_cases(benchmark["cases"])

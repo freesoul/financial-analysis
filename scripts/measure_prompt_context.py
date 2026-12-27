@@ -12,7 +12,7 @@ It reports serialized chars, token estimates (chars//4 typical, chars//3+64 cons
 items reach the model, and whether facts/metrics/conditions are present at all.
 
 Example:
-    python scripts/measure_prompt_context.py --out-json docs/audit/m7_3_5_prompt_context_measurement.json
+    python scripts/measure_prompt_context.py --out-json .cache/invest/dev/prompt_context_measurement.json
 """
 
 from __future__ import annotations
@@ -165,9 +165,9 @@ def measure_one(result: dict) -> dict:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Measure old vs compact company-role prompt context (offline).")
-    parser.add_argument("--nflx", default=str(ROOT / "docs" / "audit" / "m7_2g1_nflx_deep.json"))
-    parser.add_argument("--adbe", default=str(ROOT / "docs" / "audit" / "m7_2g1_adbe_standard.json"))
-    parser.add_argument("--diverse", default=str(ROOT / "docs" / "audit" / "generic_analysis_results_final.json"))
+    parser.add_argument("--nflx", default=str(ROOT / "fixtures" / "real" / "research" / "m7_2g1_nflx_deep.json"))
+    parser.add_argument("--adbe", default=None)
+    parser.add_argument("--diverse", default=None)
     parser.add_argument("--diverse-tickers", default="NVDA,V,ASML,NVO")
     parser.add_argument("--out-json", type=Path, default=None)
     args = parser.parse_args(argv)
@@ -175,9 +175,9 @@ def main(argv=None) -> int:
     cases: list[dict] = []
     if Path(args.nflx).exists():
         cases.append(measure_one(_result_from_report(Path(args.nflx), "NFLX")))
-    if Path(args.adbe).exists():
+    if args.adbe and Path(args.adbe).exists():
         cases.append(measure_one(_result_from_report(Path(args.adbe), "ADBE")))
-    if Path(args.diverse).exists():
+    if args.diverse and Path(args.diverse).exists():
         for ticker in [t.strip() for t in args.diverse_tickers.split(",") if t.strip()]:
             try:
                 cases.append(measure_one(_result_from_report(Path(args.diverse), ticker)))

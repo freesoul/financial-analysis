@@ -26,7 +26,7 @@ from invest.valuation.inputs import build_profile
 from invest.valuation.methods import claims_with_modeled_dilution
 
 ROOT = Path(__file__).resolve().parents[2]
-ADBE_ARTIFACT = ROOT / "docs/audit/m7_3_6_1_regression_ADBE.json"
+ADBE_ARTIFACT = ROOT / "fixtures/real/research/m7_3_6_1_regression_ADBE.json"
 REIT_FIXTURE = Path(__file__).with_name("fixtures") / "m7_3_6_1_reit_recorded_inputs.json"
 REIT_CAP = {
     "fx_rates": {},
@@ -137,6 +137,7 @@ class PublicationConsistencyTests(unittest.TestCase):
         self.assertEqual(intrinsic["state"], "unavailable")
         self.assertEqual(intrinsic["reason"], "diagnostic_valuation_only_not_publishable")
         self.assertEqual(intrinsic["diagnostic_value_per_share"], 149.4)
+
 
 class EligibilityInvariantTests(unittest.TestCase):
     """Allocation eligibility must imply a publishable defensible point estimate."""

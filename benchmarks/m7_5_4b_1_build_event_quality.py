@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """WP15 independent event-quality benchmark: freeze labels, then evaluate production pipeline offline.
 
-Freeze:  python docs/audit/m7_5_4b_1_build_event_quality.py --freeze-only
-Evaluate: python docs/audit/m7_5_4b_1_build_event_quality.py            (freezes first if benchmark absent)
+Freeze:  python benchmarks/m7_5_4b_1_build_event_quality.py --freeze-only
+Evaluate: python benchmarks/m7_5_4b_1_build_event_quality.py            (freezes first if benchmark absent)
 The evaluator refuses to run if the benchmark hash does not match the frozen labels.
 No network, no AI: the production path is called with online=False and a supplied event bundle.
 """
@@ -21,14 +21,14 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 os.environ.setdefault("INVEST_OFFLINE", "1")
 
 EVENTS_CACHE = ROOT / ".cache" / "invest" / "events"
 FROZEN_DIR = ROOT / ".cache" / "invest" / "dev" / "m736_groupA"
-BENCHMARK_PATH = ROOT / "docs" / "audit" / "m7_5_4b_1_event_quality_benchmark.json"
-RESULTS_PATH = ROOT / "docs" / "audit" / "m7_5_4b_1_event_quality.json"
+BENCHMARK_PATH = ROOT / "benchmarks" / "m7_5_4b_1_event_quality_benchmark.json"
+RESULTS_PATH = ROOT / ".cache" / "benchmarks" / "m7_5_4b_1_event_quality.json"
 EVAL_AS_OF = "2026-12-26"
 
 DEFINITIONS = {
@@ -1034,6 +1034,7 @@ def main() -> int:
         benchmark = freeze_benchmark()
         print(f"froze {benchmark['case_count']} cases -> sha256={benchmark['label_sha256']}")
     results = evaluate(benchmark)
+    RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
     RESULTS_PATH.write_text(json.dumps(results, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     overall = results["metrics"]["overall"]
     print(f"wrote {RESULTS_PATH}")

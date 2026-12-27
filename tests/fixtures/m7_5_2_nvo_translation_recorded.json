@@ -1,0 +1,1499 @@
+{
+  "ticker": "NVO",
+  "identity": {
+    "company_id": "novo_nordisk_a_s",
+    "name": "NOVO NORDISK A S",
+    "tickers": [
+      "NVO"
+    ],
+    "cik": "353278",
+    "reporting_currency": "DKK",
+    "region": "unknown",
+    "sector_id": "unknown",
+    "peer_ids": [],
+    "aliases": [],
+    "identity_source": {
+      "source_url": "https://www.sec.gov/files/company_tickers.json",
+      "retrieved_at": "2026-12-22T16:56:37.571080Z",
+      "sha256": "dca35486356ab85d160655debfe2faa970ac58af25afd4ec4d53571d1b94289e",
+      "http_status": 200,
+      "from_cache": true,
+      "entry_count": 10314,
+      "registry": "SEC company_tickers.json"
+    },
+    "ticker": "NVO",
+    "exchange": "NYSE"
+  },
+  "market": {
+    "ticker": "NVO",
+    "company_name": "NOVO NORDISK A S",
+    "price": 38.14,
+    "price_currency": "USD",
+    "market_cap": 169494.16,
+    "market_cap_source": "EODHD price x SEC share count / estimated ADS ratio fallback",
+    "cik": "353278",
+    "exchange": "NYSE",
+    "industry": "Pharmaceutical Preparations",
+    "sector": "Healthcare",
+    "country": "Denmark",
+    "description": "SEC SIC 2834: Pharmaceutical Preparations",
+    "employees": null,
+    "beta": 0.7949558762271263,
+    "beta_detail": {
+      "beta": 0.7949558762271263,
+      "source": "EODHD daily returns vs SPY.US",
+      "window_days": 251,
+      "status": "computed_short_window_provider_limited",
+      "warning": "EODHD endpoint returned approximately one year of daily history under current plan; beta uses short-window OLS and is lower-confidence than a five-year monthly beta."
+    },
+    "currency": "USD",
+    "source_url": "https://eodhd.com/api/eod/NVO.US?api_token=REDACTED&fmt=json&period=d&from=2026-12-08&to=2026-12-22",
+    "retrieved_at": "2026-12-22T16:56:40.085319Z",
+    "sha256": "07237cc6c4b391bc253fbe617adc150c6b051d5145b21c344fe53d4597a55f8f",
+    "latest_market_date": "2026-12-21",
+    "provider": "SEC EDGAR submissions + EODHD EOD fallback",
+    "fmp_available": false,
+    "fmp_fallback_reason": "QuotaExhaustedError: HTTP 429 quota/throttling response from https://financialmodelingprep.com/stable/profile?symbol=NVO&apikey=REDACTED"
+  },
+  "ads_ratio_estimate": {
+    "ratio": 1.0,
+    "status": "fallback_one_no_market_cross_check",
+    "confidence": "low"
+  },
+  "financial_package": {
+    "reporting_currency": "DKK",
+    "fx_translation": {
+      "rate": 6.9912,
+      "reporting_per_valuation": 6.9912,
+      "operation": "divide",
+      "label": "DKK per USD",
+      "series_id": "DEXDNUS",
+      "observation_date": "2026-12-18",
+      "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DEXDNUS&limit=5&sort_order=desc&observation_end=2026-12-22&realtime_start=2026-12-22&realtime_end=2026-12-22",
+      "retrieved_at": "2026-12-22T16:56:42.069333Z",
+      "sha256": "a7d3904df2a311707cb6c8c647649b97ece027c640cf9d62a10cb67291893d2d",
+      "source": "FRED DEXDNUS",
+      "status": "verified"
+    },
+    "ads_ratio": {
+      "ratio": 1.0,
+      "status": "fallback_one_no_market_cross_check",
+      "confidence": "low"
+    },
+    "financial_data_quality": {
+      "annual_filing": {
+        "cik": "0000353278",
+        "accession": "0000353278-26-000012",
+        "form": "20-F",
+        "filing_date": "2026-02-04",
+        "report_date": "2025-12-31",
+        "accepted_at": "2026-02-04T14:23:00Z",
+        "available_at": "2026-02-04T14:23:00Z",
+        "primary_document": "nvo-20251231.htm",
+        "items": "",
+        "is_xbrl": true,
+        "source_url": "https://www.sec.gov/Archives/edgar/data/353278/000035327826000012/nvo-20251231.htm"
+      },
+      "annual_report_date": "2025-12-31",
+      "reporting_currency": "DKK",
+      "inferred_reporting_currency": "DKK",
+      "reporting_currency_override_used": false,
+      "exchange": null,
+      "anchor_basis": "latest_annual_sec",
+      "missing_metric_count": 19,
+      "stale_metric_count": 1,
+      "alternative_sources": {
+        "fmp_available": {
+          "income_annual": false,
+          "balance_annual": false,
+          "cashflow_annual": false,
+          "income_quarterly": false
+        },
+        "fmp_errors": {
+          "fmp_skipped": {
+            "error": "FMP quota/access unavailable earlier in run; alternative SEC/EODHD acquisition used"
+          }
+        },
+        "fallback_fields": []
+      },
+      "annual_reconciliation": {
+        "fmp_income_date": null,
+        "fmp_balance_date": null,
+        "fmp_cashflow_date": null,
+        "fmp_reported_currency": null,
+        "rows": [],
+        "annual_period_compatible": true,
+        "checks": [],
+        "warnings": []
+      },
+      "interim_reconciliation": {
+        "available": false,
+        "quarter_count": 0,
+        "latest_quarter": null,
+        "ttm": null,
+        "reconciliation": [],
+        "reason": "no_quarterly_income_statement_available",
+        "sec_10q_bridge": {
+          "available": false,
+          "source": "SEC companyfacts 10-Q bridge",
+          "quarter_count": null,
+          "latest_quarter": null,
+          "ttm": null,
+          "reconciliation": [],
+          "reason": "SEC 10-Q XBRL bridge implemented for USD reporters; foreign private issuer uses 20-F/6-K evidence path"
+        },
+        "valuation_anchor_applied": false,
+        "foreign_or_missing_note": "Quarterly FMP income statement is unavailable (often a foreign private issuer subscription restriction); latest 6-K/trading updates are acquired as qualitative evidence but no numeric interim replacement is applied."
+      },
+      "subsequent_filings": [
+        {
+          "form": "6-K",
+          "filing_date": "2026-12-18",
+          "accepted_at": "2026-12-18T21:29:03Z",
+          "accession": "0001171843-26-008170",
+          "primary_document": "f6k_121726.htm",
+          "items": "",
+          "document": "f6k_121726.htm"
+        },
+        {
+          "form": "6-K",
+          "filing_date": "2026-12-15",
+          "accepted_at": "2026-12-15T11:17:19Z",
+          "accession": "0001171843-26-008048",
+          "primary_document": "f6k_121426.htm",
+          "items": "",
+          "document": "f6k_121426.htm"
+        },
+        {
+          "form": "6-K",
+          "filing_date": "2026-12-07",
+          "accepted_at": "2026-12-07T12:30:53Z",
+          "accession": "0001171843-26-007931",
+          "primary_document": "f6k_120726.htm",
+          "items": "",
+          "document": "f6k_120726.htm"
+        },
+        {
+          "form": "6-K",
+          "filing_date": "2026-12-03",
+          "accepted_at": "2026-12-03T11:00:16Z",
+          "accession": "0001171843-26-007864",
+          "primary_document": "f6k_120226.htm",
+          "items": "",
+          "document": "f6k_120226.htm"
+        },
+        {
+          "form": "6-K",
+          "filing_date": "2026-11-30",
+          "accepted_at": "2026-11-30T13:06:40Z",
+          "accession": "0001171843-26-007766",
+          "primary_document": "f6k_113026.htm",
+          "items": "",
+          "document": "f6k_113026.htm"
+        },
+        {
+          "form": "6-K",
+          "filing_date": "2026-11-23",
+          "accepted_at": "2026-11-23T15:43:54Z",
+          "accession": "0001171843-26-007637",
+          "primary_document": "f6k_112326.htm",
+          "items": "",
+          "document": "f6k_112326.htm"
+        },
+        {
+          "form": "6-K",
+          "filing_date": "2026-11-16",
+          "accepted_at": "2026-11-16T16:15:56Z",
+          "accession": "0001171843-26-007470",
+          "primary_document": "f6k_111626.htm",
+          "items": "",
+          "document": "f6k_111626.htm"
+        },
+        {
+          "form": "6-K",
+          "filing_date": "2026-11-09",
+          "accepted_at": "2026-11-09T13:09:49Z",
+          "accession": "0001171843-26-007260",
+          "primary_document": "f6k_110926.htm",
+          "items": "",
+          "document": "f6k_110926.htm"
+        },
+        {
+          "form": "6-K",
+          "filing_date": "2026-11-05",
+          "accepted_at": "2026-11-05T18:06:55Z",
+          "accession": "0001171843-26-007156",
+          "primary_document": "f6k_110526.htm",
+          "items": "",
+          "document": "f6k_110526.htm"
+        },
+        {
+          "form": "6-K",
+          "filing_date": "2026-11-04",
+          "accepted_at": "2026-11-04T12:47:53Z",
+          "accession": "0001628280-26-069805",
+          "primary_document": "caq32026.htm",
+          "items": "",
+          "document": "caq32026.htm"
+        },
+        {
+          "form": "6-K",
+          "filing_date": "2026-11-03",
+          "accepted_at": "2026-11-03T15:54:38Z",
+          "accession": "0001171843-26-007060",
+          "primary_document": "f6k_110326.htm",
+          "items": "",
+          "document": "f6k_110326.htm"
+        },
+        {
+          "form": "6-K",
+          "filing_date": "2026-10-26",
+          "accepted_at": "2026-10-26T16:33:53Z",
+          "accession": "0001171843-26-006813",
+          "primary_document": "f6k_102626.htm",
+          "items": "",
+          "document": "f6k_102626.htm"
+        },
+        {
+          "form": "6-K",
+          "filing_date": "2026-10-19",
+          "accepted_at": "2026-10-19T12:31:04Z",
+          "accession": "0001171843-26-006685",
+          "primary_document": "f6k_101926.htm",
+          "items": "",
+          "document": "f6k_101926.htm"
+        },
+        {
+          "form": "6-K",
+          "filing_date": "2026-10-13",
+          "accepted_at": "2026-10-13T10:15:03Z",
+          "accession": "0001171843-26-006585",
+          "primary_document": "f6k_101226.htm",
+          "items": "",
+          "document": "f6k_101226.htm"
+        },
+        {
+          "form": "6-K",
+          "filing_date": "2026-10-06",
+          "accepted_at": "2026-10-06T12:11:58Z",
+          "accession": "0001171843-26-006440",
+          "primary_document": "f6k_100526.htm",
+          "items": "",
+          "document": "f6k_100526.htm"
+        },
+        {
+          "form": "6-K",
+          "filing_date": "2026-10-05",
+          "accepted_at": "2026-10-02T21:53:57Z",
+          "accession": "0001171843-26-006374",
+          "primary_document": "f6k_100226.htm",
+          "items": "",
+          "document": "f6k_100226.htm"
+        },
+        {
+          "form": "6-K",
+          "filing_date": "2026-09-28",
+          "accepted_at": "2026-09-28T15:23:38Z",
+          "accession": "0001171843-26-006248",
+          "primary_document": "f6k_092826.htm",
+          "items": "",
+          "document": "f6k_092826.htm"
+        },
+        {
+          "form": "6-K",
+          "filing_date": "2026-09-21",
+          "accepted_at": "2026-09-21T15:11:33Z",
+          "accession": "0001171843-26-006128",
+          "primary_document": "f6k_092126.htm",
+          "items": "",
+          "document": "f6k_092126.htm"
+        },
+        {
+          "form": "6-K",
+          "filing_date": "2026-09-17",
+          "accepted_at": "2026-09-17T16:21:16Z",
+          "accession": "0001171843-26-006088",
+          "primary_document": "f6k_091726.htm",
+          "items": "",
+          "document": "f6k_091726.htm"
+        },
+        {
+          "form": "6-K",
+          "filing_date": "2026-09-15",
+          "accepted_at": "2026-09-15T10:00:09Z",
+          "accession": "0001171843-26-006038",
+          "primary_document": "f6k_091426.htm",
+          "items": "",
+          "document": "f6k_091426.htm"
+        }
+      ],
+      "fx_translation": {
+        "rate": 6.9912,
+        "reporting_per_valuation": 6.9912,
+        "operation": "divide",
+        "label": "DKK per USD",
+        "series_id": "DEXDNUS",
+        "observation_date": "2026-12-18",
+        "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DEXDNUS&limit=5&sort_order=desc&observation_end=2026-12-22&realtime_start=2026-12-22&realtime_end=2026-12-22",
+        "retrieved_at": "2026-12-22T16:56:42.069333Z",
+        "sha256": "a7d3904df2a311707cb6c8c647649b97ece027c640cf9d62a10cb67291893d2d",
+        "source": "FRED DEXDNUS",
+        "status": "verified"
+      },
+      "listing_security": {
+        "price_currency": "USD",
+        "ads_ratio_estimate": {
+          "ratio": 1.0,
+          "status": "fallback_one_no_market_cross_check",
+          "confidence": "low"
+        },
+        "filing_cover_extraction": {
+          "shares_m": null,
+          "shares_source": null,
+          "ads_ratio": null,
+          "ads_ratio_source": null,
+          "warning": null,
+          "locator": "20-F 0000353278-26-000012 nvo-20251231.htm retrieved 2026-12-22 16:56:41.715980+00:00"
+        }
+      },
+      "claim_statuses": {
+        "cash_and_equivalents": "verified",
+        "short_term_investments": "missing_unresolved",
+        "total_debt": "verified",
+        "operating_lease_liabilities": "missing_unresolved",
+        "finance_lease_liabilities": "missing_unresolved",
+        "lease_liabilities": "verified",
+        "minority_interest": "missing_unresolved",
+        "preferred_stock": "missing_unresolved",
+        "nonoperating_assets": "unavailable_assumed_zero",
+        "other_claims": "unavailable_assumed_zero"
+      },
+      "warnings": [
+        "interim_quarterly_numeric_unavailable_qualitative_filings_used"
+      ],
+      "history_cagr": 0.2171985927063853
+    },
+    "company_inputs": {
+      "company_id": "nvo",
+      "ticker": "NVO",
+      "cik": "353278",
+      "entity_name": "",
+      "reporting_currency": "DKK",
+      "unit": "DKK_m",
+      "annual_filing": {
+        "cik": "0000353278",
+        "accession": "0000353278-26-000012",
+        "form": "20-F",
+        "filing_date": "2026-02-04",
+        "report_date": "2025-12-31",
+        "accepted_at": "2026-02-04T14:23:00Z",
+        "available_at": "2026-02-04T14:23:00Z",
+        "primary_document": "nvo-20251231.htm",
+        "items": "",
+        "is_xbrl": true,
+        "source_url": "https://www.sec.gov/Archives/edgar/data/353278/000035327826000012/nvo-20251231.htm"
+      },
+      "actuals": {
+        "revenue": 309064.0,
+        "operating_income": 127658.0,
+        "pretax_income": 130540.0,
+        "net_income": 102434.0,
+        "cash_taxes_paid": 32014.0,
+        "income_tax_expense": 28106.0,
+        "capex": 90113.0,
+        "capex_intangible": 29973.0,
+        "operating_cash_flow": 119102.0,
+        "cash_and_equivalents": 26464.0,
+        "total_debt": 142975.0,
+        "short_term_borrowings": 12017.0,
+        "stockholders_equity": 194047.0,
+        "total_assets": 542902.0,
+        "interest_expense": 4207.0,
+        "sbc": 1435.0,
+        "receivables": 70856.0,
+        "inventory": 49623.0,
+        "diluted_shares": 4447.7,
+        "shares_outstanding": 4444.0,
+        "dividends_paid": 51763.0,
+        "lease_liabilities": 8572.0,
+        "depreciation_amortization": 14666.0,
+        "capex_tangible": 60140.0,
+        "reporting_standard": "IFRS",
+        "cash_and_investments": 26464.0,
+        "cash_tax_rate": 0.24524283744446146,
+        "share_basis": "diluted_weighted_average",
+        "debt_includes_finance_leases": false,
+        "lease_policy": "IFRS16_lease_liability_debt",
+        "claim_statuses": {
+          "cash_and_equivalents": "verified",
+          "short_term_investments": "missing_unresolved",
+          "total_debt": "verified",
+          "operating_lease_liabilities": "missing_unresolved",
+          "finance_lease_liabilities": "missing_unresolved",
+          "lease_liabilities": "verified",
+          "minority_interest": "missing_unresolved",
+          "preferred_stock": "missing_unresolved",
+          "nonoperating_assets": "unavailable_assumed_zero",
+          "other_claims": "unavailable_assumed_zero"
+        }
+      },
+      "facts": {
+        "revenue": {
+          "metric": "Revenue",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:Revenue",
+          "raw_value": 309064000000.0,
+          "value_m": 309064.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": "2025-01-01",
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 5,
+          "freshness": "current_annual_period"
+        },
+        "operating_income": {
+          "metric": "ProfitLossFromOperatingActivities",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:ProfitLossFromOperatingActivities",
+          "raw_value": 127658000000.0,
+          "value_m": 127658.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": "2025-01-01",
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 1,
+          "freshness": "current_annual_period"
+        },
+        "pretax_income": {
+          "metric": "ProfitLossBeforeTax",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:ProfitLossBeforeTax",
+          "raw_value": 130540000000.0,
+          "value_m": 130540.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": "2025-01-01",
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 2,
+          "freshness": "current_annual_period"
+        },
+        "net_income": {
+          "metric": "ProfitLoss",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:ProfitLoss",
+          "raw_value": 102434000000.0,
+          "value_m": 102434.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": "2025-01-01",
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 3,
+          "freshness": "current_annual_period"
+        },
+        "cash_taxes_paid": {
+          "metric": "IncomeTaxesPaidRefundClassifiedAsOperatingActivities",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:IncomeTaxesPaidRefundClassifiedAsOperatingActivities",
+          "raw_value": 32014000000.0,
+          "value_m": 32014.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": "2025-01-01",
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 2,
+          "freshness": "current_annual_period"
+        },
+        "income_tax_expense": {
+          "metric": "IncomeTaxExpenseContinuingOperations",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:IncomeTaxExpenseContinuingOperations",
+          "raw_value": 28106000000.0,
+          "value_m": 28106.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": "2025-01-01",
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 1,
+          "freshness": "current_annual_period"
+        },
+        "depreciation_ppe": {
+          "metric": "DepreciationAndAmortisationExpense",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:DepreciationAndAmortisationExpense",
+          "raw_value": 14666000000.0,
+          "value_m": 14666.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": "2025-01-01",
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 1,
+          "freshness": "current_annual_period"
+        },
+        "capex": {
+          "metric": "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
+          "raw_value": 60140000000.0,
+          "value_m": 60140.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": "2025-01-01",
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 2,
+          "freshness": "current_annual_period"
+        },
+        "capex_intangible": {
+          "metric": "PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities",
+          "raw_value": 29973000000.0,
+          "value_m": 29973.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": "2025-01-01",
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 4,
+          "freshness": "current_annual_period"
+        },
+        "operating_cash_flow": {
+          "metric": "CashFlowsFromUsedInOperatingActivities",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:CashFlowsFromUsedInOperatingActivities",
+          "raw_value": 119102000000.0,
+          "value_m": 119102.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": "2025-01-01",
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 2,
+          "freshness": "current_annual_period"
+        },
+        "cash_and_equivalents": {
+          "metric": "CashAndCashEquivalents",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:CashAndCashEquivalents",
+          "raw_value": 26464000000.0,
+          "value_m": 26464.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": null,
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 2,
+          "freshness": "current_annual_period"
+        },
+        "total_debt": {
+          "metric": "Borrowings",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:Borrowings",
+          "raw_value": 130958000000.0,
+          "value_m": 130958.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": null,
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 4,
+          "freshness": "current_annual_period"
+        },
+        "short_term_debt": {
+          "metric": "CurrentPortionOfLongtermBorrowings",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:CurrentPortionOfLongtermBorrowings",
+          "raw_value": 12017000000.0,
+          "value_m": 12017.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": null,
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 2,
+          "freshness": "current_annual_period"
+        },
+        "short_term_borrowings": {
+          "metric": "ShorttermBorrowings",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:ShorttermBorrowings",
+          "raw_value": 12017000000.0,
+          "value_m": 12017.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": null,
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 2,
+          "freshness": "current_annual_period"
+        },
+        "stockholders_equity": {
+          "metric": "Equity",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:Equity",
+          "raw_value": 194047000000.0,
+          "value_m": 194047.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": null,
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 3,
+          "freshness": "current_annual_period"
+        },
+        "total_assets": {
+          "metric": "Assets",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:Assets",
+          "raw_value": 542902000000.0,
+          "value_m": 542902.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": null,
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 1,
+          "freshness": "current_annual_period"
+        },
+        "interest_expense": {
+          "metric": "InterestExpense",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:InterestExpense",
+          "raw_value": 4207000000.0,
+          "value_m": 4207.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": "2025-01-01",
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 3,
+          "freshness": "current_annual_period"
+        },
+        "sbc": {
+          "metric": "AdjustmentsForSharebasedPayments",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:AdjustmentsForSharebasedPayments",
+          "raw_value": 1435000000.0,
+          "value_m": 1435.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": "2025-01-01",
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 2,
+          "freshness": "current_annual_period"
+        },
+        "receivables": {
+          "metric": "CurrentTradeReceivables",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:CurrentTradeReceivables",
+          "raw_value": 70856000000.0,
+          "value_m": 70856.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": null,
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 2,
+          "freshness": "current_annual_period"
+        },
+        "inventory": {
+          "metric": "Inventories",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:Inventories",
+          "raw_value": 49623000000.0,
+          "value_m": 49623.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": null,
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 1,
+          "freshness": "current_annual_period"
+        },
+        "diluted_shares": {
+          "metric": "AdjustedWeightedAverageShares",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:AdjustedWeightedAverageShares",
+          "raw_value": 4447700000.0,
+          "value_m": 4447.7,
+          "unit": "shares",
+          "period_end": "2025-12-31",
+          "period_start": "2025-01-01",
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 1,
+          "freshness": "current_annual_period"
+        },
+        "shares_outstanding": {
+          "metric": "NumberOfSharesOutstanding",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:NumberOfSharesOutstanding",
+          "raw_value": 4444000000.0,
+          "value_m": 4444.0,
+          "unit": "shares",
+          "period_end": "2025-12-31",
+          "period_start": null,
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 2,
+          "freshness": "current_annual_period"
+        },
+        "dividends_paid": {
+          "metric": "DividendsPaidClassifiedAsFinancingActivities",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:DividendsPaidClassifiedAsFinancingActivities",
+          "raw_value": 51763000000.0,
+          "value_m": 51763.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": "2025-01-01",
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 2,
+          "freshness": "current_annual_period"
+        },
+        "lease_liabilities": {
+          "metric": "LeaseLiabilities",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:LeaseLiabilities",
+          "raw_value": 8572000000.0,
+          "value_m": 8572.0,
+          "unit": "DKK",
+          "period_end": "2025-12-31",
+          "period_start": null,
+          "filed": "2026-02-04",
+          "form": "20-F",
+          "accession": "0000353278-26-000012",
+          "priority_index": 0,
+          "freshness": "current_annual_period"
+        }
+      },
+      "missing_metrics": [
+        "amortization_intangible",
+        "buybacks",
+        "debt_and_capital_leases",
+        "depreciation_amortization",
+        "depreciation_rou",
+        "finance_lease_current",
+        "finance_lease_liabilities",
+        "finance_lease_noncurrent",
+        "interest_expense_long_term",
+        "interest_expense_short_term",
+        "lease_current",
+        "lease_noncurrent",
+        "minority_interest",
+        "operating_lease_current",
+        "operating_lease_liabilities",
+        "operating_lease_noncurrent",
+        "payables",
+        "preferred_stock",
+        "short_term_investments"
+      ],
+      "stale_metrics": {
+        "amortization_intangible": {
+          "metric": "AmortisationIntangibleAssetsOtherThanGoodwill",
+          "taxonomy": "ifrs-full",
+          "original_tag": "ifrs-full:AmortisationIntangibleAssetsOtherThanGoodwill",
+          "period_end": "2023-12-31",
+          "filed": "2024-01-31",
+          "form": "20-F",
+          "reason": "stale_vs_latest_annual_report_date",
+          "value_m": 1834.0
+        }
+      },
+      "source_urls": {
+        "companyfacts": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000353278.json",
+        "submissions": "https://data.sec.gov/submissions/CIK0000353278.json"
+      },
+      "source_digests": {
+        "companyfacts_sha256": "8f0c1f318ccb9d225ba52d29297717f70e56f39658411d711fe34f9209d5f23b",
+        "submissions_sha256": "962683341698e769d5b8811bba9605d2c7e642a645a0b93e6a4db86d0bce365c"
+      },
+      "retrieved_at": "2026-12-22T16:56:41.509007Z",
+      "notes": "Annual facts selected from companyfacts by period freshness relative to the latest annual filing, then tag priority, annual duration (~300-400 days) or instant, filed before as_of. Obsolete preferred tags are rejected when stale; stale candidates are reported in stale_metrics. Capex combines PP&E/product assets with capitalised intangibles/software outflows. Values converted to reporting-currency millions; shares in millions.",
+      "history": [
+        {
+          "period_end": "2021-12-31",
+          "metrics": {
+            "revenue": 140800.0,
+            "operating_income": 58644.0,
+            "pretax_income": 59080.0,
+            "net_income": 47757.0,
+            "cash_taxes_paid": 14438.0,
+            "income_tax_expense": 11323.0,
+            "amortization_intangible": 1066.0,
+            "capex": 6335.0,
+            "capex_intangible": 1050.0,
+            "operating_cash_flow": 55000.0,
+            "cash_and_equivalents": 10719.0,
+            "total_debt": 26645.0,
+            "short_term_debt": 13684.0,
+            "short_term_borrowings": 13684.0,
+            "stockholders_equity": 70746.0,
+            "total_assets": 194508.0,
+            "interest_expense": 289.0,
+            "sbc": 1040.0,
+            "receivables": 40643.0,
+            "inventory": 19621.0,
+            "diluted_shares": 4606.2,
+            "shares_outstanding": 4620.0,
+            "dividends_paid": 21517.0,
+            "lease_liabilities": 4129.0
+          },
+          "sources": {
+            "revenue": {
+              "tag": "ifrs-full:Revenue",
+              "filed": "2024-01-31"
+            },
+            "operating_income": {
+              "tag": "ifrs-full:ProfitLossFromOperatingActivities",
+              "filed": "2024-01-31"
+            },
+            "pretax_income": {
+              "tag": "ifrs-full:ProfitLossBeforeTax",
+              "filed": "2024-01-31"
+            },
+            "net_income": {
+              "tag": "ifrs-full:ProfitLoss",
+              "filed": "2024-01-31"
+            },
+            "cash_taxes_paid": {
+              "tag": "ifrs-full:IncomeTaxesPaidRefundClassifiedAsOperatingActivities",
+              "filed": "2024-01-31"
+            },
+            "income_tax_expense": {
+              "tag": "ifrs-full:IncomeTaxExpenseContinuingOperations",
+              "filed": "2024-01-31"
+            },
+            "amortization_intangible": {
+              "tag": "ifrs-full:AmortisationIntangibleAssetsOtherThanGoodwill",
+              "filed": "2024-01-31"
+            },
+            "capex": {
+              "tag": "ifrs-full:PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
+              "filed": "2024-01-31"
+            },
+            "capex_intangible": {
+              "tag": "ifrs-full:PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities",
+              "filed": "2024-01-31"
+            },
+            "operating_cash_flow": {
+              "tag": "ifrs-full:CashFlowsFromUsedInOperatingActivities",
+              "filed": "2024-01-31"
+            },
+            "cash_and_equivalents": {
+              "tag": "ifrs-full:CashAndCashEquivalents",
+              "filed": "2025-02-05"
+            },
+            "total_debt": {
+              "tag": "ifrs-full:Borrowings",
+              "filed": "2024-01-31"
+            },
+            "short_term_debt": {
+              "tag": "ifrs-full:CurrentPortionOfLongtermBorrowings",
+              "filed": "2023-02-01"
+            },
+            "short_term_borrowings": {
+              "tag": "ifrs-full:ShorttermBorrowings",
+              "filed": "2023-02-01"
+            },
+            "stockholders_equity": {
+              "tag": "ifrs-full:Equity",
+              "filed": "2025-02-05"
+            },
+            "total_assets": {
+              "tag": "ifrs-full:Assets",
+              "filed": "2023-02-01"
+            },
+            "interest_expense": {
+              "tag": "ifrs-full:InterestExpense",
+              "filed": "2024-01-31"
+            },
+            "sbc": {
+              "tag": "ifrs-full:AdjustmentsForSharebasedPayments",
+              "filed": "2024-01-31"
+            },
+            "receivables": {
+              "tag": "ifrs-full:CurrentTradeReceivables",
+              "filed": "2023-02-01"
+            },
+            "inventory": {
+              "tag": "ifrs-full:Inventories",
+              "filed": "2023-02-01"
+            },
+            "diluted_shares": {
+              "tag": "ifrs-full:AdjustedWeightedAverageShares",
+              "filed": "2024-01-31"
+            },
+            "shares_outstanding": {
+              "tag": "ifrs-full:NumberOfSharesOutstanding",
+              "filed": "2024-01-31"
+            },
+            "dividends_paid": {
+              "tag": "ifrs-full:DividendsPaidClassifiedAsFinancingActivities",
+              "filed": "2024-01-31"
+            },
+            "lease_liabilities": {
+              "tag": "ifrs-full:LeaseLiabilities",
+              "filed": "2023-02-01"
+            }
+          }
+        },
+        {
+          "period_end": "2022-12-31",
+          "metrics": {
+            "revenue": 176954.0,
+            "operating_income": 74809.0,
+            "pretax_income": 69062.0,
+            "net_income": 55525.0,
+            "cash_taxes_paid": 14515.0,
+            "income_tax_expense": 13537.0,
+            "depreciation_ppe": 6553.0,
+            "amortization_intangible": 1599.0,
+            "capex": 12146.0,
+            "capex_intangible": 2607.0,
+            "operating_cash_flow": 78887.0,
+            "cash_and_equivalents": 12653.0,
+            "total_debt": 25784.0,
+            "short_term_debt": 1466.0,
+            "short_term_borrowings": 1466.0,
+            "stockholders_equity": 83486.0,
+            "total_assets": 241257.0,
+            "interest_expense": 378.0,
+            "sbc": 1539.0,
+            "receivables": 50560.0,
+            "inventory": 24388.0,
+            "diluted_shares": 4544.6,
+            "shares_outstanding": 4500.0,
+            "dividends_paid": 25303.0,
+            "lease_liabilities": 4529.0
+          },
+          "sources": {
+            "revenue": {
+              "tag": "ifrs-full:Revenue",
+              "filed": "2025-02-05"
+            },
+            "operating_income": {
+              "tag": "ifrs-full:ProfitLossFromOperatingActivities",
+              "filed": "2025-02-05"
+            },
+            "pretax_income": {
+              "tag": "ifrs-full:ProfitLossBeforeTax",
+              "filed": "2025-02-05"
+            },
+            "net_income": {
+              "tag": "ifrs-full:ProfitLoss",
+              "filed": "2025-02-05"
+            },
+            "cash_taxes_paid": {
+              "tag": "ifrs-full:IncomeTaxesPaidRefundClassifiedAsOperatingActivities",
+              "filed": "2025-02-05"
+            },
+            "income_tax_expense": {
+              "tag": "ifrs-full:IncomeTaxExpenseContinuingOperations",
+              "filed": "2025-02-05"
+            },
+            "depreciation_ppe": {
+              "tag": "ifrs-full:DepreciationAndAmortisationExpense",
+              "filed": "2025-02-05"
+            },
+            "amortization_intangible": {
+              "tag": "ifrs-full:AmortisationIntangibleAssetsOtherThanGoodwill",
+              "filed": "2024-01-31"
+            },
+            "capex": {
+              "tag": "ifrs-full:PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
+              "filed": "2025-02-05"
+            },
+            "capex_intangible": {
+              "tag": "ifrs-full:PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities",
+              "filed": "2025-02-05"
+            },
+            "operating_cash_flow": {
+              "tag": "ifrs-full:CashFlowsFromUsedInOperatingActivities",
+              "filed": "2025-02-05"
+            },
+            "cash_and_equivalents": {
+              "tag": "ifrs-full:CashAndCashEquivalents",
+              "filed": "2026-02-04"
+            },
+            "total_debt": {
+              "tag": "ifrs-full:Borrowings",
+              "filed": "2024-01-31"
+            },
+            "short_term_debt": {
+              "tag": "ifrs-full:CurrentPortionOfLongtermBorrowings",
+              "filed": "2024-01-31"
+            },
+            "short_term_borrowings": {
+              "tag": "ifrs-full:ShorttermBorrowings",
+              "filed": "2024-01-31"
+            },
+            "stockholders_equity": {
+              "tag": "ifrs-full:Equity",
+              "filed": "2026-02-04"
+            },
+            "total_assets": {
+              "tag": "ifrs-full:Assets",
+              "filed": "2024-01-31"
+            },
+            "interest_expense": {
+              "tag": "ifrs-full:InterestExpense",
+              "filed": "2025-02-05"
+            },
+            "sbc": {
+              "tag": "ifrs-full:AdjustmentsForSharebasedPayments",
+              "filed": "2025-02-05"
+            },
+            "receivables": {
+              "tag": "ifrs-full:CurrentTradeReceivables",
+              "filed": "2024-01-31"
+            },
+            "inventory": {
+              "tag": "ifrs-full:Inventories",
+              "filed": "2024-01-31"
+            },
+            "diluted_shares": {
+              "tag": "ifrs-full:AdjustedWeightedAverageShares",
+              "filed": "2025-02-05"
+            },
+            "shares_outstanding": {
+              "tag": "ifrs-full:NumberOfSharesOutstanding",
+              "filed": "2025-02-05"
+            },
+            "dividends_paid": {
+              "tag": "ifrs-full:DividendsPaidClassifiedAsFinancingActivities",
+              "filed": "2025-02-05"
+            },
+            "lease_liabilities": {
+              "tag": "ifrs-full:LeaseLiabilities",
+              "filed": "2024-01-31"
+            }
+          }
+        },
+        {
+          "period_end": "2023-12-31",
+          "metrics": {
+            "revenue": 232261.0,
+            "operating_income": 102574.0,
+            "pretax_income": 104674.0,
+            "net_income": 83683.0,
+            "cash_taxes_paid": 25897.0,
+            "income_tax_expense": 20991.0,
+            "depreciation_ppe": 7289.0,
+            "amortization_intangible": 1834.0,
+            "capex": 25806.0,
+            "capex_intangible": 13090.0,
+            "operating_cash_flow": 108908.0,
+            "cash_and_equivalents": 14392.0,
+            "total_debt": 27006.0,
+            "short_term_debt": 6478.0,
+            "short_term_borrowings": 6478.0,
+            "stockholders_equity": 106561.0,
+            "total_assets": 314486.0,
+            "interest_expense": 542.0,
+            "sbc": 2149.0,
+            "receivables": 64770.0,
+            "inventory": 31811.0,
+            "diluted_shares": 4494.8,
+            "shares_outstanding": 4458.0,
+            "dividends_paid": 31767.0,
+            "lease_liabilities": 5726.0
+          },
+          "sources": {
+            "revenue": {
+              "tag": "ifrs-full:Revenue",
+              "filed": "2026-02-04"
+            },
+            "operating_income": {
+              "tag": "ifrs-full:ProfitLossFromOperatingActivities",
+              "filed": "2026-02-04"
+            },
+            "pretax_income": {
+              "tag": "ifrs-full:ProfitLossBeforeTax",
+              "filed": "2026-02-04"
+            },
+            "net_income": {
+              "tag": "ifrs-full:ProfitLoss",
+              "filed": "2026-02-04"
+            },
+            "cash_taxes_paid": {
+              "tag": "ifrs-full:IncomeTaxesPaidRefundClassifiedAsOperatingActivities",
+              "filed": "2026-02-04"
+            },
+            "income_tax_expense": {
+              "tag": "ifrs-full:IncomeTaxExpenseContinuingOperations",
+              "filed": "2026-02-04"
+            },
+            "depreciation_ppe": {
+              "tag": "ifrs-full:DepreciationAndAmortisationExpense",
+              "filed": "2026-02-04"
+            },
+            "amortization_intangible": {
+              "tag": "ifrs-full:AmortisationIntangibleAssetsOtherThanGoodwill",
+              "filed": "2024-01-31"
+            },
+            "capex": {
+              "tag": "ifrs-full:PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
+              "filed": "2026-02-04"
+            },
+            "capex_intangible": {
+              "tag": "ifrs-full:PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities",
+              "filed": "2026-02-04"
+            },
+            "operating_cash_flow": {
+              "tag": "ifrs-full:CashFlowsFromUsedInOperatingActivities",
+              "filed": "2026-02-04"
+            },
+            "cash_and_equivalents": {
+              "tag": "ifrs-full:CashAndCashEquivalents",
+              "filed": "2026-02-04"
+            },
+            "total_debt": {
+              "tag": "ifrs-full:Borrowings",
+              "filed": "2025-02-05"
+            },
+            "short_term_debt": {
+              "tag": "ifrs-full:CurrentPortionOfLongtermBorrowings",
+              "filed": "2025-02-05"
+            },
+            "short_term_borrowings": {
+              "tag": "ifrs-full:ShorttermBorrowings",
+              "filed": "2025-02-05"
+            },
+            "stockholders_equity": {
+              "tag": "ifrs-full:Equity",
+              "filed": "2026-02-04"
+            },
+            "total_assets": {
+              "tag": "ifrs-full:Assets",
+              "filed": "2025-02-05"
+            },
+            "interest_expense": {
+              "tag": "ifrs-full:InterestExpense",
+              "filed": "2026-02-04"
+            },
+            "sbc": {
+              "tag": "ifrs-full:AdjustmentsForSharebasedPayments",
+              "filed": "2026-02-04"
+            },
+            "receivables": {
+              "tag": "ifrs-full:CurrentTradeReceivables",
+              "filed": "2025-02-05"
+            },
+            "inventory": {
+              "tag": "ifrs-full:Inventories",
+              "filed": "2025-02-05"
+            },
+            "diluted_shares": {
+              "tag": "ifrs-full:AdjustedWeightedAverageShares",
+              "filed": "2026-02-04"
+            },
+            "shares_outstanding": {
+              "tag": "ifrs-full:NumberOfSharesOutstanding",
+              "filed": "2026-02-04"
+            },
+            "dividends_paid": {
+              "tag": "ifrs-full:DividendsPaidClassifiedAsFinancingActivities",
+              "filed": "2026-02-04"
+            },
+            "lease_liabilities": {
+              "tag": "ifrs-full:LeaseLiabilities",
+              "filed": "2025-02-05"
+            }
+          }
+        },
+        {
+          "period_end": "2024-12-31",
+          "metrics": {
+            "revenue": 290403.0,
+            "operating_income": 128339.0,
+            "pretax_income": 127191.0,
+            "net_income": 100988.0,
+            "cash_taxes_paid": 29636.0,
+            "income_tax_expense": 26203.0,
+            "depreciation_ppe": 8545.0,
+            "capex": 47164.0,
+            "capex_intangible": 4145.0,
+            "operating_cash_flow": 120968.0,
+            "cash_and_equivalents": 15655.0,
+            "total_debt": 102787.0,
+            "short_term_debt": 13113.0,
+            "short_term_borrowings": 13113.0,
+            "stockholders_equity": 143486.0,
+            "total_assets": 465630.0,
+            "interest_expense": 1640.0,
+            "sbc": 2289.0,
+            "receivables": 71949.0,
+            "inventory": 40849.0,
+            "diluted_shares": 4463.0,
+            "shares_outstanding": 4441.0,
+            "dividends_paid": 44140.0,
+            "lease_liabilities": 6766.0
+          },
+          "sources": {
+            "revenue": {
+              "tag": "ifrs-full:Revenue",
+              "filed": "2026-02-04"
+            },
+            "operating_income": {
+              "tag": "ifrs-full:ProfitLossFromOperatingActivities",
+              "filed": "2026-02-04"
+            },
+            "pretax_income": {
+              "tag": "ifrs-full:ProfitLossBeforeTax",
+              "filed": "2026-02-04"
+            },
+            "net_income": {
+              "tag": "ifrs-full:ProfitLoss",
+              "filed": "2026-02-04"
+            },
+            "cash_taxes_paid": {
+              "tag": "ifrs-full:IncomeTaxesPaidRefundClassifiedAsOperatingActivities",
+              "filed": "2026-02-04"
+            },
+            "income_tax_expense": {
+              "tag": "ifrs-full:IncomeTaxExpenseContinuingOperations",
+              "filed": "2026-02-04"
+            },
+            "depreciation_ppe": {
+              "tag": "ifrs-full:DepreciationAndAmortisationExpense",
+              "filed": "2026-02-04"
+            },
+            "capex": {
+              "tag": "ifrs-full:PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
+              "filed": "2026-02-04"
+            },
+            "capex_intangible": {
+              "tag": "ifrs-full:PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities",
+              "filed": "2026-02-04"
+            },
+            "operating_cash_flow": {
+              "tag": "ifrs-full:CashFlowsFromUsedInOperatingActivities",
+              "filed": "2026-02-04"
+            },
+            "cash_and_equivalents": {
+              "tag": "ifrs-full:CashAndCashEquivalents",
+              "filed": "2026-02-04"
+            },
+            "total_debt": {
+              "tag": "ifrs-full:Borrowings",
+              "filed": "2026-02-04"
+            },
+            "short_term_debt": {
+              "tag": "ifrs-full:CurrentPortionOfLongtermBorrowings",
+              "filed": "2026-02-04"
+            },
+            "short_term_borrowings": {
+              "tag": "ifrs-full:ShorttermBorrowings",
+              "filed": "2026-02-04"
+            },
+            "stockholders_equity": {
+              "tag": "ifrs-full:Equity",
+              "filed": "2026-02-04"
+            },
+            "total_assets": {
+              "tag": "ifrs-full:Assets",
+              "filed": "2026-02-04"
+            },
+            "interest_expense": {
+              "tag": "ifrs-full:InterestExpense",
+              "filed": "2026-02-04"
+            },
+            "sbc": {
+              "tag": "ifrs-full:AdjustmentsForSharebasedPayments",
+              "filed": "2026-02-04"
+            },
+            "receivables": {
+              "tag": "ifrs-full:CurrentTradeReceivables",
+              "filed": "2026-02-04"
+            },
+            "inventory": {
+              "tag": "ifrs-full:Inventories",
+              "filed": "2026-02-04"
+            },
+            "diluted_shares": {
+              "tag": "ifrs-full:AdjustedWeightedAverageShares",
+              "filed": "2026-02-04"
+            },
+            "shares_outstanding": {
+              "tag": "ifrs-full:NumberOfSharesOutstanding",
+              "filed": "2026-02-04"
+            },
+            "dividends_paid": {
+              "tag": "ifrs-full:DividendsPaidClassifiedAsFinancingActivities",
+              "filed": "2026-02-04"
+            },
+            "lease_liabilities": {
+              "tag": "ifrs-full:LeaseLiabilities",
+              "filed": "2026-02-04"
+            }
+          }
+        },
+        {
+          "period_end": "2025-12-31",
+          "metrics": {
+            "revenue": 309064.0,
+            "operating_income": 127658.0,
+            "pretax_income": 130540.0,
+            "net_income": 102434.0,
+            "cash_taxes_paid": 32014.0,
+            "income_tax_expense": 28106.0,
+            "depreciation_ppe": 14666.0,
+            "capex": 60140.0,
+            "capex_intangible": 29973.0,
+            "operating_cash_flow": 119102.0,
+            "cash_and_equivalents": 26464.0,
+            "total_debt": 130958.0,
+            "short_term_debt": 12017.0,
+            "short_term_borrowings": 12017.0,
+            "stockholders_equity": 194047.0,
+            "total_assets": 542902.0,
+            "interest_expense": 4207.0,
+            "sbc": 1435.0,
+            "receivables": 70856.0,
+            "inventory": 49623.0,
+            "diluted_shares": 4447.7,
+            "shares_outstanding": 4444.0,
+            "dividends_paid": 51763.0,
+            "lease_liabilities": 8572.0
+          },
+          "sources": {
+            "revenue": {
+              "tag": "ifrs-full:Revenue",
+              "filed": "2026-02-04"
+            },
+            "operating_income": {
+              "tag": "ifrs-full:ProfitLossFromOperatingActivities",
+              "filed": "2026-02-04"
+            },
+            "pretax_income": {
+              "tag": "ifrs-full:ProfitLossBeforeTax",
+              "filed": "2026-02-04"
+            },
+            "net_income": {
+              "tag": "ifrs-full:ProfitLoss",
+              "filed": "2026-02-04"
+            },
+            "cash_taxes_paid": {
+              "tag": "ifrs-full:IncomeTaxesPaidRefundClassifiedAsOperatingActivities",
+              "filed": "2026-02-04"
+            },
+            "income_tax_expense": {
+              "tag": "ifrs-full:IncomeTaxExpenseContinuingOperations",
+              "filed": "2026-02-04"
+            },
+            "depreciation_ppe": {
+              "tag": "ifrs-full:DepreciationAndAmortisationExpense",
+              "filed": "2026-02-04"
+            },
+            "capex": {
+              "tag": "ifrs-full:PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
+              "filed": "2026-02-04"
+            },
+            "capex_intangible": {
+              "tag": "ifrs-full:PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities",
+              "filed": "2026-02-04"
+            },
+            "operating_cash_flow": {
+              "tag": "ifrs-full:CashFlowsFromUsedInOperatingActivities",
+              "filed": "2026-02-04"
+            },
+            "cash_and_equivalents": {
+              "tag": "ifrs-full:CashAndCashEquivalents",
+              "filed": "2026-02-04"
+            },
+            "total_debt": {
+              "tag": "ifrs-full:Borrowings",
+              "filed": "2026-02-04"
+            },
+            "short_term_debt": {
+              "tag": "ifrs-full:CurrentPortionOfLongtermBorrowings",
+              "filed": "2026-02-04"
+            },
+            "short_term_borrowings": {
+              "tag": "ifrs-full:ShorttermBorrowings",
+              "filed": "2026-02-04"
+            },
+            "stockholders_equity": {
+              "tag": "ifrs-full:Equity",
+              "filed": "2026-02-04"
+            },
+            "total_assets": {
+              "tag": "ifrs-full:Assets",
+              "filed": "2026-02-04"
+            },
+            "interest_expense": {
+              "tag": "ifrs-full:InterestExpense",
+              "filed": "2026-02-04"
+            },
+            "sbc": {
+              "tag": "ifrs-full:AdjustmentsForSharebasedPayments",
+              "filed": "2026-02-04"
+            },
+            "receivables": {
+              "tag": "ifrs-full:CurrentTradeReceivables",
+              "filed": "2026-02-04"
+            },
+            "inventory": {
+              "tag": "ifrs-full:Inventories",
+              "filed": "2026-02-04"
+            },
+            "diluted_shares": {
+              "tag": "ifrs-full:AdjustedWeightedAverageShares",
+              "filed": "2026-02-04"
+            },
+            "shares_outstanding": {
+              "tag": "ifrs-full:NumberOfSharesOutstanding",
+              "filed": "2026-02-04"
+            },
+            "dividends_paid": {
+              "tag": "ifrs-full:DividendsPaidClassifiedAsFinancingActivities",
+              "filed": "2026-02-04"
+            },
+            "lease_liabilities": {
+              "tag": "ifrs-full:LeaseLiabilities",
+              "filed": "2026-02-04"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "_provenance": {
+    "source_artifact": "docs/audit/generic_analysis_results_final.json",
+    "source_record": "results[ticker=NVO]",
+    "note": "Compact extraction of the recorded NVO analysis document preserving the real translation/listing evidence used by tests/analysis/test_m7_5_2_translation.py; no financial values were modified."
+  }
+}

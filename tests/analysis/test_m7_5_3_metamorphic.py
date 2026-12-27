@@ -90,7 +90,7 @@ class OperatingForecastMetamorphicTests(unittest.TestCase):
         self.assertAlmostEqual(twice[0]["values"][0], 0.1)
 
     def test_higher_reinvestment_lowers_immediate_free_cash_flow(self):
-        doc = json.loads((ROOT / "docs/audit/m7_3_6_1_regression_ADBE.json").read_text())
+        doc = json.loads((ROOT / "fixtures/real/research/m7_3_6_1_regression_ADBE.json").read_text())
         doc = doc["results"][0]
         from invest.valuation.forecasting import build_fcff_forecast
 
@@ -106,7 +106,7 @@ class OperatingForecastMetamorphicTests(unittest.TestCase):
         self.assertLess(changed["rows"][0]["fcff"], base["rows"][0]["fcff"])
 
     def test_missing_observations_remain_unknown_and_deterministic(self):
-        doc = json.loads((ROOT / "docs/audit/m7_2g1_nflx_deep.json").read_text())
+        doc = json.loads((ROOT / "fixtures/real/research/m7_2g1_nflx_deep.json").read_text())
         doc = doc["results"][0]
         a = analyze_capital_allocation(doc.get("financial_package"))
         b = analyze_capital_allocation(doc.get("financial_package"))

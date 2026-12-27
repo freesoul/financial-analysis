@@ -255,7 +255,7 @@ class CapitalBridgeCorrectnessTests(unittest.TestCase):
         self.assertTrue(all("unverified_peer_capital_structure_missing" in item["reason"] for item in result["methods"]["ev_ebit"]["rejected_peers"]))
 
     def test_production_caller_supplies_authoritative_bridge(self):
-        raw = json.loads((ROOT / "docs/audit/m7_3_6_1_regression_ADBE.json").read_text())
+        raw = json.loads((ROOT / "fixtures/real/research/m7_3_6_1_regression_ADBE.json").read_text())
         document = raw["results"][0] if isinstance(raw.get("results"), list) and raw["results"] else raw
         result = run_peer_intelligence(document, config={"offline": True, "financial_level": 0})
         bridge = result["relative_valuation"]["subject_equity_bridge"]
@@ -360,7 +360,7 @@ class BetaEligibilityTests(unittest.TestCase):
         self.assertIn("fewer_than_three_eligible_beta_peers", result["warnings"])
 
     def test_netflix_frozen_pipeline_rejects_unreliable_and_ineligible_beta_contributors(self):
-        raw = json.loads((ROOT / "docs/audit/m7_2g1_nflx_deep.json").read_text())
+        raw = json.loads((ROOT / "fixtures/real/research/m7_2g1_nflx_deep.json").read_text())
         document = raw["results"][0] if isinstance(raw["results"], list) and raw["results"] else raw
         result = run_peer_intelligence(document, config={"offline": True, "financial_level": 0})
         beta = result["beta_review"]

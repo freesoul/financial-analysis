@@ -9,7 +9,7 @@ reinvestment, FCFF, terminal economics, capital bridges, share counts and per-sh
 Observations are recorded with their primary source references. Where a figure is a derived
 proxy rather than a directly disclosed value, it is labelled ``derived_proxy`` and is not
 treated as a reported fact. Results are written to
-``docs/audit/m7_3_6_1_independent_reconstruction_results.json``.
+``.cache/validation/m7_3_6_1_independent_reconstruction_results.json``.
 
 The reconstruction is not an endorsement of production outputs: it flags both arithmetic
 disagreement and economically unsupported agreement (for example, a mathematically clean DCF
@@ -21,7 +21,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-OUT = Path(__file__).with_name("m7_3_6_1_independent_reconstruction_results.json")
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT / ".cache" / "validation" / "m7_3_6_1_independent_reconstruction_results.json"
 
 
 def fcff_dcf(
@@ -450,6 +451,7 @@ def main() -> None:
             "Sensitivities are shown for material uncertain inputs; they are not substitutes for resolving unsupported assumptions.",
         ],
     }
+    OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(results, indent=2), encoding="utf-8")
     for key, payload in results["companies"].items():
         value = (payload.get("reconstruction") or {}).get("granted_per_share_value")

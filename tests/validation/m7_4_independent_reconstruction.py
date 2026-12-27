@@ -17,7 +17,7 @@ and a correlation-floor stress variant.
 
 Run (offline, no network/AI calls):
 
-    python docs/audit/m7_4_independent_reconstruction.py [--strict]
+    python tests/validation/m7_4_independent_reconstruction.py [--strict]
 
 Exit code is 0 unless ``--strict`` is given (then 1 if any check fails).
 Material disagreements are reported as FAIL checks, never hidden.
@@ -786,7 +786,7 @@ def main(argv=None):
     parser.add_argument("--market-data", default=".cache/reports/market_data.json")
     parser.add_argument("--report", default=".cache/rebuild/portfolio/portfolio-analyze.json")
     parser.add_argument("--synthetic", default="fixtures/synthetic/portfolio/synthetic_portfolio.json")
-    parser.add_argument("--out", default="docs/audit/m7_4_independent_reconstruction_results.json")
+    parser.add_argument("--out", default=".cache/validation/m7_4_independent_reconstruction_results.json")
     parser.add_argument("--as-of", default=None)
     parser.add_argument("--strict", action="store_true", help="exit 1 if any check fails (default: exit 0)")
     args = parser.parse_args(argv)
@@ -1450,7 +1450,7 @@ def main(argv=None):
         "provenance": {
             "as_of": as_of.isoformat(),
             "base_currency": base,
-            "script": "docs/audit/m7_4_independent_reconstruction.py",
+            "script": "tests/validation/m7_4_independent_reconstruction.py",
             "inputs": [
                 {"path": ".cache/rebuild/portfolio/m7_4_frozen_portfolio.json", "sha256": sha256_file(frozen_path), "bytes": frozen_path.stat().st_size},
                 {"path": ".cache/reports/market_data.json", "sha256": sha256_file(market_path), "bytes": market_path.stat().st_size},

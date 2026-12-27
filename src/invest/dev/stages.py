@@ -92,7 +92,7 @@ def resolve_evidence_path(ticker: str, evidence: str | Path | None = None) -> Pa
         raise ValueError("ticker is required when --evidence is not supplied")
     lower = ticker.lower()
     candidates = [
-        ROOT / "docs" / "audit" / f"m7_3_6_1_regression_{ticker}.json",
+        ROOT / "fixtures" / "real" / "research" / f"m7_3_6_1_regression_{ticker}.json",
         ROOT / ".cache" / "reports" / "research" / f"{lower}.json",
         ROOT / ".cache" / "reports" / "research" / f"{ticker}.json",
         ROOT / ".cache" / "invest" / "analyze" / lower / "analysis.json",
@@ -3225,7 +3225,6 @@ def stage_peer_integration(document: dict) -> dict:
 
     kwargs = _peer_stage_kwargs(document)
     return _impl(document, config=kwargs["config"], cache_dir=kwargs["cache_dir"])
-
 
 
 # Milestone 7.5.4B event-intelligence component stages ---------------------------------------

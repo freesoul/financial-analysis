@@ -496,7 +496,7 @@ def main():
         if asset_id in cov_by_id:
             rows.append(compare(f"component_risk_pct:{asset_id}", cov_by_id[asset_id], prod_pct[idx], 5e-5, "fraction_of_portfolio_vol"))
     output = {
-        "validation_script": "docs/audit/m7_1_1_independent_reconstruction.py",
+        "validation_script": "tests/validation/m7_1_1_independent_reconstruction.py",
         "production_report": args.production_report,
         "portfolio": args.portfolio,
         "market_data": args.market_data,

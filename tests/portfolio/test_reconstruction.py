@@ -1,7 +1,7 @@
 # pylint: disable=missing-class-docstring,missing-function-docstring
 """Runs the Milestone 7.3.1 independent numerical reconstruction as a regression gate.
 
-The script (docs/audit/m7_3_1_reconstruction.py) re-derives the key quantities with hand-written
+The script (tests/validation/m7_3_1_reconstruction.py) re-derives the key quantities with hand-written
 formulas and asserts the production results match within tolerance. Running it here keeps the
 independent reconstruction enforced by the suite.
 """
@@ -12,7 +12,7 @@ import runpy
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[2] / "docs" / "audit" / "m7_3_1_reconstruction.py"
+SCRIPT = Path(__file__).resolve().parents[2] / "tests" / "validation" / "m7_3_1_reconstruction.py"
 
 
 class ReconstructionScriptTests(unittest.TestCase):

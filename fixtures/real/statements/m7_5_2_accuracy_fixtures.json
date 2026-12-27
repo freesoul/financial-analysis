@@ -1,6 +1,6 @@
 {
   "schema": "m7_5_2_independent_accuracy_fixture_v1",
-  "notes": "Compact public-company primary-disclosure values independently verified by docs/audit/m7_5_2_financial_accuracy.py; not private portfolio data.",
+  "notes": "Compact public-company primary-disclosure values independently verified by tests/validation/m7_5_2_financial_accuracy.py; not private portfolio data.",
   "cases": [
     {
       "company": "rolls_royce",
