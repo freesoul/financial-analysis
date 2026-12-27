@@ -32,6 +32,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..coercion import as_text_or_empty as _text
+
 TREATMENT_NOT_APPLICABLE = "not_applicable"
 TREATMENT_VERIFIED_IDENTITY = "verified_identity_conversion"
 TREATMENT_VERIFIED_NON_IDENTITY = "verified_non_identity_conversion"
@@ -50,10 +52,6 @@ BLOCKING_TREATMENTS = frozenset(
 _DEPOSITARY_MARKERS = ("american depositary", "depositary share", "depositary receipt", " adr", " ads", "gdr")
 _ORDINARY_MARKERS = ("common share", "common stock", "ordinary share", "ordinary stock", "shares of common")
 _FUND_MARKERS = ("fund", "etf", "exchange-traded", "unit investment", "money market")
-
-
-def _text(value: Any) -> str:
-    return str(value or "").strip()
 
 
 def _currency(value: Any) -> str | None:

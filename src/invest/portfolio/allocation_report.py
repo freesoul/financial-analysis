@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import math
 
+from ..coercion import linear_percentile
 from .allocation import ASSET_ORDER, _portfolio_stats
 from .allocation_sim import (
     allocation_stress,
@@ -386,12 +387,8 @@ def geometric_annual_from_multiplier(multiplier: float, horizon_years: int) -> f
 
 
 def _percentile(values: list[float], p: float) -> float:
-    vals = sorted(values)
-    if not vals:
-        return 0.0
-    rank = (len(vals) - 1) * p / 100.0
-    lo, hi = math.floor(rank), math.ceil(rank)
-    return vals[lo] if lo == hi else vals[lo] * (1 - (rank - lo)) + vals[hi] * (rank - lo)
+    result = linear_percentile(sorted(values), p / 100.0)
+    return 0.0 if result is None else result
 
 
 def _terminal_stats(terminal_multipliers: list[float], horizon_years: int) -> dict:

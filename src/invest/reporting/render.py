@@ -11,6 +11,24 @@ def report_to_json(report: dict) -> str:
     return json.dumps(report, sort_keys=True, indent=2, ensure_ascii=True) + "\n"
 
 
+def _render_diagnostics_manifest(report: dict) -> list[str]:
+    """Shared Diagnostics + Manifest (+ replay verification) footer lines."""
+    lines = ["", "Diagnostics:"]
+    lines.extend(f"  - {message}" for message in report["diagnostics"])
+    manifest = report["manifest"]
+    lines.append("")
+    lines.append(f"Manifest: fingerprint={manifest['fingerprint']} verification={manifest['verification']}")
+    replay = manifest.get("replay_verification")
+    if replay:
+        lines.append(f"Replay verification: verified={replay['verified']} source_run={replay['source_run_id']} external_calls={replay['external_calls']}")
+    return lines
+
+
+def _fact_values_text(facts: dict, specs, unit: str, field: str = "value") -> str:
+    """Render ``label=value unit`` pairs for ``(label, key)`` specs from a facts mapping."""
+    return " ".join(f"{label}={facts[key][field]:.3f} {unit}" for label, key in specs)
+
+
 def render_text(report: dict) -> str:
     """Render the offline case report as text."""
     lines: list[str] = []
@@ -247,18 +265,7 @@ def render_data_case_text(report: dict) -> str:
     lines.extend(_render_identity_section(report["identity_cases"]))
     lines.append("")
     lines.extend(_render_lots_section(report["lots_case"]))
-    lines.extend(["", "Diagnostics:"])
-    lines.extend(f"  - {message}" for message in report["diagnostics"])
-    manifest = report["manifest"]
-    lines.extend(
-        [
-            "",
-            f"Manifest: fingerprint={manifest['fingerprint']} verification={manifest['verification']}",
-        ]
-    )
-    replay = manifest.get("replay_verification")
-    if replay:
-        lines.append(f"Replay verification: verified={replay['verified']} source_run={replay['source_run_id']} external_calls={replay['external_calls']}")
+    lines.extend(_render_diagnostics_manifest(report))
     return "\n".join(lines) + "\n"
 
 
@@ -293,45 +300,23 @@ def _render_statements_documents(report: dict) -> list[str]:
             f"{msft['annual']['filing']['accepted_at']} report_date "
             f"{msft['annual']['filing']['report_date']}"
         ),
-        (
-            f"    revenue={msft['annual']['facts']['revenue']['value']:.3f} "
-            f"net_income={msft['annual']['facts']['net_income']['value']:.3f} "
-            f"assets={msft['annual']['facts']['assets']['value']:.3f} "
-            f"liabilities={msft['annual']['facts']['liabilities']['value']:.3f} "
-            f"equity={msft['annual']['facts']['equity']['value']:.3f} USD_m"
-        ),
+        "    " + _fact_values_text(msft["annual"]["facts"], (("revenue", "revenue"), ("net_income", "net_income"), ("assets", "assets"), ("liabilities", "liabilities"), ("equity", "equity")), "USD_m"),
         (
             f"  interim {msft['interim']['filing']['form']} "
             f"{msft['interim']['filing']['accession']} accepted "
             f"{msft['interim']['filing']['accepted_at']} report_date "
             f"{msft['interim']['filing']['report_date']}"
         ),
-        (
-            f"    revenue={msft['interim']['facts']['revenue']['value']:.3f} "
-            f"net_income={msft['interim']['facts']['net_income']['value']:.3f} "
-            f"assets={msft['interim']['facts']['assets']['value']:.3f} "
-            f"liabilities={msft['interim']['facts']['liabilities']['value']:.3f} "
-            f"equity={msft['interim']['facts']['equity']['value']:.3f} USD_m"
-        ),
+        "    " + _fact_values_text(msft["interim"]["facts"], (("revenue", "revenue"), ("net_income", "net_income"), ("assets", "assets"), ("liabilities", "liabilities"), ("equity", "equity")), "USD_m"),
         (f"  European local ESEF: {esef['document']['entity_name']} period_end={esef['period_end']} source={esef['document']['source_url']}"),
-        (
-            f"    revenue={esef['facts']['revenue']['standard_value']:.3f} EUR_m "
-            f"profit={esef['facts']['profit_loss']['standard_value']:.3f} EUR_m "
-            f"assets={esef['facts']['assets']['standard_value']:.3f} EUR_m "
-            f"equity={esef['facts']['equity']['standard_value']:.3f} EUR_m"
-        ),
+        "    " + _fact_values_text(esef["facts"], (("revenue", "revenue"), ("profit", "profit_loss"), ("assets", "assets"), ("equity", "equity")), "EUR_m", field="standard_value"),
         (
             f"    derived liabilities={esef['derived']['liabilities_from_equity_and_liabilities_minus_equity']:.3f} "
             f"EUR_m; balance={esef['balance_check']['status']} "
             f"difference={esef['balance_check']['difference']:.6f}"
         ),
         (f"  Asian local MOPS annual: {mops['annual']['document']['title']} units={mops['annual']['document']['unit_label_zh']} / {mops['annual']['document']['unit_label_en']}"),
-        (
-            f"    revenue={mops['annual']['facts']['revenue']['standard_value']:.3f} TWD_m "
-            f"assets={mops['annual']['facts']['assets']['standard_value']:.3f} TWD_m "
-            f"liabilities={mops['annual']['facts']['liabilities']['standard_value']:.3f} TWD_m "
-            f"equity={mops['annual']['facts']['equity']['standard_value']:.3f} TWD_m"
-        ),
+        "    " + _fact_values_text(mops["annual"]["facts"], (("revenue", "revenue"), ("assets", "assets"), ("liabilities", "liabilities"), ("equity", "equity")), "TWD_m", field="standard_value"),
         f"  Asian local MOPS interim: {mops['interim']['document']['title']}",
         (
             f"    revenue={mops['interim']['facts']['revenue']['standard_value']:.3f} TWD_m "
@@ -402,18 +387,7 @@ def render_statements_text(report: dict) -> str:
     lines.append("Checks:")
     for check in report["checks"]:
         lines.append(f"  {check['name']}: {check['status']}")
-    lines.extend(["", "Diagnostics:"])
-    lines.extend(f"  - {message}" for message in report["diagnostics"])
-    manifest = report["manifest"]
-    lines.extend(
-        [
-            "",
-            f"Manifest: fingerprint={manifest['fingerprint']} verification={manifest['verification']}",
-        ]
-    )
-    replay = manifest.get("replay_verification")
-    if replay:
-        lines.append(f"Replay verification: verified={replay['verified']} source_run={replay['source_run_id']} external_calls={replay['external_calls']}")
+    lines.extend(_render_diagnostics_manifest(report))
     return "\n".join(lines) + "\n"
 
 
@@ -639,18 +613,7 @@ def render_conditions_text(report: dict) -> str:
     lines.extend(_render_conditions_validation(report))
     lines.extend(["", "Checks:"])
     lines.extend(f"  {check['name']}: {check['status']}" for check in report["checks"])
-    lines.extend(["", "Diagnostics:"])
-    lines.extend(f"  - {message}" for message in report["diagnostics"])
-    manifest = report["manifest"]
-    lines.extend(
-        [
-            "",
-            f"Manifest: fingerprint={manifest['fingerprint']} verification={manifest['verification']}",
-        ]
-    )
-    replay = manifest.get("replay_verification")
-    if replay:
-        lines.append(f"Replay verification: verified={replay['verified']} source_run={replay['source_run_id']} external_calls={replay['external_calls']}")
+    lines.extend(_render_diagnostics_manifest(report))
     return "\n".join(lines) + "\n"
 
 
@@ -714,6 +677,54 @@ def _fmt_change(value) -> str:
     return f"{float(value):+.3f}"
 
 
+def _render_dependencies_company(lines, company_id, company):
+    lines.extend(["", f"=== {company['company']} [{company_id}] ({company.get('source')}) {company.get('reporting_currency')} {company.get('unit')} ==="])
+    segments = company.get("segments", [])
+    if segments:
+        lines.append("  segments: " + ", ".join(f"{seg.get('segment_id')}={float(seg.get('share', 0)):.1%}" for seg in segments))
+    lines.append("  strongest exposures:")
+    for exposure in company.get("strongest_exposures", [])[:6]:
+        sens = exposure.get("sensitivity") or {}
+        magnitude = "qualitative (no supported coefficient)" if exposure.get("qualitative") else f"{sens.get('base')} {exposure.get('financial_line')} per {sens.get('unit') or 'unit'}"
+        lines.append(
+            f"    - {exposure['factor_id']} -> {exposure['operating_driver']} [{exposure['financial_line']}] "
+            f"sign={exposure['direction']:+d} magnitude={magnitude} share={exposure.get('affected_share')} "
+            f"hedge={exposure.get('hedge_coverage')} pass_through={exposure.get('pass_through')} "
+            f"lag={exposure.get('time_lag')} status={exposure['status']} evidence={exposure.get('supporting_evidence_ids')}"
+        )
+        lines.append(f"      mechanism: {exposure['mechanism']}")
+    if company.get("shock_summary"):
+        lines.append("  shocks:")
+        for scenario_id, scenario in company["shock_summary"].items():
+            shocks_desc = ", ".join(f"{item.get('factor_id')} {item.get('spec', item.get('label', item.get('delta')))}" for item in scenario.get("shock_inputs", []))
+            lines.append(f"    scenario {scenario_id}: {shocks_desc}")
+            for line, data in scenario.get("financial_estimate_changes", {}).items():
+                changes = ", ".join(f"Q{row['period'] + 1} {_fmt_change(row['delta'])} (baseline {row.get('baseline')}, after {row.get('baseline_after')})" for row in data.get("periods", []))
+                lines.append(f"      {line}: {changes}")
+            for driver in scenario.get("operating_driver_changes", []):
+                changes = ", ".join(f"Q{row['period'] + 1} {_fmt_change(row['delta'])}" for row in driver.get("changes", []) if abs(row.get("delta", 0)) > 1e-12)
+                if changes:
+                    lines.append(f"      driver {driver['node_id']}: {changes}")
+            for qual in scenario.get("qualitative_dependencies", []):
+                lines.append(f"      qualitative: {qual.get('cause_id')} -> {qual.get('effect_id')} ({qual.get('mechanism')})")
+            for row in scenario.get("break_even", []):
+                lines.append(
+                    f"      break_even {row.get('edge_id')}: coefficient={row.get('coefficient_status')} required_factor_move={row.get('required_factor_move_for_threshold')} gap={row.get('gap')}"
+                )
+    risks = company.get("unresolved_risks", {})
+    unresolved = risks.get("unresolved_dependencies", [])
+    qualitative = risks.get("qualitative_dependencies", [])
+    if unresolved or qualitative:
+        lines.append("  unresolved risks:")
+        for item in unresolved[:6]:
+            lines.append(f"    - unresolved: {item.get('description') or item.get('node_id')} reason={item.get('reason')} next={item.get('next_question')}")
+        for item in qualitative[:6]:
+            lines.append(f"    - qualitative: {item.get('cause_id')} -> {item.get('effect_id')} ({item.get('reason')})")
+    sources = company.get("sources", [])
+    lines.append(f"  sources ({len(sources)}): " + ", ".join(source["evidence_id"] for source in sources[:20]))
+    lines.append(f"  mermaid: invest drivers-case --company {company_id} --format mermaid")
+
+
 def render_dependencies_text(report: dict) -> str:
     """Render dependency framework report for CLI inspection."""
     lines = [
@@ -735,51 +746,7 @@ def render_dependencies_text(report: dict) -> str:
         lines.append(f"  - {check['status']}: {check['name']} — {check['detail']}")
 
     for company_id, company in report.get("companies", {}).items():
-        lines.extend(["", f"=== {company['company']} [{company_id}] ({company.get('source')}) {company.get('reporting_currency')} {company.get('unit')} ==="])
-        segments = company.get("segments", [])
-        if segments:
-            lines.append("  segments: " + ", ".join(f"{seg.get('segment_id')}={float(seg.get('share', 0)):.1%}" for seg in segments))
-        lines.append("  strongest exposures:")
-        for exposure in company.get("strongest_exposures", [])[:6]:
-            sens = exposure.get("sensitivity") or {}
-            magnitude = "qualitative (no supported coefficient)" if exposure.get("qualitative") else f"{sens.get('base')} {exposure.get('financial_line')} per {sens.get('unit') or 'unit'}"
-            lines.append(
-                f"    - {exposure['factor_id']} -> {exposure['operating_driver']} [{exposure['financial_line']}] "
-                f"sign={exposure['direction']:+d} magnitude={magnitude} share={exposure.get('affected_share')} "
-                f"hedge={exposure.get('hedge_coverage')} pass_through={exposure.get('pass_through')} "
-                f"lag={exposure.get('time_lag')} status={exposure['status']} evidence={exposure.get('supporting_evidence_ids')}"
-            )
-            lines.append(f"      mechanism: {exposure['mechanism']}")
-        if company.get("shock_summary"):
-            lines.append("  shocks:")
-            for scenario_id, scenario in company["shock_summary"].items():
-                shocks_desc = ", ".join(f"{item.get('factor_id')} {item.get('spec', item.get('label', item.get('delta')))}" for item in scenario.get("shock_inputs", []))
-                lines.append(f"    scenario {scenario_id}: {shocks_desc}")
-                for line, data in scenario.get("financial_estimate_changes", {}).items():
-                    changes = ", ".join(f"Q{row['period'] + 1} {_fmt_change(row['delta'])} (baseline {row.get('baseline')}, after {row.get('baseline_after')})" for row in data.get("periods", []))
-                    lines.append(f"      {line}: {changes}")
-                for driver in scenario.get("operating_driver_changes", []):
-                    changes = ", ".join(f"Q{row['period'] + 1} {_fmt_change(row['delta'])}" for row in driver.get("changes", []) if abs(row.get("delta", 0)) > 1e-12)
-                    if changes:
-                        lines.append(f"      driver {driver['node_id']}: {changes}")
-                for qual in scenario.get("qualitative_dependencies", []):
-                    lines.append(f"      qualitative: {qual.get('cause_id')} -> {qual.get('effect_id')} ({qual.get('mechanism')})")
-                for row in scenario.get("break_even", []):
-                    lines.append(
-                        f"      break_even {row.get('edge_id')}: coefficient={row.get('coefficient_status')} required_factor_move={row.get('required_factor_move_for_threshold')} gap={row.get('gap')}"
-                    )
-        risks = company.get("unresolved_risks", {})
-        unresolved = risks.get("unresolved_dependencies", [])
-        qualitative = risks.get("qualitative_dependencies", [])
-        if unresolved or qualitative:
-            lines.append("  unresolved risks:")
-            for item in unresolved[:6]:
-                lines.append(f"    - unresolved: {item.get('description') or item.get('node_id')} reason={item.get('reason')} next={item.get('next_question')}")
-            for item in qualitative[:6]:
-                lines.append(f"    - qualitative: {item.get('cause_id')} -> {item.get('effect_id')} ({item.get('reason')})")
-        sources = company.get("sources", [])
-        lines.append(f"  sources ({len(sources)}): " + ", ".join(source["evidence_id"] for source in sources[:20]))
-        lines.append(f"  mermaid: invest drivers-case --company {company_id} --format mermaid")
+        _render_dependencies_company(lines, company_id, company)
     lines.append("")
     lines.append("Graph compilation:")
     compiled = report.get("graph_compilation", {}).get("synthetic_baseline", {})
@@ -808,6 +775,102 @@ def render_dependencies_mermaid(report: dict, company_id: str | None = None) -> 
     if company_id not in companies:
         raise ValueError(f"unknown company for mermaid export: {company_id}")
     return companies[company_id]["mermaid"] + "\n"
+
+
+def _render_dependencies_research_company(lines, company_id, company):
+    lines.extend(["", f"=== {company['company']} [{company_id}] {company['reporting_currency']} {company['unit']} ==="])
+    lines.append(f"  notes: {company.get('notes')}")
+    counts = company.get("dependency_counts", {})
+    mat = company.get("materiality_summary", {})
+    lines.append(
+        f"  dependencies: total={counts.get('total_accepted_dependencies')} by_method={counts.get('by_method')} bands={counts.get('materiality_bands')} unresolved_rejected={counts.get('unresolved_or_rejected')}"
+    )
+    lines.append(
+        f"  materiality: max_scenario_impact_pct_by_line={mat.get('max_scenario_impact_pct_by_line')} material>=1%={mat.get('material_dependency_count_ge_1pct')} sum_abs_indicator={mat.get('sum_abs_edge_max_impact_pct_indicator'):.2f}%"
+    )
+    if company.get("segments"):
+        lines.append("  segments: " + ", ".join(f"{seg.get('segment_id')}={seg.get('share')}" for seg in company["segments"]))
+    lines.append("  quantified / estimated dependencies:")
+    for exposure in company.get("quantified_dependencies", []) + company.get("proxy_or_assumption_dependencies", []):
+        sens = exposure.get("sensitivity") or {}
+        lines.append(
+            f"    - [{exposure['estimation_method']}] {exposure['cause_id']} -> {exposure['effect_id']} ({exposure['financial_line']}) "
+            f"sign={exposure['direction']:+d} sensitivity low/base/high={sens.get('low')}/{sens.get('base')}/{sens.get('high')} {sens.get('unit')} "
+            f"class={exposure['evidence_class']} band={exposure['materiality_band']} max_scenario_impact_pct={exposure.get('max_scenario_impact_pct')} "
+            f"confidence={exposure['confidence']} causal={exposure['causal_status']}"
+        )
+        lines.append(f"      mechanism: {exposure['mechanism']}")
+        audit = exposure.get("calculation_audit", {})
+        lines.append(f"      calculation: formula={audit.get('formula')} substituted={audit.get('substituted_formula')} constants={audit.get('constants_used')}")
+        if audit.get("inputs"):
+            lines.append(
+                "      inputs: "
+                + "; ".join(
+                    f"{inp['name']}={inp.get('base')} (low={inp.get('low')}, high={inp.get('high')}, unit={inp.get('unit')}, assumption={inp.get('assumption')}, evidence={inp.get('evidence_ids')})"
+                    for inp in audit.get("inputs", [])
+                )
+            )
+        if audit.get("empirical"):
+            emp = audit["empirical"]
+            lines.append(f"      empirical: sample={emp.get('sample_size')} lag={emp.get('selected_lag')} r2={emp.get('r2')} beta={emp.get('selected_beta')} regime={emp.get('regime')}")
+        for scenario_id, impact in exposure.get("scenario_impacts", {}).items():
+            if abs(impact.get("total_delta", 0.0)) > 1e-12 or (impact.get("change_pct") or 0) != 0:
+                lines.append(
+                    f"      scenario {scenario_id}: total_delta={impact.get('total_delta'):.3f} low/high={impact.get('total_low'):.3f}/{impact.get('total_high'):.3f} "
+                    f"baseline={impact.get('baseline')} change_pct={impact.get('change_pct')}"
+                )
+        lines.append(f"      limitations: {exposure.get('estimation_limitations')}")
+        lines.append(f"      uncertainty: {exposure.get('uncertainty')}")
+        lines.append(f"      evidence: {exposure.get('supporting_evidence_ids')}")
+    if company.get("unquantified_dependencies"):
+        lines.append("  unquantified / refused dependencies:")
+        for exposure in company["unquantified_dependencies"]:
+            lines.append(
+                f"    - [{exposure['estimation_method']}] {exposure['cause_id']} -> {exposure['effect_id']} ({exposure['financial_line']}) "
+                f"mechanism={exposure['mechanism']} missing_information={exposure.get('missing_information')} "
+                f"reason={exposure.get('calculation_audit', {}).get('reason')} evidence={exposure.get('supporting_evidence_ids')}"
+            )
+    lines.append("  scenario-specific financial impacts:")
+    for scenario_id, data in company.get("scenario_impacts", {}).items():
+        lines.append(f"    {scenario_id}: {data.get('description')}")
+        if data.get("applicable_factor_paths"):
+            lines.append("      factor_paths=" + "; ".join(f"{p.get('factor_name')}:{p.get('mode')}:{p.get('input_values')}->{p.get('path_levels')}" for p in data["applicable_factor_paths"]))
+        for line, impact in data.get("financial_estimates", {}).items():
+            if abs(impact.get("total_delta", 0.0)) > 1e-12:
+                lines.append(
+                    f"      {line}: total_delta={impact['total_delta']:.3f} low/high={impact['total_low']:.3f}/{impact['total_high']:.3f} "
+                    f"baseline={impact.get('baseline')} pct={impact.get('total_change_pct')} periods={impact.get('periods')}"
+                )
+        for node_id, driver in data.get("operating_drivers", {}).items():
+            if abs(driver.get("total_delta", 0.0)) > 1e-12:
+                lines.append(f"      driver {node_id}: total_delta={driver['total_delta']:.3f} {driver.get('unit')}")
+        if data.get("qualitative_impacts"):
+            lines.append(f"      qualitative={[item.get('cause_id') for item in data['qualitative_impacts']]}")
+        if data.get("break_even"):
+            lines.append(f"      break_even={data['break_even']}")
+    lines.append(f"  missing information: {company.get('missing_information')}")
+    coverage = company.get("research_coverage", {})
+    lines.append(
+        f"  research coverage: initial_documents={coverage.get('initial_evidence_count', 0)} "
+        f"AI_requests={len(coverage.get('planner_requests', []))} new_evidence={len(coverage.get('new_evidence_ids', []))} "
+        f"plan_status={[row.get('source_route') + ':' + str(row.get('status')) for row in coverage.get('execution_ledger', [])]}"
+    )
+    if coverage.get("planner_assessment"):
+        lines.append(f"    planner assessment: {coverage['planner_assessment']}")
+    if coverage.get("research_stop_conditions"):
+        lines.append(f"    stopping conditions: {coverage['research_stop_conditions']}")
+    if coverage.get("additional_information_worth_acquiring"):
+        lines.append(f"    additional information worth acquiring: {coverage['additional_information_worth_acquiring']}")
+    if coverage.get("rejected_proposals"):
+        lines.append(f"    rejected proposals: {coverage['rejected_proposals']}")
+    sources = company.get("sources", [])
+    lines.append(f"  sources ({len(sources)}):")
+    for source in sources[:12]:
+        lines.append(
+            f"    - {source.get('evidence_id')} [{source.get('origin')}] {source.get('provider')} {source.get('source_url')} "
+            f"locator={source.get('locator')} available_at={source.get('available_at')} rights={source.get('rights')}"
+        )
+    lines.append(f"  mermaid: invest drivers-research --company {company_id} --format mermaid")
 
 
 def render_dependencies_research_text(report: dict) -> str:  # pylint: disable=too-many-branches,too-many-statements,too-many-locals
@@ -867,99 +930,7 @@ def render_dependencies_research_text(report: dict) -> str:  # pylint: disable=t
             lines.append(f"  - {row.get('subject')}: {row.get('results')}")
             lines.append(f"    inputs={row.get('inputs')} limitations={row.get('limitations')}")
     for company_id, company in report.get("companies", {}).items():
-        lines.extend(["", f"=== {company['company']} [{company_id}] {company['reporting_currency']} {company['unit']} ==="])
-        lines.append(f"  notes: {company.get('notes')}")
-        counts = company.get("dependency_counts", {})
-        mat = company.get("materiality_summary", {})
-        lines.append(
-            f"  dependencies: total={counts.get('total_accepted_dependencies')} by_method={counts.get('by_method')} bands={counts.get('materiality_bands')} unresolved_rejected={counts.get('unresolved_or_rejected')}"
-        )
-        lines.append(
-            f"  materiality: max_scenario_impact_pct_by_line={mat.get('max_scenario_impact_pct_by_line')} material>=1%={mat.get('material_dependency_count_ge_1pct')} sum_abs_indicator={mat.get('sum_abs_edge_max_impact_pct_indicator'):.2f}%"
-        )
-        if company.get("segments"):
-            lines.append("  segments: " + ", ".join(f"{seg.get('segment_id')}={seg.get('share')}" for seg in company["segments"]))
-        lines.append("  quantified / estimated dependencies:")
-        for exposure in company.get("quantified_dependencies", []) + company.get("proxy_or_assumption_dependencies", []):
-            sens = exposure.get("sensitivity") or {}
-            lines.append(
-                f"    - [{exposure['estimation_method']}] {exposure['cause_id']} -> {exposure['effect_id']} ({exposure['financial_line']}) "
-                f"sign={exposure['direction']:+d} sensitivity low/base/high={sens.get('low')}/{sens.get('base')}/{sens.get('high')} {sens.get('unit')} "
-                f"class={exposure['evidence_class']} band={exposure['materiality_band']} max_scenario_impact_pct={exposure.get('max_scenario_impact_pct')} "
-                f"confidence={exposure['confidence']} causal={exposure['causal_status']}"
-            )
-            lines.append(f"      mechanism: {exposure['mechanism']}")
-            audit = exposure.get("calculation_audit", {})
-            lines.append(f"      calculation: formula={audit.get('formula')} substituted={audit.get('substituted_formula')} constants={audit.get('constants_used')}")
-            if audit.get("inputs"):
-                lines.append(
-                    "      inputs: "
-                    + "; ".join(
-                        f"{inp['name']}={inp.get('base')} (low={inp.get('low')}, high={inp.get('high')}, unit={inp.get('unit')}, assumption={inp.get('assumption')}, evidence={inp.get('evidence_ids')})"
-                        for inp in audit.get("inputs", [])
-                    )
-                )
-            if audit.get("empirical"):
-                emp = audit["empirical"]
-                lines.append(f"      empirical: sample={emp.get('sample_size')} lag={emp.get('selected_lag')} r2={emp.get('r2')} beta={emp.get('selected_beta')} regime={emp.get('regime')}")
-            for scenario_id, impact in exposure.get("scenario_impacts", {}).items():
-                if abs(impact.get("total_delta", 0.0)) > 1e-12 or (impact.get("change_pct") or 0) != 0:
-                    lines.append(
-                        f"      scenario {scenario_id}: total_delta={impact.get('total_delta'):.3f} low/high={impact.get('total_low'):.3f}/{impact.get('total_high'):.3f} "
-                        f"baseline={impact.get('baseline')} change_pct={impact.get('change_pct')}"
-                    )
-            lines.append(f"      limitations: {exposure.get('estimation_limitations')}")
-            lines.append(f"      uncertainty: {exposure.get('uncertainty')}")
-            lines.append(f"      evidence: {exposure.get('supporting_evidence_ids')}")
-        if company.get("unquantified_dependencies"):
-            lines.append("  unquantified / refused dependencies:")
-            for exposure in company["unquantified_dependencies"]:
-                lines.append(
-                    f"    - [{exposure['estimation_method']}] {exposure['cause_id']} -> {exposure['effect_id']} ({exposure['financial_line']}) "
-                    f"mechanism={exposure['mechanism']} missing_information={exposure.get('missing_information')} "
-                    f"reason={exposure.get('calculation_audit', {}).get('reason')} evidence={exposure.get('supporting_evidence_ids')}"
-                )
-        lines.append("  scenario-specific financial impacts:")
-        for scenario_id, data in company.get("scenario_impacts", {}).items():
-            lines.append(f"    {scenario_id}: {data.get('description')}")
-            if data.get("applicable_factor_paths"):
-                lines.append("      factor_paths=" + "; ".join(f"{p.get('factor_name')}:{p.get('mode')}:{p.get('input_values')}->{p.get('path_levels')}" for p in data["applicable_factor_paths"]))
-            for line, impact in data.get("financial_estimates", {}).items():
-                if abs(impact.get("total_delta", 0.0)) > 1e-12:
-                    lines.append(
-                        f"      {line}: total_delta={impact['total_delta']:.3f} low/high={impact['total_low']:.3f}/{impact['total_high']:.3f} "
-                        f"baseline={impact.get('baseline')} pct={impact.get('total_change_pct')} periods={impact.get('periods')}"
-                    )
-            for node_id, driver in data.get("operating_drivers", {}).items():
-                if abs(driver.get("total_delta", 0.0)) > 1e-12:
-                    lines.append(f"      driver {node_id}: total_delta={driver['total_delta']:.3f} {driver.get('unit')}")
-            if data.get("qualitative_impacts"):
-                lines.append(f"      qualitative={[item.get('cause_id') for item in data['qualitative_impacts']]}")
-            if data.get("break_even"):
-                lines.append(f"      break_even={data['break_even']}")
-        lines.append(f"  missing information: {company.get('missing_information')}")
-        coverage = company.get("research_coverage", {})
-        lines.append(
-            f"  research coverage: initial_documents={coverage.get('initial_evidence_count', 0)} "
-            f"AI_requests={len(coverage.get('planner_requests', []))} new_evidence={len(coverage.get('new_evidence_ids', []))} "
-            f"plan_status={[row.get('source_route') + ':' + str(row.get('status')) for row in coverage.get('execution_ledger', [])]}"
-        )
-        if coverage.get("planner_assessment"):
-            lines.append(f"    planner assessment: {coverage['planner_assessment']}")
-        if coverage.get("research_stop_conditions"):
-            lines.append(f"    stopping conditions: {coverage['research_stop_conditions']}")
-        if coverage.get("additional_information_worth_acquiring"):
-            lines.append(f"    additional information worth acquiring: {coverage['additional_information_worth_acquiring']}")
-        if coverage.get("rejected_proposals"):
-            lines.append(f"    rejected proposals: {coverage['rejected_proposals']}")
-        sources = company.get("sources", [])
-        lines.append(f"  sources ({len(sources)}):")
-        for source in sources[:12]:
-            lines.append(
-                f"    - {source.get('evidence_id')} [{source.get('origin')}] {source.get('provider')} {source.get('source_url')} "
-                f"locator={source.get('locator')} available_at={source.get('available_at')} rights={source.get('rights')}"
-            )
-        lines.append(f"  mermaid: invest drivers-research --company {company_id} --format mermaid")
+        _render_dependencies_research_company(lines, company_id, company)
     lines.append("")
     lines.append(f"Manifest: fingerprint={report['manifest']['fingerprint']}")
     return "\n".join(lines) + "\n"
@@ -970,6 +941,127 @@ def render_dependencies_research_mermaid(report: dict, company_id: str) -> str:
     if company_id not in report.get("companies", {}):
         raise ValueError(f"unknown company for mermaid export: {company_id}")
     return report["companies"][company_id]["mermaid"] + "\n"
+
+
+def _render_valuation_company(lines, cid, report):
+    company = report["companies"][cid]
+    profile = company.get("profile", {})
+    lines.extend(["", f"=== {profile.get('name', cid)} [{cid}] {profile.get('ticker')} ({company.get('valuation_currency')}, {company.get('unit')}) ==="])
+    lines.append(
+        f"  market price={company.get('market_price'):.2f} {company.get('price_currency')} | base value/share={company.get('base_value_per_share'):.2f} | "
+        f"upside/downside={company.get('base_upside_downside_pct'):+.1f}% | confidence={(company.get('confidence') or {}).get('confidence_label')} "
+        f"| frozen_fingerprint={company.get('frozen_valuation', {}).get('fingerprint')}"
+    )
+    if company.get("profile_notes"):
+        lines.append(f"  business/evidence notes: {company['profile_notes']}")
+    for note in company.get("fx_notes", []):
+        lines.append(f"  fx note: {note}")
+    for note in company.get("derived_notes", []):
+        lines.append(f"  derived note: {note}")
+    external = company.get("external_crosscheck") or {}
+    if external and external.get("comparison"):
+        comp = external["comparison"]
+        diff = comp.get("difference", {})
+        lines.append(
+            f"  external cross-check: frozen_before_external_verified={external.get('frozen_before_external_verified')} "
+            f"internal={diff.get('internal_value_per_share')} external_target={diff.get('external_target_consensus')} "
+            f"internal_vs_external_pct={diff.get('internal_vs_external_pct')} direction={diff.get('direction')} "
+            f"grades_consensus={(external.get('grades_consensus') or {}).get('consensus')} "
+            f"analyst_estimate_rows={external.get('analyst_estimates_rows')} warnings={external.get('warnings')}"
+        )
+        for item in comp.get("explanation", {}).get("observable_differences", []):
+            lines.append(f"    explanation: {item}")
+    else:
+        lines.append(f"  external cross-check: {external.get('status') or external.get('note')}")
+    lines.append("  selected methods and valuation range:")
+    for method in company.get("methods", []):
+        outputs = method.get("outputs") or {}
+        lines.append(
+            f"    - {method['template_id']} v{method.get('template_version')} [{method.get('status')}]: value/share={outputs.get('value_per_share')} "
+            f"EV={outputs.get('enterprise_value')} equity={outputs.get('equity_value')} "
+            f"range={outputs.get('value_per_share_range')} terminal_share={outputs.get('terminal_value_share')} "
+            f"warnings={method.get('warnings')}"
+        )
+    mc = company.get("method_combination", {})
+    lines.append(f"  method combination: consensus={mc.get('consensus')} mechanical_cross_basis_average_prohibited={mc.get('mechanical_cross_basis_average_prohibited')}")
+    lines.append(f"  disagreement reasons: {company.get('method_disagreement')}")
+    cc = company.get("cost_of_capital") or {}
+    if cc:
+        lines.append(
+            f"  cost of capital: currency={cc.get('currency')} rf={cc.get('risk_free_rate'):.4f} ERP={cc.get('equity_risk_premium'):.4f} "
+            f"company_beta={cc.get('company_beta')} bottom_up_beta={(cc.get('bottom_up_beta') or {}).get('relevered_beta')} selected_beta={cc.get('selected_beta'):.4f} "
+            f"country_CRP={cc.get('country_risk_premium_weighted'):.4f} COE={cc.get('cost_of_equity'):.4f} "
+            f"pre_tax_Kd={(cc.get('cost_of_debt') or {}).get('selected_pre_tax_cost_of_debt'):.4f} tax={cc.get('tax_rate'):.4f} WACC={cc.get('wacc')} "
+            f"weights D/E={(cc.get('capital_structure') or {}).get('debt_weight')}/{(cc.get('capital_structure') or {}).get('equity_weight')} warnings={cc.get('warnings')}"
+        )
+        lines.append(f"    country exposures={cc.get('country_exposures')} basis={cc.get('country_exposure_basis')}")
+    assumptions = company.get("assumptions")
+    if isinstance(assumptions, list) and assumptions:
+        lines.append("  forecast assumptions (provenance distinguished):")
+        for row in assumptions:
+            lines.append(
+                f"    - {row.get('metric')}: {row.get('values')} provenance={row.get('provenance')} confidence={row.get('confidence')} "
+                f"evidence={row.get('evidence_ids')} rationale={row.get('rationale')}"
+            )
+    elif isinstance(assumptions, dict):
+        lines.append(f"  model assumptions: {assumptions}")
+    ai_val = company.get("ai_validation") or {}
+    if ai_val:
+        lines.append(
+            f"  AI forecast requirements/missing: requirements={len(ai_val.get('forecasting_requirements', []))} missing_info={ai_val.get('missing_information')} rejected={ai_val.get('rejected')}"
+        )
+    base_forecast = company.get("base_forecast") or {}
+    if base_forecast.get("rows"):
+        lines.append("  base FCFF forecast:")
+        lines.append("    year | revenue | EBIT | cash tax | NOPAT | D&A | capex | ΔNWC | SBC | after-tax adj | FCFF")
+        for row in base_forecast["rows"]:
+            lines.append(
+                f"    {row.get('year')} | {row.get('adjusted_revenue'):.1f} | {row.get('ebit'):.1f} | {row.get('cash_taxes'):.1f} | "
+                f"{row.get('nopat'):.1f} | {row.get('depreciation_amortization'):.1f} | {row.get('capex'):.1f} | "
+                f"{row.get('nwc_change'):.1f} | {row.get('sbc'):.1f} | {row.get('after_tax_earnings_adjustment'):.1f} | {row.get('fcff'):.1f}"
+            )
+        lines.append(f"    provenance={base_forecast.get('provenance_counts')} sbc_treatment={base_forecast.get('sbc_treatment')} metric_safeguards={base_forecast.get('metric_safeguards')}")
+    lines.append("  scenarios (unweighted; shared dependency and assumption overlays explicit):")
+    for scenario_id, scenario in (company.get("scenarios") or {}).items():
+        audit = (company.get("scenario_audit") or {}).get(scenario_id, {})
+        schedule = audit.get("schedule") or {}
+        lines.append(
+            f"    - {scenario_id}: value/share={scenario.get('value_per_share')} equity={scenario.get('equity_value')} "
+            f"upside={(((scenario.get('value_per_share') / company['market_price']) - 1) * 100) if scenario.get('value_per_share') is not None else None}% "
+            f"shared_scenario={schedule.get('shared_scenario')} applied_lines={schedule.get('applied_lines')} "
+            f"dropped_overlap={schedule.get('dropped_overlapping_lines')} generic_overlay={audit.get('generic_overlay_applied')} "
+            f"qualitative={scenario.get('qualitative_dependencies')}"
+        )
+    lines.append(f"  scenario summary: range={company.get('scenario_summary', {}).get('valuation_range')} unweighted={company.get('scenario_summary', {}).get('unweighted')}")
+    if company.get("reverse_dcf"):
+        lines.append(f"  market-implied / reverse DCF: {company.get('market_implied_expectations')}")
+        lines.append(f"  break-even assumptions: {company.get('break_even')}")
+    if company.get("market_implied"):
+        lines.append(f"  market-implied: {company.get('market_implied')}")
+    if company.get("terminal_value_dependence"):
+        lines.append(f"  terminal value dependence: {company.get('terminal_value_dependence')}")
+    if company.get("driver_contributions"):
+        lines.append(f"  driver contributions: {[(item.get('driver'), round(item.get('value_change', 0), 3)) for item in company['driver_contributions'].get('drivers', [])]}")
+    if company.get("sensitivity"):
+        for name, table in company["sensitivity"].items():
+            if isinstance(table, dict) and "cells" in table:
+                lines.append(f"  sensitivity {name}: rows={table.get('row_parameter')} {table.get('row_values')} cols={table.get('column_parameter')} {table.get('column_values')}")
+                for row in table["cells"]:
+                    lines.append(f"    {table.get('row_parameter')}={row.get('row_value')}: {[cell.get('value') for cell in row.get('cells', [])]}")
+    failed_checks = [ch for ch in company.get("consistency_checks", []) if not ch.get("passed", True)]
+    lines.append(f"  consistency checks: total={len(company.get('consistency_checks', []))} failed_or_warned={[(ch.get('name'), ch.get('message')) for ch in failed_checks[:10]]}")
+    lines.append(
+        f"  confidence: score={((company.get('confidence') or {}).get('confidence_score'))} label={((company.get('confidence') or {}).get('confidence_label'))} reasons={(company.get('confidence') or {}).get('reasons')}"
+    )
+    lines.append(f"  missing information: {company.get('missing_information')}")
+    lines.append(f"  data gaps: {company.get('data_gaps')}")
+    m51 = company.get("milestone_5_1_integration") or {}
+    if m51.get("company_has_quantitative_dependencies"):
+        lines.append(
+            f"  5.1 dependencies integrated: exposures={len(m51.get('strongest_exposures', []))} empirical_models={len(m51.get('empirical_models', []))} scenario_audit={m51.get('scenario_audit')}"
+        )
+    sources = company.get("sources", [])
+    lines.append(f"  sources ({len(sources)}): " + ", ".join(item.get("evidence_id", "") for item in sources[:20]))
 
 
 def render_valuation_report_text(report: dict) -> str:  # pylint: disable=too-many-branches,too-many-statements
@@ -996,124 +1088,7 @@ def render_valuation_report_text(report: dict) -> str:  # pylint: disable=too-ma
     for check in report.get("validation_checks", []):
         lines.append(f"  - {check['status']}: {check['name']} — {check['detail']}")
     for cid in report.get("company_order", list(report.get("companies", {}))):
-        company = report["companies"][cid]
-        profile = company.get("profile", {})
-        lines.extend(["", f"=== {profile.get('name', cid)} [{cid}] {profile.get('ticker')} ({company.get('valuation_currency')}, {company.get('unit')}) ==="])
-        lines.append(
-            f"  market price={company.get('market_price'):.2f} {company.get('price_currency')} | base value/share={company.get('base_value_per_share'):.2f} | "
-            f"upside/downside={company.get('base_upside_downside_pct'):+.1f}% | confidence={(company.get('confidence') or {}).get('confidence_label')} "
-            f"| frozen_fingerprint={company.get('frozen_valuation', {}).get('fingerprint')}"
-        )
-        if company.get("profile_notes"):
-            lines.append(f"  business/evidence notes: {company['profile_notes']}")
-        for note in company.get("fx_notes", []):
-            lines.append(f"  fx note: {note}")
-        for note in company.get("derived_notes", []):
-            lines.append(f"  derived note: {note}")
-        external = company.get("external_crosscheck") or {}
-        if external and external.get("comparison"):
-            comp = external["comparison"]
-            diff = comp.get("difference", {})
-            lines.append(
-                f"  external cross-check: frozen_before_external_verified={external.get('frozen_before_external_verified')} "
-                f"internal={diff.get('internal_value_per_share')} external_target={diff.get('external_target_consensus')} "
-                f"internal_vs_external_pct={diff.get('internal_vs_external_pct')} direction={diff.get('direction')} "
-                f"grades_consensus={(external.get('grades_consensus') or {}).get('consensus')} "
-                f"analyst_estimate_rows={external.get('analyst_estimates_rows')} warnings={external.get('warnings')}"
-            )
-            for item in comp.get("explanation", {}).get("observable_differences", []):
-                lines.append(f"    explanation: {item}")
-        else:
-            lines.append(f"  external cross-check: {external.get('status') or external.get('note')}")
-        lines.append("  selected methods and valuation range:")
-        for method in company.get("methods", []):
-            outputs = method.get("outputs") or {}
-            lines.append(
-                f"    - {method['template_id']} v{method.get('template_version')} [{method.get('status')}]: value/share={outputs.get('value_per_share')} "
-                f"EV={outputs.get('enterprise_value')} equity={outputs.get('equity_value')} "
-                f"range={outputs.get('value_per_share_range')} terminal_share={outputs.get('terminal_value_share')} "
-                f"warnings={method.get('warnings')}"
-            )
-        mc = company.get("method_combination", {})
-        lines.append(f"  method combination: consensus={mc.get('consensus')} mechanical_cross_basis_average_prohibited={mc.get('mechanical_cross_basis_average_prohibited')}")
-        lines.append(f"  disagreement reasons: {company.get('method_disagreement')}")
-        cc = company.get("cost_of_capital") or {}
-        if cc:
-            lines.append(
-                f"  cost of capital: currency={cc.get('currency')} rf={cc.get('risk_free_rate'):.4f} ERP={cc.get('equity_risk_premium'):.4f} "
-                f"company_beta={cc.get('company_beta')} bottom_up_beta={(cc.get('bottom_up_beta') or {}).get('relevered_beta')} selected_beta={cc.get('selected_beta'):.4f} "
-                f"country_CRP={cc.get('country_risk_premium_weighted'):.4f} COE={cc.get('cost_of_equity'):.4f} "
-                f"pre_tax_Kd={(cc.get('cost_of_debt') or {}).get('selected_pre_tax_cost_of_debt'):.4f} tax={cc.get('tax_rate'):.4f} WACC={cc.get('wacc')} "
-                f"weights D/E={(cc.get('capital_structure') or {}).get('debt_weight')}/{(cc.get('capital_structure') or {}).get('equity_weight')} warnings={cc.get('warnings')}"
-            )
-            lines.append(f"    country exposures={cc.get('country_exposures')} basis={cc.get('country_exposure_basis')}")
-        assumptions = company.get("assumptions")
-        if isinstance(assumptions, list) and assumptions:
-            lines.append("  forecast assumptions (provenance distinguished):")
-            for row in assumptions:
-                lines.append(
-                    f"    - {row.get('metric')}: {row.get('values')} provenance={row.get('provenance')} confidence={row.get('confidence')} "
-                    f"evidence={row.get('evidence_ids')} rationale={row.get('rationale')}"
-                )
-        elif isinstance(assumptions, dict):
-            lines.append(f"  model assumptions: {assumptions}")
-        ai_val = company.get("ai_validation") or {}
-        if ai_val:
-            lines.append(
-                f"  AI forecast requirements/missing: requirements={len(ai_val.get('forecasting_requirements', []))} missing_info={ai_val.get('missing_information')} rejected={ai_val.get('rejected')}"
-            )
-        base_forecast = company.get("base_forecast") or {}
-        if base_forecast.get("rows"):
-            lines.append("  base FCFF forecast:")
-            lines.append("    year | revenue | EBIT | cash tax | NOPAT | D&A | capex | ΔNWC | SBC | after-tax adj | FCFF")
-            for row in base_forecast["rows"]:
-                lines.append(
-                    f"    {row.get('year')} | {row.get('adjusted_revenue'):.1f} | {row.get('ebit'):.1f} | {row.get('cash_taxes'):.1f} | "
-                    f"{row.get('nopat'):.1f} | {row.get('depreciation_amortization'):.1f} | {row.get('capex'):.1f} | "
-                    f"{row.get('nwc_change'):.1f} | {row.get('sbc'):.1f} | {row.get('after_tax_earnings_adjustment'):.1f} | {row.get('fcff'):.1f}"
-                )
-            lines.append(f"    provenance={base_forecast.get('provenance_counts')} sbc_treatment={base_forecast.get('sbc_treatment')} metric_safeguards={base_forecast.get('metric_safeguards')}")
-        lines.append("  scenarios (unweighted; shared dependency and assumption overlays explicit):")
-        for scenario_id, scenario in (company.get("scenarios") or {}).items():
-            audit = (company.get("scenario_audit") or {}).get(scenario_id, {})
-            schedule = audit.get("schedule") or {}
-            lines.append(
-                f"    - {scenario_id}: value/share={scenario.get('value_per_share')} equity={scenario.get('equity_value')} "
-                f"upside={(((scenario.get('value_per_share') / company['market_price']) - 1) * 100) if scenario.get('value_per_share') is not None else None}% "
-                f"shared_scenario={schedule.get('shared_scenario')} applied_lines={schedule.get('applied_lines')} "
-                f"dropped_overlap={schedule.get('dropped_overlapping_lines')} generic_overlay={audit.get('generic_overlay_applied')} "
-                f"qualitative={scenario.get('qualitative_dependencies')}"
-            )
-        lines.append(f"  scenario summary: range={company.get('scenario_summary', {}).get('valuation_range')} unweighted={company.get('scenario_summary', {}).get('unweighted')}")
-        if company.get("reverse_dcf"):
-            lines.append(f"  market-implied / reverse DCF: {company.get('market_implied_expectations')}")
-            lines.append(f"  break-even assumptions: {company.get('break_even')}")
-        if company.get("market_implied"):
-            lines.append(f"  market-implied: {company.get('market_implied')}")
-        if company.get("terminal_value_dependence"):
-            lines.append(f"  terminal value dependence: {company.get('terminal_value_dependence')}")
-        if company.get("driver_contributions"):
-            lines.append(f"  driver contributions: {[(item.get('driver'), round(item.get('value_change', 0), 3)) for item in company['driver_contributions'].get('drivers', [])]}")
-        if company.get("sensitivity"):
-            for name, table in company["sensitivity"].items():
-                if isinstance(table, dict) and "cells" in table:
-                    lines.append(f"  sensitivity {name}: rows={table.get('row_parameter')} {table.get('row_values')} cols={table.get('column_parameter')} {table.get('column_values')}")
-                    for row in table["cells"]:
-                        lines.append(f"    {table.get('row_parameter')}={row.get('row_value')}: {[cell.get('value') for cell in row.get('cells', [])]}")
-        failed_checks = [ch for ch in company.get("consistency_checks", []) if not ch.get("passed", True)]
-        lines.append(f"  consistency checks: total={len(company.get('consistency_checks', []))} failed_or_warned={[(ch.get('name'), ch.get('message')) for ch in failed_checks[:10]]}")
-        lines.append(
-            f"  confidence: score={((company.get('confidence') or {}).get('confidence_score'))} label={((company.get('confidence') or {}).get('confidence_label'))} reasons={(company.get('confidence') or {}).get('reasons')}"
-        )
-        lines.append(f"  missing information: {company.get('missing_information')}")
-        lines.append(f"  data gaps: {company.get('data_gaps')}")
-        m51 = company.get("milestone_5_1_integration") or {}
-        if m51.get("company_has_quantitative_dependencies"):
-            lines.append(
-                f"  5.1 dependencies integrated: exposures={len(m51.get('strongest_exposures', []))} empirical_models={len(m51.get('empirical_models', []))} scenario_audit={m51.get('scenario_audit')}"
-            )
-        sources = company.get("sources", [])
-        lines.append(f"  sources ({len(sources)}): " + ", ".join(item.get("evidence_id", "") for item in sources[:20]))
+        _render_valuation_company(lines, cid, report)
     lines.append("")
     lines.append(f"Manifest: fingerprint={report['manifest']['fingerprint']}")
     return "\n".join(lines) + "\n"

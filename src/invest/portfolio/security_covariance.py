@@ -13,7 +13,6 @@ status so callers can widen expected-return uncertainty when the covariance is u
 
 from __future__ import annotations
 
-import itertools
 import math
 from datetime import date
 
@@ -21,54 +20,6 @@ from .risk_market import _asset_return_panel, _parse_date, correlation_and_diver
 
 DEFAULT_MIN_RETURNS = 24
 DEFAULT_MAX_STALE_DAYS = 45
-
-
-def _series_for_asset(market_data: dict, symbol: str | None, *, listing_id: str | None = None) -> list[dict]:
-    """Resolve a price series for a position by listing id, symbol, or common ticker variants."""
-    prices = (market_data or {}).get("prices") or {}
-    if not prices:
-        return []
-    for key in (listing_id, symbol):
-        if key and isinstance(prices.get(key), list):
-            return prices[key]
-    upper = str(symbol or "").upper()
-    candidates = [upper, f"{upper}.US", f"{upper}.DE", f"{upper}.L"]
-    for candidate in candidates:
-        if candidate and isinstance(prices.get(candidate), list):
-            return prices[candidate]
-    for key, rows in prices.items():
-        if isinstance(rows, list) and str(key).upper().split(".")[0] == upper:
-            return rows
-    return []
-
-
-def _monthly_closes(rows: list[dict], as_of: date | None) -> dict[tuple[int, int], float]:
-    """Month-end close per (year, month), ignoring points after the as-of cutoff."""
-    last: dict[tuple[int, int], tuple[date, float]] = {}
-    for row in rows:
-        on_date = _parse_date(row.get("date"))
-        close = row.get("close")
-        try:
-            close = float(close)
-        except (TypeError, ValueError):
-            continue
-        if on_date is None or close <= 0:
-            continue
-        if as_of is not None and on_date > as_of:
-            continue
-        key = (on_date.year, on_date.month)
-        if key not in last or on_date >= last[key][0]:
-            last[key] = (on_date, close)
-    return {key: value[1] for key, value in last.items()}
-
-
-def _returns_from_monthly(closes: dict[tuple[int, int], float]) -> dict[tuple[int, int], float]:
-    ordered = sorted(closes.items())
-    returns = {}
-    for (_prev_key, prev_value), (key, value) in itertools.pairwise(ordered):
-        if prev_value > 0 and value > 0:
-            returns[key] = value / prev_value - 1.0
-    return returns
 
 
 def _latest_price_date(market_data: dict) -> date | None:
@@ -224,16 +175,6 @@ def _integrity_rejections(est_order: list[str], returns: dict[str, list], stabil
         if cov and i < len(cov) and cov[i][i] > max_variance:
             rejected.add(aid)
     return rejected
-
-
-def _correlation(cov: list[list[float]], k: int) -> list[list[float]]:
-    vols = [math.sqrt(max(cov[i][i], 0.0)) for i in range(k)]
-    corr = [[0.0] * k for _ in range(k)]
-    for i in range(k):
-        for j in range(k):
-            denom = vols[i] * vols[j]
-            corr[i][j] = cov[i][j] / denom if denom > 1e-12 else (1.0 if i == j else 0.0)
-    return corr
 
 
 def _correlation_extremes_from_matrix(corr: list[list[float]], order: list[str]) -> list[dict]:

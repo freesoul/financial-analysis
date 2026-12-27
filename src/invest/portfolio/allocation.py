@@ -183,11 +183,6 @@ def _apply_bounds_and_normalise(weights: list[float], constraints: dict) -> list
     return [x / total for x in result] if total > 0 else result
 
 
-def _project_simplex(w: list[float]) -> list[float]:
-    total = sum(w)
-    return [x / total for x in w] if total > 0 else [1.0 / len(w)] * len(w)
-
-
 def _solve_linear(matrix: list[list[float]], rhs: list[float]) -> list[float] | None:
     """Solve matrix x = rhs for a small system via Gauss-Jordan (None if singular)."""
     n = len(matrix)
@@ -321,10 +316,6 @@ def _mat_vec(matrix: list[list[float]], vector: list[float]) -> list[float]:
 def _mat_add(a: list[list[float]], b: list[list[float]], scale_b: float = 1.0) -> list[list[float]]:
     n = len(a)
     return [[a[i][j] + scale_b * b[i][j] for j in range(n)] for i in range(n)]
-
-
-def _identity(n: int) -> list[list[float]]:
-    return [[1.0 if i == j else 0.0 for j in range(n)] for i in range(n)]
 
 
 def black_litterman(

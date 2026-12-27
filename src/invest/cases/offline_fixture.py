@@ -1,9 +1,9 @@
 """Fictional issuer, evidence and listing fixtures for the offline case."""
 
-import hashlib
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
+from ..artifacts import sha256_text
 from ..data.evidence import EvidenceRecord
 from ..market.identity import Issuer, Listing, Security
 from ..valuation.dcf import ValuationInputs
@@ -41,10 +41,6 @@ class CompanySpec:
     volume_decline_rate: float
 
 
-def _digest(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
 def _dt(year: int, month: int, day: int, hour: int = 0, minute: int = 0) -> datetime:
     return datetime(year, month, day, hour, minute, tzinfo=UTC)
 
@@ -80,7 +76,7 @@ def _record(
         source_url=source_url,
         locator=locator,
         publisher=publisher,
-        content_digest=_digest(f"{source_document_id}|{locator}|{value}|{unit}"),
+        content_digest=sha256_text(f"{source_document_id}|{locator}|{value}|{unit}"),
         version=version,
         supersedes=supersedes,
         rights="synthetic-fixture",

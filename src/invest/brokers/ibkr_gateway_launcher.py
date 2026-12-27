@@ -99,24 +99,6 @@ def verify_session(store: PrivateBrokerStore, config: dict, *, wait_seconds: flo
     return {"date": today, "authenticated": True, "established": bool(state.get("established")), "account_count": state.get("account_count", 0)}
 
 
-def stored_session_date(store: PrivateBrokerStore) -> str | None:
-    """Return the UTC date of the last verified login, without exposing session data."""
-    state = store.read_state(BROWSER_STATE)
-    checked = state.get("checked_at")
-    if not checked:
-        return None
-    try:
-        parsed = datetime.fromisoformat(checked)
-    except ValueError:
-        return None
-    return parsed.astimezone(UTC).date().isoformat()
-
-
-def session_is_fresh(store: PrivateBrokerStore) -> bool:
-    """Treat a login as valid only on the same UTC day."""
-    return stored_session_date(store) == datetime.now(UTC).date().isoformat()
-
-
 def prepare_session(config: dict, store: PrivateBrokerStore, *, wait_seconds: float = 0.0, open_login: bool = True) -> dict:
     """Ensure a same-day Gateway login exists, opening the same-machine browser when needed."""
     url = config.get("gateway_url", "https://localhost:5000/v1/api")

@@ -7,6 +7,7 @@ import urllib.parse
 from datetime import UTC, datetime
 from typing import ClassVar
 
+from ..artifacts import iso_utc
 from ..errors import ProviderError
 from .http import CachedHttpClient, HttpResponse, sanitize_url
 
@@ -20,10 +21,6 @@ MARKETSTACK_EOD = "https://api.marketstack.com/v1/eod"
 FINNHUB_BASE = "https://finnhub.io/api/v1"
 FMP_BASE = "https://financialmodelingprep.com/stable"
 EODHD_BASE = "https://eodhd.com/api"
-
-
-def _iso(value) -> str:
-    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 def eodhd_currency_code_evidence(payload: dict) -> dict:
@@ -130,7 +127,7 @@ class GleifClient:
             "entity_status": entity.get("status"),
             "legal_country": entity.get("legalAddress", {}).get("country"),
             "source_url": url,
-            "retrieved_at": _iso(response.retrieved_at),
+            "retrieved_at": iso_utc(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
         }
@@ -199,7 +196,7 @@ class OpenFigiClient:
             "candidates": candidates,
             "error": item.get("error") if isinstance(item, dict) else None,
             "source_url": OPENFIGI_MAPPING,
-            "retrieved_at": _iso(response.retrieved_at),
+            "retrieved_at": iso_utc(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
         }
@@ -232,7 +229,7 @@ class EcbFxCsvClient:
                     "rate_date": row["TIME_PERIOD"],
                     "source_url": ECB_EURUSD_URL,
                     "digest": response.sha256,
-                    "retrieved_at": _iso(response.retrieved_at),
+                    "retrieved_at": iso_utc(response.retrieved_at),
                     "verification": "verified",
                 }
             )
@@ -281,7 +278,7 @@ class MarketstackClient:
             "country_code": exchange.get("country_code"),
             "exchange_lei": exchange.get("exchange_lei"),
             "source_url": sanitize_url(response.url),
-            "retrieved_at": _iso(response.retrieved_at),
+            "retrieved_at": iso_utc(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
         }
@@ -310,7 +307,7 @@ class MarketstackClient:
             "has_eod": payload.get("has_eod"),
             "has_intraday": payload.get("has_intraday"),
             "source_url": sanitize_url(response.url),
-            "retrieved_at": _iso(response.retrieved_at),
+            "retrieved_at": iso_utc(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
         }
@@ -343,7 +340,7 @@ class MarketstackClient:
             "provider": "Marketstack",
             "rows": rows,
             "source_url": sanitize_url(response.url),
-            "retrieved_at": _iso(response.retrieved_at),
+            "retrieved_at": iso_utc(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
         }
@@ -399,7 +396,7 @@ class MarketstackClient:
             "provider": "Marketstack",
             "rows": rows,
             "source_url": sanitize_url(response.url),
-            "retrieved_at": _iso(response.retrieved_at),
+            "retrieved_at": iso_utc(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
             "pagination": payload.get("pagination") if isinstance(payload, dict) else None,
@@ -444,7 +441,7 @@ class FinnhubClient:
             "industry": payload.get("finnhubIndustry"),
             "weburl": payload.get("weburl"),
             "source_url": sanitize_url(response.url),
-            "retrieved_at": _iso(response.retrieved_at),
+            "retrieved_at": iso_utc(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
         }
@@ -472,7 +469,7 @@ class FinnhubClient:
             "previous_close": payload.get("pc"),
             "timestamp": payload.get("t"),
             "source_url": sanitize_url(response.url),
-            "retrieved_at": _iso(response.retrieved_at),
+            "retrieved_at": iso_utc(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
         }
@@ -519,7 +516,7 @@ class FinnhubClient:
             "exchange": exchange,
             "items": items,
             "source_url": sanitize_url(response.url),
-            "retrieved_at": _iso(response.retrieved_at),
+            "retrieved_at": iso_utc(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
         }
@@ -552,7 +549,7 @@ class FinnhubClient:
             "requested_symbol": symbol,
             "rows": rows,
             "source_url": sanitize_url(response.url),
-            "retrieved_at": _iso(response.retrieved_at),
+            "retrieved_at": iso_utc(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
         }
@@ -602,7 +599,7 @@ class FmpClient:
             "beta": item.get("beta"),
             "market_cap": item.get("marketCap"),
             "source_url": sanitize_url(response.url),
-            "retrieved_at": _iso(response.retrieved_at),
+            "retrieved_at": iso_utc(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
         }
@@ -622,7 +619,7 @@ class FmpClient:
             "provider": "FMP",
             "rows": payload,
             "source_url": sanitize_url(response.url),
-            "retrieved_at": _iso(response.retrieved_at),
+            "retrieved_at": iso_utc(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
         }
@@ -763,7 +760,7 @@ class FmpClient:
             "price": item.get("price"),
             "timestamp": item.get("timestamp"),
             "source_url": sanitize_url(response.url),
-            "retrieved_at": _iso(response.retrieved_at),
+            "retrieved_at": iso_utc(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
         }
@@ -825,7 +822,7 @@ class EodhdClient:
             "rows": rows,
             "latest": rows[-1],
             "source_url": sanitize_url(response.url),
-            "retrieved_at": _iso(response.retrieved_at),
+            "retrieved_at": iso_utc(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
         }
@@ -859,7 +856,7 @@ class EodhdClient:
                 for item in items[:limit]
             ],
             "source_url": sanitize_url(response.url),
-            "retrieved_at": _iso(response.retrieved_at),
+            "retrieved_at": iso_utc(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
         }
@@ -892,7 +889,7 @@ class EodhdClient:
             "exchange": exchange,
             "items": items,
             "source_url": sanitize_url(response.url),
-            "retrieved_at": _iso(response.retrieved_at),
+            "retrieved_at": iso_utc(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
         }
@@ -938,7 +935,7 @@ class EodhdClient:
             "currency_quote": currency_quote,
             "quote_convention": "units_of_quote_per_one_base",
             "source_url": sanitize_url(response.url),
-            "retrieved_at": _iso(response.retrieved_at),
+            "retrieved_at": iso_utc(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
         }
@@ -985,7 +982,7 @@ class EodhdClient:
             "symbol": symbol,
             "points": points,
             "source_url": sanitize_url(response.url),
-            "retrieved_at": _iso(response.retrieved_at),
+            "retrieved_at": iso_utc(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
         }

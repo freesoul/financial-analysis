@@ -175,6 +175,91 @@ _BILLION_CUR = re.compile(
 _PERIOD_SETTING_RE = re.compile(r"(?:guidance|outlook)\s+(?:for|is)\s+(?:its|the)?\s*(fiscal\s+)?(first|second|third|fourth|[0-9]{4})?[^:]{0,40}?:", re.IGNORECASE)
 
 
+# Ordered metric rules: (label, required patterns, forbidden patterns). Rule order is the
+# precedence order (specific growth metrics before the generic labels they contain, per-share
+# variants before their bases); every pattern is searched in the lowercased text.
+_METRIC_RULE_SPECS = (
+    # Level/ratio metrics first: margin, occupancy and rate labels are percentages.
+    ("gross_margin", (r"gross\s+(?:profit\s+)?margin",), ()),
+    ("occupancy", (r"\boccupancy\b",), ()),
+    ("cash_ga_to_gross_asset_value", (r"cash\s+g&a|cash\s+general\s+and\s+administrative",), ()),
+    ("property_expenses_to_revenue", (r"property\s+expenses",), ()),
+    ("income_tax_expense", (r"income\s+tax\s+expenses?",), ()),
+    ("lease_termination_income", (r"lease\s+termination\s+income",), ()),
+    ("gross_leverage", (r"(?:gross|net)\s+leverage",), ()),
+    ("eps", (r"net\s+income\s+(?:available\s+to\s+common\s+stockholders?\s+)?(?:per|per diluted)\s+share|net\s+income\s+per\s+share",), ()),
+    # Year-over-year revenue/sales phrasing is growth even without the word "growth".
+    ("revenue_growth", (r"\byoy\b|year[- ]over[- ]year", r"revenue|sales"), ()),
+    # Specific growth metrics must win over the generic revenue-growth label they contain
+    # ("subscription revenue growth" is not generic revenue, "ARR growth" is not revenue).
+    ("arr_growth", (r"(?:annualized recurring revenue|annualised recurring revenue|\barr\b)\s+growth",), ()),
+    ("subscription_revenue_growth", (r"subscription\s+revenue\s+growth",), ()),
+    ("current_remaining_performance_obligations_growth", (r"current\s+remaining\s+performance\s+obligations?\s+growth|\bcrpo\b\s+growth",), ()),
+    ("remaining_performance_obligations_growth", (r"(?:remaining\s+performance\s+obligations?|\brpo\b)\s+growth",), ()),
+    ("segment_revenue_growth", (r"segment\s+revenues?\s+growth",), ()),
+    ("bookings_growth", (r"\bbookings?\s+growth",), ()),
+    ("same_store_rent_growth", (r"same[- ]store\s+rent\s+(?:growth|revenue\s+growth)",), ()),
+    # Absolute specific revenue streams before generic revenue.
+    ("cloud_and_software_revenue", (r"cloud\s+and\s+software\s+revenue",), ()),
+    ("cloud_revenue", (r"cloud\s+revenue",), ()),
+    ("net_interest_income", (r"\bnii\b|net\s+interest\s+income",), ()),
+    ("net_charge_off_rate", (r"net\s+charge[ -]?off\s+rate",), ()),
+    # Per-share variants win over their absolute bases.
+    ("ffo_per_share", (r"\b(?:ffo|funds\s+from\s+operations?)\b", r"per\s+(?:diluted\s+)?share"), ()),
+    ("ffo", (r"\b(?:ffo|funds\s+from\s+operations?)\b",), ()),
+    ("affo_per_share", (r"\baffo\b|adjusted\s+funds\s+from\s+operations?", r"per\s+(?:diluted\s+)?share"), ()),
+    ("affo", (r"\baffo\b|adjusted\s+funds\s+from\s+operations?",), ()),
+    ("earnings_growth_amount", (r"\bearnings\s+growth\b|\bnet\s+income\s+growth\b",), ()),
+    ("investment_volume", (r"investment\s+volume",), ()),
+    ("fuel_price", (r"(?:all-in\s+)?fuel\s+price",), ()),
+    ("share_repurchases", (r"(?:share\s+repurchases?|\bbuybacks?\b|repurchases?\s+of\s+(?:common\s+)?stock)",), ()),
+    ("dividends", (r"\bdividends?\b",), ()),
+    # Growth before absolute: revenue/operating-income growth must not be read as absolutes.
+    ("revenue_growth", (r"revenue\s+growth|sales\s+growth|(?:top|revenue)[- ]line\s+growth",), ()),
+    ("operating_income_growth", (r"operating\s+(?:income|profit)\s+growth|\bebit\s+growth\b",), ()),
+    ("operating_expense_growth", (r"(?:total\s+)?(?:adjusted\s+|non-gaap\s+)?operating\s+expenses?\s+growth|adjusted\s+expense\s+growth",), ()),
+    ("operating_expense", (r"(?:adjusted\s+expenses?|operating\s+expenses?)",), ()),
+    ("operating_margin", (r"operating\s+margin",), ()),
+    ("gross_margin", (r"gross\s+margin",), ()),
+    ("tax_rate", (r"(?:effective\s+)?tax\s+rate",), ()),
+    # "2026 margin guidance includes ..." is operating-margin guidance; gross margin was matched
+    # above and must not be reclassified.
+    ("operating_margin", (r"(?:operating\s+)?margin\s+(?:guidance|outlook|target|range|expectation)|\b(?:operating|profit)\s+margin\b",), ()),
+    # Absolute specific streams (after their growth variants above).
+    ("current_remaining_performance_obligations", (r"current\s+remaining\s+performance\s+obligations?|\bcrpo\b",), ()),
+    ("subscription_revenue", (r"subscription\s+revenue",), ()),
+    ("remaining_performance_obligations", (r"remaining\s+performance\s+obligations?|\brpo\b",), ()),
+    (
+        "net_new_arr",
+        (r"net[- ]new\s+(?:arr|annualized\s+recurring\s+revenue|annualised\s+recurring\s+revenue)|(?:arr|annualized\s+recurring\s+revenue|annualised\s+recurring\s+revenue)\s+net[- ]new",),
+        (),
+    ),
+    ("arr", (r"\barr\b|annualized\s+recurring\s+revenue|annualised\s+recurring\s+revenue",), ()),
+    ("production_volume", (r"\bproduction\b",), ()),
+    ("segment_revenue", (r"segment\s+revenues?",), ()),
+    ("diluted_share_count", (r"diluted\s+(?:share\s+count|shares(?:\s+outstanding)?|weighted[- ]average\s+shares)",), ()),
+    ("share_count", (r"share\s+count|shares\s+outstanding|weighted[- ]average\s+shares",), ()),
+    ("bookings", (r"\bbookings?\b",), ()),
+    ("eps", (r"earnings\s+per\s+share|\beps\b",), ()),
+    ("fcf", (r"free\s+cash\s+flow|\bfcf\b",), ()),
+    ("operating_cash_flow", (r"operating\s+cash\s+flow|cash\s+flow\s+from\s+operations",), ()),
+    ("capex", (r"capital\s+expenditures?|\bcapex\b",), ()),
+    # Absolute net income only when no growth verb is present (growth was handled above).
+    ("net_income", (r"\bnet\s+(?:income|earnings|profit)\b",), (r"\b(?:growth|grow|grows|growing)\b",)),
+    ("operating_income", (r"operating\s+(?:income|profit)|\bebit\b",), ()),
+    ("revenue", (r"\brevenue\b|net\s+sales|total\s+revenue",), ()),
+)
+_METRIC_RULES = tuple(
+    (label, tuple(re.compile(pattern) for pattern in required), tuple(re.compile(pattern) for pattern in forbidden))
+    for label, required, forbidden in _METRIC_RULE_SPECS
+)
+
+
+def _rule_hit(required: tuple, forbidden: tuple, text: str) -> bool:
+    """True when every required pattern matches and no forbidden pattern does."""
+    return all(pattern.search(text) for pattern in required) and not any(pattern.search(text) for pattern in forbidden)
+
+
 def _normalise_metric(text: str) -> str | None:
     """Map a sentence to a ledger metric.
 
@@ -183,122 +268,9 @@ def _normalise_metric(text: str) -> str | None:
     and margin/growth metrics are percentages whereas revenue/capex/fcf are currency.
     """
     label = str(text or "").lower()
-    if re.search(r"gross\s+(?:profit\s+)?margin", label):
-        return "gross_margin"
-    if re.search(r"\boccupancy\b", label):
-        return "occupancy"
-    if re.search(r"cash\s+g&a|cash\s+general\s+and\s+administrative", label):
-        return "cash_ga_to_gross_asset_value"
-    if re.search(r"property\s+expenses", label):
-        return "property_expenses_to_revenue"
-    if re.search(r"income\s+tax\s+expenses?", label):
-        return "income_tax_expense"
-    if re.search(r"lease\s+termination\s+income", label):
-        return "lease_termination_income"
-    if re.search(r"(?:gross|net)\s+leverage", label):
-        return "gross_leverage"
-    if re.search(r"net\s+income\s+(?:available\s+to\s+common\s+stockholders?\s+)?(?:per|per diluted)\s+share|net\s+income\s+per\s+share", label):
-        return "eps"
-    if re.search(r"\byoy\b|year[- ]over[- ]year", label) and re.search(r"revenue|sales", label):
-        return "revenue_growth"
-    # Specific growth metrics must win over the generic revenue-growth label they contain
-    # ("subscription revenue growth" is not generic revenue, "ARR growth" is not revenue).
-    if re.search(r"(?:annualized recurring revenue|annualised recurring revenue|\barr\b)\s+growth", label):
-        return "arr_growth"
-    if re.search(r"subscription\s+revenue\s+growth", label):
-        return "subscription_revenue_growth"
-    if re.search(r"current\s+remaining\s+performance\s+obligations?\s+growth|\bcrpo\b\s+growth", label):
-        return "current_remaining_performance_obligations_growth"
-    if re.search(r"(?:remaining\s+performance\s+obligations?|\brpo\b)\s+growth", label):
-        return "remaining_performance_obligations_growth"
-    if re.search(r"segment\s+revenues?\s+growth", label):
-        return "segment_revenue_growth"
-    if re.search(r"\bbookings?\s+growth", label):
-        return "bookings_growth"
-    if re.search(r"same[- ]store\s+rent\s+(?:growth|revenue\s+growth)", label):
-        return "same_store_rent_growth"
-    if re.search(r"cloud\s+and\s+software\s+revenue", label):
-        return "cloud_and_software_revenue"
-    if re.search(r"cloud\s+revenue", label):
-        return "cloud_revenue"
-    if re.search(r"\bnii\b|net\s+interest\s+income", label):
-        return "net_interest_income"
-    if re.search(r"net\s+charge[ -]?off\s+rate", label):
-        return "net_charge_off_rate"
-    if re.search(r"\b(?:ffo|funds\s+from\s+operations?)\b", label):
-        if re.search(r"per\s+(?:diluted\s+)?share", label):
-            return "ffo_per_share"
-        return "ffo"
-    if re.search(r"\baffo\b|adjusted\s+funds\s+from\s+operations?", label):
-        if re.search(r"per\s+(?:diluted\s+)?share", label):
-            return "affo_per_share"
-        return "affo"
-    if re.search(r"\bearnings\s+growth\b|\bnet\s+income\s+growth\b", label):
-        return "earnings_growth_amount"
-    if re.search(r"investment\s+volume", label):
-        return "investment_volume"
-    if re.search(r"(?:all-in\s+)?fuel\s+price", label):
-        return "fuel_price"
-    if re.search(r"(?:share\s+repurchases?|\bbuybacks?\b|repurchases?\s+of\s+(?:common\s+)?stock)", label):
-        return "share_repurchases"
-    if re.search(r"\bdividends?\b", label):
-        return "dividends"
-    if re.search(r"revenue\s+growth|sales\s+growth|(?:top|revenue)[- ]line\s+growth", label):
-        return "revenue_growth"
-    if re.search(r"operating\s+(?:income|profit)\s+growth|\bebit\s+growth\b", label):
-        return "operating_income_growth"
-    if re.search(r"(?:total\s+)?(?:adjusted\s+|non-gaap\s+)?operating\s+expenses?\s+growth|adjusted\s+expense\s+growth", label):
-        return "operating_expense_growth"
-    if re.search(r"(?:adjusted\s+expenses?|operating\s+expenses?)", label):
-        return "operating_expense"
-    if re.search(r"operating\s+margin", label):
-        return "operating_margin"
-    if re.search(r"gross\s+margin", label):
-        return "gross_margin"
-    if re.search(r"(?:effective\s+)?tax\s+rate", label):
-        return "tax_rate"
-    # "2026 margin guidance includes ..." is operating-margin guidance; gross margin was matched
-    # above and must not be reclassified.
-    if re.search(r"(?:operating\s+)?margin\s+(?:guidance|outlook|target|range|expectation)|\b(?:operating|profit)\s+margin\b", label):
-        return "operating_margin"
-    if re.search(r"current\s+remaining\s+performance\s+obligations?|\bcrpo\b", label):
-        return "current_remaining_performance_obligations"
-    if re.search(r"subscription\s+revenue", label):
-        return "subscription_revenue"
-    if re.search(r"remaining\s+performance\s+obligations?|\brpo\b", label):
-        return "remaining_performance_obligations"
-    if re.search(
-        r"net[- ]new\s+(?:arr|annualized\s+recurring\s+revenue|annualised\s+recurring\s+revenue)"
-        r"|(?:arr|annualized\s+recurring\s+revenue|annualised\s+recurring\s+revenue)\s+net[- ]new",
-        label,
-    ):
-        return "net_new_arr"
-    if re.search(r"\barr\b|annualized\s+recurring\s+revenue|annualised\s+recurring\s+revenue", label):
-        return "arr"
-    if re.search(r"\bproduction\b", label):
-        return "production_volume"
-    if re.search(r"segment\s+revenues?", label):
-        return "segment_revenue"
-    if re.search(r"diluted\s+(?:share\s+count|shares(?:\s+outstanding)?|weighted[- ]average\s+shares)", label):
-        return "diluted_share_count"
-    if re.search(r"share\s+count|shares\s+outstanding|weighted[- ]average\s+shares", label):
-        return "share_count"
-    if re.search(r"\bbookings?\b", label):
-        return "bookings"
-    if re.search(r"earnings\s+per\s+share|\beps\b", label):
-        return "eps"
-    if re.search(r"free\s+cash\s+flow|\bfcf\b", label):
-        return "fcf"
-    if re.search(r"operating\s+cash\s+flow|cash\s+flow\s+from\s+operations", label):
-        return "operating_cash_flow"
-    if re.search(r"capital\s+expenditures?|\bcapex\b", label):
-        return "capex"
-    if re.search(r"\bnet\s+(?:income|earnings|profit)\b", label) and not re.search(r"\b(?:growth|grow|grows|growing)\b", label):
-        return "net_income"
-    if re.search(r"operating\s+(?:income|profit)|\bebit\b", label):
-        return "operating_income"
-    if re.search(r"\brevenue\b|net\s+sales|total\s+revenue", label):
-        return "revenue"
+    for metric, required, forbidden in _METRIC_RULES:
+        if _rule_hit(required, forbidden, label):
+            return metric
     return None
 
 
@@ -636,15 +608,6 @@ def _parse_range(text: str, metric: str | None = None) -> tuple[float | None, fl
     return parsed["low"], parsed["high"], parsed["unit"]
 
 
-def _pct_from(groups: tuple) -> tuple[float | None, float | None, str | None]:
-    low_raw, _ua, high_raw, _ub = groups
-    try:
-        low, high = float(low_raw) / 100.0, float(high_raw) / 100.0
-    except (TypeError, ValueError):
-        return (None, None, None)
-    return min(low, high), max(low, high), "pct"
-
-
 _STRONG_RESULT_CUES = (
     "announced the following results",
     "today announced",
@@ -658,63 +621,90 @@ _RESULT_CUES = (*_STRONG_RESULT_CUES, "compared to the corresponding period", "c
 _STRICT_FUTURE_CUES = ("expect", "expects", "expected", "outlook", "guidance", "forecast", "anticipate", "anticipates", "target", "targets", "we plan", "we project")
 
 
+# Ordered result-statement rules: (required patterns, forbidden patterns), searched in the
+# lowercased text. The early table runs before the guidance guard, the late table after it;
+# that interleaving (plus the historical-past check between them) is preserved in
+# _is_result_statement. Future-tense guards are forbidden patterns.
+_FUTURE_GUARD = r"\b(?:expects?|outlook|guidance|targets?|forecast)\b"
+_EARLY_RESULT_RULE_SPECS = (
+    (((r"\bdelivers?\s+(?:record\s+)?(?:operating\s+cash\s+flows?|revenue|sales|net\s+income|earnings|operating\s+income)\b", r"\bin\s+(?:fy\s*)?20\d{2}\b"), (_FUTURE_GUARD,))),
+    (((r"\brevalued?\b[^.;]{0,120}\bresulted\s+in\b",), ())),
+    (
+        (
+            (r"\b(?:achieved|delivered|reported|recorded)\s+(?:record\s+)?(?:revenue|sales|net\s+income|earnings|operating\s+income)\b",),
+            (r"\b(?:expects?|outlook|guidance|targets?|forecast)\b[^.;]{0,60}\b(?:will|to\s+be|of)\b",),
+        )
+    ),
+    (((r"\bin line with (?:our |the )?(?:prior |previous )?(?:guidance|outlook|expectations?)\b", r"\b(?:quarter|full[- ]year|annual)\b[^.;]{0,80}\b(?:revenue|sales|income|margin|earnings)\b"), ())),
+    (((r"\b(?:first|second|third|fourth)[- ]quarter\s+(?:total\s+)?(?:net\s+)?(?:sales|revenues?)\s+of\b", r"\b(?:were|was|reported|delivered|totaled|totalled)\b"), ())),
+    (((r"\bconsecutive\s+(?:quarterly|annual|monthly)\s+dividend\b|\bdividend\s+aristocrat",), ())),
+    (((r"^\s*(?:19|20)\d{2}\s+(?:total\s+)?(?:net\s+)?(?:sales|revenues?)\s+of\b",), (r"\b(?:expect|expects|expected|outlook|guidance|target|forecast)\b",))),
+    (((r"\b(?:was|were)\s+\d+(?:\.\d+)?%\s+(?:higher|lower)\s+than\b",), ())),
+    (((r"\b(?:was|were)\s+(?:below|above)\s+(?:our|the)\s+(?:prior\s+|previous\s+)?guidance\b",), ())),
+    (((r"\b(?:drove|delivered|reported|achieved|totaled|came\s+in)\b[^.;]{0,80}\b(?:above|below|in\s+line\s+with)\s+(?:our\s+)?guidance\b",), ())),
+    (((r"\bcontribution\b[^.;]{0,140}\b(?:was|were)\b",), (_FUTURE_GUARD,))),
+    (((r"\b(?:revenue|sales|operating\s+income|operating\s+expense|expenses?)\s+was\s+[$€£]?[\d.,]+\s*(?:billion|million)",), (_FUTURE_GUARD,))),
+    (((r"\b(?:benefited|benefitted)\s+from\s+prior\s+year\b",), ())),
+    (((r"\b(?:more\s+than\s+)?(?:triples?|doubles?)\s+year\s+over\s+year\b",), (_FUTURE_GUARD,))),
+    (((r"\breports?\s+(?:record\s+)?(?:[€$£¥]\s*)?\d+(?:\.\d+)?\s*(?:billion|million|bn|mn)?\s*(?:in\s+)?(?:total\s+)?(?:net\s+)?(?:sales|revenue|net\s+income)\b",), ())),
+    (((r"\b(?:first|second|third|fourth)[- ]quarter\s+(?:results?|results\s+and|and\s+full[- ]year)\b",), (r"\b(?:expects?|outlook|guidance|targets?|forecast|we\s+expect)\b",))),
+    (((r"\breported\s+(?:record\s+)?(?:total\s+)?(?:net\s+)?(?:sales|revenue)\s+of\b",), (_FUTURE_GUARD,))),
+)
+# Historical-past evidence: a past-tense result counts only when no strict future cue is present.
+_HISTORICAL_PAST_RULE_SPECS = (
+    (((r"\b(?:was|were)\s+(?:up|down)\b[^.;]{0,80}\b(?:to|by)\b",), ())),
+    (((r"\b(?:contribution|contributed)\b[^.;]{0,140}\b(?:was|were|of)\b", r"\b(?:full[- ]year|fiscal)\s+20\d{2}\b"), ())),
+    (((r"\b(?:IFRS|GAAP)\s+(?:operating\s+(?:profit|income)|net\s+income)\s+was\s+(?:up|down)\b",), ())),
+    (((r"\b(?:authorized|approved)\s+(?:a|an|new)\b[^.;]{0,80}\b(?:repurchase|buyback|program|dividend)\b",), ())),
+)
+_LATE_RESULT_RULE_SPECS = (
+    (
+        (
+            (
+                r"\b(?:net\s+sales(?:\s+and\s+revenues)?|revenues?|net\s+income|earnings|sales|operating\s+(?:income|profit))\b[^.;]{0,100}\b(?:increased|decreased|rose|fell|declined|grew|improved|reduced|totaled|totalled|was|were)\b",
+                r"\b(?:for|in)\s+the\s+(?:first|second|third|fourth)\s+quarter\b|\b(?:full[- ]year|fiscal)\s+(?:20\d{2}|\d{4})\b|\b20\d{2}\s+results\b|\b20\d{2}\b",
+            ),
+            (),
+        )
+    ),
+    (((r"\b(?:was|were)\s+up\s+\d+(?:\.\d+)?%.{0,60}\bto\b",), ())),
+    (((r"\b(?:contribution|contributed)\b[^.;]{0,120}\b(?:was|were|of)\b", r"\b(?:full[- ]year|fiscal)\s+20\d{2}\b"), ())),
+    (((r"\b(?:IFRS|GAAP)\s+(?:operating\s+(?:profit|income)|net\s+income)\s+was\s+(?:up|down)\b",), ())),
+    (((r"\b(?:was|were)\s+\d+(?:\.\d+)?%\s+(?:higher|lower)\s+than\b",), ())),
+    (((r"\b(?:was|were)\s+(?:below|above)\s+(?:our|the)\s+(?:prior\s+|previous\s+)?guidance\b",), ())),
+    (((r"\b(?:drove|delivered|reported|achieved|totaled|came\s+in)\b[^.;]{0,80}\b(?:above|below|in\s+line\s+with)\s+(?:our\s+)?guidance\b",), ())),
+    (((r"\bcontribution\b[^.;]{0,140}\b(?:was|were)\b",), (_FUTURE_GUARD,))),
+    (((r"\b(?:revenue|sales|operating\s+income|operating\s+expense|expenses?)\s+was\s+[$€£]?[\d.,]+\s*(?:billion|million)",), (_FUTURE_GUARD,))),
+    (((r"\b(?:benefited|benefitted)\s+from\s+prior\s+year\b",), ())),
+    (((r"\b(?:more\s+than\s+)?(?:triples?|doubles?)\s+year\s+over\s+year\b",), (_FUTURE_GUARD,))),
+    (((r"\b(?:quarter|full[- ]year|fiscal\s+year)\s+(?:ended|results?)\b", r"\b(?:was|were|totaled|totalled|compared\s+(?:with|to)|versus)\b"), ())),
+)
+
+
+def _compile_result_specs(specs: tuple) -> tuple:
+    return tuple(
+        (tuple(re.compile(pattern) for pattern in required), tuple(re.compile(pattern) for pattern in forbidden))
+        for required, forbidden in specs
+    )
+
+
+_EARLY_RESULT_RULES = _compile_result_specs(_EARLY_RESULT_RULE_SPECS)
+_HISTORICAL_PAST_RULES = _compile_result_specs(_HISTORICAL_PAST_RULE_SPECS)
+_LATE_RESULT_RULES = _compile_result_specs(_LATE_RESULT_RULE_SPECS)
+
+
+def _matches_any(rules: tuple, text: str) -> bool:
+    return any(_rule_hit(required, forbidden, text) for required, forbidden in rules)
+
+
 def _is_result_statement(text: str) -> bool:
     low = text.lower()
     if any(cue in low for cue in _STRONG_RESULT_CUES):
         return True
-    if (
-        re.search(r"\bdelivers?\s+(?:record\s+)?(?:operating\s+cash\s+flows?|revenue|sales|net\s+income|earnings|operating\s+income)\b", low)
-        and re.search(r"\bin\s+(?:fy\s*)?20\d{2}\b", low)
-        and not re.search(r"\b(?:expects?|outlook|guidance|targets?|forecast)\b", low)
-    ):
-        return True
-    if re.search(r"\brevalued?\b[^.;]{0,120}\bresulted\s+in\b", low):
-        return True
-    if re.search(r"\b(?:achieved|delivered|reported|recorded)\s+(?:record\s+)?(?:revenue|sales|net\s+income|earnings|operating\s+income)\b", low) and not re.search(
-        r"\b(?:expects?|outlook|guidance|targets?|forecast)\b[^.;]{0,60}\b(?:will|to\s+be|of)\b", low
-    ):
-        return True
-    if re.search(r"\bin line with (?:our |the )?(?:prior |previous )?(?:guidance|outlook|expectations?)\b", low) and re.search(
-        r"\b(?:quarter|full[- ]year|annual)\b[^.;]{0,80}\b(?:revenue|sales|income|margin|earnings)\b", low
-    ):
-        return True
-    if re.search(r"\b(?:first|second|third|fourth)[- ]quarter\s+(?:total\s+)?(?:net\s+)?(?:sales|revenues?)\s+of\b", low) and re.search(r"\b(?:were|was|reported|delivered|totaled|totalled)\b", low):
-        return True
-    if re.search(r"\bconsecutive\s+(?:quarterly|annual|monthly)\s+dividend\b|\bdividend\s+aristocrat", low):
-        return True
-    if re.match(r"^\s*(?:19|20)\d{2}\s+(?:total\s+)?(?:net\s+)?(?:sales|revenues?)\s+of\b", low) and not re.search(r"\b(?:expect|expects|expected|outlook|guidance|target|forecast)\b", low):
-        return True
-    if re.search(r"\b(?:was|were)\s+\d+(?:\.\d+)?%\s+(?:higher|lower)\s+than\b", low):
-        return True
-    if re.search(r"\b(?:was|were)\s+(?:below|above)\s+(?:our|the)\s+(?:prior\s+|previous\s+)?guidance\b", low):
-        return True
-    if re.search(r"\b(?:drove|delivered|reported|achieved|totaled|came\s+in)\b[^.;]{0,80}\b(?:above|below|in\s+line\s+with)\s+(?:our\s+)?guidance\b", low):
-        return True
-    if re.search(r"\bcontribution\b[^.;]{0,140}\b(?:was|were)\b", low) and not re.search(r"\b(?:expects?|outlook|guidance|targets?|forecast)\b", low):
-        return True
-    if re.search(r"\b(?:revenue|sales|operating\s+income|operating\s+expense|expenses?)\s+was\s+[$€£]?[\d.,]+\s*(?:billion|million)", low) and not re.search(
-        r"\b(?:expects?|outlook|guidance|targets?|forecast)\b", low
-    ):
-        return True
-    if re.search(r"\b(?:benefited|benefitted)\s+from\s+prior\s+year\b", low):
-        return True
-    if re.search(r"\b(?:more\s+than\s+)?(?:triples?|doubles?)\s+year\s+over\s+year\b", low) and not re.search(r"\b(?:expects?|outlook|guidance|targets?|forecast)\b", low):
-        return True
-    if re.search(r"\breports?\s+(?:record\s+)?(?:[€$£¥]\s*)?\d+(?:\.\d+)?\s*(?:billion|million|bn|mn)?\s*(?:in\s+)?(?:total\s+)?(?:net\s+)?(?:sales|revenue|net\s+income)\b", low):
-        return True
-    if re.search(r"\b(?:first|second|third|fourth)[- ]quarter\s+(?:results?|results\s+and|and\s+full[- ]year)\b", low) and not re.search(
-        r"\b(?:expects?|outlook|guidance|targets?|forecast|we\s+expect)\b", low
-    ):
-        return True
-    if re.search(r"\breported\s+(?:record\s+)?(?:total\s+)?(?:net\s+)?(?:sales|revenue)\s+of\b", low) and not re.search(r"\b(?:expects?|outlook|guidance|targets?|forecast)\b", low):
+    if _matches_any(_EARLY_RESULT_RULES, low):
         return True
     strict_future = any(cue in low for cue in _STRICT_FUTURE_CUES)
-    historical_past = bool(
-        re.search(r"\b(?:was|were)\s+(?:up|down)\b[^.;]{0,80}\b(?:to|by)\b", low)
-        or (re.search(r"\b(?:contribution|contributed)\b[^.;]{0,140}\b(?:was|were|of)\b", low) and re.search(r"\b(?:full[- ]year|fiscal)\s+20\d{2}\b", low))
-        or re.search(r"\b(?:IFRS|GAAP)\s+(?:operating\s+(?:profit|income)|net\s+income)\s+was\s+(?:up|down)\b", low)
-        or re.search(r"\b(?:authorized|approved)\s+(?:a|an|new)\b[^.;]{0,80}\b(?:repurchase|buyback|program|dividend)\b", low)
-    )
+    historical_past = _matches_any(_HISTORICAL_PAST_RULES, low)
     if historical_past and not strict_future:
         return True
     if _looks_like_guidance(text):
@@ -724,35 +714,7 @@ def _is_result_statement(text: str) -> bool:
     # Reported historical result: "Net sales and revenues decreased 2%, to $12.115 billion,
     # for the fourth quarter of 2026" must never be turned into future guidance merely because
     # it appears in an earnings release that also contains guidance.
-    if re.search(
-        r"\b(?:net\s+sales(?:\s+and\s+revenues)?|revenues?|net\s+income|earnings|sales|operating\s+(?:income|profit))\b"
-        r"[^.;]{0,100}\b(?:increased|decreased|rose|fell|declined|grew|improved|reduced|totaled|totalled|was|were)\b",
-        low,
-    ) and re.search(r"\b(?:for|in)\s+the\s+(?:first|second|third|fourth)\s+quarter\b|\b(?:full[- ]year|fiscal)\s+(?:20\d{2}|\d{4})\b|\b20\d{2}\s+results\b|\b20\d{2}\b", low):
-        return True
-    if re.search(r"\b(?:was|were)\s+up\s+\d+(?:\.\d+)?%.{0,60}\bto\b", low) or (
-        re.search(r"\b(?:contribution|contributed)\b[^.;]{0,120}\b(?:was|were|of)\b", low) and re.search(r"\b(?:full[- ]year|fiscal)\s+20\d{2}\b", low)
-    ):
-        return True
-    if re.search(r"\b(?:IFRS|GAAP)\s+(?:operating\s+(?:profit|income)|net\s+income)\s+was\s+(?:up|down)\b", low):
-        return True
-    if re.search(r"\b(?:was|were)\s+\d+(?:\.\d+)?%\s+(?:higher|lower)\s+than\b", low):
-        return True
-    if re.search(r"\b(?:was|were)\s+(?:below|above)\s+(?:our|the)\s+(?:prior\s+|previous\s+)?guidance\b", low):
-        return True
-    if re.search(r"\b(?:drove|delivered|reported|achieved|totaled|came\s+in)\b[^.;]{0,80}\b(?:above|below|in\s+line\s+with)\s+(?:our\s+)?guidance\b", low):
-        return True
-    if re.search(r"\bcontribution\b[^.;]{0,140}\b(?:was|were)\b", low) and not re.search(r"\b(?:expects?|outlook|guidance|targets?|forecast)\b", low):
-        return True
-    if re.search(r"\b(?:revenue|sales|operating\s+income|operating\s+expense|expenses?)\s+was\s+[$€£]?[\d.,]+\s*(?:billion|million)", low) and not re.search(
-        r"\b(?:expects?|outlook|guidance|targets?|forecast)\b", low
-    ):
-        return True
-    if re.search(r"\b(?:benefited|benefitted)\s+from\s+prior\s+year\b", low):
-        return True
-    if re.search(r"\b(?:more\s+than\s+)?(?:triples?|doubles?)\s+year\s+over\s+year\b", low) and not re.search(r"\b(?:expects?|outlook|guidance|targets?|forecast)\b", low):
-        return True
-    return bool(re.search(r"\b(?:quarter|full[- ]year|fiscal\s+year)\s+(?:ended|results?)\b", low) and re.search(r"\b(?:was|were|totaled|totalled|compared\s+(?:with|to)|versus)\b", low))
+    return _matches_any(_LATE_RESULT_RULES, low)
 
 
 def _looks_like_guidance(text: str) -> bool:

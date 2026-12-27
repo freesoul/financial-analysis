@@ -9,7 +9,6 @@ from datetime import UTC, datetime
 from ..artifacts import iso_utc
 from ..errors import ValidationError
 
-_CORPORATE_SUFFIXES = {"ag", "inc", "nv", "sa", "plc", "ltd"}
 _SUBJECT_ALIASES = {
     "brent": "brent crude",
     "brent crude oil": "brent crude",

@@ -6,7 +6,7 @@ import functools
 from datetime import UTC, datetime
 from pathlib import Path
 
-from ..artifacts import load_json, sha256_file
+from ..artifacts import file_digests, load_json
 from ..valuation.decision import (
     freeze_valuation,
 )
@@ -52,7 +52,7 @@ def _fixture_digests(fixtures: Path) -> dict:
         fixtures / "dependencies" / "research_report.json",
         fixtures / "msft_10k_fy2026_excerpt.htm",
     ]
-    return {str(path.relative_to(fixtures.parent)): sha256_file(path) for path in files if path.exists()}
+    return file_digests(files, root=fixtures.parent)
 
 
 def _valuation_dir(fixtures: Path) -> Path:

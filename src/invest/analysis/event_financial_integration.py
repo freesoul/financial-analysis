@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import json
 
+from ..coercion import strict_float as _as_float
 from ..dependencies.model import MODEL_PERIOD_BASIS, PERIOD_BASIS_PERIODS_PER_YEAR, normalize_period_basis
 from ..errors import ValidationError
 from ..valuation.forecasting import build_fcff_forecast
@@ -20,12 +21,6 @@ from ..valuation.methods import (
     claims_with_modeled_dilution,
     normalized_terminal_fcff,
 )
-
-
-def _as_float(value: object) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
 
 
 def _event_commodity(event: dict) -> tuple[str | None, str | None]:

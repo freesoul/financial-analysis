@@ -135,8 +135,6 @@ _METRIC_RULES: tuple[tuple[str, str, str], ...] = (
     (r"y/y\s*%\s*growth|year[- ]over[- ]year\s+(?:revenue\s+)?growth", "revenue_growth", "fraction"),
 )
 
-_ACCOUNTING_BASIS_REPORTED = "reported"
-
 
 class _TableParser(HTMLParser):
     def __init__(self) -> None:

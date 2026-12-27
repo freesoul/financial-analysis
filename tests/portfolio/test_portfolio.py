@@ -6,9 +6,6 @@ from __future__ import annotations
 import copy
 import csv
 import json
-import os
-import subprocess
-import sys
 import tempfile
 import unittest
 from datetime import date
@@ -21,6 +18,11 @@ from invest.portfolio.accounting import (
     new_portfolio,
 )
 from invest.portfolio.importers import parse_statement
+
+try:
+    from tests._helpers import run_cli, run_cli_subprocess
+except ImportError:  # pragma: no cover - direct module execution
+    from _helpers import run_cli, run_cli_subprocess
 
 ROOT = Path(__file__).resolve().parents[1] if (Path(__file__).resolve().parents[1] / "src" / "invest").is_dir() else Path(__file__).resolve().parents[2]
 FX_DIR = ROOT / "fixtures" / "synthetic" / "portfolio"
@@ -43,10 +45,8 @@ def _build_portfolio() -> dict:
     return portfolio
 
 
-def _run_cli(args: list[str]) -> subprocess.CompletedProcess:
-    env = os.environ.copy()
-    env["PYTHONPATH"] = str(ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
-    return subprocess.run([sys.executable, "-m", "invest", *args], cwd=ROOT, env=env, text=True, capture_output=True, check=False)
+def _run_cli(args: list[str]):
+    return run_cli(args)
 
 
 GENERIC_COLUMNS = (
@@ -861,8 +861,9 @@ class PortfolioCliTests(unittest.TestCase):
                     "2026-12-22",
                 ],
             ]
-            for args in commands:
-                result = _run_cli(args)
+            for index, args in enumerate(commands):
+                # One real subprocess smoke for the ``python -m invest`` entry point.
+                result = run_cli_subprocess(args) if index == 0 else _run_cli(args)
                 self.assertEqual(result.returncode, 0, result.stderr)
             # All views run in text and JSON modes.
             for view in ("validate", "overview", "accounts", "asset-classes", "currencies", "exposures", "issuers", "data-quality"):

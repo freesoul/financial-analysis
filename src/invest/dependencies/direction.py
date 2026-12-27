@@ -30,6 +30,87 @@ PRODUCER_TERMS = ("production", "producer", "upstream", "realized", "selling pri
 CONSUMER_TERMS = ("fuel expense", "cost of fuel", "input cost", "feedstock", "consumer", "utilizes", "uses fuel", "airline", "operating expense", "raw material")
 HEDGE_OR_OFFSET_TERMS = ("hedge", "hedged", "pass-through", "pass through", "offset", "fixed price", "fixed-rate", "fixed rate", "contract locks")
 
+# --- infer_economic_direction rule data -------------------------------------
+# Term groups consulted by the direction rules below (kept as data, not code).
+_REVENUE_DEMAND_TERMS = ("demand", "volume", "unit", "price", "selling price", "occupancy", "utilization", "load factor", "traffic")
+_MECHANISM_INVERSE_TERMS = ("inverse", "decline", "decrease", "offset", "hedge", "cannibal")
+_MECHANISM_AMBIGUOUS_TERMS = ("does not establish", "net direction", "unclear direction", "ambiguous direction", "not established")
+_EXPENSE_LINE_TERMS = ("operating_expense", "opex", "cost_of_revenue", "cogs", "fuel_expense", "expense")
+_COST_METRIC_TERMS = ("price", "cost", "rate", "spread", "wage")
+_QUANTITY_METRIC_TERMS = ("volume", "usage", "consumption", "quantity", "hours")
+_PROFIT_FUEL_TERMS = ("fuel", "jet fuel", "fuel cost", "feedstock")
+_COMMODITY_SUBJECT_TERMS = ("crude", "brent", "oil", "gas", "commodity", "energy")
+_COMMODITY_PRICE_METRICS = frozenset({"price", "spot rate", "spot", "price change"})
+_BORROWING_FACTOR_TERMS = ("borrowing", "interest rate", "credit spread", "yield")
+_PROFIT_DEMAND_TERMS = ("demand", "selling price", "realized price", "price realization")
+_PROFIT_DEMAND_BLOCK_TERMS = ("inverse", "decline", "offset", "hedge")
+_COST_INDEX_TERMS = ("cost index", "input cost", "operating expense", "wage")
+_CAPEX_DRIVER_TERMS = ("capex", "capital expenditure", "capital intensity", "construction cost", "equipment price")
+_INTEREST_DRIVER_TERMS = ("interest rate", "borrowing", "credit spread", "yield", "refinancing")
+
+# Ordered outcome rules per financial-line category. Each rule is
+# ``(required_conditions, forbidden_conditions, direction, status, basis, role)`` where the
+# condition names are booleans computed in :func:`infer_economic_direction`. ``direction``/
+# ``status`` may be the sentinel ``"raw"`` (the reported direction/status) and ``status`` may
+# be ``"raw_or_ambiguous"`` (reported status when unknown/ambiguous, else "ambiguous").
+# Rule order within each table is the precedence order; every table ends in a catch-all.
+_REVENUE_RULES = (
+    (("demand_like",), ("mechanism_inverse",), 1, "positive", "higher_demand_or_realized_price_increases_revenue_at_unchanged_cost_offsets", "demand_or_price_driver"),
+    (("mechanism_ambiguous",), (), 0, "ambiguous", "mechanism_explicitly_says_net_direction_not_established", "ambiguous"),
+    (("raw_decided",), ("explicit_offset",), "raw", "raw", "reported_direction_used_no_monotonicity_rule_conflict", "unspecified"),
+    ((), (), 0, "raw_or_ambiguous", "revenue_direction_not_economically_determined", "unspecified"),
+)
+_EXPENSE_RULES = (
+    (("cost_metric",), ("quantity_metric", "explicit_offset"), 1, "positive", "higher_input_cost_increases_operating_expense_unless_explicit_offset_or_hedge", "consumer_cost"),
+    (("explicit_offset",), (), 0, "ambiguous", "expense_exposure_explicitly_hedged_or_offset_without_residual_coefficient", "offset_or_hedged"),
+    (("mechanism_ambiguous",), (), 0, "ambiguous", "mechanism_explicitly_says_net_direction_not_established", "ambiguous"),
+    (("raw_decided",), (), "raw", "raw", "reported_direction_used_for_non_cost_expense_exposure", "unspecified"),
+    ((), (), 0, "raw_or_ambiguous", "expense_direction_not_economically_determined", "unspecified"),
+)
+_OPERATING_PROFIT_RULES = (
+    (("fuel_cost_factor",), ("explicit_offset",), -1, "negative", "higher_fuel_or_input_cost_reduces_operating_profit", "consumer_cost"),
+    (("fuel_cost_factor",), (), 0, "ambiguous", "fuel_cost_exposure_explicitly_hedged_or_offset", "offset_or_hedged"),
+    (("commodity_price", "producer_signal"), ("consumer_signal",), 1, "positive", "higher_realized_selling_price_increases_producer_operating_profit_at_unchanged_volume", "producer_price"),
+    (("commodity_price", "consumer_signal"), ("producer_signal",), -1, "negative", "higher_commodity_input_cost_reduces_consumer_operating_profit", "consumer_cost"),
+    (("commodity_price",), (), 0, "ambiguous", "commodity_price_role_not_established_producer_vs_consumer", "ambiguous"),
+    (("borrowing_factor",), (), -1, "negative", "higher_borrowing_cost_reduces_operating_or_pretax_profit", "borrower_cost"),
+    (("profit_demand",), ("explicit_offset", "profit_demand_blocked"), 1, "positive", "higher_demand_or_realized_selling_price_increases_profit_at_unchanged_cost_offsets", "demand_or_price_driver"),
+    (("cost_index_factor",), (), -1, "negative", "higher_operating_expense_reduces_operating_profit_unless_pass_through", "cost_driver"),
+    (("mechanism_ambiguous",), (), 0, "ambiguous", "mechanism_explicitly_says_net_direction_not_established", "ambiguous"),
+    (("raw_decided",), (), "raw", "raw", "reported_direction_used_no_generic_monotonicity_conflict", "unspecified"),
+    ((), (), 0, "raw_or_ambiguous", "operating_profit_direction_not_economically_determined", "unspecified"),
+)
+_CAPEX_RULES = (
+    (("capex_driver",), (), 1, "positive", "higher_capex_price_or_intensity_increases_capex_outflow", "capex_driver"),
+    ((), (), 0, "raw_or_ambiguous", "capex_direction_not_economically_determined", "unspecified"),
+)
+_INTEREST_EXPENSE_RULES = (
+    (("interest_driver",), ("explicit_offset",), 1, "positive", "higher_borrowing_cost_increases_interest_expense", "borrower_cost"),
+    (("interest_driver",), (), 0, "ambiguous", "interest_exposure_explicitly_fixed_or_hedged", "offset_or_hedged"),
+    ((), (), 0, "raw_or_ambiguous", "interest_expense_direction_not_economically_determined", "unspecified"),
+)
+_GENERIC_RULES = (
+    (("mechanism_ambiguous",), (), 0, "ambiguous", "mechanism_explicitly_says_net_direction_not_established", "ambiguous"),
+    (("raw_decided",), (), "raw", "raw", "reported_direction_used_no_specific_monotonicity_rule", "unspecified"),
+    ((), (), 0, "raw", "direction_unknown_or_ambiguous_no_default", "unspecified"),
+)
+# Financial-line category dispatch, in precedence order.
+_CATEGORY_LINE_RULES = (
+    ("is_revenue_line", _REVENUE_RULES),
+    ("is_expense_line", _EXPENSE_RULES),
+    ("is_profit_line", _OPERATING_PROFIT_RULES),
+    ("is_capex_line", _CAPEX_RULES),
+    ("is_interest_line", _INTEREST_EXPENSE_RULES),
+)
+
+
+def _match_outcome(rules, conditions: dict) -> tuple | None:
+    """Return the first rule whose required conditions hold and forbidden ones do not."""
+    for required, forbidden, direction, status, basis, role in rules:
+        if all(conditions[name] for name in required) and not any(conditions[name] for name in forbidden):
+            return direction, status, basis, role
+    return None
+
 
 def canonical_direction(value) -> tuple[int, str]:  # pylint: disable=too-many-return-statements
     """Return canonical integer direction (-1/0/+1) and explicit status.
@@ -153,72 +234,46 @@ def infer_economic_direction(dep: dict, *, effect_node: str, financial_line: str
     if explicit_offset and raw_dir == 0:
         return result(0, "ambiguous", "explicit_offset_or_hedge_mechanism_without_quantified_residual", "offset_or_hedged")
 
-    if "revenue" in line or line == "sales":
-        demand_like = any(term in metric or term in subject for term in ("demand", "volume", "unit", "price", "selling price", "occupancy", "utilization", "load factor", "traffic"))
-        if demand_like and not any(term in mechanism for term in ("inverse", "decline", "decrease", "offset", "hedge", "cannibal")):
-            return result(1, "positive", "higher_demand_or_realized_price_increases_revenue_at_unchanged_cost_offsets", "demand_or_price_driver")
-        if any(term in mechanism for term in ("does not establish", "net direction", "unclear direction", "ambiguous direction", "not established")):
-            return result(0, "ambiguous", "mechanism_explicitly_says_net_direction_not_established", "ambiguous")
-        if raw_status in {"positive", "negative"} and not explicit_offset:
-            return result(raw_dir, raw_status, "reported_direction_used_no_monotonicity_rule_conflict", "unspecified")
-        return result(0, raw_status if raw_status in {"unknown", "ambiguous"} else "ambiguous", "revenue_direction_not_economically_determined", "unspecified")
-
-    if any(term in line for term in ("operating_expense", "opex", "cost_of_revenue", "cogs", "fuel_expense", "expense")):
-        cost_metric = any(term in combined_factor for term in COST_FACTOR_TERMS) or any(term in metric for term in ("price", "cost", "rate", "spread", "wage"))
-        quantity_metric = any(term in metric for term in ("volume", "usage", "consumption", "quantity", "hours"))
-        if cost_metric and not quantity_metric and not explicit_offset:
-            return result(1, "positive", "higher_input_cost_increases_operating_expense_unless_explicit_offset_or_hedge", "consumer_cost")
-        if explicit_offset:
-            return result(0, "ambiguous", "expense_exposure_explicitly_hedged_or_offset_without_residual_coefficient", "offset_or_hedged")
-        if any(term in mechanism for term in ("does not establish", "net direction", "unclear direction", "ambiguous direction", "not established")):
-            return result(0, "ambiguous", "mechanism_explicitly_says_net_direction_not_established", "ambiguous")
-        if raw_status in {"positive", "negative"}:
-            return result(raw_dir, raw_status, "reported_direction_used_for_non_cost_expense_exposure", "unspecified")
-        return result(0, raw_status if raw_status in {"unknown", "ambiguous"} else "ambiguous", "expense_direction_not_economically_determined", "unspecified")
-
-    if "operating_profit" in line or line in {"ebit", "operating_income"}:
-        if any(term in combined_factor for term in ("fuel", "jet fuel", "fuel cost", "feedstock")):
-            if not explicit_offset:
-                return result(-1, "negative", "higher_fuel_or_input_cost_reduces_operating_profit", "consumer_cost")
-            return result(0, "ambiguous", "fuel_cost_exposure_explicitly_hedged_or_offset", "offset_or_hedged")
-        if any(term in subject for term in ("crude", "brent", "oil", "gas", "commodity", "energy")) and metric in {"price", "spot rate", "spot", "price change"}:
-            producer_signal = any(term in mechanism for term in PRODUCER_TERMS)
-            consumer_signal = any(term in mechanism for term in CONSUMER_TERMS)
-            if producer_signal and not consumer_signal:
-                return result(1, "positive", "higher_realized_selling_price_increases_producer_operating_profit_at_unchanged_volume", "producer_price")
-            if consumer_signal and not producer_signal:
-                return result(-1, "negative", "higher_commodity_input_cost_reduces_consumer_operating_profit", "consumer_cost")
-            return result(0, "ambiguous", "commodity_price_role_not_established_producer_vs_consumer", "ambiguous")
-        if any(term in combined_factor for term in ("borrowing", "interest rate", "credit spread", "yield")):
-            return result(-1, "negative", "higher_borrowing_cost_reduces_operating_or_pretax_profit", "borrower_cost")
-        if (
-            any(term in metric or term in subject for term in ("demand", "selling price", "realized price", "price realization"))
-            and not explicit_offset
-            and not any(term in mechanism for term in ("inverse", "decline", "offset", "hedge"))
-        ):
-            return result(1, "positive", "higher_demand_or_realized_selling_price_increases_profit_at_unchanged_cost_offsets", "demand_or_price_driver")
-        if any(term in combined_factor for term in ("cost index", "input cost", "operating expense", "wage")):
-            return result(-1, "negative", "higher_operating_expense_reduces_operating_profit_unless_pass_through", "cost_driver")
-        if any(term in mechanism for term in ("does not establish", "net direction", "unclear direction", "ambiguous direction", "not established")):
-            return result(0, "ambiguous", "mechanism_explicitly_says_net_direction_not_established", "ambiguous")
-        if raw_status in {"positive", "negative"}:
-            return result(raw_dir, raw_status, "reported_direction_used_no_generic_monotonicity_conflict", "unspecified")
-        return result(0, raw_status if raw_status in {"unknown", "ambiguous"} else "ambiguous", "operating_profit_direction_not_economically_determined", "unspecified")
-
-    if "capex" in line or "capital_expenditure" in line or "capital expenditure" in combined_factor:
-        if any(term in combined_factor for term in ("capex", "capital expenditure", "capital intensity", "construction cost", "equipment price")):
-            return result(1, "positive", "higher_capex_price_or_intensity_increases_capex_outflow", "capex_driver")
-        return result(0, raw_status if raw_status in {"unknown", "ambiguous"} else "ambiguous", "capex_direction_not_economically_determined", "unspecified")
-
-    if "interest_expense" in line or "interest expense" in combined_factor or "borrowing_cost" in line:
-        if any(term in combined_factor for term in ("interest rate", "borrowing", "credit spread", "yield", "refinancing")):
-            if not explicit_offset:
-                return result(1, "positive", "higher_borrowing_cost_increases_interest_expense", "borrower_cost")
-            return result(0, "ambiguous", "interest_exposure_explicitly_fixed_or_hedged", "offset_or_hedged")
-        return result(0, raw_status if raw_status in {"unknown", "ambiguous"} else "ambiguous", "interest_expense_direction_not_economically_determined", "unspecified")
-
-    if any(term in mechanism for term in ("does not establish", "net direction", "unclear direction", "ambiguous direction", "not established")):
-        return result(0, "ambiguous", "mechanism_explicitly_says_net_direction_not_established", "ambiguous")
-    if raw_status in {"positive", "negative"}:
-        return result(raw_dir, raw_status, "reported_direction_used_no_specific_monotonicity_rule", "unspecified")
-    return result(0, raw_status, "direction_unknown_or_ambiguous_no_default", "unspecified")
+    # Named boolean conditions referenced by the ordered rule tables above. Computing them
+    # once up front is behaviour-neutral (all predicates are pure text checks); the tables
+    # preserve the original precedence order within each financial-line category.
+    conditions = {
+        "explicit_offset": explicit_offset,
+        "raw_decided": raw_status in {"positive", "negative"},
+        "mechanism_ambiguous": any(term in mechanism for term in _MECHANISM_AMBIGUOUS_TERMS),
+        "mechanism_inverse": any(term in mechanism for term in _MECHANISM_INVERSE_TERMS),
+        "demand_like": any(term in metric or term in subject for term in _REVENUE_DEMAND_TERMS),
+        "cost_metric": any(term in combined_factor for term in COST_FACTOR_TERMS) or any(term in metric for term in _COST_METRIC_TERMS),
+        "quantity_metric": any(term in metric for term in _QUANTITY_METRIC_TERMS),
+        "fuel_cost_factor": any(term in combined_factor for term in _PROFIT_FUEL_TERMS),
+        "commodity_price": any(term in subject for term in _COMMODITY_SUBJECT_TERMS) and metric in _COMMODITY_PRICE_METRICS,
+        "producer_signal": any(term in mechanism for term in PRODUCER_TERMS),
+        "consumer_signal": any(term in mechanism for term in CONSUMER_TERMS),
+        "borrowing_factor": any(term in combined_factor for term in _BORROWING_FACTOR_TERMS),
+        "profit_demand": any(term in metric or term in subject for term in _PROFIT_DEMAND_TERMS),
+        "profit_demand_blocked": any(term in mechanism for term in _PROFIT_DEMAND_BLOCK_TERMS),
+        "cost_index_factor": any(term in combined_factor for term in _COST_INDEX_TERMS),
+        "capex_driver": any(term in combined_factor for term in _CAPEX_DRIVER_TERMS),
+        "interest_driver": any(term in combined_factor for term in _INTEREST_DRIVER_TERMS),
+        "is_revenue_line": "revenue" in line or line == "sales",
+        "is_expense_line": any(term in line for term in _EXPENSE_LINE_TERMS),
+        "is_profit_line": "operating_profit" in line or line in {"ebit", "operating_income"},
+        "is_capex_line": "capex" in line or "capital_expenditure" in line or "capital expenditure" in combined_factor,
+        "is_interest_line": "interest_expense" in line or "interest expense" in combined_factor or "borrowing_cost" in line,
+    }
+    rules = _GENERIC_RULES
+    for flag, category_rules in _CATEGORY_LINE_RULES:
+        if conditions[flag]:
+            rules = category_rules
+            break
+    outcome = _match_outcome(rules, conditions)
+    if outcome is None:  # every table ends in a catch-all; defensive only
+        return result(0, raw_status, "direction_unknown_or_ambiguous_no_default", "unspecified")
+    direction, status, basis, role = outcome
+    if direction == "raw":
+        direction = raw_dir
+    if status == "raw":
+        status = raw_status
+    elif status == "raw_or_ambiguous":
+        status = raw_status if raw_status in {"unknown", "ambiguous"} else "ambiguous"
+    return result(direction, status, basis, role)

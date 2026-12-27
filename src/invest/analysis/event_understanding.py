@@ -18,6 +18,8 @@ import html
 import re
 from datetime import UTC, date, datetime
 
+from ..coercion import parse_date as _coercion_parse_date
+
 EVENT_KINDS = (
     "document_publication",
     "corporate_announcement",
@@ -566,16 +568,28 @@ def _affected_business_phrases(event: dict, context: dict, geopolitical: dict, *
 
 
 def _parse_date(value: object) -> date | None:
+    """Lenient date parsing for claim metadata.
+
+    ``invest.coercion.parse_date`` handles date/datetime objects and ISO date prefixes; the
+    fallbacks below additionally cover ISO dates embedded in longer text and month-name
+    formats ("January 5, 2026") that coercion does not parse. Non-string/non-date inputs
+    keep the previous stringify-and-search behaviour.
+    """
+    if isinstance(value, date):
+        return _coercion_parse_date(value)
+    if isinstance(value, str) and re.match(r"\d{4}-\d{2}-\d{2}", value.strip()):
+        parsed = _coercion_parse_date(value)
+        if parsed is not None:
+            return parsed
     text = str(value or "").strip()
     if not text:
         return None
-    for pattern in (r"\d{4}-\d{2}-\d{2}",):
-        match = re.search(pattern, text)
-        if match:
-            try:
-                return date.fromisoformat(match.group(0))
-            except ValueError:
-                pass
+    match = re.search(r"\d{4}-\d{2}-\d{2}", text)
+    if match:
+        try:
+            return date.fromisoformat(match.group(0))
+        except ValueError:
+            pass
     for month_fmt in ("%B %d, %Y", "%b %d, %Y", "%b. %d, %Y"):
         try:
             return datetime.strptime(text[:24].strip(), month_fmt).date()
@@ -963,6 +977,90 @@ def _as_of_date(value: object) -> date:
     return datetime.now(UTC).date()
 
 
+# Ordered event-kind rules: (kind, required flags, forbidden flags). Flag names are booleans
+# computed in classify_event_kind; entry order is the precedence order of the original phases
+# (statistical observations, claim types, politician trades, filing shells, discovery-only
+# leads, publication-only, commentary, historical, regulatory stages, guidance/results,
+# supply events, speculation, corporate announcements, substantive fallback).
+_EVENT_KIND_RULES = (
+    # 1. Statistical observations and commodity prices are facts about market conditions, not events.
+    ("commodity_price_movement", ("statistical_commodity",), ()),
+    ("economic_observation", ("statistical",), ()),
+    # 2. Explicit opinion/speculation claim types take precedence when they are the source's nature.
+    ("market_commentary", ("claim_commentary_type",), ()),
+    ("speculation", ("claim_rumor_type",), ()),
+    ("unverified_claim", ("claim_unverified_type",), ()),
+    # 3. Individual politician/insider trade headlines are not company-specific economic events.
+    ("unverified_claim", ("politician_trade_unsupported",), ()),
+    # 4. Formal primary filing cover pages are publication events, not the substantive event inside.
+    ("document_publication", ("header_shell", "header_form"), ()),
+    ("unverified_claim", ("header_shell",), ()),
+    # 5. Discovery-only/inaccessible items are leads: classified by clear headline wording
+    #    only, never gaining substantive verification from an inaccessible body.
+    ("unverified_claim", ("lead", "lead_politician"), ()),
+    ("market_commentary", ("lead", "commentary_title_or_summary"), ()),
+    ("market_commentary", ("lead", "historical_title"), ()),
+    ("speculation", ("lead", "lead_speculation"), ()),
+    ("regulatory_proposal", ("lead", "lead_proposal"), ()),
+    ("effective_restriction", ("lead", "lead_final_rule", "title_effective"), ()),
+    ("enacted_regulation", ("lead", "lead_final_rule"), ()),
+    ("guidance_revision", ("lead", "lead_guidance_revision"), ()),
+    ("reported_financial_result", ("lead", "lead_result"), ()),
+    ("underlying_supply_demand_event", ("lead", "lead_supply"), ()),
+    ("corporate_announcement", ("lead", "lead_corporate"), ()),
+    ("material_economic_development", ("lead", "lead_distress_scope"), ()),
+    ("document_publication", ("lead", "lead_filed"), ()),
+    ("unverified_claim", ("lead",), ()),
+    # Publication-only headers (no substantive body/summary), unless the headline itself
+    # carries a corporate action, result, proposal or final rule.
+    ("document_publication", ("publication_only",), ("publication_corporate_blocker",)),
+    # 6. Commentary/opinion without a substantive official action.
+    ("market_commentary", ("commentary_title_or_summary",), ("official_action",)),
+    # 7. Historical discussion/recap without a new development.
+    ("market_commentary", ("historical_title",), ()),
+    ("market_commentary", ("recap_title",), ()),
+    # 8. Regulatory stages distinguished by actual legal text and explicit metadata. The
+    #    enacted entry covers both scope branches of the original final-rule check (the
+    #    effective entry above it has already claimed due-and-not-easing rules).
+    ("regulatory_proposal", ("proposed_metadata",), ()),
+    ("regulatory_proposal", ("proposal_text",), ()),
+    ("effective_restriction", ("final_scope_effective",), ()),
+    ("enacted_regulation", ("final_rule_text",), ()),
+    # 9. Corporate financial results, guidance revisions and new guidance are distinct.
+    #    Statistical/energy outlooks and government policy notices are not company guidance.
+    ("guidance_revision", ("guidance_guard", "guidance_revision_headline"), ()),
+    ("reported_financial_result", ("guidance_guard", "result_detected"), ("guidance_issuance_title",)),
+    ("guidance_revision", ("guidance_guard", "guidance_condition", "guidance_revision_combined"), ()),
+    ("guidance_issuance", ("guidance_guard", "guidance_condition"), ()),
+    ("guidance_issuance", ("guidance_guard", "guidance_issuance_text"), ()),
+    # 10. Underlying supply/demand event versus a price/observation.
+    ("underlying_supply_demand_event", ("supply_event",), ()),
+    # 11. Speculation/rumour patterns when no established official action is present.
+    ("speculation", ("title_speculation",), ()),
+    ("speculation", ("summary_speculation",), ()),
+    # 12. Corporate announcements and disclosed policy impacts.
+    ("corporate_announcement", ("corporate_detected",), ()),
+    ("effective_restriction", ("distress_scope", "distress_established", "effective_on_due"), ()),
+    ("enacted_regulation", ("distress_scope", "distress_established"), ()),
+    ("material_economic_development", ("distress_scope",), ()),
+    # Substantive verified developments, then announced/reported headlines, then unverified.
+    ("material_economic_development", ("subst_supports", "scope_detected"), ()),
+    ("material_economic_development", ("subst_supports", "official_family"), ()),
+    ("corporate_announcement", ("subst_supports",), ()),
+    ("corporate_announcement", ("announce_title", "accessible"), ()),
+    ("unverified_claim", ("announce_title",), ("accessible",)),
+    ("unverified_claim", (), ()),
+)
+
+
+def _event_kind_from_flags(flags: dict) -> str:
+    """Return the kind of the first rule whose required flags hold and forbidden ones do not."""
+    for kind, required, forbidden in _EVENT_KIND_RULES:
+        if all(flags[name] for name in required) and not any(flags[name] for name in forbidden):
+            return kind
+    return "unverified_claim"
+
+
 def classify_event_kind(
     claim: dict,
     *,
@@ -993,162 +1091,123 @@ def classify_event_kind(
     as_of_day = _as_of_date(as_of)
     text_for_events = clean_lower if clean else lowered
 
-    # 1. Statistical observations and commodity prices are facts about market conditions, not events.
-    if substance.get("evidence_class") == "statistical_observation" or _is_statistical_observation(claim):
-        if _COMMODITY_RE.search(combined):
-            return "commodity_price_movement"
-        return "economic_observation"
-
-    # 2. Explicit opinion/speculation claim types take precedence when they are the source's nature.
-    if claim_type in {"analysis", "opinion", "market_commentary", "commentary", "price_target"}:
-        return "market_commentary"
-    if claim_type in {"rumor", "rumoured", "speculation", "unconfirmed_report"}:
-        clear_confirmation = bool(re.search(r"\b(?:confirms?|confirmed|announces?|announced|signs?|signed|wins?|won)\b", title_lower))
-        if not clear_confirmation or _SPECULATION_RE.search(title_lower):
-            return "speculation"
-    if claim_type in {"unverified_claim", "social_media_claim", "anonymous_claim"}:
-        return "unverified_claim"
-
-    # 3. Individual politician/insider trade headlines are not company-specific economic events.
-    if _POLITICIAN_TRADE_RE.search(title) and not substance.get("supports_event_claim"):
-        return "unverified_claim"
-
-    # 4. Formal primary filing cover pages are publication events, not the substantive event inside.
-    if not substance.get("substantive") and substance.get("evidence_status_class") == "header_or_boilerplate_only":
-        if re.search(r"\b(?:8-K|6-K|10-Q|10-K|20-F|40-F)\b", title, re.IGNORECASE) or metadata.get("form") or "primary document excerpt" in title_lower:
-            return "document_publication"
-        return "unverified_claim"
-
-    # 5. Discovery-only/inaccessible items are leads: they may be classified by clear headline
-    #    wording (so a later primary source can corroborate/merge them) but never gain substantive
-    #    verification or a non-event override solely because the body is inaccessible.
-    if discovery_only or not accessible:
-        if _POLITICIAN_TRADE_RE.search(title):
-            return "unverified_claim"
-        if _COMMENTARY_RE.search(title) or _COMMENTARY_RE.search(summary):
-            return "market_commentary"
-        if _HISTORICAL_REFERENCE_RE.search(title) and not _ESTABLISHED_RE.search(title):
-            return "market_commentary"
-        if _SPECULATION_RE.search(title_lower) and not _ESTABLISHED_RE.search(title_lower):
-            return "speculation"
-        if _PROPOSAL_RE.search(title):
-            return "regulatory_proposal"
-        if _FINAL_RULE_RE.search(title):
-            return "effective_restriction" if re.search(r"\b(?:effective|takes? effect|in force)\b", title_lower) else "enacted_regulation"
-        if _GUIDANCE_REVISION_RE.search(title):
-            return "guidance_revision"
-        if _RESULT_RE.search(title):
-            return "reported_financial_result"
-        if _SUPPLY_DEMAND_EVENT_RE.search(title_lower):
-            return "underlying_supply_demand_event"
-        if _CORPORATE_RE.search(title):
-            return "corporate_announcement"
-        if _CORPORATE_DISTRESS_OR_POLICY_RE.search(title) and _REGULATORY_SCOPE_RE.search(combined):
-            return "material_economic_development"
-        if re.search(r"\b(?:8-K|6-K|10-Q|10-K|20-F|40-F)\b|\bfiled\b", title_lower):
-            return "document_publication"
-        return "unverified_claim"
-
-    # If only a publication header exists (no substantive body and no substantive summary), it is a
-    # publication regardless of keywords.
-    if (
-        substance.get("supports_publication_only")
-        and not substance.get("supports_event_claim")
-        # A genuine press release headline with an explicit corporate action can still be an announcement even when only a short summary is accessible.
-        and not (_CORPORATE_RE.search(title) or _RESULT_RE.search(title) or _PROPOSAL_RE.search(title) or _FINAL_RULE_RE.search(title))
-    ):
-        return "document_publication"
-
-    # 6. Commentary/opinion: comparison/hype/live coverage with no substantive official action.
-    if _COMMENTARY_RE.search(title) or _COMMENTARY_RE.search(summary):
-        official_action = bool(_FINAL_RULE_RE.search(text_for_events) or re.search(r"\b(?:adopted|issued final rule|signed an executive order|announced final)\b", text_for_events))
-        if not official_action:
-            return "market_commentary"
-
-    # 7. Historical discussion/recap without a new development.
-    if _HISTORICAL_REFERENCE_RE.search(title) and not _ESTABLISHED_RE.search(title):
-        return "market_commentary"
-    if re.search(r"\b(?:recap|years? ago|one year later|what happened when|recalling)\b", title_lower):
-        return "market_commentary"
-
-    # 8. Regulatory stages distinguished by actual legal text and explicit metadata.
+    # Named boolean conditions for _EVENT_KIND_RULES. Computing every predicate up front is
+    # behaviour-neutral (all are pure regex/metadata checks); the table preserves the
+    # original phase precedence.
+    statistical = substance.get("evidence_class") == "statistical_observation" or _is_statistical_observation(claim)
+    clear_confirmation = bool(re.search(r"\b(?:confirms?|confirmed|announces?|announced|signs?|signed|wins?|won)\b", title_lower))
     fr_type = str(metadata.get("type") or "").lower()
     lifecycle_stage = str(metadata.get("lifecycle_stage") or "").lower()
     effective_on = _parse_date(metadata.get("effective_on")) or _parse_date(metadata.get("effective_date"))
     if effective_on is None:
-        match = _EFFECTIVE_DATE_RE.search(text_for_events)
-        if match:
-            effective_on = _parse_date(match.group(1))
-    has_rule_text = bool(clean_lower) or bool(_FINAL_RULE_RE.search(combined))
-    if (fr_type == "proposed rule" or lifecycle_stage == "proposed") and (substance.get("substantive") or accessible):
-        return "regulatory_proposal"
-    if (_PROPOSAL_RE.search(title) or _PROPOSAL_RE.search(substance.get("clean_text") or "")) and not (
-        _FINAL_RULE_RE.search(text_for_events) or fr_type in {"rule", "final rule"} or lifecycle_stage == "enacted"
-    ):
-        return "regulatory_proposal"
+        effective_match = _EFFECTIVE_DATE_RE.search(text_for_events)
+        if effective_match:
+            effective_on = _parse_date(effective_match.group(1))
+    easing_rule = bool(
+        re.search(
+            r"\b(?:eases?|relaxes?|removes?|lifts?|terminates?|eliminates?|exempts?)\b.{0,100}"
+            r"\b(?:export controls?|restrictions?|sanctions?|license requirements?|country group)\b",
+            f"{title_lower} {text_for_events[:2000]}",
+            re.IGNORECASE,
+        )
+    )
     final_signal = fr_type in {"rule", "final rule"} or lifecycle_stage == "enacted" or bool(_FINAL_RULE_RE.search(combined))
-    if final_signal and has_rule_text and _REGULATORY_SCOPE_RE.search(combined):
-        easing_rule = bool(
-            re.search(
-                r"\b(?:eases?|relaxes?|removes?|lifts?|terminates?|eliminates?|exempts?)\b.{0,100}"
-                r"\b(?:export controls?|restrictions?|sanctions?|license requirements?|country group)\b",
-                f"{title_lower} {text_for_events[:2000]}",
-                re.IGNORECASE,
-            )
-        )
-        if effective_on is not None:
-            if effective_on <= as_of_day and not easing_rule:
-                return "effective_restriction"
-            return "enacted_regulation"
-        return "enacted_regulation"
-    if final_signal and has_rule_text and not _REGULATORY_SCOPE_RE.search(combined):
-        return "enacted_regulation"
+    has_rule_text = bool(clean_lower) or bool(_FINAL_RULE_RE.search(combined))
+    eia_mechanism = source_id == "eia" and bool(
+        re.search(r"\b(?:production shut[- ]?ins?|supply (?:disruption|shortage|cut)|attacks? on (?:oil|energy) infrastructure|constrained flows?|blockade|outage)\b", text_for_events)
+    )
+    summary_nonform = summary if not summary.lower().startswith("form ") else ""
+    guidance_revision_combined = bool(_GUIDANCE_REVISION_RE.search(combined))
+    guidance_condition = bool(_GUIDANCE_ISSUANCE_RE.search(title)) or (
+        bool(re.search(r"\b(?:guidance|outlook)\b", title_lower)) and guidance_revision_combined
+    )
+    lead_distress_scope = bool(_CORPORATE_DISTRESS_OR_POLICY_RE.search(title)) and bool(_REGULATORY_SCOPE_RE.search(combined))
+    flags = {
+        "statistical": statistical,
+        "statistical_commodity": statistical and bool(_COMMODITY_RE.search(combined)),
+        "claim_commentary_type": claim_type in {"analysis", "opinion", "market_commentary", "commentary", "price_target"},
+        "claim_rumor_type": claim_type in {"rumor", "rumoured", "speculation", "unconfirmed_report"}
+        and (not clear_confirmation or bool(_SPECULATION_RE.search(title_lower))),
+        "claim_unverified_type": claim_type in {"unverified_claim", "social_media_claim", "anonymous_claim"},
+        "politician_trade_unsupported": bool(_POLITICIAN_TRADE_RE.search(title)) and not bool(substance.get("supports_event_claim")),
+        "header_shell": not substance.get("substantive") and substance.get("evidence_status_class") == "header_or_boilerplate_only",
+        "header_form": bool(
+            re.search(r"\b(?:8-K|6-K|10-Q|10-K|20-F|40-F)\b", title, re.IGNORECASE) or metadata.get("form") or "primary document excerpt" in title_lower
+        ),
+        "lead": discovery_only or not accessible,
+        "lead_politician": bool(_POLITICIAN_TRADE_RE.search(title)),
+        "commentary_title_or_summary": bool(_COMMENTARY_RE.search(title) or _COMMENTARY_RE.search(summary)),
+        "historical_title": bool(_HISTORICAL_REFERENCE_RE.search(title)) and not bool(_ESTABLISHED_RE.search(title)),
+        "lead_speculation": bool(_SPECULATION_RE.search(title_lower)) and not bool(_ESTABLISHED_RE.search(title_lower)),
+        "lead_proposal": bool(_PROPOSAL_RE.search(title)),
+        "lead_final_rule": bool(_FINAL_RULE_RE.search(title)),
+        "title_effective": bool(re.search(r"\b(?:effective|takes? effect|in force)\b", title_lower)),
+        "lead_guidance_revision": bool(_GUIDANCE_REVISION_RE.search(title)),
+        "lead_result": bool(_RESULT_RE.search(title)),
+        "lead_supply": bool(_SUPPLY_DEMAND_EVENT_RE.search(title_lower)),
+        "lead_corporate": bool(_CORPORATE_RE.search(title)),
+        "lead_distress_scope": lead_distress_scope,
+        "lead_filed": bool(re.search(r"\b(?:8-K|6-K|10-Q|10-K|20-F|40-F)\b|\bfiled\b", title_lower)),
+        "publication_only": bool(substance.get("supports_publication_only")) and not bool(substance.get("supports_event_claim")),
+        "publication_corporate_blocker": bool(
+            _CORPORATE_RE.search(title) or _RESULT_RE.search(title) or _PROPOSAL_RE.search(title) or _FINAL_RULE_RE.search(title)
+        ),
+        "official_action": bool(
+            _FINAL_RULE_RE.search(text_for_events)
+            or re.search(r"\b(?:adopted|issued final rule|signed an executive order|announced final)\b", text_for_events)
+        ),
+        "recap_title": bool(re.search(r"\b(?:recap|years? ago|one year later|what happened when|recalling)\b", title_lower)),
+        "proposed_metadata": (fr_type == "proposed rule" or lifecycle_stage == "proposed")
+        and (bool(substance.get("substantive")) or accessible),
+        "proposal_text": (bool(_PROPOSAL_RE.search(title)) or bool(_PROPOSAL_RE.search(substance.get("clean_text") or "")))
+        and not (bool(_FINAL_RULE_RE.search(text_for_events)) or fr_type in {"rule", "final rule"} or lifecycle_stage == "enacted"),
+        "final_scope_effective": final_signal
+        and has_rule_text
+        and bool(_REGULATORY_SCOPE_RE.search(combined))
+        and effective_on is not None
+        and effective_on <= as_of_day
+        and not easing_rule,
+        "final_rule_text": final_signal and has_rule_text,
+        "guidance_guard": source_id not in {"eia", "fred"} and source_family not in {"official_government", "monetary_macro", "commodities_energy"},
+        "guidance_revision_headline": bool(_GUIDANCE_REVISION_RE.search(title) or _GUIDANCE_REVISION_RE.search(summary_nonform)),
+        "result_detected": bool(
+            _RESULT_RE.search(title) or _RESULT_RE.search(substance.get("clean_text") or "") or _RESULT_RE.search(summary_nonform)
+        ),
+        "guidance_issuance_title": bool(_GUIDANCE_ISSUANCE_RE.search(title)),
+        "guidance_revision_combined": guidance_revision_combined,
+        "guidance_condition": guidance_condition,
+        "guidance_issuance_text": bool(re.search(r"\b(?:issues?|provides?|sets?|introduces?)\b.{0,30}\b(?:guidance|outlook)\b", text_for_events)),
+        "supply_event": bool(_SUPPLY_DEMAND_EVENT_RE.search(text_for_events))
+        and bool(substance.get("substantive") or source_id in {"eia", "federal_register"})
+        and (
+            eia_mechanism
+            or not bool(_COMMODITY_RE.search(title))
+            or bool(re.search(r"\b(?:cut|shutdown|outage|attack|ban|sanction|embargo|disruption|shortage|increase|decision|agreement)\b", title_lower))
+        ),
+        "title_speculation": bool(_SPECULATION_RE.search(title))
+        and not bool(re.search(r"\b(?:final rule|announces|reported|agreed|imposed|effective)\b", title_lower)),
+        "summary_speculation": bool(_SPECULATION_RE.search(summary))
+        and not bool(_ESTABLISHED_RE.search(text_for_events))
+        and not bool(_CORPORATE_RE.search(title)),
+        "corporate_detected": bool(_CORPORATE_RE.search(title) or _CORPORATE_RE.search((substance.get("clean_text") or "")[:600])),
+        "distress_scope": lead_distress_scope,
+        "distress_established": bool(substance.get("substantive")) and bool(_ESTABLISHED_RE.search(text_for_events)),
+        "effective_on_due": effective_on is not None and effective_on <= as_of_day,
+        "subst_supports": bool(substance.get("substantive")) and bool(substance.get("supports_event_claim")),
+        "scope_detected": bool(_REGULATORY_SCOPE_RE.search(combined)),
+        "official_family": source_family in {"official_regulator", "official_corporate", "company_filing"},
+        "announce_title": bool(re.search(r"\b(?:announces?|announced|reports?|reported)\b", title_lower)),
+        "accessible": accessible,
+    }
+    return _event_kind_from_flags(flags)
 
-    # 9. Corporate financial results, guidance revisions and new guidance are distinct.
-    # Statistical/energy outlooks and government policy notices are not company guidance.
-    if source_id not in {"eia", "fred"} and source_family not in {"official_government", "monetary_macro", "commodities_energy"}:
-        if _GUIDANCE_REVISION_RE.search(title) or _GUIDANCE_REVISION_RE.search(summary if not summary.lower().startswith("form ") else ""):
-            return "guidance_revision"
-        if (
-            _RESULT_RE.search(title) or _RESULT_RE.search(substance.get("clean_text") or "") or _RESULT_RE.search(summary if not summary.lower().startswith("form ") else "")
-        ) and not _GUIDANCE_ISSUANCE_RE.search(title):
-            return "reported_financial_result"
-        if _GUIDANCE_ISSUANCE_RE.search(title) or (re.search(r"\b(?:guidance|outlook)\b", title_lower) and _GUIDANCE_REVISION_RE.search(combined)):
-            return "guidance_revision" if _GUIDANCE_REVISION_RE.search(combined) else "guidance_issuance"
-        if re.search(r"\b(?:issues?|provides?|sets?|introduces?)\b.{0,30}\b(?:guidance|outlook)\b", text_for_events):
-            return "guidance_issuance"
 
-    # 10. Underlying supply/demand event versus a price/observation; a causal supply event needs an identified action.
-    if _SUPPLY_DEMAND_EVENT_RE.search(text_for_events) and (substance.get("substantive") or source_id in {"eia", "federal_register"}):
-        eia_mechanism = source_id == "eia" and bool(
-            re.search(r"\b(?:production shut[- ]?ins?|supply (?:disruption|shortage|cut)|attacks? on (?:oil|energy) infrastructure|constrained flows?|blockade|outage)\b", text_for_events)
-        )
-        if eia_mechanism or not _COMMODITY_RE.search(title) or re.search(r"\b(?:cut|shutdown|outage|attack|ban|sanction|embargo|disruption|shortage|increase|decision|agreement)\b", title_lower):
-            return "underlying_supply_demand_event"
 
-    # 11. Speculation/rumour patterns when no established official action is present.
-    if _SPECULATION_RE.search(title) and not re.search(r"\b(?:final rule|announces|reported|agreed|imposed|effective)\b", title_lower):
-        return "speculation"
-    if _SPECULATION_RE.search(summary) and not _ESTABLISHED_RE.search(text_for_events) and not _CORPORATE_RE.search(title):
-        return "speculation"
 
-    # 12. Corporate announcements and disclosed policy impacts.
-    if _CORPORATE_RE.search(title) or _CORPORATE_RE.search((substance.get("clean_text") or "")[:600]):
-        return "corporate_announcement"
-    if _CORPORATE_DISTRESS_OR_POLICY_RE.search(title) and _REGULATORY_SCOPE_RE.search(combined):
-        # "Faces export controls" is not itself an enacted/effective restriction unless the text
-        # establishes a legal action; represent as a material economic development requiring evidence.
-        if substance.get("substantive") and _ESTABLISHED_RE.search(text_for_events):
-            return "effective_restriction" if effective_on and effective_on <= as_of_day else "enacted_regulation"
-        return "material_economic_development"
 
-    if substance.get("substantive") and substance.get("supports_event_claim"):
-        if _REGULATORY_SCOPE_RE.search(combined):
-            return "material_economic_development"
-        return "material_economic_development" if source_family in {"official_regulator", "official_corporate", "company_filing"} else "corporate_announcement"
-    if re.search(r"\b(?:announces?|announced|reports?|reported)\b", title_lower):
-        return "corporate_announcement" if accessible else "unverified_claim"
-    return "unverified_claim"
+
+
+
 
 
 def compose_substantive_excerpt(text: object, *, max_chars: int = 12000) -> dict:

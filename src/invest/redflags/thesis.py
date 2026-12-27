@@ -23,25 +23,10 @@ and produces a human-readable ``material_changes`` explanation.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
+from ..artifacts import load_json_or, write_json_atomic
 from .models import ClaimCategory, Materiality, Severity, Status
-
-EVOLUTION_STATES = ("strengthened", "intact", "under_pressure", "partially_invalidated", "invalidated", "insufficient_evidence")
-
-
-def _load(path: Path) -> dict:
-    if path.is_file():
-        return json.loads(path.read_text(encoding="utf-8"))
-    return {"schema": 1, "issuers": {}}
-
-
-def _save(path: Path, data: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
 
 
 def create_thesis(path: Path, thesis: dict) -> dict:
@@ -55,7 +40,7 @@ def create_thesis(path: Path, thesis: dict) -> dict:
     for key in ("issuer_id", "rationale", "as_of"):
         if not thesis.get(key):
             raise ValueError(f"thesis requires {key}")
-    data = _load(path)
+    data = load_json_or(path, {"schema": 1, "issuers": {}})
     issuer = data["issuers"].setdefault(thesis["issuer_id"], {"revisions": []})
     revision = {
         "as_of": thesis["as_of"],
@@ -73,12 +58,12 @@ def create_thesis(path: Path, thesis: dict) -> dict:
         "invalidation_conditions": thesis.get("invalidation_conditions", []),
     }
     issuer["revisions"].append(revision)
-    _save(path, data)
+    write_json_atomic(path, data)
     return revision
 
 
 def latest_thesis(path: Path, issuer_id: str, *, origin: str | None = None) -> dict | None:
-    data = _load(path)
+    data = load_json_or(path, {"schema": 1, "issuers": {}})
     revs = (data["issuers"].get(issuer_id) or {}).get("revisions") or []
     if origin:
         revs = [r for r in revs if r.get("origin") == origin]
@@ -86,7 +71,7 @@ def latest_thesis(path: Path, issuer_id: str, *, origin: str | None = None) -> d
 
 
 def thesis_history(path: Path, issuer_id: str) -> list[dict]:
-    data = _load(path)
+    data = load_json_or(path, {"schema": 1, "issuers": {}})
     revs = (data["issuers"].get(issuer_id) or {}).get("revisions") or []
     return [rev for rev in revs if rev.get("origin") in ("user", "ai")]
 
@@ -98,16 +83,16 @@ def append_evidence_snapshot(path: Path, issuer_id: str, snapshot: dict, *, as_o
     are not mistaken for thesis revisions by :func:`thesis_history`. Repeated monitoring calls can
     therefore compare the current evidence to the previous dated snapshot without hindsight.
     """
-    data = _load(path)
+    data = load_json_or(path, {"schema": 1, "issuers": {}})
     issuer = data["issuers"].setdefault(issuer_id, {"revisions": []})
     revision = {"as_of": as_of, "origin": "evidence", "evidence_basis": snapshot}
     issuer["revisions"].append(revision)
-    _save(path, data)
+    write_json_atomic(path, data)
     return revision
 
 
 def latest_evidence_snapshot(path: Path, issuer_id: str, *, before: str | None = None) -> dict | None:
-    data = _load(path)
+    data = load_json_or(path, {"schema": 1, "issuers": {}})
     revs = (data["issuers"].get(issuer_id) or {}).get("revisions") or []
     snaps = [rev for rev in revs if rev.get("origin") == "evidence"]
     if before:

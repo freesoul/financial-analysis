@@ -23,10 +23,12 @@ from __future__ import annotations
 
 import contextlib
 import json
-import math
 import statistics
 from datetime import UTC, datetime
 from pathlib import Path
+
+from ..artifacts import iso_utc
+from ..coercion import linear_percentile, safe_divide, to_float
 
 DEFAULT_ANALYSIS_CACHE = Path(".cache/invest/analyze")
 DEFAULT_REPORTS_CACHE = Path(".cache/reports/research")
@@ -127,26 +129,15 @@ _DERIVED_SERIES = (
 # --------------------------------------------------------------------------------------
 
 
-def _num(value) -> float | None:
-    """Return a finite float or ``None`` (booleans and non-numeric strings are not numbers)."""
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return None
-    return number if math.isfinite(number) else None
-
-
 def _value_from_entry(entry) -> float | None:
     """Read a numeric value from either a flat metric or a ``{"value_m": ...}`` fact row."""
     if isinstance(entry, dict):
         for key in ("value_m", "value", "raw_value"):
-            number = _num(entry.get(key))
+            number = to_float(entry.get(key))
             if number is not None:
                 return number
         return None
-    return _num(entry)
+    return to_float(entry)
 
 
 def _iso(value) -> str | None:
@@ -155,7 +146,7 @@ def _iso(value) -> str | None:
         return None
     if isinstance(value, datetime):
         aware = value if value.tzinfo is not None else value.replace(tzinfo=UTC)
-        return aware.astimezone(UTC).isoformat().replace("+00:00", "Z")
+        return iso_utc(aware)
     return str(value)
 
 
@@ -195,30 +186,9 @@ def _dedupe(values) -> list:
     return out
 
 
-def _pct(numerator: float | None, denominator: float | None) -> float | None:
-    if numerator is None or denominator is None or denominator == 0:
-        return None
-    return numerator / denominator
-
-
 def _claim_verified_zero(actuals: dict, key: str) -> bool:
     status = (actuals.get("claim_statuses") or {}).get(key)
     return status == "verified_zero"
-
-
-def _percentile(sorted_values: list[float], quantile: float) -> float | None:
-    """Linear-interpolation percentile for a pre-sorted numeric list."""
-    if not sorted_values:
-        return None
-    if len(sorted_values) == 1:
-        return sorted_values[0]
-    position = (len(sorted_values) - 1) * quantile
-    lower = math.floor(position)
-    upper = math.ceil(position)
-    if lower == upper:
-        return sorted_values[lower]
-    weight = position - lower
-    return sorted_values[lower] * (1 - weight) + sorted_values[upper] * weight
 
 
 # --------------------------------------------------------------------------------------
@@ -283,7 +253,7 @@ def _normalise_financials(inputs: dict, annual: dict) -> dict:
         sources = row.get("sources") or {}
         for source_metric, raw in (row.get("metrics") or {}).items():
             canonical = _SOURCE_TO_CANONICAL.get(source_metric)
-            value = _num(raw)
+            value = to_float(raw)
             if canonical is None or value is None:
                 continue
             period_values.setdefault(period, {}).setdefault(canonical, value)
@@ -344,7 +314,7 @@ def _normalise_financials(inputs: dict, annual: dict) -> dict:
     period_values.setdefault(current, {})
     for source_metric, raw in actuals.items():
         canonical = _SOURCE_TO_CANONICAL.get(source_metric)
-        value = _num(raw)
+        value = to_float(raw)
         if canonical is None or value is None:
             continue
         period_values[current].setdefault(canonical, value)
@@ -500,7 +470,7 @@ def _period_metrics(values: dict, prior_values: dict | None, *, tax_fallback: fl
 
 def _derive_metrics(period_values: dict[str, dict], current: str | None, prior: str | None, actuals: dict) -> tuple[dict, dict]:
     """Compute current metrics and per-period derived series (deterministic, evidence-only)."""
-    tax_fallback = _num(actuals.get("cash_tax_rate"))
+    tax_fallback = to_float(actuals.get("cash_tax_rate"))
     if tax_fallback is not None and not 0.0 <= tax_fallback <= 0.6:
         tax_fallback = None
     zero_sti = _claim_verified_zero(actuals, "short_term_investments")
@@ -627,17 +597,17 @@ def _peer_stats(analysis: dict, metrics: dict, facts: dict, market_value_equity_
         return {}
     subject: dict[str, float | None] = {
         "operating_margin": metrics.get("operating_margin"),
-        "ebitda_margin": _pct(metrics.get("ebitda"), facts.get("revenue")),
-        "revenue_cagr": _num(((analysis.get("financial_package") or {}).get("financial_data_quality") or {}).get("history_cagr")),
-        "capex_pct_revenue": _pct(facts.get("capex"), facts.get("revenue")),
-        "debt_to_equity": _pct(facts.get("total_debt"), facts.get("stockholder_equity")),
+        "ebitda_margin": safe_divide(metrics.get("ebitda"), facts.get("revenue")),
+        "revenue_cagr": to_float(((analysis.get("financial_package") or {}).get("financial_data_quality") or {}).get("history_cagr")),
+        "capex_pct_revenue": safe_divide(facts.get("capex"), facts.get("revenue")),
+        "debt_to_equity": safe_divide(facts.get("total_debt"), facts.get("stockholder_equity")),
         "net_debt_to_ebitda": metrics.get("net_debt_over_ebitda"),
     }
     if market_value_equity_m is not None and metrics.get("net_debt") is not None:
         enterprise_value = market_value_equity_m + metrics["net_debt"]
-        subject["ev_ebitda"] = _pct(enterprise_value, metrics.get("ebitda"))
-        subject["ev_ebit"] = _pct(enterprise_value, facts.get("operating_income"))
-        subject["pe"] = _pct(market_value_equity_m, facts.get("net_income"))
+        subject["ev_ebitda"] = safe_divide(enterprise_value, metrics.get("ebitda"))
+        subject["ev_ebit"] = safe_divide(enterprise_value, facts.get("operating_income"))
+        subject["pe"] = safe_divide(market_value_equity_m, facts.get("net_income"))
     fields = {
         "operating_margin": "operating_margin",
         "ebitda_margin": "ebitda_margin",
@@ -651,7 +621,7 @@ def _peer_stats(analysis: dict, metrics: dict, facts: dict, market_value_equity_
     }
     peers: dict[str, dict] = {"_meta": {"count": len(rows), "source": "M4 peer discovery"}}
     for metric, field in fields.items():
-        values = sorted(float(row[field]) for row in rows if _num(row.get(field)) is not None)
+        values = sorted(float(row[field]) for row in rows if to_float(row.get(field)) is not None)
         if len(values) < 3:
             continue
         stat = {
@@ -660,8 +630,8 @@ def _peer_stats(analysis: dict, metrics: dict, facts: dict, market_value_equity_
             "mean": statistics.fmean(values),
             "min": values[0],
             "max": values[-1],
-            "p25": _percentile(values, 0.25),
-            "p75": _percentile(values, 0.75),
+            "p25": linear_percentile(values, 0.25),
+            "p75": linear_percentile(values, 0.75),
         }
         value = subject.get(metric)
         if value is not None:
@@ -726,7 +696,7 @@ def _quarterly_info(analysis: dict, package: dict) -> dict:
     quality = package.get("financial_data_quality") or analysis.get("financial_data_quality") or {}
     interim = quality.get("interim_reconciliation") or {}
     available = bool(interim.get("available"))
-    source_periods = int(_num(interim.get("quarter_count")) or 0)
+    source_periods = int(to_float(interim.get("quarter_count")) or 0)
     loaded_periods = 0
     if available:
         loaded_periods = 1 if interim.get("latest_quarter") else 0
@@ -966,7 +936,7 @@ def build_payload_from_analysis(
             evidence_ids[alias] = evidence_ids[source]
 
     cost_of_capital = analysis.get("cost_of_capital") or {}
-    wacc = _num(cost_of_capital.get("wacc"))
+    wacc = to_float(cost_of_capital.get("wacc"))
     if wacc is not None:
         metrics["wacc"] = wacc
     auditor = (governance or {}).get("auditor") or {}
@@ -1099,13 +1069,13 @@ def build_payload_from_analysis(
 
 
 def _market_value_equity(analysis: dict, package: dict, market: dict) -> tuple[float | None, str | None]:
-    market_cap = _num(market.get("market_cap"))
+    market_cap = to_float(market.get("market_cap"))
     if market_cap is None:
         return None, None
     price_currency = str(market.get("price_currency") or market.get("currency") or "").upper()
     reporting_currency = str(package.get("reporting_currency") or (analysis.get("financial_package") or {}).get("reporting_currency") or market.get("currency") or "").upper()
     fx = package.get("fx_translation") or (package.get("financial_data_quality") or {}).get("fx_translation") or {}
-    rate = _num(fx.get("reporting_per_valuation"))
+    rate = to_float(fx.get("reporting_per_valuation"))
     if price_currency and reporting_currency and price_currency == reporting_currency:
         return market_cap / 1_000_000.0, None
     if rate is not None:
@@ -1211,7 +1181,7 @@ def _governance_filings(annual: dict, annual_years: int, quarterly_periods: int)
 def _additional_facts(actuals: dict) -> dict:
     out = {}
     for key in _ADDITIONAL_FACTS:
-        value = _num(actuals.get(key))
+        value = to_float(actuals.get(key))
         if value is not None:
             out[key] = value
     return out
@@ -1324,8 +1294,8 @@ def _build_limitations(
         limitations.append(market_value_equity_note)
     if not capital.get("acquisitions_covered"):
         limitations.append("acquisition history and subsequent impairment evidence are unavailable; acquisition-value-destruction is unknown.")
-    debt_fact = _num(facts.get("total_debt"))
-    debt_actual = _num(actuals.get("total_debt"))
+    debt_fact = to_float(facts.get("total_debt"))
+    debt_actual = to_float(actuals.get("total_debt"))
     if debt_fact is not None and debt_actual is not None and abs(debt_actual - debt_fact) > max(1.0, 0.01 * abs(debt_fact)):
         limitations.append(
             f"canonical total_debt uses the reported debt fact ({debt_fact:,.3f}) while valuation actuals combine short-term borrowings "

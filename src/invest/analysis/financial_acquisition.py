@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from ..coercion import as_text_or_empty as _text
 from ..config import load_dotenv, sec_user_agent
 from ..data.http import CachedHttpClient, OfflineViolation
 from ..data.sec import SecCompanySnapshot, SecEdgarClient
@@ -41,10 +42,6 @@ _DEFAULT_SOURCE_PATH = Path(__file__).resolve().parents[3] / "config" / "issuer_
 _SEC_FORMS_ANNUAL = ("10-K", "20-K", "20-F", "40-F")
 _SEC_FORMS_INTERIM = ("10-Q", "6-K")
 _DOCUMENT_URL_FIELDS = ("report_url", "package_url", "json_url", "xhtml_url", "document_url")
-
-
-def _text(value: Any) -> str:
-    return str(value or "").strip()
 
 
 def _cache_root_for(http: CachedHttpClient, cache_dir: str | Path | None) -> Path:

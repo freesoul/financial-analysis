@@ -10,13 +10,13 @@ point-in-time reconstruction.
 from __future__ import annotations
 
 import copy
-import hashlib
 import json
 import re
-import urllib.parse
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ..artifacts import sha256_text
+from ..coercion import canonical_url as _canonical_url
 from .event_sources import assess_claim, get_source, sourced_locator
 from .event_understanding import NON_EVENT_KINDS, assess_substantive_evidence, classify_event_kind, strip_document_boilerplate
 
@@ -204,14 +204,6 @@ FRESHNESS_POLICIES: dict[str, dict] = {
     "missing_entitlement": {"config_aware_hours": 24},
 }
 
-FRESHNESS_DIMENSIONS = (
-    "source_refresh",
-    "event_state",
-    "economic_assessment",
-    "dependency_estimation",
-    "company_impact",
-)
-
 _RESOURCE_CONFIG = {
     "breaking_high_materiality_news": "ordinary_company_news",
     "official_corporate_disclosures": "official_corporate_disclosures",
@@ -236,7 +228,7 @@ _ECONOMIC_FIELDS = (
 
 def _sha(value: object) -> str:
     raw = json.dumps(value, sort_keys=True, default=str)
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    return sha256_text(raw)
 
 
 def _iso_now() -> str:
@@ -264,21 +256,6 @@ def _iso(value: datetime | None) -> str | None:
     return value.astimezone(UTC).isoformat().replace("+00:00", "Z") if value else None
 
 
-def _canonical_url(value: str | None) -> str | None:
-    if not value:
-        return None
-    try:
-        parts = urllib.parse.urlsplit(str(value).strip())
-    except ValueError:
-        return None
-    if not parts.scheme or not parts.netloc:
-        return None
-    tracking = {"utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "fbclid", "gclid"}
-    query_pairs = [(key, value) for key, value in urllib.parse.parse_qsl(parts.query, keep_blank_values=False) if key.lower() not in tracking]
-    query = urllib.parse.urlencode(sorted(query_pairs))
-    return urllib.parse.urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/") or "/", query, ""))
-
-
 def _tokens(text: str) -> set[str]:
     return {token for token in _TOKEN_RE.findall((text or "").lower()) if token not in _STOPWORDS and len(token) > 1}
 
@@ -296,7 +273,7 @@ def _containment(left: set[str], right: set[str]) -> float:
 
 
 def _quote_signature(text: str) -> list[str]:
-    return sorted({hashlib.sha256(match.group(1).strip().lower().encode("utf-8")).hexdigest()[:16] for match in _QUOTE_RE.finditer(text or "")})
+    return sorted({sha256_text(match.group(1).strip().lower())[:16] for match in _QUOTE_RE.finditer(text or "")})
 
 
 def _keyword_present(text: str, keyword: str) -> bool:

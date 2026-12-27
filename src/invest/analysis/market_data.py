@@ -24,7 +24,6 @@ from __future__ import annotations
 import json
 import urllib.parse
 from datetime import UTC, datetime, timedelta
-from statistics import median
 
 from ..config import env
 from ..data.http import CachedHttpClient
@@ -32,14 +31,6 @@ from ..data.providers import EodhdClient, FinnhubClient, FmpClient, MarketstackC
 from ..errors import AuthenticationError, MissingDataError, ProviderError, QuotaExhaustedError, ResponseTimeoutError
 
 _YAHOO_CHART_HOSTS = ("query1", "query2")
-_YAHOO_CLASSIFIED_ERRORS = {
-    "quota": QuotaExhaustedError,
-    "auth": AuthenticationError,
-    "missing": MissingDataError,
-    "timeout": ResponseTimeoutError,
-    "other": ProviderError,
-}
-
 # Last observed outcome per provider for the running process. A quota/auth/entitlement failure is
 # sticky so later steps reuse the cache instead of re-hitting a provider that already refused us.
 _RUNTIME_AVAILABILITY: dict[str, str] = {}
@@ -102,17 +93,6 @@ def _mark(provider: str, category: str) -> None:
         _RUNTIME_AVAILABILITY[provider] = category
     elif category == "ok":
         _RUNTIME_AVAILABILITY.pop(provider, None)
-
-
-def _unavailable_reason(provider: str, category: str, status: int | None, exc: BaseException | None) -> str:
-    label = {
-        "quota": "quota/plan entitlement exhausted",
-        "auth": "authentication/authorization failed",
-        "missing": "symbol/data not found",
-        "timeout": "timeout/transient failure",
-    }.get(category, "failed")
-    detail = f"HTTP {status}" if status is not None else (f"{type(exc).__name__}: {exc}" if exc else label)
-    return f"{provider} unavailable ({label}; {detail})"
 
 
 def _yahoo_symbol(ticker: str, exchange: str | None) -> str:
@@ -715,8 +695,3 @@ def beta_from_daily_closes(stock: dict[str, float], market: dict[str, float]) ->
         return {"status": "error", "beta": None, "error": "zero return variance"}
     corr = cov / __import__("math").sqrt(var * var_s)
     return {"status": "ok", "beta": cov / var, "correlation": corr, "r_squared": corr**2, "observations": len(sr), "window_days": len(dates)}
-
-
-def correlation_matrix_median(values: list[float]) -> float | None:
-    """Median helper retained for peer beta aggregation callers."""
-    return median(values) if values else None

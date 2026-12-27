@@ -4,9 +4,6 @@
 
 import copy
 import json
-import os
-import subprocess
-import sys
 import tempfile
 import unittest
 import zipfile
@@ -17,6 +14,11 @@ from invest.errors import EvidenceError, ProviderError
 from invest.reporting.render import report_to_json
 from invest.valuation.external import compare_frozen_to_external
 from invest.valuation.workbook import export_valuation_workbook
+
+try:
+    from tests._helpers import run_cli, run_cli_subprocess
+except ImportError:  # pragma: no cover - direct module execution
+    from _helpers import run_cli, run_cli_subprocess
 
 ROOT = Path(__file__).resolve().parents[1] if (Path(__file__).resolve().parents[1] / "src" / "invest").is_dir() else Path(__file__).resolve().parents[2]
 
@@ -212,16 +214,15 @@ class RealValuationCaseTests(unittest.TestCase):
 
 
 def _run_cli(args):
-    env = os.environ.copy()
-    env["PYTHONPATH"] = str(ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
-    return subprocess.run([sys.executable, "-m", "invest", *args], cwd=ROOT, env=env, text=True, capture_output=True, check=False)
+    return run_cli(args)
 
 
 class ValuationCliTests(unittest.TestCase):
     """CLI valuation-case, templates and replay."""
 
     def test_cli_valuation_case_json_text_xlsx_and_replay(self):
-        json_run = _run_cli(["valuation-case", "--company", "delta,ferrari", "--format", "json"])
+        # One real subprocess smoke for the ``python -m invest`` entry point.
+        json_run = run_cli_subprocess(["valuation-case", "--company", "delta,ferrari", "--format", "json"])
         self.assertEqual(json_run.returncode, 0, json_run.stderr)
         report = json.loads(json_run.stdout)
         self.assertEqual(report["milestone"], "6")

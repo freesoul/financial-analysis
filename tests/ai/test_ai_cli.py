@@ -8,7 +8,7 @@ from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 
-from invest.ai.cli import aggregate, estimate_ticker, handle_ai_budget, handle_ai_diagnostics, handle_ai_usage
+from invest.ai.cli import aggregate, estimate_ticker, handle_ai_budget, handle_ai_usage
 from invest.ai.usage_ledger import LedgerRecord, UsageLedger, utc_now_iso
 
 
@@ -71,11 +71,6 @@ class AiCliTests(unittest.TestCase):
             # Only the billed forecast costs money; local-cache classification is free.
             self.assertAlmostEqual(agg["totals"]["cost_eur"], 0.02)
             handle_ai_budget(_Args(usage_root=tmp, period="month", budget=1.0, output=None, output_format="json"))
-
-    def test_diagnostics_reports_configuration(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            handle_ai_diagnostics(_Args(usage_root=tmp, output=None, output_format="json"))
-
 
 class AnalyzeEstimateOnlyTests(unittest.TestCase):
     def test_estimate_only_flag_makes_no_client(self):

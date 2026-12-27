@@ -26,11 +26,12 @@ This module replaces that behaviour with a single, classified resolver that:
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+from ..artifacts import load_json_or, write_json_atomic
 
 # --- outcome taxonomy -----------------------------------------------------------------------
 RESOLVED = "resolved"
@@ -194,8 +195,8 @@ class ResolutionCache:
         self._flush()
 
     def _flush(self) -> None:
-        _write_json(self.verified_path, self._verified)
-        _write_json(self.attempts_path, self._attempts)
+        write_json_atomic(self.verified_path, self._verified, sort_keys=True, ensure_ascii=True)
+        write_json_atomic(self.attempts_path, self._attempts, sort_keys=True, ensure_ascii=True)
 
     # -- diagnostics -----------------------------------------------------------------------
     def snapshot(self) -> dict:
@@ -207,16 +208,9 @@ class ResolutionCache:
 
 def _read_json(path: Path) -> dict | None:
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
+        return load_json_or(Path(path), None)
     except (OSError, ValueError):
         return None
-
-
-def _write_json(path: Path, data: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
-    tmp.replace(path)
 
 
 __all__ = [

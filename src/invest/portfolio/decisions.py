@@ -13,6 +13,8 @@ AI never authorises an action or overrides a hard constraint (the AI review is a
 
 from __future__ import annotations
 
+from ..coercion import to_float as _num
+
 INCREASE = "increase"
 MAINTAIN = "maintain"
 REDUCE = "reduce"
@@ -23,15 +25,6 @@ RESTRICTED = "restricted"
 INSUFFICIENT = "insufficient evidence"
 
 CLASSIFICATIONS = (INCREASE, MAINTAIN, REDUCE, EXIT, MONITOR, INVESTIGATE, RESTRICTED, INSUFFICIENT)
-
-
-def _num(value):
-    try:
-        if value is None:
-            return None
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def _trade_for(trades: dict, asset_id: str) -> list[dict]:

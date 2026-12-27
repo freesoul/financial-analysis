@@ -7,12 +7,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 
+from ..artifacts import iso_utc
 from ..errors import EvidenceError
-
-
-def to_iso(value: datetime) -> str:
-    """Format a datetime as a UTC ISO-8601 string."""
-    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 def _from_iso(value: str) -> datetime:
@@ -54,8 +50,8 @@ class EvidenceRecord:
             "value": self.value,
             "unit": self.unit,
             "currency": self.currency,
-            "available_at": to_iso(self.available_at),
-            "retrieved_at": to_iso(self.retrieved_at),
+            "available_at": iso_utc(self.available_at),
+            "retrieved_at": iso_utc(self.retrieved_at),
             "source_document_id": self.source_document_id,
             "source_url": self.source_url,
             "locator": self.locator,
@@ -126,7 +122,7 @@ class EvidenceStore:
                 continue
             candidates.append(record)
         if not candidates:
-            raise EvidenceError(f"no evidence for {factor_key!r} available at {to_iso(as_of)}")
+            raise EvidenceError(f"no evidence for {factor_key!r} available at {iso_utc(as_of)}")
         return max(candidates, key=lambda record: (record.available_at, record.version))
 
 
@@ -170,7 +166,7 @@ class EvidenceCache:
     @staticmethod
     def key(provider_id: str, factor_key: str, as_of: datetime) -> str:
         """Return a cache key for a provider factor and cutoff."""
-        return f"{provider_id}|{factor_key}|{to_iso(as_of)}"
+        return f"{provider_id}|{factor_key}|{iso_utc(as_of)}"
 
     def get(self, key: str) -> EvidenceRecord | None:
         """Get a cached or freshly fetched item."""

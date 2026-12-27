@@ -97,7 +97,6 @@ _GENERIC_OVERLAP_TOKENS = {
     "solutions",
     "platform",
 }
-_BRAND_TOKENS = {"luxury", "prestige", "prestigious", "exclusive", "scarcity", "heritage", "haute", "couture", "premium", "iconic"}
 _PRICE_TIERS = {
     "ultra_luxury": ("ultra-luxury", "ultra luxury", "haute couture", "hypercar", "exclusive luxury"),
     "luxury": ("luxury", "prestige", "prestigious", "exclusive", "premium"),

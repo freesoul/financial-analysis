@@ -15,18 +15,10 @@ import hashlib
 from collections import defaultdict
 from datetime import UTC, datetime
 
-QUANTIFIED_KINDS = ("quantified_evidence_based", "quantified_assumption_based", "scenario_only")
+from ..coercion import as_text_or_empty as _text
+from ..coercion import strict_float as _num
+
 EXPOSURE_KINDS = ("direct", "fund_lookthrough_verified", "unmapped", "qualitative", "quantified_evidence_based", "quantified_assumption_based", "scenario_only")
-
-
-def _num(value: object) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
-
-
-def _text(value: object) -> str:
-    return str(value or "").strip()
 
 
 def _issuer_key(row: dict | str) -> str:

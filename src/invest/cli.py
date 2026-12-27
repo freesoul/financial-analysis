@@ -1476,16 +1476,6 @@ def _render_stress_text(result: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _render_allocation_report(payload: dict) -> str:
-    lines = ["Allocation report"]
-    lines.append(_render_policy_text(payload.get("profile") or {}).rstrip())
-    strategic = payload.get("strategic") or {}
-    lines.append(_render_strategic_text(strategic).rstrip())
-    lines.append(_render_tactical_text(payload.get("tactical") or {}).rstrip())
-    lines.append("- Not an allocation or trade recommendation; review before acting.")
-    return "\n".join(lines) + "\n"
-
-
 def _lookthrough_payload(computed: dict, portfolio: dict) -> dict:
     """Assemble the look-through/report payload from a computed portfolio."""
     exposure = computed.get("lookthrough_exposure") or {}

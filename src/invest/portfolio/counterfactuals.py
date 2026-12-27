@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import math
 
+from ..coercion import to_float as _num
 from .expected_returns import RETURN_BASIS_GROUPS, canonical_return_basis
 
 BASELINE_ANNUAL_VOL = 0.15
@@ -76,37 +77,8 @@ DEFAULT_POLICY = {
 }
 
 
-def _num(value):
-    try:
-        if value is None:
-            return None
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
 def _scenario(name: str, **payload) -> dict:
     return {"name": name, **payload}
-
-
-def _classify_return(row: dict | None) -> tuple[float | None, str]:
-    """Legacy (rate, class) classification kept for backward compatibility.
-
-    The canonical WP7 basis is available via :func:`_canonical_classify` and the
-    ``canonical_return_basis`` classifier in expected_returns; moments expose both
-    the legacy class weights and the canonical provenance so existing consumers
-    keep working while new consumers use the canonical vocabulary.
-    """
-    if not row:
-        return None, "missing"
-    if row.get("basis") == "cash":
-        return 0.0, "cash"
-    rate = _num(row.get("expected_return"))
-    if rate is None:
-        return None, "missing"
-    if row.get("company_specific"):
-        return rate, "company_specific"
-    return rate, "baseline"
 
 
 _PROVENANCE_CATEGORY = {
@@ -976,15 +948,3 @@ __all__ = [
     "compare_alternatives",
     "expected_return_provenance",
 ]
-
-
-def _infeasible_result(reason: str, candidates: dict | None = None) -> dict:
-    """Explicit infeasible status (distinct from a feasible do-nothing recommendation)."""
-    return {
-        "selection": "do_nothing",
-        "status": "infeasible",
-        "reason_code": "infeasible_mandate",
-        "reason": reason,
-        "candidates": candidates or {},
-        "rejections": {},
-    }

@@ -15,23 +15,6 @@ from __future__ import annotations
 
 # Machine-readable inactive reasons.  The first block is the WP-C1 contract;
 # the remaining codes distinguish supersession and schedule dedupe honestly.
-BLOCKED_REASONS = {
-    "no_scenario_path_for_cause",
-    "canonical_id_mismatch",
-    "zero_shock_delta",
-    "qualitative_no_coefficient",
-    "direction_unknown",
-    "pruned_below_materiality",
-    "no_financial_line",
-    "schedule_zero",
-    "provider_scenario_unmapped",
-    "suppressed_by_overlay_reconciliation",
-    "superseded_by_quantitative_refinement",
-    "identity_propagation_double_count_excluded",
-    "unit_mismatch",
-    "validated_not_compiled",
-}
-
 _NEXT_EVIDENCE = {
     "no_scenario_path_for_cause": (
         "add an explicit shared-scenario factor path (with evidence) for this cause, "

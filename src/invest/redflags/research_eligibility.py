@@ -29,6 +29,8 @@ from __future__ import annotations
 
 import re
 
+from ..coercion import as_text_or_empty as as_text
+
 # Sectors that identify a real-estate investment trust (operating company, researchable).
 _REIT_SECTOR = {"real estate"}
 _FUND_SECTORS = {"funds & etfs", "funds and etfs", "funds", "etfs", "money market", "cash & money market"}
@@ -64,21 +66,17 @@ _FUND_NAME = re.compile(
 )
 
 
-def _text(value) -> str:
-    return str(value or "").strip()
-
-
 def classify_research_eligibility(row: dict) -> dict:
     """Return ``{"research_eligible": bool, "reason": str, "kind": str}`` for one unique issuer row.
 
     ``kind`` is one of ``operating_company``, ``fund_or_etf``, ``commodity_or_trust``,
     ``cash_or_money_market``, ``crypto``, ``restricted``, ``unidentified``.
     """
-    sector = _text(row.get("sector")).lower()
-    itype = _text(row.get("instrument_type")).lower().replace(" ", "_")
-    name = _text(row.get("name") or row.get("issuer_name") or row.get("symbol"))
-    cls_asset = _text(row.get("classification_asset_class")).lower()
-    asset_class = _text(row.get("asset_class")).lower()
+    sector = as_text(row.get("sector")).lower()
+    itype = as_text(row.get("instrument_type")).lower().replace(" ", "_")
+    name = as_text(row.get("name") or row.get("issuer_name") or row.get("symbol"))
+    cls_asset = as_text(row.get("classification_asset_class")).lower()
+    asset_class = as_text(row.get("asset_class")).lower()
     restricted = bool(row.get("restricted") or row.get("nontradable"))
 
     if restricted:
@@ -110,10 +108,10 @@ def classify_research_eligibility(row: dict) -> dict:
         return {"research_eligible": False, "reason": f"instrument type '{itype}' is not a single operating company", "kind": "fund_or_etf"}
 
     if sector in _FUND_SECTORS:
-        return {"research_eligible": False, "reason": f"sector '{_text(row.get('sector'))}' is a fund/ETF class, not an operating company", "kind": "fund_or_etf"}
+        return {"research_eligible": False, "reason": f"sector '{as_text(row.get('sector'))}' is a fund/ETF class, not an operating company", "kind": "fund_or_etf"}
     if sector in _NONCOMPANY_SECTORS:
         kind = "crypto" if "digital" in sector or "crypto" in sector else "commodity_or_trust"
-        return {"research_eligible": False, "reason": f"sector '{_text(row.get('sector'))}' is not an operating company", "kind": kind}
+        return {"research_eligible": False, "reason": f"sector '{as_text(row.get('sector'))}' is not an operating company", "kind": kind}
 
     # REITs, banks, insurers and ordinary equities are operating companies.
     if sector in _REIT_SECTOR or cls_asset == "reit":
@@ -131,7 +129,7 @@ def classify_research_eligibility(row: dict) -> dict:
 
     # Any concrete non-fund sector with a stock/real-asset instrument is an operating company.
     if itype in _OPERATING_TYPES or itype == "real_asset" or asset_class in {"equity", "other"}:
-        return {"research_eligible": True, "reason": f"operating company (sector '{_text(row.get('sector'))}')", "kind": "operating_company"}
+        return {"research_eligible": True, "reason": f"operating company (sector '{as_text(row.get('sector'))}')", "kind": "operating_company"}
 
     return {"research_eligible": False, "reason": "could not establish that the instrument is an operating company", "kind": "unidentified"}
 

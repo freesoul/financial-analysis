@@ -20,18 +20,15 @@ do not cache portfolio-sensitive requests. Point-in-time callers must set the cl
 
 from __future__ import annotations
 
-import hashlib
 import json
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ..artifacts import sha256_text
+
 CACHE_FORMAT_VERSION = 1
-
-
-def _sha(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -69,7 +66,7 @@ class AIConclusionCache:
     ) -> str:
         """Return the deterministic analytical-identity cache key for a request."""
         material = json.dumps([CACHE_FORMAT_VERSION, model, role, prompt_version, system, user, max_output_tokens, reasoning_effort, verbosity, as_of_cutoff])
-        return _sha(material)
+        return sha256_text(material)
 
     def _path(self, key: str) -> Path:
         """Return the on-disk path for a cache key (2-char shard)."""

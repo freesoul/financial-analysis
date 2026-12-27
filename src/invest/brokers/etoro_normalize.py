@@ -9,13 +9,13 @@ reported as a limitation instead of being estimated.
 from __future__ import annotations
 
 import hashlib
-import math
 import re
 from datetime import UTC, datetime
 
 from .base import batch
 from .errors import BrokerReportIncompleteError
 from .etoro_parser import EToroPayloadError, parse_portfolio
+from .normalize_common import strict_number
 
 _OWNERSHIP_CLASS = {
     "cfd": "cfd",
@@ -32,18 +32,11 @@ def _invalid():
 
 
 def _optional_number(value):
-    if value is None:
-        return None
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        _invalid()
-    return float(value)
+    return strict_number(value, optional=True, invalid=_invalid)
 
 
 def _number(value):
-    result = _optional_number(value)
-    if result is None:
-        _invalid()
-    return result
+    return strict_number(value, invalid=_invalid)
 
 
 def _timestamp(value, label):

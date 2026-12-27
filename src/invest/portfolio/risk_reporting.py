@@ -12,6 +12,7 @@ from ..valuation.workbook import write_xlsx
 from .accounting import compute_portfolio
 from .factors import economic_factor_exposure_analysis
 from .readiness import assess_allocation_readiness
+from .reporting import _fmt
 from .risk_market import (
     DEFAULT_RISK_CONFIG,
     _parse_date,
@@ -20,15 +21,6 @@ from .risk_market import (
     performance_analysis,
 )
 from .stress import default_stress_scenarios, liquidity_analysis, stress_test
-
-
-def _fmt(value, precision=2, suffix=""):
-    if value is None:
-        return "n/a"
-    try:
-        return f"{float(value):,.{precision}f}{suffix}"
-    except (TypeError, ValueError):
-        return str(value)
 
 
 def _pct(value, precision=2):

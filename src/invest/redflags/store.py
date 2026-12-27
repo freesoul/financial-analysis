@@ -20,33 +20,12 @@ The store is a plain JSON file (gitignorable for real runs). The
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
+from ..artifacts import load_json_or, write_json_atomic
 from .models import SEVERITY_RANK, Finding, Lifecycle, Severity, Status
 
 _ACTIONABLE = (Status.WARNING, Status.SERIOUS, Status.CRITICAL)
-
-
-def _load(path: Path) -> dict:
-    if path.is_file():
-        return json.loads(path.read_text(encoding="utf-8"))
-    return {"issuers": {}, "schema": 1}
-
-
-def _save(path: Path, data: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
-
-
-def fold_findings(findings: list[Finding]) -> dict[str, list[Finding]]:
-    """Return findings keyed by finding_id (latest wins if a rule emitted the same id twice)."""
-    out: dict[str, Finding] = {}
-    for f in findings:
-        out[f.finding_id] = f
-    return out
 
 
 def diff_lifecycle(current: list[Finding], previous: dict[str, dict] | None) -> list[Finding]:
@@ -90,7 +69,7 @@ def append_snapshot(path: Path, issuer_id: str, as_of: str, findings: list[Findi
     The lifecycle on each finding is set relative to the most recent prior snapshot for that
     issuer. History is preserved; nothing is overwritten.
     """
-    data = _load(path)
+    data = load_json_or(path, {"issuers": {}, "schema": 1})
     issuer = data["issuers"].setdefault(issuer_id, {"snapshots": []})
     previous_latest: dict[str, dict] = {}
     if issuer["snapshots"]:
@@ -102,14 +81,8 @@ def append_snapshot(path: Path, issuer_id: str, as_of: str, findings: list[Findi
         "findings": [f.to_dict() for f in diffed],
     }
     issuer["snapshots"].append(snapshot)
-    _save(path, data)
+    write_json_atomic(path, data)
     return {"issuer_id": issuer_id, "as_of": as_of, "findings": diffed}
-
-
-def latest_snapshot(path: Path, issuer_id: str) -> dict | None:
-    data = _load(path)
-    snaps = (data["issuers"].get(issuer_id) or {}).get("snapshots") or []
-    return snaps[-1] if snaps else None
 
 
 def point_in_time(path: Path, issuer_id: str, cutoff: str) -> list[dict]:
@@ -118,7 +91,7 @@ def point_in_time(path: Path, issuer_id: str, cutoff: str) -> list[dict]:
     Used for look-ahead control: a finding whose evidence became available only after the
     cutoff is excluded.
     """
-    data = _load(path)
+    data = load_json_or(path, {"issuers": {}, "schema": 1})
     snaps = (data["issuers"].get(issuer_id) or {}).get("snapshots") or []
     latest_by_id: dict[str, dict] = {}
     for snap in snaps:
@@ -130,37 +103,8 @@ def point_in_time(path: Path, issuer_id: str, cutoff: str) -> list[dict]:
     return list(latest_by_id.values())
 
 
-def history(path: Path, issuer_id: str) -> list[dict]:
-    data = _load(path)
-    return (data["issuers"].get(issuer_id) or {}).get("snapshots") or []
-
-
-def mark_disputed(path: Path, issuer_id: str, finding_id: str, as_of: str, note: str | None = None) -> bool:
-    """Append a dispute transition for a finding (append-only; sets lifecycle disputed)."""
-    data = _load(path)
-    issuer = data["issuers"].get(issuer_id)
-    if not issuer or not issuer["snapshots"]:
-        return False
-    latest = issuer["snapshots"][-1]
-    row = next((r for r in latest["findings"] if r["finding_id"] == finding_id), None)
-    if row is None:
-        return False
-    disputed = dict(row)
-    disputed["lifecycle"] = Lifecycle.DISPUTED.value
-    disputed["as_of"] = as_of
-    if note:
-        disputed.setdefault("counterevidence", []).append({"note": note, "at": as_of})
-    issuer["snapshots"].append({"as_of": as_of, "metadata": {"transition": "disputed"}, "findings": [disputed]})
-    _save(path, data)
-    return True
-
-
 __all__ = [
     "append_snapshot",
     "diff_lifecycle",
-    "fold_findings",
-    "history",
-    "latest_snapshot",
-    "mark_disputed",
     "point_in_time",
 ]

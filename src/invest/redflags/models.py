@@ -164,7 +164,6 @@ class Finding:
 
 # Severity ordering used for aggregation and portfolio prioritisation.
 SEVERITY_RANK = {Severity.NONE: 0, Severity.LOW: 1, Severity.MEDIUM: 2, Severity.HIGH: 3, Severity.CRITICAL: 4}
-CONFIDENCE_RANK = {Confidence.LOW: 1, Confidence.MEDIUM: 2, Confidence.HIGH: 3}
 MATERIALITY_RANK = {Materiality.UNKNOWN: 0, Materiality.IMMATERIAL: 1, Materiality.LOW: 2, Materiality.MEDIUM: 3, Materiality.HIGH: 4}
 # Statuses that represent an actual concern (vs benign/absent information).
 ACTIONABLE_STATUSES = frozenset({Status.WARNING, Status.SERIOUS, Status.CRITICAL})

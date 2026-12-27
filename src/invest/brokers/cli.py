@@ -26,7 +26,6 @@ from .ibkr_gateway_launcher import GatewayLauncherError, gateway_listening, open
 from .storage import PrivateBrokerStore
 from .sync import sync_acquisition
 
-BROKER_SETUP_GUIDE = "docs/milestones/m7.1.2_broker_integration.md"
 BROKER_CACHE_DIR = Path(".cache") / "invest" / "brokers"
 DEFAULT_PORTFOLIO_ID = "default"
 
@@ -123,106 +122,6 @@ def add_brokers_parser(subparsers) -> argparse.ArgumentParser:
         cmd.add_argument("--format", choices=("text", "json"), default="text", dest="output_format")
         cmd.add_argument("--output", default=None)
     return brokers
-
-
-def _yes_no(value) -> str:
-    return "yes" if bool(value) else "no"
-
-
-def _render_fields(fields: list[dict] | None) -> list[str]:
-    lines = []
-    for item in fields or []:
-        state = "configured" if item.get("configured") else "unset"
-        secret = " secret" if item.get("secret") else ""
-        lines.append(f"    {item.get('name')} [{item.get('env_var')}] {state}{secret} value={item.get('value')}")
-    return lines
-
-
-def _render_expiration(label: str, expiration: dict | None) -> list[str]:
-    if not isinstance(expiration, dict):
-        return [f"  {label}: {expiration}"]
-    lines = [
-        (
-            f"  {label}: status={expiration.get('status')} expires_at={expiration.get('expires_at')} "
-            f"days_remaining={expiration.get('days_remaining')} "
-            f"rotation_recommended={_yes_no(expiration.get('rotation_recommended'))}"
-        )
-    ]
-    if expiration.get("message"):
-        lines.append(f"    {expiration['message']}")
-    return lines
-
-
-def render_status_text(status: dict) -> str:
-    """Render redacted broker configuration status as human-readable text."""
-    profiles = ", ".join(status.get("available_profiles") or []) or "-"
-    lines = [
-        "Broker configuration status (offline configuration presence only)",
-        f"schema_version={status.get('schema_version')}",
-        f"active_profile={status.get('active_profile')}",
-        f"available_profiles={profiles}",
-        "live_connectivity=not tested by this command; no broker network calls are made",
-    ]
-
-    ibkr = status.get("ibkr") or {}
-    lines.extend(
-        [
-            "",
-            "IBKR",
-            f"  flex_configured={_yes_no(ibkr.get('flex_configured'))}",
-            f"  flex_requires={', '.join(ibkr.get('flex_requires') or [])}",
-        ]
-    )
-    query_ids = ibkr.get("query_ids") or {}
-    if query_ids:
-        lines.append("  query_ids: " + " ".join(f"{key}={_yes_no(value)}" for key, value in query_ids.items()))
-    lines.extend(_render_expiration("token_expiration", ibkr.get("token_expiration")))
-    token_format = ibkr.get("token_format") or {}
-    if token_format:
-        lines.append(f"  token_format: present={_yes_no(token_format.get('present'))} looks_numeric={_yes_no(token_format.get('looks_numeric'))} length={token_format.get('length')}")
-    gateway = ibkr.get("gateway") or {}
-    if gateway:
-        lines.append(
-            f"  gateway: enabled={_yes_no(gateway.get('enabled'))} "
-            f"requires_explicit_opt_in={_yes_no(gateway.get('requires_explicit_opt_in'))} "
-            f"brokerage_session_read_opt_in={_yes_no(gateway.get('brokerage_session_read_opt_in'))} "
-            f"url={gateway.get('url')}"
-        )
-    lines.append("  fields:")
-    lines.extend(_render_fields(ibkr.get("fields")))
-
-    etoro = status.get("etoro") or {}
-    lines.extend(
-        [
-            "",
-            "eToro",
-            (
-                f"  configured={_yes_no(etoro.get('configured'))} environment={etoro.get('environment')} "
-                f"real_configured={_yes_no(etoro.get('real_configured'))} "
-                f"demo_configured={_yes_no(etoro.get('demo_configured'))}"
-            ),
-            f"  base_url={etoro.get('base_url')}",
-        ]
-    )
-    lines.extend(_render_expiration("api_key_expiration", etoro.get("api_key_expiration")))
-    lines.append("  fields:")
-    lines.extend(_render_fields(etoro.get("fields")))
-
-    private_storage = status.get("private_storage")
-    if isinstance(private_storage, dict):
-        lines.extend(["", "Private storage"])
-        lines.extend(f"  {key}={value}" for key, value in private_storage.items())
-
-    last_verification = status.get("last_verification")
-    if isinstance(last_verification, dict):
-        lines.extend(["", "Last verification (from local private state)"])
-        for broker, value in last_verification.items():
-            if value in (None, {}, []):
-                lines.append(f"  {broker}: not recorded")
-            else:
-                lines.append(f"  {broker}: {json.dumps(value, sort_keys=True, ensure_ascii=True)}")
-
-    return "\n".join(lines) + "\n"
 
 
 IBKR_SETUP_TEXT = """IBKR setup guidance (offline)
@@ -408,14 +307,6 @@ def _save_evidence(store, profile: str, acquisition, accepted_ids: set[str]) -> 
         store.save_raw_evidence(broker=broker, environment=environment, profile=profile, account_ref=next(iter(accounts)), name=name, content=raw, content_type=kind, fetched_at=batch["fetched_at"])
 
 
-def _sync_gateway(args, connector, store, profile):
-    return _sync_acquisition_to_file(args, connector.fetch(), store, profile)
-
-
-def _sync_flex(args, connector, client, store, profile):
-    return _sync_acquisition_to_file(args, connector.fetch(client), store, profile)
-
-
 def _sync_acquisition_to_file(args, acquisition, store, profile):
     broker = getattr(args, "broker", None) or "ibkr"
     path = resolve_portfolio_path(args.portfolio, broker, getattr(args, "portfolio_id", DEFAULT_PORTFOLIO_ID))
@@ -457,7 +348,7 @@ def _run_flex(args, store, env_map) -> dict:
         acquisition = connector.fetch(client)
         positions = sum(len(batch.get("lots", [])) for batch in acquisition.batches)
         return {"status": "partial" if acquisition.warnings else "connected", "read_only": True, "source": "ibkr_flex", "statements": len(acquisition.batches), "position_count": positions}
-    return _sync_flex(args, connector, client, store, config["profile"])
+    return _sync_acquisition_to_file(args, connector.fetch(client), store, config["profile"])
 
 
 def _gateway_config(args, env_map, *, port=None):
@@ -537,17 +428,11 @@ def _run_test_or_sync(args, *, env_map, store) -> str:
     else:
         raise BrokerConfigurationError("specify a broker or --all")
     if len(brokers) == 1:
-        return _render_payload(_run_single_broker(args, brokers[0], active_store, env_map), args.output_format)
+        return _render(_run_single_broker(args, brokers[0], active_store, env_map), args.output_format)
     results = {broker: _run_single_broker(args, broker, active_store, env_map) for broker in brokers}
     if args.output_format == "json":
         return json.dumps(results, sort_keys=True, indent=2, ensure_ascii=True) + "\n"
     return "\n".join(f"[{broker}] " + " ".join(f"{key}={value}" for key, value in payload.items()) for broker, payload in results.items()) + "\n"
-
-
-def _render_payload(payload: dict, output_format: str) -> str:
-    if output_format == "json":
-        return json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=True) + "\n"
-    return "\n".join(f"{key}={value}" for key, value in payload.items()) + "\n"
 
 
 def _run_single_broker(args, broker: str, active_store, env_map) -> dict:
@@ -562,7 +447,7 @@ def _run_single_broker(args, broker: str, active_store, env_map) -> dict:
             connector = EToroClient(config, store=active_store)
             if args.brokers_command == "test":
                 return connector.test_connection()
-            return _sync_gateway(args, connector, active_store, config["profile"])
+            return _sync_acquisition_to_file(args, connector.fetch(), active_store, config["profile"])
         config = _gateway_config(args, env_map)
         try:
             prepare_session(config, active_store, open_login=args.brokers_command == "sync")
@@ -571,6 +456,6 @@ def _run_single_broker(args, broker: str, active_store, env_map) -> dict:
         connector = IbkrGatewayClient(config, store=active_store)
         if args.brokers_command == "test":
             return connector.test_connection()
-        return _sync_gateway(args, connector, active_store, config["profile"])
+        return _sync_acquisition_to_file(args, connector.fetch(), active_store, config["profile"])
     finally:
         args.broker = previous

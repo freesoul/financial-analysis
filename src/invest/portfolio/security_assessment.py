@@ -13,6 +13,7 @@ concentration (7.3B-7) and the decision engine (7.3D-12).
 
 from __future__ import annotations
 
+from ..coercion import to_float as _num
 from .expected_returns import (
     bounded_expected_return,
     cost_of_capital_gap,
@@ -27,37 +28,8 @@ UNAVAILABLE = "unavailable"
 NOT_APPLICABLE = "not_applicable"
 
 
-def _num(value):
-    try:
-        if value is None:
-            return None
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
 def _component(state: str, **payload) -> dict:
     return {"state": state, **payload}
-
-
-def _claims_quality(valuation: dict) -> dict:
-    claims = valuation.get("claims") or {}
-    statuses = claims.get("claim_statuses") or {}
-    unresolved = list(claims.get("unresolved_claims") or valuation.get("unresolved_claims") or [])
-    verified = sum(1 for status in statuses.values() if str(status).startswith("verified"))
-    total = len(statuses)
-    assumed_zero = [key for key, status in statuses.items() if "unavailable" in str(status) or "assumed_zero" in str(status)]
-    if not statuses:
-        return _component(UNAVAILABLE, reason="no claim bridge present")
-    state = AVAILABLE if not unresolved and not assumed_zero else PARTIAL
-    return _component(
-        state,
-        verified_claims=verified,
-        total_claims=total or None,
-        unresolved_claims=unresolved,
-        assumed_zero_claims=assumed_zero,
-        conditional=bool(valuation.get("claim_bridge_conditional")),
-    )
 
 
 def _method_dispersion(valuation: dict) -> dict:

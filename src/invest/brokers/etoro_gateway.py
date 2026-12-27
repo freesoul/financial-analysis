@@ -17,7 +17,6 @@ from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
 from .base import Acquisition
-from .config import load_etoro_config
 from .errors import BrokerAuthenticationError, BrokerConfigurationError, BrokerError, BrokerRateLimitError, BrokerReportIncompleteError, BrokerUnavailableError
 from .etoro_normalize import normalize_portfolio
 from .policies import ETORO_POLICY
@@ -378,9 +377,3 @@ class EToroClient:
         acquisition.batches.append(result)
         acquisition.evidence.append((name, evidence, "application/json"))
         return acquisition
-
-
-def build_etoro_client(profile: str | None = None, env_map: dict[str, str] | None = None, *, store, account_id=None) -> EToroClient:
-    """Load the resolved eToro configuration and construct a client."""
-    config = load_etoro_config(profile=profile, env_map=env_map)
-    return EToroClient(config, store=store, account_id=account_id)

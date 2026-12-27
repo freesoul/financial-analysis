@@ -8,18 +8,10 @@ management score is produced; contradictory evidence and missing disclosures rem
 
 from __future__ import annotations
 
-import math
 from statistics import mean
 from typing import Any
 
-
-def _num(value: Any) -> float | None:
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        value = float(value)
-        return value if math.isfinite(value) else None
-    return None
+from ..coercion import strict_float as _num
 
 
 def _period(row: dict) -> str:

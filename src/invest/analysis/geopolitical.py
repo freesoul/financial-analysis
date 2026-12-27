@@ -66,6 +66,9 @@ import re
 from collections import defaultdict
 from datetime import date, datetime
 
+from ..coercion import to_float
+from ..resources import config_json
+
 # ruff: noqa: E501
 
 # ---------------------------------------------------------------------------------------------
@@ -108,262 +111,15 @@ _ISSUER_EXCLUDED_KINDS = frozenset(
 )
 _ISSUER_KIND_PRIORITY = {"filing_excerpt": 0, "earnings_release_excerpt": 1, "news_headline": 2}
 
-# Geography aliases are matched longest-first. Short ambiguous abbreviations ("US", "UK",
-# "EU") are deliberately omitted; "U.S."/"U.K."/"USA" are unambiguous enough.
-_GEOGRAPHY_ALIASES = {
-    "united states of america": "United States",
-    "united states": "United States",
-    "u.s.a.": "United States",
-    "u.s.a": "United States",
-    "u.s.": "United States",
-    "u.s": "United States",
-    "usa": "United States",
-    "america": "Americas",
-    "united kingdom": "United Kingdom",
-    "u.k.": "United Kingdom",
-    "u.k": "United Kingdom",
-    "great britain": "United Kingdom",
-    "britain": "United Kingdom",
-    "greater china": "Greater China",
-    "chinese mainland": "China",
-    "china": "China",
-    "chinese": "China",
-    "hong kong": "Hong Kong",
-    "taiwan": "Taiwan",
-    "taiwanese": "Taiwan",
-    "japan": "Japan",
-    "japanese": "Japan",
-    "south korea": "South Korea",
-    "korean": "South Korea",
-    "north korea": "North Korea",
-    "korea": "South Korea",
-    "india": "India",
-    "indian": "India",
-    "asia pacific": "Asia Pacific",
-    "asia-pacific": "Asia Pacific",
-    "apac": "Asia Pacific",
-    "asia": "Asia",
-    "australia": "Australia",
-    "new zealand": "New Zealand",
-    "oceania": "Oceania",
-    "north american": "North America",
-    "south america": "South America",
-    "south american": "South America",
-    "latin america": "Latin America",
-    "latin american": "Latin America",
-    "central america": "Central America",
-    "central american": "Central America",
-    "caribbean": "Caribbean",
-    "americas": "Americas",
-    "europe, middle east and africa": "EMEA",
-    "europe, the middle east and africa": "EMEA",
-    "middle east and africa": "EMEA",
-    "middle east and north africa": "Middle East",
-    "sub-saharan africa": "Africa",
-    "southeast asia": "Asia Pacific",
-    "south asia": "Asia",
-    "east asia": "Asia",
-    "central asia": "Asia",
-    "european union": "Europe",
-    "nordics": "Europe",
-    "scandinavia": "Europe",
-    "benelux": "Europe",
-    "emea": "EMEA",
-    "europe": "Europe",
-    "european": "Europe",
-    "middle east": "Middle East",
-    "mena": "Middle East",
-    "africa": "Africa",
-    "canada": "Canada",
-    "canadian": "Canada",
-    "mexico": "Mexico",
-    "mexican": "Mexico",
-    "brazil": "Brazil",
-    "brazilian": "Brazil",
-    "argentina": "Argentina",
-    "chile": "Chile",
-    "colombia": "Colombia",
-    "peru": "Peru",
-    "germany": "Germany",
-    "german": "Germany",
-    "france": "France",
-    "french": "France",
-    "italy": "Italy",
-    "italian": "Italy",
-    "spain": "Spain",
-    "spanish": "Spain",
-    "netherlands": "Netherlands",
-    "dutch": "Netherlands",
-    "switzerland": "Switzerland",
-    "swiss": "Switzerland",
-    "ireland": "Ireland",
-    "irish": "Ireland",
-    "belgium": "Belgium",
-    "austria": "Austria",
-    "sweden": "Sweden",
-    "norway": "Norway",
-    "denmark": "Denmark",
-    "finland": "Finland",
-    "poland": "Poland",
-    "portugal": "Portugal",
-    "greece": "Greece",
-    "turkey": "Turkey",
-    "russia": "Russia",
-    "russian": "Russia",
-    "ukraine": "Ukraine",
-    "israel": "Israel",
-    "saudi arabia": "Saudi Arabia",
-    "united arab emirates": "United Arab Emirates",
-    "uae": "United Arab Emirates",
-    "south africa": "South Africa",
-    "singapore": "Singapore",
-    "malaysia": "Malaysia",
-    "indonesia": "Indonesia",
-    "thailand": "Thailand",
-    "vietnam": "Vietnam",
-    "philippines": "Philippines",
-    "iran": "Iran",
-    "iranian": "Iran",
-    "iraqi": "Iraq",
-    "iraq": "Iraq",
-    "syria": "Syria",
-    "syrian": "Syria",
-    "afghanistan": "Afghanistan",
-    "afghan": "Afghanistan",
-    "pakistan": "Pakistan",
-    "pakistani": "Pakistan",
-    "qatar": "Qatar",
-    "kuwait": "Kuwait",
-    "oman": "Oman",
-    "bahrain": "Bahrain",
-    "jordan": "Jordan",
-    "lebanon": "Lebanon",
-    "egypt": "Egypt",
-    "egyptian": "Egypt",
-    "libya": "Libya",
-    "algeria": "Algeria",
-    "morocco": "Morocco",
-    "tunisia": "Tunisia",
-    "nigeria": "Nigeria",
-    "nigerian": "Nigeria",
-    "kenya": "Kenya",
-    "ethiopia": "Ethiopia",
-    "ghana": "Ghana",
-    "venezuela": "Venezuela",
-    "venezuelan": "Venezuela",
-    "cuba": "Cuba",
-    "cuban": "Cuba",
-    "ecuador": "Ecuador",
-    "bolivia": "Bolivia",
-    "paraguay": "Paraguay",
-    "uruguay": "Uruguay",
-    "costa rica": "Costa Rica",
-    "panama": "Panama",
-    "guatemala": "Guatemala",
-    "honduras": "Honduras",
-    "nicaragua": "Nicaragua",
-    "dominican republic": "Dominican Republic",
-    "cambodia": "Cambodia",
-    "myanmar": "Myanmar",
-    "mongolia": "Mongolia",
-    "kazakhstan": "Kazakhstan",
-    "uzbekistan": "Uzbekistan",
-    "czech republic": "Czechia",
-    "czechia": "Czechia",
-    "hungary": "Hungary",
-    "romania": "Romania",
-    "bulgaria": "Bulgaria",
-    "croatia": "Croatia",
-    "slovakia": "Slovakia",
-    "slovenia": "Slovenia",
-    "serbia": "Serbia",
-    "luxembourg": "Luxembourg",
-    "iceland": "Iceland",
-    "rest of world": "Rest of world",
-    "rest of the world": "Rest of world",
-    "rest of asia": "Rest of Asia",
-    "rest of europe": "Rest of Europe",
-    "rest of americas": "Rest of Americas",
-    "other americas": "Rest of Americas",
-    "western europe": "Europe",
-    "eastern europe": "Europe",
-    "central europe and commonwealth of independent states": "Europe",
-    "central and eastern europe": "Europe",
-    "asia africa oceania and middle east": "Rest of world",
-    "asia-pacific and other": "Asia Pacific",
-    "rest of asia pacific": "Asia Pacific",
-    "greater china region": "Greater China",
-    "north america and south america": "Americas",
-    "united states and canada": "North America",
-    "us and canada": "North America",
-    "u.s. and canada": "North America",
-    "north america": "North America",
-    "non-us americas": "Rest of Americas",
-    "other countries": "Other countries",
-    "other regions": "Other regions",
-    "other geographies": "Other geographies",
-    "all other": "Other",
-}
+# Geography alias/ISO tables live in config/geopolitical_geography.json. Aliases are
+# matched longest-first. Short ambiguous abbreviations ("US", "UK", "EU") are deliberately
+# omitted from the aliases; "U.S."/"U.K."/"USA" are unambiguous enough. ISO codes are
+# admitted only for explicit geography fields / exact uppercase member labels, never as
+# free-text abbreviations (where "IN" or "IT" would be ambiguous).
+_GEOGRAPHY_DATA = config_json("geopolitical_geography.json")
+_GEOGRAPHY_ALIASES = _GEOGRAPHY_DATA["geography_aliases"]
+_ISO_GEOGRAPHY = _GEOGRAPHY_DATA["iso_geography"]
 
-# ISO 3166-1 alpha-2 codes used by inline-XBRL geographic dimension members (e.g. US, JP,
-# KR, TW, CN, SG). These are admitted only for explicit geography fields / exact uppercase
-# member labels, never as free-text abbreviations (where "IN" or "IT" would be ambiguous).
-_ISO_GEOGRAPHY = {
-    "US": "United States",
-    "CA": "Canada",
-    "MX": "Mexico",
-    "BR": "Brazil",
-    "AR": "Argentina",
-    "CL": "Chile",
-    "CO": "Colombia",
-    "PE": "Peru",
-    "GB": "United Kingdom",
-    "UK": "United Kingdom",
-    "IE": "Ireland",
-    "FR": "France",
-    "DE": "Germany",
-    "NL": "Netherlands",
-    "BE": "Belgium",
-    "LU": "Luxembourg",
-    "CH": "Switzerland",
-    "AT": "Austria",
-    "IT": "Italy",
-    "ES": "Spain",
-    "PT": "Portugal",
-    "SE": "Sweden",
-    "NO": "Norway",
-    "DK": "Denmark",
-    "FI": "Finland",
-    "PL": "Poland",
-    "CZ": "Czechia",
-    "HU": "Hungary",
-    "RO": "Romania",
-    "GR": "Greece",
-    "TR": "Turkey",
-    "RU": "Russia",
-    "UA": "Ukraine",
-    "IL": "Israel",
-    "SA": "Saudi Arabia",
-    "AE": "United Arab Emirates",
-    "ZA": "South Africa",
-    "EG": "Egypt",
-    "NG": "Nigeria",
-    "IN": "India",
-    "PK": "Pakistan",
-    "CN": "China",
-    "HK": "Hong Kong",
-    "TW": "Taiwan",
-    "JP": "Japan",
-    "KR": "South Korea",
-    "SG": "Singapore",
-    "MY": "Malaysia",
-    "TH": "Thailand",
-    "VN": "Vietnam",
-    "ID": "Indonesia",
-    "PH": "Philippines",
-    "AU": "Australia",
-    "NZ": "New Zealand",
-}
 
 _GEOGRAPHY_ALTERNATION = "|".join(re.escape(alias) for alias in sorted(_GEOGRAPHY_ALIASES, key=len, reverse=True))
 _GEOGRAPHY_PATTERN = re.compile(rf"(?<![A-Za-z])({_GEOGRAPHY_ALTERNATION})(?![A-Za-z])", re.IGNORECASE)
@@ -553,17 +309,8 @@ def _date_from_text(text: str) -> date | None:
     return None
 
 
-def _to_float(value) -> float | None:
-    if value is None:
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
 def _normalise_share(value) -> float | None:
-    number = _to_float(value)
+    number = to_float(value)
     if number is None:
         return None
     if 1.0 < number <= 100.0:
@@ -1064,7 +811,7 @@ def _table_split_candidates(text: str, record: dict, metadata: dict, evidence_id
                 emit(geography, metric, share, "share", "share", denominator, period)
                 continue
             if is_percent_table:
-                number = _to_float(str(token.group("amount") or "").replace(",", ""))
+                number = to_float(str(token.group("amount") or "").replace(",", ""))
                 if number is None:
                     continue
                 share = _normalise_share(number)
@@ -1076,7 +823,7 @@ def _table_split_candidates(text: str, record: dict, metadata: dict, evidence_id
             currency_raw = str(token.group("currency") or "").strip()
             currency = _CURRENCY_CODES.get(currency_raw.upper()) or (currency_raw.upper() if currency_raw.upper() in _CURRENCY_CODES.values() else None) or metadata_currency
             scale_word = str(token.group("scale") or "").lower() or header_scale_word
-            amount = _to_float(str(token.group("amount") or "").replace(",", ""))
+            amount = to_float(str(token.group("amount") or "").replace(",", ""))
             if amount is None:
                 continue
             if not currency and not scale_word:
@@ -1181,7 +928,7 @@ def _amount_anchors(text: str) -> list[dict]:
             scale = str(match.group("scale") or "").lower()
             if not currency and not scale:
                 continue
-            amount = _to_float(str(match.group("amount") or "").replace(",", ""))
+            amount = to_float(str(match.group("amount") or "").replace(",", ""))
             if amount is None:
                 continue
             value_millions = amount * _SCALE_TO_MILLIONS.get(scale, 1.0)
@@ -1266,8 +1013,8 @@ def _splits_from_segments(segments, refusals: list[dict]) -> list[dict]:
     if isinstance(segments, dict):
         container_period = _normalise_period(segments.get("period") or segments.get("period_end") or segments.get("reporting_period"))
         container_metric = _canonical_metric(segments.get("metric"))
-        total_revenue = _to_float(segments.get("consolidated_revenue") or segments.get("total_revenue"))
-        total_assets = _to_float(segments.get("total_assets"))
+        total_revenue = to_float(segments.get("consolidated_revenue") or segments.get("total_revenue"))
+        total_assets = to_float(segments.get("total_assets"))
         container_evidence = _string_list(segments.get("evidence_ids") or segments.get("evidence_id"))
     for name, entry, container in _segment_rows(segments):
         entry_period = _normalise_period(entry.get("period") or entry.get("period_end") or entry.get("reporting_period")) or container_period
@@ -1280,8 +1027,8 @@ def _splits_from_segments(segments, refusals: list[dict]) -> list[dict]:
         ) or _canonical_geography(name) or _canonical_geography(entry.get("geography") or entry.get("region") or entry.get("name")) or (_canonical_geography_loose(name) if explicit_geography else None)
         if not geography:
             exposure_map = entry.get("geographic_exposure")
-            if isinstance(exposure_map, dict) and total_revenue and _to_float(entry.get("revenue")) is not None:
-                base_revenue = _to_float(entry.get("revenue"))
+            if isinstance(exposure_map, dict) and total_revenue and to_float(entry.get("revenue")) is not None:
+                base_revenue = to_float(entry.get("revenue"))
                 for raw_geography, raw_share in exposure_map.items():
                     item_geography = _canonical_geography(raw_geography)
                     share = _normalise_share(raw_share)
@@ -1320,7 +1067,7 @@ def _splits_from_segments(segments, refusals: list[dict]) -> list[dict]:
         share = None
         scalar = entry.get("value")
         if scalar is not None and not any(key in entry for key in ("revenue_share", "assets_share", "operations_share", "share", "percentage", "pct", "revenue", "assets")):
-            number = _to_float(scalar)
+            number = to_float(scalar)
             if number is None:
                 continue
             if total_revenue and number > 1.0 and metric == "revenue":
@@ -1343,11 +1090,11 @@ def _splits_from_segments(segments, refusals: list[dict]) -> list[dict]:
         if share is None:
             share = _normalise_share(entry.get("share") or entry.get("percentage") or entry.get("pct"))
         if share is None and metric == "revenue":
-            revenue = _to_float(entry.get("revenue"))
+            revenue = to_float(entry.get("revenue"))
             if revenue is not None and total_revenue and total_revenue > 0:
                 share = revenue / total_revenue
         if share is None and metric == "assets":
-            assets = _to_float(entry.get("assets"))
+            assets = to_float(entry.get("assets"))
             if assets is not None and total_assets and total_assets > 0:
                 share = assets / total_assets
         if share is None:
@@ -1374,7 +1121,7 @@ def _splits_from_segments(segments, refusals: list[dict]) -> list[dict]:
                 denominator = "total assets" if metric == "assets" else "operations" if metric == "operations" else "consolidated revenue"
                 for raw_period, raw_value in period_rows:
                     period_label = _normalise_period(raw_period)
-                    number = _to_float(raw_value.get("share", raw_value.get("value")) if isinstance(raw_value, dict) else raw_value)
+                    number = to_float(raw_value.get("share", raw_value.get("value")) if isinstance(raw_value, dict) else raw_value)
                     if not period_label or number is None:
                         continue
                     if isinstance(raw_value, dict) and raw_value.get("share") is not None:

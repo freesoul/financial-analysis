@@ -1,27 +1,18 @@
 """Tests for offline-case CLI behaviour."""
 
 import json
-import os
-import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1] if (Path(__file__).resolve().parents[1] / "src" / "invest").is_dir() else Path(__file__).resolve().parents[2]
+try:
+    from tests._helpers import run_cli, run_cli_subprocess
+except ImportError:  # pragma: no cover - direct module execution
+    from _helpers import run_cli, run_cli_subprocess
 
 
 def _run_cli(args):
-    env = os.environ.copy()
-    env["PYTHONPATH"] = str(ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
-    return subprocess.run(
-        [sys.executable, "-m", "invest", *args],
-        cwd=ROOT,
-        env=env,
-        text=True,
-        capture_output=True,
-        check=False,
-    )
+    return run_cli(args)
 
 
 class CliTests(unittest.TestCase):
@@ -32,7 +23,9 @@ class CliTests(unittest.TestCase):
             cache_dir = str(Path(tmp) / "cache")
             json_path = Path(tmp) / "report.json"
 
-            json_run = _run_cli(
+            # One real subprocess smoke for the ``python -m invest`` entry point;
+            # the remaining invocations in this module run in-process.
+            json_run = run_cli_subprocess(
                 ["offline-case", "--format", "json", "--cache-dir", cache_dir],
             )
             self.assertEqual(json_run.returncode, 0, json_run.stderr)

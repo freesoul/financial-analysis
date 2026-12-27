@@ -33,6 +33,8 @@ from pathlib import Path
 
 from ..ai.cli import _DEFAULT_DEPTH_PROFILE
 from ..ai.pricing import compute_cost_usd, pricing_for, usd_to_eur
+from ..coercion import as_text as _text
+from ..coercion import to_float as _num
 from ..redflags.portfolio_service import (
     DEFAULT_ANALYSES_DIR,
     DEFAULT_CACHE_DIR,
@@ -44,10 +46,8 @@ from ..redflags.portfolio_service import (
     _is_fund_like,
     _normalise_name,
     _normalise_symbol,
-    _num,
     _position_aliases,
     _symbol_quality,
-    _text,
     _union_groups,
     resolve_positions,
 )

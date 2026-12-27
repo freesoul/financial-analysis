@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from ..errors import ValidationError
-
 METRIC_DEFINITIONS = {
     "revenue": {
         "statement": "income_statement",
@@ -201,10 +199,3 @@ def validate_metric_propagation(edges: list, companies: dict | None = None) -> l
                     }
                 )
     return issues
-
-
-def require_metric(line: str, allowed: set[str]) -> None:
-    """Raise when a required line does not belong to the allowed metric set."""
-    metric = classify_metric(line)
-    if metric not in allowed:
-        raise ValidationError(f"metric {line!r} classified as {metric}; expected one of {sorted(allowed)}")

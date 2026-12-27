@@ -17,6 +17,7 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ..resources import config_json
 from .event_registry import (
     EventRegistry,
     freshness_action,
@@ -89,140 +90,7 @@ _QUESTION_TEMPLATES = (
     ("unresolved_questions", "existing unresolved research questions", "{company} {unresolved_question}", "medium"),
 )
 
-_STOP = {
-    "the",
-    "and",
-    "for",
-    "with",
-    "from",
-    "that",
-    "this",
-    "those",
-    "these",
-    "into",
-    "onto",
-    "upon",
-    "over",
-    "under",
-    "about",
-    "after",
-    "before",
-    "during",
-    "between",
-    "through",
-    "across",
-    "against",
-    "within",
-    "without",
-    "while",
-    "when",
-    "where",
-    "which",
-    "who",
-    "whom",
-    "whose",
-    "what",
-    "why",
-    "how",
-    "are",
-    "was",
-    "were",
-    "been",
-    "being",
-    "has",
-    "have",
-    "had",
-    "does",
-    "did",
-    "doing",
-    "will",
-    "would",
-    "could",
-    "should",
-    "can",
-    "may",
-    "might",
-    "must",
-    "shall",
-    "not",
-    "any",
-    "all",
-    "other",
-    "others",
-    "more",
-    "less",
-    "than",
-    "per",
-    "each",
-    "such",
-    "also",
-    "including",
-    "include",
-    "includes",
-    "based",
-    "related",
-    "regarding",
-    "pursuant",
-    "section",
-    "federal",
-    "states",
-    "united",
-    "commission",
-    "bureau",
-    "administration",
-    "regulations",
-    "regulation",
-    "rule",
-    "rules",
-    "act",
-    "new",
-    "inc",
-    "corp",
-    "corporation",
-    "limited",
-    "ltd",
-    "plc",
-    "company",
-    "group",
-    "holdings",
-    "sa",
-    "nv",
-    "ag",
-    "se",
-    "product",
-    "products",
-    "service",
-    "services",
-    "system",
-    "systems",
-    "software",
-    "technology",
-    "technologies",
-    "equipment",
-    "year",
-    "years",
-    "annual",
-    "quarter",
-    "fiscal",
-    "total",
-    "volume",
-    "volumes",
-    "reported",
-    "available",
-    "output",
-    "capacity",
-    "utilization",
-    "change",
-    "growth",
-    "demand",
-    "price",
-    "prices",
-    "level",
-    "quarterly",
-    "spot",
-    "rate",
-    "standard",
-}
+_STOP = set(config_json("event_intelligence_stopwords.json"))
 _MATERIAL_CATEGORIES = {
     "export_control",
     "tariff",
@@ -736,24 +604,6 @@ def build_research_agenda(
         "remaining_questions": [row["question_id"] for row in attempted],
         "notes": ["questions are generated from actual company profile/segment/dependency evidence, not ticker-specific rules"],
     }
-
-
-def verify_research_query(query: str, *, allowed_domains: list[str] | None = None, source_id: str | None = None, as_of: str | None = None) -> dict:
-    """Deterministic executor validation for a proposed query/source route."""
-    allowed = {domain.lower() for domain in (allowed_domains or ALLOWED_RESEARCH_DOMAINS)}
-    query_text = str(query or "").strip()
-    if not query_text:
-        return {"allowed": False, "reason": "empty_query"}
-    if len(query_text) > 500:
-        return {"allowed": False, "reason": "query_too_long"}
-    if source_id:
-        try:
-            descriptor = get_source(source_id)
-        except KeyError:
-            return {"allowed": False, "reason": "unknown_source", "source_id": source_id}
-        if any("unsafe" in str(item).lower() for item in descriptor.get("limitations") or []):
-            return {"allowed": False, "reason": "source_route_not_permitted"}
-    return {"allowed": True, "query": query_text, "allowed_domains": sorted(allowed), "source_id": source_id, "as_of": as_of, "point_in_time_enforced": bool(as_of)}
 
 
 def _event_substance_and_kind(event: dict, company: dict | None = None, *, as_of: str | None = None) -> tuple[dict, str]:
@@ -1380,32 +1230,3 @@ class EventIntelligenceService:
             "different_company_specific_consequences": first.get("relevance") != second.get("relevance") or first.get("geopolitical_exposure") != second.get("geopolitical_exposure"),
             "shared_event_reused_across_companies": True,
         }
-
-
-def event_research_gap_summary(events: list[dict], company: dict) -> dict:
-    """Summarize material verified exposure and outstanding evidence gaps for a company."""
-    relevant = []
-    unresolved = []
-    for event in events or []:
-        relevance = assess_event_relevance(event, company)
-        verification = verify_event(event)
-        if relevance["level"] == "irrelevant":
-            continue
-        row = {
-            "event_id": event.get("canonical_event_id"),
-            "event_category": event.get("event_category"),
-            "lifecycle_status": event.get("lifecycle_status"),
-            "relevance": relevance["level"],
-            "verification": verification.get("verification_status"),
-            "discovery_only": verification.get("discovery_only"),
-        }
-        relevant.append(row)
-        if verification.get("requires_additional_corroboration") or relevance.get("requires_follow_up_research"):
-            unresolved.append({**row, "follow_up_sources": verification.get("follow_up_sources")})
-    return {
-        "company_id": company.get("company_id"),
-        "relevant_events": len(relevant),
-        "verified_relevant_events": sum(1 for row in relevant if row["verification"] in {"verified_primary", "verified_primary_and_corroborated", "corroborated_independent_reporting"}),
-        "unresolved_material_events": unresolved,
-        "absence_of_acquired_news_is_not_evidence_of_absence_of_risk": True,
-    }

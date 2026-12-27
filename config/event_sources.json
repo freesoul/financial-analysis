@@ -1,0 +1,941 @@
+{
+  "sec_edgar": {
+    "name": "SEC EDGAR",
+    "family": "official_corporate",
+    "routes": [
+      "submissions",
+      "companyfacts",
+      "filing_document"
+    ],
+    "tier": "A",
+    "authoritative_for": [
+      "filings",
+      "reported_financials",
+      "disclosed_events",
+      "management_announcements_contained_in_filings"
+    ],
+    "not_authoritative_for": [
+      "independent_assessment_of_the_issuer_competitive_position",
+      "economic_consequence"
+    ],
+    "access": "public_keyless",
+    "provider": "sec",
+    "rights_class": "official_public_domain",
+    "regions": [
+      "US"
+    ],
+    "freshness_hours": 6,
+    "endpoint": "https://data.sec.gov/submissions/CIK{CIK_10_DIGITS}.json",
+    "limitations": [
+      "requires declared SEC User-Agent",
+      "boilerplate risk factors are not new events"
+    ]
+  },
+  "issuer_ir": {
+    "name": "Official issuer investor relations",
+    "family": "official_corporate",
+    "routes": [
+      "manual_or_verified_discovery"
+    ],
+    "tier": "B",
+    "authoritative_for": [
+      "what_the_issuer_announced",
+      "earnings_release_content"
+    ],
+    "not_authoritative_for": [
+      "independent_assessment_of_the_issuer_competitive_position"
+    ],
+    "access": "public_web",
+    "provider": "default",
+    "rights_class": "issuer_release",
+    "regions": [
+      "global"
+    ],
+    "freshness_hours": 12,
+    "limitations": [
+      "domain must be verified from issuer identity, never guessed from ticker"
+    ]
+  },
+  "issuer_press_release": {
+    "name": "Official issuer press release (alias of issuer_ir)",
+    "family": "official_corporate",
+    "routes": [
+      "manual_or_verified_discovery"
+    ],
+    "tier": "B",
+    "authoritative_for": [
+      "what_the_issuer_announced",
+      "earnings_release_content"
+    ],
+    "not_authoritative_for": [
+      "independent_assessment_of_the_issuer_competitive_position"
+    ],
+    "access": "public_web",
+    "provider": "default",
+    "rights_class": "issuer_release",
+    "regions": [
+      "global"
+    ],
+    "freshness_hours": 12,
+    "limitations": [
+      "domain must be verified from issuer identity, never guessed from ticker"
+    ]
+  },
+  "edinet": {
+    "name": "Japan EDINET",
+    "family": "official_corporate",
+    "routes": [
+      "documents_api"
+    ],
+    "tier": "A",
+    "authoritative_for": [
+      "filings"
+    ],
+    "not_authoritative_for": [
+      "economic_consequence"
+    ],
+    "access": "public_key_optional",
+    "provider": "default",
+    "rights_class": "official_public_domain",
+    "regions": [
+      "JP"
+    ],
+    "freshness_hours": 24,
+    "endpoint": "https://api.edinet-fsa.go.jp/api/v2/documents.json",
+    "limitations": [
+      "EDINET_API_KEY may be required",
+      "Japanese-language originals may need translation provenance"
+    ]
+  },
+  "opendart": {
+    "name": "Korea OpenDART",
+    "family": "official_corporate",
+    "routes": [
+      "list_api"
+    ],
+    "tier": "A",
+    "authoritative_for": [
+      "filings",
+      "corporate_disclosures"
+    ],
+    "not_authoritative_for": [
+      "economic_consequence"
+    ],
+    "access": "public_key_optional",
+    "provider": "default",
+    "rights_class": "official_public_domain",
+    "regions": [
+      "KR"
+    ],
+    "freshness_hours": 24,
+    "endpoint": "https://opendart.fss.or.kr/api/list.json",
+    "limitations": [
+      "OPENDART_API_KEY required for full access",
+      "Korean-language originals may need translation provenance"
+    ]
+  },
+  "federal_register": {
+    "name": "US Federal Register",
+    "family": "official_government",
+    "routes": [
+      "documents_api"
+    ],
+    "tier": "A",
+    "authoritative_for": [
+      "published_rules",
+      "proposed_rules",
+      "notices",
+      "executive_orders_as_published"
+    ],
+    "not_authoritative_for": [
+      "realized_economic_consequence",
+      "effective_implementation_when_not_yet_in_force"
+    ],
+    "access": "public_keyless",
+    "provider": "federalregister",
+    "rights_class": "official_public_domain",
+    "regions": [
+      "US"
+    ],
+    "freshness_hours": 12,
+    "endpoint": "https://www.federalregister.gov/api/v1/documents.json",
+    "limitations": [
+      "document type and effective date must be checked; publication is not necessarily effectiveness"
+    ]
+  },
+  "govinfo": {
+    "name": "US GovInfo",
+    "family": "official_government",
+    "routes": [
+      "packages_api",
+      "search_api"
+    ],
+    "tier": "A",
+    "authoritative_for": [
+      "official_legal_text",
+      "public_law_text"
+    ],
+    "not_authoritative_for": [
+      "economic_consequence"
+    ],
+    "access": "public_key_optional",
+    "provider": "default",
+    "rights_class": "official_public_domain",
+    "regions": [
+      "US"
+    ],
+    "freshness_hours": 24,
+    "endpoint": "https://api.govinfo.gov/",
+    "limitations": [
+      "GOVINFO_API_KEY optional; do not block when other official evidence exists"
+    ]
+  },
+  "bis": {
+    "name": "Bureau of Industry and Security",
+    "family": "official_government",
+    "routes": [
+      "press_release_page"
+    ],
+    "tier": "A",
+    "authoritative_for": [
+      "export_control_announcements",
+      "enforcement_actions_as_stated"
+    ],
+    "not_authoritative_for": [
+      "whether_regulatory_text_is_effective_without_the_published_rule"
+    ],
+    "access": "public_web",
+    "provider": "default",
+    "rights_class": "official_public_domain",
+    "regions": [
+      "US"
+    ],
+    "freshness_hours": 24,
+    "endpoint": "https://www.bis.gov/press-release",
+    "limitations": [
+      "announcements may precede formal rule publication; verify against Federal Register text"
+    ]
+  },
+  "ofac": {
+    "name": "US Treasury OFAC recent actions",
+    "family": "official_government",
+    "routes": [
+      "recent_actions_page"
+    ],
+    "tier": "A",
+    "authoritative_for": [
+      "sanctions_designations_as_stated"
+    ],
+    "not_authoritative_for": [
+      "company_direct_or_indirect_exposure"
+    ],
+    "access": "public_web",
+    "provider": "default",
+    "rights_class": "official_public_domain",
+    "regions": [
+      "US"
+    ],
+    "freshness_hours": 24,
+    "endpoint": "https://ofac.treasury.gov/recent-actions",
+    "limitations": [
+      "designation is not proof that an issuer's products or sales are legally restricted"
+    ]
+  },
+  "eurlex": {
+    "name": "EUR-Lex / CELLAR",
+    "family": "official_government",
+    "routes": [
+      "eli_html",
+      "celex_html",
+      "sparql"
+    ],
+    "tier": "A",
+    "authoritative_for": [
+      "enacted_eu_legal_text",
+      "proposals",
+      "regulations",
+      "directives"
+    ],
+    "not_authoritative_for": [
+      "transposition_or_implementation_status_without_evidence"
+    ],
+    "access": "public_keyless",
+    "provider": "default",
+    "rights_class": "official_public_domain",
+    "regions": [
+      "EU"
+    ],
+    "freshness_hours": 24,
+    "endpoint": "https://eur-lex.europa.eu/",
+    "limitations": [
+      "distinguish regulation/directive/proposal; directives require national transposition"
+    ]
+  },
+  "eu_commission_press": {
+    "name": "European Commission press corner",
+    "family": "official_government",
+    "routes": [
+      "press_page",
+      "rss"
+    ],
+    "tier": "B",
+    "authoritative_for": [
+      "commission_statements",
+      "proposal_announcements"
+    ],
+    "not_authoritative_for": [
+      "enacted_legal_effect"
+    ],
+    "access": "public_web",
+    "provider": "default",
+    "rights_class": "official_public_domain",
+    "regions": [
+      "EU"
+    ],
+    "freshness_hours": 24,
+    "endpoint": "https://ec.europa.eu/commission/presscorner/home/en",
+    "limitations": [
+      "statement may be legislative proposal, not operative law"
+    ]
+  },
+  "european_commission": {
+    "name": "European Commission press corner (alias of eu_commission_press)",
+    "family": "official_government",
+    "routes": [
+      "press_page",
+      "rss"
+    ],
+    "tier": "B",
+    "authoritative_for": [
+      "commission_statements",
+      "proposal_announcements"
+    ],
+    "not_authoritative_for": [
+      "enacted_legal_effect"
+    ],
+    "access": "public_web",
+    "provider": "default",
+    "rights_class": "official_public_domain",
+    "regions": [
+      "EU"
+    ],
+    "freshness_hours": 24,
+    "endpoint": "https://ec.europa.eu/commission/presscorner/home/en",
+    "limitations": [
+      "statement may be legislative proposal, not operative law"
+    ]
+  },
+  "uk_gov": {
+    "name": "GOV.UK",
+    "family": "official_government",
+    "routes": [
+      "search_news_and_guidance"
+    ],
+    "tier": "A",
+    "authoritative_for": [
+      "uk_policy_and_guidance"
+    ],
+    "not_authoritative_for": [
+      "economic_consequence"
+    ],
+    "access": "public_web",
+    "provider": "default",
+    "rights_class": "official_public_domain",
+    "regions": [
+      "UK"
+    ],
+    "freshness_hours": 24,
+    "endpoint": "https://www.gov.uk/search/news-and-communications"
+  },
+  "mofcom": {
+    "name": "China Ministry of Commerce",
+    "family": "official_government",
+    "routes": [
+      "english_web"
+    ],
+    "tier": "A",
+    "authoritative_for": [
+      "chinese_trade_policy_statements"
+    ],
+    "not_authoritative_for": [
+      "implementation_or_company_impact"
+    ],
+    "access": "public_web",
+    "provider": "default",
+    "rights_class": "official_public_domain",
+    "regions": [
+      "CN"
+    ],
+    "freshness_hours": 48,
+    "endpoint": "https://english.mofcom.gov.cn/"
+  },
+  "meti": {
+    "name": "Japan METI",
+    "family": "official_government",
+    "routes": [
+      "english_web"
+    ],
+    "tier": "A",
+    "authoritative_for": [
+      "japanese_industrial_and_trade_policy"
+    ],
+    "not_authoritative_for": [
+      "company_impact"
+    ],
+    "access": "public_web",
+    "provider": "default",
+    "rights_class": "official_public_domain",
+    "regions": [
+      "JP"
+    ],
+    "freshness_hours": 48,
+    "endpoint": "https://www.meti.go.jp/english/"
+  },
+  "federal_reserve": {
+    "name": "US Federal Reserve",
+    "family": "monetary_macro",
+    "routes": [
+      "press_monetary_rss",
+      "press_all_rss"
+    ],
+    "tier": "A",
+    "authoritative_for": [
+      "fed_statements",
+      "decisions",
+      "minutes"
+    ],
+    "not_authoritative_for": [
+      "market_expectations",
+      "company_impact"
+    ],
+    "access": "public_keyless",
+    "provider": "federalreserve",
+    "rights_class": "official_public_domain",
+    "regions": [
+      "US",
+      "global"
+    ],
+    "freshness_hours": 1,
+    "endpoint": "https://www.federalreserve.gov/feeds/press_monetary.xml",
+    "limitations": [
+      "separate actual decisions from commentary and expectations"
+    ]
+  },
+  "ecb": {
+    "name": "European Central Bank",
+    "family": "monetary_macro",
+    "routes": [
+      "press_rss",
+      "data_portal"
+    ],
+    "tier": "A",
+    "authoritative_for": [
+      "ecb_decisions",
+      "ecb_statistics"
+    ],
+    "not_authoritative_for": [
+      "company_impact"
+    ],
+    "access": "public_keyless",
+    "provider": "ecb",
+    "rights_class": "official_public_domain",
+    "regions": [
+      "EU",
+      "global"
+    ],
+    "freshness_hours": 1,
+    "endpoint": "https://www.ecb.europa.eu/rss/press.html"
+  },
+  "fred": {
+    "name": "FRED / ALFRED",
+    "family": "monetary_macro",
+    "routes": [
+      "series_observations",
+      "vintage_dates",
+      "series_metadata"
+    ],
+    "tier": "A",
+    "authoritative_for": [
+      "economic_statistics_with_published_vintage"
+    ],
+    "not_authoritative_for": [
+      "event_causality"
+    ],
+    "access": "public_key",
+    "provider": "fred",
+    "rights_class": "statistical_series",
+    "regions": [
+      "US",
+      "global"
+    ],
+    "freshness_hours": 24,
+    "endpoint": "https://api.stlouisfed.org/fred/series/observations",
+    "credential_env": "FRED_API_KEY",
+    "limitations": [
+      "use realtime_start/realtime_end for point-in-time vintages"
+    ]
+  },
+  "world_bank": {
+    "name": "World Bank Indicators",
+    "family": "monetary_macro",
+    "routes": [
+      "indicator_api"
+    ],
+    "tier": "A",
+    "authoritative_for": [
+      "development_statistics"
+    ],
+    "not_authoritative_for": [
+      "near_term_company_impact"
+    ],
+    "access": "public_keyless",
+    "provider": "worldbank",
+    "rights_class": "statistical_series",
+    "regions": [
+      "global"
+    ],
+    "freshness_hours": 168,
+    "endpoint": "https://api.worldbank.org/v2/country/{COUNTRY}/indicator/{INDICATOR}"
+  },
+  "imf": {
+    "name": "IMF",
+    "family": "monetary_macro",
+    "routes": [
+      "publications"
+    ],
+    "tier": "B",
+    "authoritative_for": [
+      "imf_analysis_and_statistics"
+    ],
+    "not_authoritative_for": [
+      "company_impact"
+    ],
+    "access": "public_web",
+    "provider": "default",
+    "rights_class": "statistical_series",
+    "regions": [
+      "global"
+    ],
+    "freshness_hours": 168
+  },
+  "oecd": {
+    "name": "OECD",
+    "family": "monetary_macro",
+    "routes": [
+      "publications"
+    ],
+    "tier": "B",
+    "authoritative_for": [
+      "oecd_statistics_and_analysis"
+    ],
+    "not_authoritative_for": [
+      "company_impact"
+    ],
+    "access": "public_web",
+    "provider": "default",
+    "rights_class": "statistical_series",
+    "regions": [
+      "global"
+    ],
+    "freshness_hours": 168
+  },
+  "eurostat": {
+    "name": "Eurostat",
+    "family": "monetary_macro",
+    "routes": [
+      "dissemination_api"
+    ],
+    "tier": "A",
+    "authoritative_for": [
+      "eu_statistics"
+    ],
+    "not_authoritative_for": [
+      "company_impact"
+    ],
+    "access": "public_keyless",
+    "provider": "default",
+    "rights_class": "statistical_series",
+    "regions": [
+      "EU"
+    ],
+    "freshness_hours": 168,
+    "endpoint": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/{DATASET}"
+  },
+  "eia": {
+    "name": "US Energy Information Administration",
+    "family": "commodities_energy",
+    "routes": [
+      "v2_api"
+    ],
+    "tier": "A",
+    "authoritative_for": [
+      "energy_production",
+      "inventories",
+      "prices"
+    ],
+    "not_authoritative_for": [
+      "company_sensitivity"
+    ],
+    "access": "public_key_optional",
+    "provider": "eia",
+    "rights_class": "statistical_series",
+    "regions": [
+      "US",
+      "global"
+    ],
+    "freshness_hours": 24,
+    "endpoint": "https://api.eia.gov/v2/petroleum/pri/spt/data/",
+    "credential_env": "EIA_API_KEY",
+    "limitations": [
+      "EIA_API_KEY optional; FRED commodity series are an alternative"
+    ]
+  },
+  "fao": {
+    "name": "FAO Food Price Index",
+    "family": "commodities_energy",
+    "routes": [
+      "publication"
+    ],
+    "tier": "A",
+    "authoritative_for": [
+      "agricultural_commodity_price_index"
+    ],
+    "not_authoritative_for": [
+      "company_impact"
+    ],
+    "access": "public_web",
+    "provider": "default",
+    "rights_class": "statistical_series",
+    "regions": [
+      "global"
+    ],
+    "freshness_hours": 168
+  },
+  "usgs": {
+    "name": "USGS National Minerals Information Center",
+    "family": "commodities_energy",
+    "routes": [
+      "publication"
+    ],
+    "tier": "A",
+    "authoritative_for": [
+      "mineral_statistics"
+    ],
+    "not_authoritative_for": [
+      "company_impact"
+    ],
+    "access": "public_web",
+    "provider": "default",
+    "rights_class": "statistical_series",
+    "regions": [
+      "global"
+    ],
+    "freshness_hours": 720
+  },
+  "opec": {
+    "name": "OPEC public releases",
+    "family": "commodities_energy",
+    "routes": [
+      "press_release"
+    ],
+    "tier": "B",
+    "authoritative_for": [
+      "opec_statements_and_production_decisions_as_announced"
+    ],
+    "not_authoritative_for": [
+      "independently_verified_production"
+    ],
+    "access": "public_web",
+    "provider": "default",
+    "rights_class": "public_api_metadata",
+    "regions": [
+      "global"
+    ],
+    "freshness_hours": 48
+  },
+  "iea": {
+    "name": "IEA publicly accessible material",
+    "family": "commodities_energy",
+    "routes": [
+      "public_web"
+    ],
+    "tier": "B",
+    "authoritative_for": [
+      "iea_analysis_and_statistics"
+    ],
+    "not_authoritative_for": [
+      "subscription_content_we_do_not_hold"
+    ],
+    "access": "public_web",
+    "provider": "default",
+    "rights_class": "public_api_metadata",
+    "regions": [
+      "global"
+    ],
+    "freshness_hours": 168,
+    "limitations": [
+      "do not bypass subscription or access controls"
+    ]
+  },
+  "wto": {
+    "name": "WTO",
+    "family": "official_government",
+    "routes": [
+      "public_web"
+    ],
+    "tier": "B",
+    "authoritative_for": [
+      "trade_disputes_and_publications"
+    ],
+    "not_authoritative_for": [
+      "company_impact"
+    ],
+    "access": "public_web",
+    "provider": "default",
+    "rights_class": "public_api_metadata",
+    "regions": [
+      "global"
+    ],
+    "freshness_hours": 168
+  },
+  "gdelt": {
+    "name": "GDELT DOC 2.0",
+    "family": "global_news_discovery",
+    "routes": [
+      "doc_api_artlist"
+    ],
+    "tier": "D",
+    "authoritative_for": [],
+    "not_authoritative_for": [
+      "verification",
+      "materiality",
+      "event_probability",
+      "quantitative_claim"
+    ],
+    "access": "public_keyless",
+    "provider": "gdelt",
+    "rights_class": "discovery_only",
+    "regions": [
+      "global",
+      "multilingual"
+    ],
+    "freshness_hours": 1,
+    "endpoint": "https://api.gdeltproject.org/api/v2/doc/doc",
+    "limitations": [
+      "discovery-only",
+      "historical window and rate limits apply",
+      "tone/media volume are not calibrated probabilities"
+    ]
+  },
+  "google_news_rss": {
+    "name": "Google News RSS",
+    "family": "global_news_discovery",
+    "routes": [
+      "rss_search"
+    ],
+    "tier": "D",
+    "authoritative_for": [],
+    "not_authoritative_for": [
+      "verification",
+      "materiality",
+      "quantitative_claim"
+    ],
+    "access": "public_keyless",
+    "provider": "news_rss",
+    "rights_class": "discovery_only",
+    "regions": [
+      "global"
+    ],
+    "freshness_hours": 1,
+    "endpoint": "https://news.google.com/rss/search",
+    "limitations": [
+      "unofficial and potentially unstable",
+      "headline/snippet never primary evidence"
+    ]
+  },
+  "finnhub": {
+    "name": "Finnhub company/market news",
+    "family": "financial_news_provider",
+    "routes": [
+      "company_news",
+      "general_news"
+    ],
+    "tier": "C",
+    "authoritative_for": [
+      "provider_metadata_and_links_only"
+    ],
+    "not_authoritative_for": [
+      "verification",
+      "provider_sentiment_as_fact"
+    ],
+    "access": "existing_entitlement",
+    "provider": "finnhub",
+    "rights_class": "public_api_metadata",
+    "regions": [
+      "US",
+      "global_partial"
+    ],
+    "freshness_hours": 1,
+    "endpoint": "https://finnhub.io/api/v1/company-news",
+    "credential_env": "FINNHUB_API_KEY",
+    "limitations": [
+      "entitlement and non-US coverage must be verified before relying on it"
+    ]
+  },
+  "alpha_vantage": {
+    "name": "Alpha Vantage NEWS_SENTIMENT",
+    "family": "financial_news_provider",
+    "routes": [
+      "news_sentiment"
+    ],
+    "tier": "C",
+    "authoritative_for": [
+      "provider_metadata_links_and_relevance_signals_only"
+    ],
+    "not_authoritative_for": [
+      "verification",
+      "sentiment_as_fact",
+      "ticker_relevance_as_ground_truth"
+    ],
+    "access": "existing_entitlement",
+    "provider": "default",
+    "rights_class": "public_api_metadata",
+    "regions": [
+      "global_partial"
+    ],
+    "freshness_hours": 1,
+    "endpoint": "https://www.alphavantage.co/query?function=NEWS_SENTIMENT",
+    "credential_env": "ALPHA_VANTAGE_API_KEY",
+    "limitations": [
+      "entitlement/quota must be verified"
+    ]
+  },
+  "fmp_news": {
+    "name": "Financial Modeling Prep news",
+    "family": "financial_news_provider",
+    "routes": [
+      "stock_news",
+      "general_news",
+      "press_releases"
+    ],
+    "tier": "C",
+    "authoritative_for": [
+      "provider_metadata_and_press_release_links"
+    ],
+    "not_authoritative_for": [
+      "verification"
+    ],
+    "access": "existing_entitlement",
+    "provider": "fmp",
+    "rights_class": "public_api_metadata",
+    "regions": [
+      "US",
+      "global_partial"
+    ],
+    "freshness_hours": 1,
+    "endpoint": "https://financialmodelingprep.com/stable/news/stock",
+    "credential_env": "FMP_API_KEY",
+    "limitations": [
+      "stable endpoints and current-tier access must be verified"
+    ]
+  },
+  "eodhd_news": {
+    "name": "EODHD financial news",
+    "family": "financial_news_provider",
+    "routes": [
+      "news_api"
+    ],
+    "tier": "C",
+    "authoritative_for": [
+      "provider_metadata_and_links"
+    ],
+    "not_authoritative_for": [
+      "verification"
+    ],
+    "access": "existing_entitlement",
+    "provider": "eodhd",
+    "rights_class": "public_api_metadata",
+    "regions": [
+      "global_partial"
+    ],
+    "freshness_hours": 1,
+    "endpoint": "https://eodhd.com/api/news",
+    "credential_env": "EODHD_API_KEY",
+    "limitations": [
+      "news endpoint may require a higher tier than end-of-day data"
+    ]
+  },
+  "reliefweb": {
+    "name": "ReliefWeb reports",
+    "family": "geopolitical_datasets",
+    "routes": [
+      "reports_api"
+    ],
+    "tier": "B",
+    "authoritative_for": [
+      "humanitarian_report_metadata"
+    ],
+    "not_authoritative_for": [
+      "financial_risk_mechanical_scoring"
+    ],
+    "access": "public_api",
+    "provider": "default",
+    "rights_class": "public_api_metadata",
+    "regions": [
+      "global"
+    ],
+    "freshness_hours": 24,
+    "endpoint": "https://api.reliefweb.int/v1/reports",
+    "limitations": [
+      "attribution/app-name requirements must be respected"
+    ]
+  },
+  "acled": {
+    "name": "ACLED",
+    "family": "geopolitical_datasets",
+    "routes": [
+      "api_with_credentials"
+    ],
+    "tier": "C",
+    "authoritative_for": [
+      "conflict_event_data_when_licensed"
+    ],
+    "not_authoritative_for": [
+      "financial_risk_mechanical_scoring"
+    ],
+    "access": "access_restricted",
+    "provider": "default",
+    "rights_class": "public_api_metadata",
+    "regions": [
+      "global"
+    ],
+    "freshness_hours": 168,
+    "limitations": [
+      "do not assume free usage, commercial rights or API entitlement"
+    ]
+  },
+  "public_publisher_rss": {
+    "name": "Permitted public publisher/institutional feeds",
+    "family": "general_news",
+    "routes": [
+      "rss_atom"
+    ],
+    "tier": "B",
+    "authoritative_for": [
+      "publisher_reporting_with_attribution_only"
+    ],
+    "not_authoritative_for": [
+      "automatic_full_text_redistribution"
+    ],
+    "access": "public_web_terms_dependent",
+    "provider": "default",
+    "rights_class": "public_api_metadata",
+    "regions": [
+      "global"
+    ],
+    "freshness_hours": 1,
+    "limitations": [
+      "respect publisher terms and robots/access controls; preserve original publisher provenance"
+    ]
+  }
+}

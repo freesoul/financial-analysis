@@ -27,6 +27,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from ..artifacts import iso_utc
+
 CHECKPOINT_SCHEMA_VERSION = 1
 
 
@@ -42,7 +44,7 @@ def canonical_fingerprint(payload: Any) -> str:
 
 def _now_iso() -> str:
     """Return the current UTC time as an ISO-8601 Z-suffixed string."""
-    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    return iso_utc(datetime.now(UTC))
 
 
 @dataclass(frozen=True)

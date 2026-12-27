@@ -6,7 +6,7 @@ from datetime import date, datetime
 
 from ..config import env
 from ..data.http import CachedHttpClient, sanitize_url
-from ..data.providers import EodhdClient, FmpClient
+from ..data.providers import FmpClient
 from ..data.sec import SecCompanySnapshot, SecEdgarClient
 from ..errors import EvidenceError, ProviderError
 
@@ -964,20 +964,6 @@ def fetch_market_snapshot(
         "provider": "FMP",
     }
 
-
-def fetch_price_history_snapshot(ticker: str, *, http: CachedHttpClient, from_date: str, to_date: str) -> dict:
-    """Fetch recent EOD price history from configured EODHD provider."""
-    client = EodhdClient(http, env("EODHD_API_KEY"))
-    payload = client.eod(ticker, from_date, to_date)
-    return {
-        "ticker": ticker,
-        "latest": payload.get("latest"),
-        "rows": payload.get("rows", []),
-        "source_url": sanitize_url(payload.get("source_url", "")),
-        "retrieved_at": payload.get("retrieved_at"),
-        "sha256": payload.get("sha256"),
-        "provider": "EODHD",
-    }
 
 
 def extract_annual_history(

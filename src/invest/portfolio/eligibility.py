@@ -19,6 +19,8 @@ restricted/inaccessible holding.
 
 from __future__ import annotations
 
+from ..coercion import to_float as _num
+
 ACTIONS = (
     "portfolio_risk_analysis",
     "existing_position_assessment",
@@ -36,23 +38,6 @@ PERMITTED_WITH_CONDITIONS = "permitted_with_conditions"
 BLOCKED = "blocked"
 REQUIRES_REVIEW = "requires_manual_review"
 _RANK = {PERMITTED: 0, PERMITTED_WITH_CONDITIONS: 1, REQUIRES_REVIEW: 2, BLOCKED: 3}
-
-
-def _num(value):
-    try:
-        if value is None:
-            return None
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
-def _finding_value(finding: dict) -> float | None:
-    for key in ("affected_nav", "nav", "value_base", "exposure_value_base"):
-        value = _num(finding.get(key))
-        if value is not None:
-            return value
-    return None
 
 
 def calibrate_findings(issuers: list[dict], per_issuer: dict[str, dict], *, total_nav: float | None = None, eligible_nav: float | None = None) -> dict:
@@ -195,12 +180,6 @@ def _worst(*states: str) -> str:
         if _RANK.get(state, 0) > _RANK[result]:
             result = state
     return result
-
-
-def _findings_block(findings: list[dict]) -> dict:
-    critical = [f for f in findings if str(f.get("status")) == "critical"]
-    serious = [f for f in findings if str(f.get("status")) == "serious"]
-    return {"critical": critical, "serious": serious}
 
 
 def action_permissions(

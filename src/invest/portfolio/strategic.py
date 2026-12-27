@@ -42,6 +42,9 @@ guidance.
 
 from __future__ import annotations
 
+from ..coercion import to_float as _num
+from .asset_classes import asset_class_key
+
 MODES = (
     "security_selection_within_sleeve",
     "implement_strategic_allocation",
@@ -77,36 +80,6 @@ INVESTOR_PREFERENCES = {
 }
 
 
-def _num(value):
-    try:
-        if value is None:
-            return None
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
-def _equity_class_of(asset_class: str | None) -> str:
-    value = str(asset_class or "").lower()
-    if value in {"equity", "adr", "reit", "equity_etf"}:
-        return "equities"
-    if value in {"government_bond", "short_duration", "money_market", "overnight_rate_etf"}:
-        return "government_bonds"
-    if value == "corporate_bond":
-        return "corporate_bonds"
-    if value == "cash":
-        return "cash"
-    if value in {"physical_precious_metal", "listed_precious_metal"}:
-        return "gold"
-    if value == "commodity":
-        return "commodities"
-    if value == "crypto":
-        return "crypto"
-    if value == "real_estate":
-        return "real_estate"
-    return "equities" if value else "other"
-
-
 def current_equity_sleeve(base: dict) -> dict:
     """Current equity-sleeve weight (fraction of NAV) and other asset-class weights from the base.
 
@@ -120,7 +93,7 @@ def current_equity_sleeve(base: dict) -> dict:
     locked_restricted = 0.0
     currency_distinction = []
     for asset_id, holding in (base.get("holdings") or {}).items():
-        cls = _equity_class_of(holding.get("asset_class"))
+        cls = asset_class_key(holding.get("asset_class"))
         weight = (holding.get("value_base") or 0.0) / nav if nav else 0.0
         class_weights[cls] = class_weights.get(cls, 0.0) + weight
         if holding.get("investable") is False:
@@ -296,11 +269,11 @@ def _available_asset_classes(base: dict, available_instruments) -> set[str]:
     for holding in (base.get("holdings") or {}).values():
         if holding.get("investable") is False:
             continue
-        available.add(_equity_class_of(holding.get("asset_class")))
+        available.add(asset_class_key(holding.get("asset_class")))
     if available_instruments:
         for item in available_instruments:
             known = {"equities", "government_bonds", "corporate_bonds", "cash", "gold", "commodities", "crypto", "real_estate"}
-            available.add(str(item) if str(item).lower() in known else _equity_class_of(str(item)))
+            available.add(str(item) if str(item).lower() in known else asset_class_key(str(item)))
     available.add("cash")
     return available
 

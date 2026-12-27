@@ -21,6 +21,8 @@ Produces three complementary views over the *same* assessment set:
 
 from __future__ import annotations
 
+from ..coercion import as_text, to_float
+
 CAPABILITIES = (
     "identified",
     "financial_statements",
@@ -169,17 +171,9 @@ _STATUS_WORDS = {
 }
 
 
-def _num(value):
-    try:
-        if value is None or isinstance(value, bool):
-            return None
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
-def _text(value) -> str:
-    return "" if value is None else str(value).strip()
+# Shared scalar/text coercion helpers.
+_num = to_float
+_text = as_text
 
 
 def _frac(numerator, denominator):
@@ -769,38 +763,7 @@ def _permission(perm: dict, *actions):
     return None, ""
 
 
-def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, perm, position_rows, discrepancy):
-    raw_issuer_id = assessment.get("issuer_id")
-    issuer_id = _text(raw_issuer_id) if raw_issuer_id else None
-    if issuer_id == "None":
-        issuer_id = None
-    ticker = assessment.get("ticker") or assessment.get("analysis_ticker")
-    listings = [r for r in (assessment.get("listings") or []) if isinstance(r, dict)]
-    base_listings = [r for r in ((base_holding or {}).get("listings") or []) if isinstance(r, dict)]
-    identity_rows = listings or base_listings or list(position_rows or [])
-    components = assessment.get("components") or {}
-    eligibility = assessment.get("eligibility") or {}
-    flags = eligibility.get("flags") or []
-    no_company_analysis = bool(
-        assessment.get("status") == "insufficient_evidence" or "no_company_analysis" in flags or (assessment.get("reason") and _text(assessment.get("status")).lower() == "insufficient_evidence")
-    )
-    stages: dict[str, dict] = {}
-
-    def comp_state(name):
-        comp = _comp(assessment, name)
-        if comp is None:
-            return None, {}
-        return _norm_status(comp.get("state")), comp
-
-    def comp_stage(stage_name, comp_name, *extra_names):
-        explicit = _explicit_stage(assessment, stage_name, *extra_names)
-        if explicit:
-            return explicit
-        status, _comp_row = comp_state(comp_name)
-        if status:
-            return _stage(status, "assessment_component", f"components.{comp_name}.state={status}")
-        return None
-
+def _funnel_accounting_identification(stages, assessment, identity_rows, issuer_id):
     # 1 accounting identification
     stage = _explicit_stage(assessment, "accounting_identification")
     if stage is None:
@@ -815,6 +778,8 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
             stage = _stage("unavailable", "surfaced_missing", "no issuer_id and no instrument/listing identity surfaced")
     stages["accounting_identification"] = stage
 
+
+def _funnel_economic_classification(stages, assessment, base_holding):
     # 2 economic classification
     stage = _explicit_stage(assessment, "economic_classification", "classification", "economic_class")
     if stage is None:
@@ -847,6 +812,8 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
             stage = _stage("unknown", "not_surfaced", "no economic classification (sector/asset_class) surfaced in assessment/base")
     stages["economic_classification"] = stage
 
+
+def _funnel_issuer_identity(stages, assessment, identity_rows, issuer_id, ticker):
     # 3 issuer identity resolution
     stage = _explicit_stage(assessment, "issuer_identity_resolution", "identity_resolution", "resolved_issuer")
     if stage is None:
@@ -859,6 +826,8 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
             stage = _stage("unavailable", "surfaced_missing", "no resolved issuer_id surfaced")
     stages["issuer_identity_resolution"] = stage
 
+
+def _funnel_market_price(stages, assessment, comp_state, identity_rows):
     # 4 market price availability
     stage = _explicit_stage(assessment, "market_price_availability")
     if stage is None:
@@ -879,6 +848,8 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
             stage = _stage("unknown", "not_surfaced", "no listing price surfaced in assessment/base/positions")
     stages["market_price_availability"] = stage
 
+
+def _funnel_historical_market_data(stages, assessment, identity_rows):
     # 5 historical market data coverage (genuinely not in the standard assessment: honest unknown)
     stage = _explicit_stage(assessment, "historical_market_data_coverage", "historical_market_data", "market_history")
     if stage is None:
@@ -897,10 +868,12 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
             stage = _stage("unknown", "not_surfaced", "historical market data coverage is not surfaced in assessment/base structures; coverage is not claimed")
     stages["historical_market_data_coverage"] = stage
 
+
+def _funnel_financial_statements(stages, assessment, comp_state, no_company_analysis):
     # 6 financial statement availability (distinct from valuation)
     stage = _explicit_stage(assessment, "financial_statement_availability", "financial_statements_availability")
     if stage is None:
-        status, comp = comp_state("financial_performance")
+        status, _comp_row = comp_state("financial_performance")
         if status:
             stage = _stage(status, "assessment_component", f"components.financial_performance.state={status} (financial statements/metrics, not valuation)")
         elif assessment.get("financial_position"):
@@ -911,6 +884,8 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
             stage = _stage("unknown", "not_surfaced", "financial statement component not surfaced in assessment")
     stages["financial_statement_availability"] = stage
 
+
+def _funnel_research_availability(stages, assessment, comp_state, components, no_company_analysis, redflag_item):
     # 7 research availability (a baseline return or a classification alone never counts)
     stage = _explicit_stage(assessment, "research_availability", "company_research_availability")
     if stage is None:
@@ -943,6 +918,8 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
                 stage = _stage("unknown", "not_surfaced", "research availability not surfaced in assessment")
     stages["research_availability"] = stage
 
+
+def _funnel_guidance_availability(stages, assessment, comp_stage, no_company_analysis):
     # 8 guidance availability
     stage = comp_stage("guidance_availability", "guidance_credibility") or _explicit_stage(assessment, "guidance_availability")
     if stage is None:
@@ -955,6 +932,8 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
             stage = _stage("unknown", "not_surfaced", "guidance component not surfaced in assessment")
     stages["guidance_availability"] = stage
 
+
+def _funnel_management_evidence(stages, assessment, comp_stage, no_company_analysis, redflag_item):
     # 9 management evidence
     stage = comp_stage("management_evidence", "management_integrity") or _explicit_stage(assessment, "management_evidence")
     if stage is None:
@@ -967,6 +946,8 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
             stage = _stage("unknown", "not_surfaced", "management evidence component not surfaced in assessment")
     stages["management_evidence"] = stage
 
+
+def _funnel_red_flag_evidence(stages, assessment, comp_stage, redflag_item):
     # 10 red-flag evidence coverage (missing coverage never implies health)
     stage = comp_stage("red_flag_evidence_coverage", "red_flags") or _explicit_stage(assessment, "red_flag_evidence_coverage")
     if stage is None and isinstance(redflag_item, dict) and redflag_item:
@@ -983,6 +964,8 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
         stage = _stage("unknown", "not_surfaced", "red-flag evidence coverage not surfaced in assessment/redflags input; missing coverage does not imply health")
     stages["red_flag_evidence_coverage"] = stage
 
+
+def _funnel_peer_availability(stages, assessment):
     # 11 peer availability (external analyst targets are not peers)
     stage = _explicit_stage(assessment, "peer_availability", "peers")
     if stage is None:
@@ -998,6 +981,8 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
             stage = _stage("unknown", "not_surfaced", "peer availability not surfaced (external analyst comparison is not peer evidence)")
     stages["peer_availability"] = stage
 
+
+def _funnel_dependencies(stages, assessment, comp_stage, no_company_analysis):
     # 12/13 dependency coverage and quantified dependencies
     dep_stage = comp_stage("dependency_coverage", "economic_exposure") or _explicit_stage(assessment, "dependency_coverage")
     if dep_stage is None:
@@ -1029,6 +1014,8 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
             quant_stage = _stage("unknown", "not_surfaced", "quantified dependencies not surfaced in assessment")
     stages["quantified_dependencies"] = quant_stage
 
+
+def _funnel_publishable_valuation(stages, assessment, comp_state, eligibility, listings, no_company_analysis):
     # 14 publishable valuation (diagnostic != publishable; financials != valuation)
     intrinsic = _comp(assessment, "intrinsic_valuation") or {}
     publication_evidence = assessment.get("publication_evidence") or {}
@@ -1082,7 +1069,10 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
     publishable = stage["status"] == "available"
     if diagnostic_value is not None and publishable:
         diagnostic_only = False
+    return diagnostic_only, intrinsic, publishable
 
+
+def _funnel_expected_return(stages, assessment, no_company_analysis):
     # 15 expected-return availability (company-specific only; baseline stays separate)
     bounded = assessment.get("expected_return_bounded") or {}
     company_specific_return = bool(bounded.get("company_specific") and bounded.get("available", True) and _num(bounded.get("expected_return")) is not None)
@@ -1129,7 +1119,10 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
         company_specific_return = stage["status"] == "available"
         baseline_only_return = stage["status"] == "baseline_only"
     stages["expected_return_availability"] = stage
+    return baseline_only_return, bounded, company_specific_return
 
+
+def _funnel_allocation_eligibility(stages, assessment, eligibility, perm, publishable):
     # 16 allocation eligibility (valuation coverage != allocation eligibility)
     stage = _explicit_stage(assessment, "allocation_eligibility")
     alloc_permission, alloc_reason = _permission(perm or {}, "valuation_driven_optimization")
@@ -1172,6 +1165,8 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
         )
     stages["allocation_eligibility"] = stage
 
+
+def _funnel_purchase_eligibility(stages, assessment, eligibility, perm, publishable, redflag_item):
     # 17 purchase eligibility
     stage = _explicit_stage(assessment, "purchase_eligibility")
     purchase_permission, purchase_reason = _permission(perm or {}, "increase_existing_position", "open_new_position")
@@ -1199,7 +1194,10 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
             permission=stage.get("permission"),
         )
     stages["purchase_eligibility"] = stage
+    return redflag_purchase
 
+
+def _funnel_redflag_flags(stages, assessment, base_holding, eligibility, intrinsic, perm, redflag_item, redflag_purchase):
     # flags used by root causes / readiness
     redflag_comp = _comp(assessment, "red_flags") or {}
     findings = []
@@ -1230,7 +1228,10 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
         or _text(redflag_purchase).lower() == "manual_review"
         or (_permission(perm or {}, "mandatory_manual_review")[0] in {"requires_manual_review", "blocked"})
     )
+    return critical_red_flags, manual_review, research_eligible_explicit, unresolved_claims
 
+
+def _funnel_remaining_limitations(stages, assessment, base_holding, components, discrepancy, perm, redflag_item):
     # 18 remaining limitations (documented, never an invented "none")
     explicit_limitations = assessment.get("remaining_limitations") or assessment.get("limitations")
     limitations: list[str] = []
@@ -1263,7 +1264,10 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
     stages["remaining_limitations"] = _stage(
         remaining_status, remaining_evidence, "remaining limitations are listed in remaining_limitations; absence of a surfaced list is unknown, not a claim of none", limitations=limitations
     )
+    return limitations, signal_text
 
+
+def _funnel_root_cause_candidates(stages, assessment, critical_red_flags, flags, identity_rows, signal_text, unresolved_claims):
     # root-cause candidates from surfaced evidence only
     candidates: list[str] = []
 
@@ -1271,41 +1275,6 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
         if category not in candidates:
             candidates.append(category)
 
-    if stages["accounting_identification"]["status"] == "unavailable" or _has(
-        signal_text, "missing_instrument_identity", "missing instrument identity", "no instrument identity", "unidentified instrument"
-    ):
-        add_candidate("missing_instrument_identity")
-    if stages["issuer_identity_resolution"]["status"] == "unavailable" or _has(
-        signal_text, "missing_issuer_mapping", "missing issuer mapping", "unresolved issuer", "issuer mapping missing", "no issuer mapping"
-    ):
-        add_candidate("missing_issuer_mapping")
-    if (
-        stages["economic_classification"]["status"] == "unavailable"
-        and stages["economic_classification"]["evidence"] in {"explicit_ambiguous_classification", "explicit_unknown_classification", "explicit_field"}
-    ) or _has(signal_text, "ambiguous_economic_classification", "ambiguous classification", "classification ambiguous"):
-        add_candidate("ambiguous_economic_classification")
-    if _has(signal_text, "research_budget", "budget_exhausted", "budget exhausted", "research budget exhausted", "insufficient research budget", "budget cap exhausted"):
-        add_candidate("research_budget")
-    if _has(
-        signal_text,
-        "unavailable_external_provider",
-        "external provider unavailable",
-        "provider unavailable",
-        "provider rate limit",
-        "rate_limit",
-        "rate limit",
-        "quota exceeded",
-        "429",
-        "external_provider",
-        "provider_error",
-    ):
-        add_candidate("unavailable_external_provider")
-    if _has(signal_text, "stale_data", "stale price", "stale data", "price stale", "data stale") or assessment.get("stale") is True or any(r.get("stale") for r in identity_rows):
-        add_candidate("stale_data")
-    if critical_red_flags or _has(signal_text, "material red flag", "critical red flag", "material_red_flags"):
-        add_candidate("material_red_flags")
-    if unresolved_claims or _has(signal_text, "unresolved_claim", "unresolved claim"):
-        add_candidate("unresolved_claims")
     econ_validation_failure = _has(
         signal_text, "economic_validation_failure", "economic validation failed", "material_validation_failure", "material validation failure", "economic validation failure"
     )
@@ -1317,49 +1286,121 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
         econ_validation_failure = any(block.get("material_validation_failures") for block in econ_blocks) or any(
             _text(flag).startswith("economic_validation:") for flag in (flags if isinstance(flags, list) else [])
         )
-    if econ_validation_failure:
-        add_candidate("economic_validation_failure")
-    if _has(
-        signal_text, "unsupported_specialized_methodology", "specialized methodology", "specialized_methodology", "unsupported methodology", "pending specialized", "specialized assumption acquisition"
-    ):
-        add_candidate("unsupported_specialized_methodology")
-    if _has(
-        signal_text,
-        "missing_company_research",
-        "no current company analysis",
-        "no company analysis",
-        "no current company research",
-        "missing company analysis",
-        "research not available",
-        "deferred_offline",
-        "deferred_cached_only",
-        "point_in_time_refused",
-        "incompatible_schema",
-        "legacy_schema",
-    ):
-        add_candidate("missing_company_research")
-    if _has(signal_text, "missing_filing", "missing filing", "no filing", "filing unavailable", "filing missing", "unavailable filing"):
-        add_candidate("missing_filing")
-    # Financial/management root causes require surfaced evidence (a reason/phrase), not merely
-    # an unavailable stage caused by an absent analysis: inventing a filing/observation cause
-    # for a plain baseline holding would be speculation (fallback: unspecified_missing_coverage).
-    if _has(
-        signal_text,
-        "missing_financial_observation",
-        "missing financial observation",
-        "no financial observation",
-        "financial observation missing",
-        "missing financial data",
-        "no financial data",
-        "no financial statements",
-        "financial statements unavailable",
-        "financial statements missing",
-        "missing financial statements",
-    ):
-        add_candidate("missing_financial_observation")
-    if _has(signal_text, "insufficient_management_evidence", "no management evidence", "management evidence missing", "management evidence unavailable", "insufficient management evidence"):
-        add_candidate("insufficient_management_evidence")
+    # Ordered (category, condition) checks; candidate insertion order is observable downstream.
+    # Financial/management causes require surfaced evidence (a phrase), never a bare absent analysis.
+    checks = (
+        (
+            "missing_instrument_identity",
+            lambda: stages["accounting_identification"]["status"] == "unavailable"
+            or _has(signal_text, "missing_instrument_identity", "missing instrument identity", "no instrument identity", "unidentified instrument"),
+        ),
+        (
+            "missing_issuer_mapping",
+            lambda: stages["issuer_identity_resolution"]["status"] == "unavailable"
+            or _has(signal_text, "missing_issuer_mapping", "missing issuer mapping", "unresolved issuer", "issuer mapping missing", "no issuer mapping"),
+        ),
+        (
+            "ambiguous_economic_classification",
+            lambda: (
+                stages["economic_classification"]["status"] == "unavailable"
+                and stages["economic_classification"]["evidence"] in {"explicit_ambiguous_classification", "explicit_unknown_classification", "explicit_field"}
+            )
+            or _has(signal_text, "ambiguous_economic_classification", "ambiguous classification", "classification ambiguous"),
+        ),
+        ("research_budget", lambda: _has(signal_text, "research_budget", "budget_exhausted", "budget exhausted", "research budget exhausted", "insufficient research budget", "budget cap exhausted")),
+        (
+            "unavailable_external_provider",
+            lambda: _has(
+                signal_text,
+                "unavailable_external_provider",
+                "external provider unavailable",
+                "provider unavailable",
+                "provider rate limit",
+                "rate_limit",
+                "rate limit",
+                "quota exceeded",
+                "429",
+                "external_provider",
+                "provider_error",
+            ),
+        ),
+        (
+            "stale_data",
+            lambda: _has(signal_text, "stale_data", "stale price", "stale data", "price stale", "data stale")
+            or assessment.get("stale") is True
+            or any(r.get("stale") for r in identity_rows),
+        ),
+        ("material_red_flags", lambda: critical_red_flags or _has(signal_text, "material red flag", "critical red flag", "material_red_flags")),
+        ("unresolved_claims", lambda: unresolved_claims or _has(signal_text, "unresolved_claim", "unresolved claim")),
+        ("economic_validation_failure", lambda: econ_validation_failure),
+        (
+            "unsupported_specialized_methodology",
+            lambda: _has(
+                signal_text,
+                "unsupported_specialized_methodology",
+                "specialized methodology",
+                "specialized_methodology",
+                "unsupported methodology",
+                "pending specialized",
+                "specialized assumption acquisition",
+            ),
+        ),
+        (
+            "missing_company_research",
+            lambda: _has(
+                signal_text,
+                "missing_company_research",
+                "no current company analysis",
+                "no company analysis",
+                "no current company research",
+                "missing company analysis",
+                "research not available",
+                "deferred_offline",
+                "deferred_cached_only",
+                "point_in_time_refused",
+                "incompatible_schema",
+                "legacy_schema",
+            ),
+        ),
+        ("missing_filing", lambda: _has(signal_text, "missing_filing", "missing filing", "no filing", "filing unavailable", "filing missing", "unavailable filing")),
+        (
+            "missing_financial_observation",
+            lambda: _has(
+                signal_text,
+                "missing_financial_observation",
+                "missing financial observation",
+                "no financial observation",
+                "financial observation missing",
+                "missing financial data",
+                "no financial data",
+                "no financial statements",
+                "financial statements unavailable",
+                "financial statements missing",
+                "missing financial statements",
+            ),
+        ),
+        (
+            "insufficient_management_evidence",
+            lambda: _has(
+                signal_text,
+                "insufficient_management_evidence",
+                "no management evidence",
+                "management evidence missing",
+                "management evidence unavailable",
+                "insufficient management evidence",
+            ),
+        ),
+    )
+    for category, check in checks:
+        if check():
+            add_candidate(category)
+    return add_candidate, candidates
 
+
+def _funnel_assemble_row(
+    stages, add_candidate, assessment, base_listings, baseline_only_return, bounded, candidates, company_specific_return, critical_red_flags, diagnostic_only, issuer_id, limitations,
+    listings, manual_review, no_company_analysis, publishable, research_eligible_explicit, signal_text, ticker, unresolved_claims, value, value_source,
+):
     research_covered = stages["research_availability"]["status"] in {"available", "partial"}
     missing_core = (not research_covered) or (not publishable) or (not company_specific_return)
     blocked = stages["allocation_eligibility"]["status"] == "unavailable" or stages["purchase_eligibility"]["status"] == "unavailable"
@@ -1464,6 +1505,66 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
         "listings": listings or base_listings,
         "signal_excerpt": signal_text[:400],
     }
+    return row
+
+
+def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, perm, position_rows, discrepancy):
+    raw_issuer_id = assessment.get("issuer_id")
+    issuer_id = _text(raw_issuer_id) if raw_issuer_id else None
+    if issuer_id == "None":
+        issuer_id = None
+    ticker = assessment.get("ticker") or assessment.get("analysis_ticker")
+    listings = [r for r in (assessment.get("listings") or []) if isinstance(r, dict)]
+    base_listings = [r for r in ((base_holding or {}).get("listings") or []) if isinstance(r, dict)]
+    identity_rows = listings or base_listings or list(position_rows or [])
+    components = assessment.get("components") or {}
+    eligibility = assessment.get("eligibility") or {}
+    flags = eligibility.get("flags") or []
+    no_company_analysis = bool(
+        assessment.get("status") == "insufficient_evidence" or "no_company_analysis" in flags or (assessment.get("reason") and _text(assessment.get("status")).lower() == "insufficient_evidence")
+    )
+    stages: dict[str, dict] = {}
+
+    def comp_state(name):
+        comp = _comp(assessment, name)
+        if comp is None:
+            return None, {}
+        return _norm_status(comp.get("state")), comp
+
+    def comp_stage(stage_name, comp_name, *extra_names):
+        explicit = _explicit_stage(assessment, stage_name, *extra_names)
+        if explicit:
+            return explicit
+        status, _comp_row = comp_state(comp_name)
+        if status:
+            return _stage(status, "assessment_component", f"components.{comp_name}.state={status}")
+        return None
+
+    _funnel_accounting_identification(stages, assessment, identity_rows, issuer_id)
+    _funnel_economic_classification(stages, assessment, base_holding)
+    _funnel_issuer_identity(stages, assessment, identity_rows, issuer_id, ticker)
+    _funnel_market_price(stages, assessment, comp_state, identity_rows)
+    _funnel_historical_market_data(stages, assessment, identity_rows)
+    _funnel_financial_statements(stages, assessment, comp_state, no_company_analysis)
+    _funnel_research_availability(stages, assessment, comp_state, components, no_company_analysis, redflag_item)
+    _funnel_guidance_availability(stages, assessment, comp_stage, no_company_analysis)
+    _funnel_management_evidence(stages, assessment, comp_stage, no_company_analysis, redflag_item)
+    _funnel_red_flag_evidence(stages, assessment, comp_stage, redflag_item)
+    _funnel_peer_availability(stages, assessment)
+    _funnel_dependencies(stages, assessment, comp_stage, no_company_analysis)
+    diagnostic_only, intrinsic, publishable = _funnel_publishable_valuation(stages, assessment, comp_state, eligibility, listings, no_company_analysis)
+    baseline_only_return, bounded, company_specific_return = _funnel_expected_return(stages, assessment, no_company_analysis)
+    _funnel_allocation_eligibility(stages, assessment, eligibility, perm, publishable)
+    redflag_purchase = _funnel_purchase_eligibility(stages, assessment, eligibility, perm, publishable, redflag_item)
+    critical_red_flags, manual_review, research_eligible_explicit, unresolved_claims = _funnel_redflag_flags(
+        stages, assessment, base_holding, eligibility, intrinsic, perm, redflag_item, redflag_purchase,
+    )
+    limitations, signal_text = _funnel_remaining_limitations(stages, assessment, base_holding, components, discrepancy, perm, redflag_item)
+    add_candidate, candidates = _funnel_root_cause_candidates(stages, assessment, critical_red_flags, flags, identity_rows, signal_text, unresolved_claims)
+    row = _funnel_assemble_row(
+        stages, add_candidate, assessment, base_listings, baseline_only_return, bounded, candidates, company_specific_return, critical_red_flags, diagnostic_only, issuer_id,
+        limitations, listings, manual_review, no_company_analysis, publishable, research_eligible_explicit, signal_text, ticker, unresolved_claims, value, value_source,
+    )
     return row
 
 

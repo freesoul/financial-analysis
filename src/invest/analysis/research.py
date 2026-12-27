@@ -14,29 +14,6 @@ from ..conditions.sectors import SECTOR_PROXIES
 from .classification import classify_business, is_boilerplate_or_cover
 from .evidence import EVIDENCE_KIND_PRIORITY
 
-BUSINESS_KEYWORDS = (
-    "business",
-    "product",
-    "service",
-    "segment",
-    "customer",
-    "platform",
-    "subscription",
-    "licens",
-    "manufactur",
-    "equipment",
-    "drug",
-    "pipeline",
-    "network",
-    "payment",
-    "transaction",
-    "chip",
-    "gpu",
-    "accelerator",
-    "content",
-    "streaming",
-    "semiconductor",
-)
 RISK_KEYWORDS = (
     "risk factor",
     "litigation",

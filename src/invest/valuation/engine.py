@@ -6,9 +6,8 @@ verified available inputs; fixture integration lives in ``invest.cases.valuation
 
 from __future__ import annotations
 
-import math
-
 import copy
+import math
 from collections.abc import Callable
 
 from ..errors import ModelValidationError, ValidationError

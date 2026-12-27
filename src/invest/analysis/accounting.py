@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import math
 
+from ..coercion import to_float as _num
 from .classification import CANONICAL_BUSINESS_ARCHETYPES, canonical_business_archetype, check_business_archetype_consistency
 
 # Canonical archetype -> accounting bridge. Only two bridges are defined; every other
@@ -687,15 +688,6 @@ def verify_accounting_bridge_effect(*, unadjusted_actuals: dict, adjusted_actual
         result["status"] = "verification_failed"
         result["note"] = "bridge FCFF delta does not match the incremental cash investment scaled by forecast revenue"
     return result
-
-
-def _num(value):
-    if value is None:
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 __all__ = [

@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from ..coercion import to_float
+
 
 def _fmt(value, digits=2, suffix=""):
     if value is None:
@@ -108,11 +110,8 @@ def _lst(value) -> list:
     return list(value) if isinstance(value, (list, tuple)) else []
 
 
-def _num_or_none(value):
-    try:
-        return float(value) if value is not None and not isinstance(value, bool) else None
-    except (TypeError, ValueError):
-        return None
+# Shared scalar coercion (rejects booleans and non-finite values).
+_num_or_none = to_float
 
 
 def _frac_pct(value, digits=1):
@@ -291,51 +290,7 @@ def _diagnostic_value(result: dict, *path):
     return current
 
 
-def render_company_report(result: dict) -> str:  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
-    """Render one company's complete investment research report as Markdown text."""
-    ticker = result.get("ticker")
-    identity = result.get("identity") or {}
-    market = result.get("market") or {}
-    valuation = result.get("valuation") or {}
-    model = result.get("valuation_model") or {}
-    research = result.get("research") or {}
-    dependencies = result.get("dependencies") or {}
-    peers = result.get("peers") or {}
-    _raw_conf = result.get("confidence") or result.get("valuation_model", {}).get("uncertainty_confidence")
-    confidence = _raw_conf if isinstance(_raw_conf, dict) else ({"confidence_label": _raw_conf} if isinstance(_raw_conf, str) and _raw_conf.strip() else {})
-    claims_bounds = result.get("claim_bounds") or {}
-    adversarial = (result.get("forecast") or {}).get("adversarial_review") or {}
-    economic = (result.get("forecast") or {}).get("economic_validation") or {}
-    fq = result.get("financial_data_quality") or {}
-    external = result.get("external_analyst_comparison") or {}
-    external_diff = (external.get("comparison") or {}).get("difference") or {}
-    frozen = result.get("frozen_valuation") or {}
-    horizon = int(result.get("horizon_years") or 5)
-    lines = [f"# Investment Research Report — {identity.get('name') or ticker} ({ticker})", ""]
-    valuation_withheld = _publication_withheld(result)
-    base_headline = "withheld (diagnostic only)" if valuation_withheld else _fmt(result.get("base_value_per_share_published"), 2)
-    upside_headline = "withheld (diagnostic only)" if valuation_withheld else _pct(valuation.get("base_upside_downside_pct"))
-    lines.append(
-        f"**As of:** {result.get('as_of')} | **Price:** {_fmt(market.get('price'), 2)} {market.get('price_currency')} | "
-        f"**Valuation currency:** {result.get('profile', {}).get('valuation_currency')} | **Base intrinsic value:** "
-        f"{base_headline} | **Upside/(downside):** {upside_headline} | "
-        f"**Confidence:** {confidence.get('confidence_label')}"
-    )
-    lines.append(
-        f"**Point-in-time observation:** market snapshot {result.get('point_in_time', {}).get('market_retrieved_at')} "
-        f"({result.get('point_in_time', {}).get('status')}); requested cutoff {result.get('point_in_time', {}).get('requested_as_of')}"
-    )
-    lines.append(f"**Research depth:** {result.get('research_depth')} | **Horizon:** {result.get('horizon_years')} years | **Frozen fingerprint:** `{frozen.get('fingerprint')}`")
-    status = result.get("analysis_status") or {}
-    fresh = fq.get("financial_freshness") or {}
-    coverage = (result.get("redflag_consequences") or {}).get("coverage") or {}
-    lines.append(
-        f"**Analysis status:** {status.get('label') or status.get('status') or 'unknown'} — {status.get('reason') or ''} | "
-        f"**Financial freshness:** {fresh.get('status') or 'n/a'} (anchor {fresh.get('anchor_period_end') or 'n/a'}) | "
-        f"**Red-flag coverage:** {_pct((coverage.get('assessed_fraction') or 0) * 100 if coverage.get('assessed_fraction') is not None else None)}"
-    )
-    lines.append("")
-
+def _render_executive_section(lines, identity, market, model, research, result, valuation):
     # Executive thesis
     lines.append("## Executive investment thesis — executive conclusion")
     synthesis = _ai_claims(research, "synthesis", 5) or _claim_lines(research.get("business_model", {}).get("claims"), 4)
@@ -372,6 +327,9 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
             f"{_frac_pct(_d(_d(research.get('financial_position')).get('metrics')).get('operating_margin'))}."
         )
     lines.append("")
+
+
+def _render_counter_thesis_section(lines, adversarial):
     lines.append("### Strongest counter-thesis")
     if adversarial.get("strongest_counter_thesis"):
         lines.append(adversarial["strongest_counter_thesis"])
@@ -381,6 +339,8 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         lines.append(f"- **{challenge.get('severity', 'medium')} risk — {challenge.get('assumption_metric')}:** {_truncate(challenge.get('challenge') or '', 240)}")
     lines.append("")
 
+
+def _render_financial_position_section(lines, claims_bounds, fq, research, result):
     # Financial position (financial statement analysis; freshness/reconciliation above in header and here)
     lines.append("## Current financial position — financial statement analysis")
     fp = research.get("financial_position") or {}
@@ -442,6 +402,8 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
             lines.append(f"  - {row.get('item')} ({row.get('role')}): bound {_fmt(row.get('bound'), 1)} — {row.get('basis')}")
     lines.append("")
 
+
+def _render_business_model_section(lines, research, result):
     # Business model / economic engine
     lines.append("## Business model and economic engine")
     bm = _d(research.get("business_model"))
@@ -509,7 +471,10 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     if bm.get("unknowns"):
         lines.append("- Stated business-model unknowns: " + _readable_list(bm.get("unknowns"), limit=4) + ".")
     lines.append("")
+    return profile_payload, segment_rows_for_streams
 
+
+def _render_segment_economics_section(lines, profile_payload, research, result, segment_rows_for_streams):
     # Segment economics
     lines.append("## Segment economics")
     segmentation = _first_dict(profile_payload.get("segmentation"), result.get("segmentation"), _d(research.get("segmentation")))
@@ -570,6 +535,8 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         lines.append("- Segment financials unavailable; no segment revenue/EBITDA split is asserted.")
     lines.append("")
 
+
+def _render_geographic_exposure_section(lines, profile_payload, research, result):
     # Geographic exposure (structured splits only; detail on rule exposures is in the geopolitical section below)
     lines.append("## Geographic exposure")
     geo_payload = _first_dict(
@@ -607,7 +574,10 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         if geo_coverage.get("revenue_geography_known") is False:
             lines.append("- Revenue geography is explicitly unknown in the structured assessment; revenue-weighted exposure is refused, not zero.")
     lines.append("")
+    return geo_payload
 
+
+def _render_accounting_quality_section(lines, result):
     # Accounting quality
     lines.append("## Accounting quality")
     accounting_bridge = _first_dict(result.get("accounting_bridge"), _d(result.get("forecast")).get("accounting_bridge"))
@@ -698,7 +668,10 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         lines.append("- Accounting-related red-flag findings:")
         lines.extend(_finding_line(f) for f in accounting_findings)
     lines.append("")
+    return accounting_bridge, all_findings
 
+
+def _render_operating_kpis_section(lines, profile_payload, research, result):
     # Operating KPIs and historical evolution
     lines.append("## Operating KPIs and historical evolution")
     operating = _first_dict(result.get("operating_drivers"), profile_payload.get("operating_drivers"), research.get("operating_drivers"))
@@ -802,6 +775,8 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
             lines.append("- Operating-driver limitations: " + _readable_list(operating.get("limitations"), limit=3) + ".")
     lines.append("")
 
+
+def _render_management_quality_section(lines, all_findings, research, result):
     # Management quality and governance
     lines.append("## Management quality and governance")
     mgmt = _d(research.get("management_and_governance"))
@@ -877,7 +852,10 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         f"- Governance/guidance evidence IDs: {_evidence_text(mgmt.get('guidance_evidence_ids') or guidance_block.get('guidance_evidence_ids') or top_guidance.get('guidance_evidence_ids'), limit=8)}"
     )
     lines.append("")
+    return guidance_block, top_guidance, track_record
 
+
+def _render_guidance_section(lines, guidance_block, top_guidance, track_record):
     # Guidance history and credibility
     lines.append("## Management guidance history and credibility")
     guidance = guidance_block
@@ -959,7 +937,10 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     elif guidance.get("limitation"):
         lines.append(f"- Limitation: {_truncate(guidance.get('limitation'), 260)}")
     lines.append("")
+    return comparison_summary
 
+
+def _render_competitive_positioning_section(lines, peers, research, result, valuation):
     # Competitive positioning and peers
     lines.append("## Competitive positioning and Peer comparisons")
     peers = _d(peers)
@@ -1053,7 +1034,10 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         sec_cycle = result.get("conditions_context")
     lines.append("- Sector and economic cycle context is detailed in the next section.")
     lines.append("")
+    return baskets
 
+
+def _render_sector_cycle_section(lines, research, result):
     # Sector and economic cycle
     lines.append("## Sector and economic cycle")
     sec_cycle = _first_dict(research.get("sector_and_cycle"), result.get("conditions_context"), _d(result.get("conditions_report")).get("sector_and_cycle"))
@@ -1072,6 +1056,8 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         lines.append("- Sector/cycle conditions unavailable in the result; no cycle position is asserted.")
     lines.append("")
 
+
+def _render_macro_dependencies_section(lines, geo_payload, research):
     # Macro dependencies / geopolitical & regulatory exposure / material news
     lines.append("## Macro dependencies, geopolitical and regulatory exposure, and material news")
     lines.append(
@@ -1137,6 +1123,9 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         )
     if geo_payload.get("limitations"):
         lines.append("- Geopolitical limitations: " + _readable_list(geo_payload.get("limitations"), limit=2) + ".")
+
+
+def _render_material_news_section(lines, research, result):
     lines.append("### Material company news")
     news_payload = _first_dict(result.get("news_evidence_assessment"), _d(research.get("news_and_material_developments")).get("evidence_assessment"), research.get("news_evidence_assessment"))
     news_events = [row for row in _lst(news_payload.get("events")) if isinstance(row, dict)]
@@ -1164,6 +1153,9 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
             lines.append("- News limitations: " + _readable_list(news_payload.get("limitations"), limit=2) + ".")
     else:
         lines.append("- News evidence assessment unavailable in the result; no material news event is asserted and headlines (if any) would be leads only.")
+
+
+def _render_event_intelligence_section(lines, research, result, valuation):
     event_intel = _first_dict(result.get("event_intelligence"), research.get("event_intelligence_summary"))
     if event_intel:
         lines.append("### Canonical event intelligence")
@@ -1217,7 +1209,10 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         if event_intel.get("limitations"):
             lines.append("- Event limitations: " + _readable_list(event_intel.get("limitations"), limit=3) + ".")
     lines.append("")
+    return valuation
 
+
+def _render_dependencies_section(lines, coverage, dependencies, result):
     # Dependencies
     lines.append("## Economic dependency analysis — recursive dependency analysis")
     deps_payload = _d(dependencies)
@@ -1362,6 +1357,8 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         lines.append("- Combined shared-scenario dependency valuation effects: none recorded separately from the scenario section below.")
     lines.append("")
 
+
+def _render_cost_of_capital_section(lines, model, result):
     # Cost of capital reliability
     cc = model.get("cost_of_capital") or result.get("cost_of_capital") or {}
     vr = result.get("valuation_reliability") or model.get("valuation_reliability") or {}
@@ -1385,7 +1382,10 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         f"g +0.5pp value change {_pct((checks.get('terminal_growth_0_5pp_relative_change') or 0) * 100 if checks.get('terminal_growth_0_5pp_relative_change') is not None else None)}; refusal reasons {_readable_list(vr.get('refusal_reasons'), limit=4)}."
     )
     lines.append("")
+    return cc
 
+
+def _render_forecast_assumptions_section(lines, accounting_bridge, economic, horizon, model, result, valuation):
     # Forecast assumptions
     lines.append("## Forecast assumptions")
     forecast_payload = _d(result.get("forecast"))
@@ -1498,7 +1498,10 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         f"terminal margin {_frac_pct(assumptions_fixture.get('terminal_margin'))}; terminal value share {_frac_pct(_d(model.get('terminal_value_dependence')).get('terminal_value_share'))}."
     )
     lines.append("")
+    return assumption_rows, assumptions_fixture, history_anchors
 
+
+def _render_scenario_sensitivity_section(lines, model, result, valuation, valuation_withheld):
     # Scenarios and sensitivity (dependency/overlay reconciliation in the audit lines)
     lines.append("## Scenario and sensitivity analysis")
     if valuation_withheld:
@@ -1551,6 +1554,8 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     )
     lines.append("")
 
+
+def _render_independent_valuation_section(lines, model, result, valuation, valuation_withheld):
     # Independent valuation
     valuation_withheld = _publication_withheld(result)
     if valuation_withheld:
@@ -1590,7 +1595,10 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     if not method_rows:
         lines.append("- Valuation methods: none recorded; the base value above (where published) is the only internal estimate in this result.")
     lines.append("")
+    return valuation_withheld
 
+
+def _render_reverse_valuation_section(lines, assumption_rows, assumptions_fixture, baskets, cc, external, frozen, history_anchors, horizon, model, result, valuation):
     # Reverse DCF and market-implied expectations (formatted; never fitted to the market)
     lines.append("## Market-implied expectations and reverse valuation (reverse DCF)")
     lines.append(
@@ -1667,6 +1675,8 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         lines.append(f"- Sensitivity tables recorded: {_readable_list(list(sensitivities_payload.keys()), limit=6)} (WACC x terminal growth and growth x margin grids in the result JSON).")
     lines.append("")
 
+
+def _render_external_analyst_section(lines, external, external_diff, frozen, result, valuation_withheld):
     # External cross-checks (comparison only; never fitted to the market)
     lines.append("## External analyst comparison — external cross-checks")
     lines.append(
@@ -1691,6 +1701,8 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     lines.append("- Use: external targets/grades are cross-check context only; they were retrieved after the internal freeze and never fitted back into internal assumptions or values.")
     lines.append("")
 
+
+def _render_redflags_section(lines, all_findings, economic, research, result):
     # Economic validation and red flags (7.2E service is authoritative)
     lines.append("## Economic validation, financial and management red flags")
     peer_medians_econ = _d(economic.get("peer_medians"))
@@ -1756,6 +1768,8 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         )
     lines.append("")
 
+
+def _render_confidence_section(lines, confidence, result, valuation_withheld):
     # Confidence/uncertainty and evidence coverage
     lines.append("## Confidence, uncertainty and evidence coverage")
     confidence_payload = _d(confidence)
@@ -1788,6 +1802,8 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         )
     lines.append("")
 
+
+def _render_eligibility_section(lines, result):
     # Eligibility
     eligibility = _d(result.get("eligibility"))
     if eligibility:
@@ -1807,6 +1823,8 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         lines.append(f"- Basis: {_dict_scalars_text(basis_value, limit=8) if isinstance(basis_value, dict) else _readable_item(basis_value)}")
         lines.append("")
 
+
+def _render_invalidation_conditions_section(lines, adversarial, assumption_rows, claims_bounds, comparison_summary, economic):
     # Invalidation conditions (enriched from assumption uncertainty / adversarial adjustments when present)
     lines.append("## Conditions that would invalidate the thesis")
     invalidation_rendered = False
@@ -1843,6 +1861,8 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         lines.append("- Evidence contradicting the historical/peer-anchored forecast, funding/capacity constraints, or regulatory/competitive shocks would invalidate the base case.")
     lines.append("")
 
+
+def _render_information_acquisition_section(lines, result):
     # Information still worth acquiring (research loop)
     lines.append("## Information still worth acquiring")
     research_loop = _d(result.get("research_loop"))
@@ -1897,6 +1917,8 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         lines.append("- Research-loop artifact unavailable in the result; it cannot be asserted that nothing material remains to acquire.")
     lines.append("")
 
+
+def _render_evidence_provenance_section(lines, result):
     # Evidence/provenance and limitations
     lines.append("## Evidence, provenance, interventions and limitations")
     ev_summary = _d(result.get("evidence_summary"))
@@ -1919,6 +1941,80 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         f"- Cache: {cache.get('warm_or_cold')} (pre-existing {len(_lst(cache.get('pre_existing_files')))}, created files {cache.get('created_files')}); HTTP totals {_dict_scalars_text(_d(cache.get('http_metrics_totals')), limit=6)}; AI usage {_dict_scalars_text(_d(result.get('ai_usage')), limit=6)}."
     )
     lines.append("")
+
+
+def render_company_report(result: dict) -> str:  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
+    """Render one company's complete investment research report as Markdown text."""
+    ticker = result.get("ticker")
+    identity = result.get("identity") or {}
+    market = result.get("market") or {}
+    valuation = result.get("valuation") or {}
+    model = result.get("valuation_model") or {}
+    research = result.get("research") or {}
+    dependencies = result.get("dependencies") or {}
+    peers = result.get("peers") or {}
+    _raw_conf = result.get("confidence") or result.get("valuation_model", {}).get("uncertainty_confidence")
+    confidence = _raw_conf if isinstance(_raw_conf, dict) else ({"confidence_label": _raw_conf} if isinstance(_raw_conf, str) and _raw_conf.strip() else {})
+    claims_bounds = result.get("claim_bounds") or {}
+    adversarial = (result.get("forecast") or {}).get("adversarial_review") or {}
+    economic = (result.get("forecast") or {}).get("economic_validation") or {}
+    fq = result.get("financial_data_quality") or {}
+    external = result.get("external_analyst_comparison") or {}
+    external_diff = (external.get("comparison") or {}).get("difference") or {}
+    frozen = result.get("frozen_valuation") or {}
+    horizon = int(result.get("horizon_years") or 5)
+    lines = [f"# Investment Research Report — {identity.get('name') or ticker} ({ticker})", ""]
+    valuation_withheld = _publication_withheld(result)
+    base_headline = "withheld (diagnostic only)" if valuation_withheld else _fmt(result.get("base_value_per_share_published"), 2)
+    upside_headline = "withheld (diagnostic only)" if valuation_withheld else _pct(valuation.get("base_upside_downside_pct"))
+    lines.append(
+        f"**As of:** {result.get('as_of')} | **Price:** {_fmt(market.get('price'), 2)} {market.get('price_currency')} | "
+        f"**Valuation currency:** {result.get('profile', {}).get('valuation_currency')} | **Base intrinsic value:** "
+        f"{base_headline} | **Upside/(downside):** {upside_headline} | "
+        f"**Confidence:** {confidence.get('confidence_label')}"
+    )
+    lines.append(
+        f"**Point-in-time observation:** market snapshot {result.get('point_in_time', {}).get('market_retrieved_at')} "
+        f"({result.get('point_in_time', {}).get('status')}); requested cutoff {result.get('point_in_time', {}).get('requested_as_of')}"
+    )
+    lines.append(f"**Research depth:** {result.get('research_depth')} | **Horizon:** {result.get('horizon_years')} years | **Frozen fingerprint:** `{frozen.get('fingerprint')}`")
+    status = result.get("analysis_status") or {}
+    fresh = fq.get("financial_freshness") or {}
+    coverage = (result.get("redflag_consequences") or {}).get("coverage") or {}
+    lines.append(
+        f"**Analysis status:** {status.get('label') or status.get('status') or 'unknown'} — {status.get('reason') or ''} | "
+        f"**Financial freshness:** {fresh.get('status') or 'n/a'} (anchor {fresh.get('anchor_period_end') or 'n/a'}) | "
+        f"**Red-flag coverage:** {_pct((coverage.get('assessed_fraction') or 0) * 100 if coverage.get('assessed_fraction') is not None else None)}"
+    )
+    lines.append("")
+    _render_executive_section(lines, identity, market, model, research, result, valuation)
+    _render_counter_thesis_section(lines, adversarial)
+    _render_financial_position_section(lines, claims_bounds, fq, research, result)
+    profile_payload, segment_rows_for_streams = _render_business_model_section(lines, research, result)
+    _render_segment_economics_section(lines, profile_payload, research, result, segment_rows_for_streams)
+    geo_payload = _render_geographic_exposure_section(lines, profile_payload, research, result)
+    accounting_bridge, all_findings = _render_accounting_quality_section(lines, result)
+    _render_operating_kpis_section(lines, profile_payload, research, result)
+    guidance_block, top_guidance, track_record = _render_management_quality_section(lines, all_findings, research, result)
+    comparison_summary = _render_guidance_section(lines, guidance_block, top_guidance, track_record)
+    baskets = _render_competitive_positioning_section(lines, peers, research, result, valuation)
+    _render_sector_cycle_section(lines, research, result)
+    _render_macro_dependencies_section(lines, geo_payload, research)
+    _render_material_news_section(lines, research, result)
+    valuation = _render_event_intelligence_section(lines, research, result, valuation)
+    _render_dependencies_section(lines, coverage, dependencies, result)
+    cc = _render_cost_of_capital_section(lines, model, result)
+    assumption_rows, assumptions_fixture, history_anchors = _render_forecast_assumptions_section(lines, accounting_bridge, economic, horizon, model, result, valuation)
+    _render_scenario_sensitivity_section(lines, model, result, valuation, valuation_withheld)
+    valuation_withheld = _render_independent_valuation_section(lines, model, result, valuation, valuation_withheld)
+    _render_reverse_valuation_section(lines, assumption_rows, assumptions_fixture, baskets, cc, external, frozen, history_anchors, horizon, model, result, valuation)
+    _render_external_analyst_section(lines, external, external_diff, frozen, result, valuation_withheld)
+    _render_redflags_section(lines, all_findings, economic, research, result)
+    _render_confidence_section(lines, confidence, result, valuation_withheld)
+    _render_eligibility_section(lines, result)
+    _render_invalidation_conditions_section(lines, adversarial, assumption_rows, claims_bounds, comparison_summary, economic)
+    _render_information_acquisition_section(lines, result)
+    _render_evidence_provenance_section(lines, result)
     return "\n".join(lines) + "\n"
 
 

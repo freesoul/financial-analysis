@@ -14,10 +14,6 @@ from .models import ClaimCategory, Confidence, Materiality, RuleDefinition, Rule
 
 CATEGORY = "business_and_competitive"
 
-# Ran a structural vs cyclical screen using the condition/regime summary.
-STRUCTURAL_INDUSTRIES = frozenset({"software", "semiconductors", "pharma", "biotech", "retail", "luxury", "airlines"})
-
-
 def market_share_loss(ctx, th):
     b = ctx.business or {}
     share_now, share_prev = b.get("market_share"), b.get("prior_market_share")

@@ -5,10 +5,7 @@
 
 import copy
 import json
-import os
 import random
-import subprocess
-import sys
 import tempfile
 import unittest
 from datetime import UTC, date, datetime, timedelta
@@ -40,6 +37,11 @@ from invest.dependencies.research import (
 from invest.dependencies.scenarios import evaluate_shared_scenarios
 from invest.errors import EvidenceError, ValidationError
 from invest.reporting.render import report_to_json
+
+try:
+    from tests._helpers import run_cli, run_cli_subprocess
+except ImportError:  # pragma: no cover - direct module execution
+    from _helpers import run_cli, run_cli_subprocess
 
 ROOT = Path(__file__).resolve().parents[1] if (Path(__file__).resolve().parents[1] / "src" / "invest").is_dir() else Path(__file__).resolve().parents[2]
 
@@ -921,16 +923,15 @@ class RealDependencyResearchReportTests(unittest.TestCase):
 
 
 def _run_cli(args):
-    env = os.environ.copy()
-    env["PYTHONPATH"] = str(ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
-    return subprocess.run([sys.executable, "-m", "invest", *args], cwd=ROOT, env=env, text=True, capture_output=True, check=False)
+    return run_cli(args)
 
 
 class DependencyResearchCliTests(unittest.TestCase):
     """CLI reports, Mermaid and replay."""
 
     def test_cli_research_text_json_mermaid_and_replay(self):
-        text_run = _run_cli(["drivers-research", "--company", "dal", "--format", "text"])
+        # One real subprocess smoke for the ``python -m invest`` entry point.
+        text_run = run_cli_subprocess(["drivers-research", "--company", "dal", "--format", "text"])
         self.assertEqual(text_run.returncode, 0, text_run.stderr)
         self.assertIn("Real-world quantitative economic dependency research report", text_run.stdout)
         self.assertIn("Empirical model safeguards", text_run.stdout)

@@ -12,6 +12,7 @@ import json
 import math
 import random
 
+from ..coercion import linear_percentile
 from .allocation import ASSET_ORDER, correlation_matrix
 
 DEFAULT_INFLATION = 0.02
@@ -92,15 +93,6 @@ def covariance_model_from_override(vols: dict[str, float], override: dict | None
     model["static_matrix"] = static
     model["fingerprint_static"] = _matrix_fingerprint(static, {"order": list(ASSET_ORDER), "source": "static_fallback", "method": "static"})
     return {**model, **base}
-
-
-def model_portfolio_stats(weights: dict[str, float], model: dict) -> tuple[float, float]:
-    """Annual expected-systematic and volatility of ``weights`` under the shared model."""
-
-    cov = model["matrix"]
-    w = [float(weights.get(a, 0.0)) for a in ASSET_ORDER]
-    var = sum(w[i] * w[j] * cov[i][j] for i in range(len(ASSET_ORDER)) for j in range(len(ASSET_ORDER)))
-    return 0.0, math.sqrt(max(0.0, var))
 
 
 def model_risk_contributions(weights: dict[str, float], model: dict) -> list[float]:
@@ -185,18 +177,8 @@ def _cholesky_active(model: dict, active: list[str], ppy: int) -> list[list[floa
 
 
 def _percentile(values: list[float], pct: float) -> float:
-    if not values:
-        return 0.0
-    ordered = sorted(values)
-    if len(ordered) == 1:
-        return ordered[0]
-    rank = (len(ordered) - 1) * pct / 100.0
-    lower = math.floor(rank)
-    upper = math.ceil(rank)
-    if lower == upper:
-        return ordered[lower]
-    weight = rank - lower
-    return ordered[lower] * (1.0 - weight) + ordered[upper] * weight
+    result = linear_percentile(sorted(values), pct / 100.0)
+    return 0.0 if result is None else result
 
 
 def _wealth_summary(values: list[float]) -> dict:

@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Protocol
 
+from ..artifacts import iso_utc, iso_utc_optional
 from ..errors import (
     AuthenticationError,
     CircuitOpenError,
@@ -36,11 +37,6 @@ def _utc_now() -> datetime:
 def _sha256(data: bytes) -> str:
     """Return the SHA-256 hex digest of bytes."""
     return hashlib.sha256(data).hexdigest()
-
-
-def _iso(value: datetime) -> str:
-    """Format a datetime as a UTC ISO-8601 string."""
-    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 def _from_iso(value: str) -> datetime:
@@ -117,9 +113,9 @@ class HttpResponse:
             "negative_cache": self.negative_cache,
             "deduplicated": self.deduplicated,
             "attempts": self.attempts,
-            "retrieved_at": _iso(self.retrieved_at),
-            "fresh_until": _iso(self.fresh_until) if self.fresh_until else None,
-            "stale_until": _iso(self.stale_until) if self.stale_until else None,
+            "retrieved_at": iso_utc(self.retrieved_at),
+            "fresh_until": iso_utc_optional(self.fresh_until),
+            "stale_until": iso_utc_optional(self.stale_until),
         }
 
 
@@ -277,11 +273,11 @@ class ResponseStore:
             "url": safe_url,
             "status": response.status,
             "content_type": response.content_type,
-            "retrieved_at": _iso(response.retrieved_at),
+            "retrieved_at": iso_utc(response.retrieved_at),
             "sha256": digest,
             "provider": response.provider,
-            "fresh_until": _iso(fresh_until) if fresh_until else None,
-            "stale_until": _iso(stale_until) if stale_until else None,
+            "fresh_until": iso_utc_optional(fresh_until),
+            "stale_until": iso_utc_optional(stale_until),
             "negative_cache": negative_cache,
             "attempts": response.attempts,
         }

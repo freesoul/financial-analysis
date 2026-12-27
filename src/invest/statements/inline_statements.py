@@ -24,6 +24,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from ..analysis.inline_xbrl import extract_inline_xbrl_facts
+from ..coercion import parse_date
 
 # Canonical metric ← IFRS/ESEF concept local-name candidates. Order is preference order.
 _IFRS_CONCEPT_TO_METRIC: dict[str, tuple[str, ...]] = {
@@ -159,6 +160,9 @@ _BANK_METRICS = {
 }
 
 
+# Polymorphic on purpose: naive datetimes are stamped UTC (not converted from
+# local time) and string timestamps pass through unchanged. This differs from
+# artifacts.iso_utc/iso_utc_optional, so it is kept local.
 def _iso(value: Any) -> str | None:
     if value is None:
         return None
@@ -175,14 +179,6 @@ def _iso(value: Any) -> str | None:
         return text
     except ValueError:
         return text
-
-
-def _parse_date(text: Any):
-    value = str(text or "").strip()[:10]
-    try:
-        return datetime.fromisoformat(value).date()
-    except ValueError:
-        return None
 
 
 def _metric_map(extra_bank: bool = True) -> dict[str, tuple[str, int]]:
@@ -272,7 +268,7 @@ def extract_inline_statements(
     currencies = Counter(str(fact.get("currency")).upper() for fact in facts if fact.get("numeric") and fact.get("currency"))
     currency = (reporting_currency or (currencies.most_common(1)[0][0] if currencies else None) or "").upper() or None
     mapping = _metric_map()
-    as_of_date = _parse_date(as_of) if as_of else None
+    as_of_date = parse_date(as_of) if as_of else None
 
     # Group undimensional canonical candidates by (metric, kind, start, end, currency).
     grouped: dict[tuple[str, str, str | None, str | None, str], list[dict]] = defaultdict(list)
@@ -296,7 +292,7 @@ def extract_inline_statements(
         end = period.get("end") or period.get("instant")
         if not end:
             continue
-        if as_of_date and _parse_date(end) and _parse_date(end) > as_of_date:
+        if as_of_date and parse_date(end) and parse_date(end) > as_of_date:
             continue
         kind = "instant" if period.get("instant") or period.get("kind") == "instant" or metric in _INSTANT_METRICS else "duration"
         if metric in _INSTANT_METRICS:

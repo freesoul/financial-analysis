@@ -11,13 +11,14 @@ from __future__ import annotations
 
 import copy
 import json
-import math
 import re
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
 
+from ..coercion import as_text_or_empty as _text
+from ..coercion import parse_date as _parse_iso_date
+from ..coercion import to_float as _num
 from ..config import load_dotenv, sec_user_agent
 from ..data.http import CachedHttpClient
 from ..valuation.data import extract_sec_company_inputs
@@ -49,20 +50,6 @@ RESOLVED_CLAIM_STATUSES = {
 _INDUSTRIAL_PRIORITY_CLAIMS = ("minority_interest", "preferred_stock", "lease_liabilities")
 _BANK_PRIORITY_CLAIMS = ("minority_interest", "preferred_stock")
 _REIT_PRIORITY_CLAIMS = ("minority_interest", "preferred_stock", "lease_liabilities")
-
-
-def _text(value: Any) -> str:
-    return str(value or "").strip()
-
-
-def _num(value: Any) -> float | None:
-    try:
-        if value is None or isinstance(value, bool):
-            return None
-        number = float(value)
-        return number if not math.isnan(number) and not math.isinf(number) else None
-    except (TypeError, ValueError):
-        return None
 
 
 @lru_cache(maxsize=8)
@@ -427,16 +414,6 @@ def _sec_conflicting_claim_value(us_gaap: dict, cutoff_date, window_start) -> di
                         "reason": "conflicting_redeemable_mezzanine_temporary_equity_claim_present",
                     }
     return best
-
-
-def _parse_iso_date(value: Any):
-    text = str(value or "").strip()
-    if len(text) < 10:
-        return None
-    try:
-        return datetime.fromisoformat(text[:10]).date()
-    except ValueError:
-        return None
 
 
 def extract_sec_companyfacts_zero_evidence_from_facts(

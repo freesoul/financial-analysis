@@ -12,8 +12,6 @@ from __future__ import annotations
 
 from .models import RuleDefinition
 
-REGISTRY_VERSION = "1"
-
 
 class RuleRegistry:
     """An ordered collection of rule definitions."""
@@ -41,12 +39,8 @@ class RuleRegistry:
         return len(self._rules)
 
 
-def build_default_registry() -> RuleRegistry:
-    """Assemble the full default registry (accounting, governance, capital allocation, ...).
-
-    Imports are local to keep the module importable before the rule packs exist while
-    packages are built incrementally.
-    """
+def _build_default_registry() -> RuleRegistry:
+    """Assemble the full default registry without any caching (see :func:`build_default_registry`)."""
     from .rules_accounting import register_accounting_rules
     from .rules_business import register_business_rules
     from .rules_capital import register_capital_rules
@@ -59,4 +53,25 @@ def build_default_registry() -> RuleRegistry:
     register_capital_rules(registry)
     register_business_rules(registry)
     register_industry_rules(registry)
+    return registry
+
+
+_DEFAULT_REGISTRY: RuleRegistry | None = None
+
+
+def build_default_registry() -> RuleRegistry:
+    """Return the default registry, reusing a cached template across calls.
+
+    The template is built once; each call returns a shallow copy (same frozen rule
+    definitions, copied index) so a caller registering a custom rule on its copy
+    cannot pollute the template seen by later callers. Rule evaluation never
+    mutates a registry (thresholds are copied by ``adjusted_thresholds``), and no
+    caller in the tree registers on a default-registry result.
+    """
+    global _DEFAULT_REGISTRY
+    if _DEFAULT_REGISTRY is None:
+        _DEFAULT_REGISTRY = _build_default_registry()
+    registry = RuleRegistry()
+    registry._rules = dict(_DEFAULT_REGISTRY._rules)
+    registry._order = list(_DEFAULT_REGISTRY._order)
     return registry

@@ -2,9 +2,6 @@
 
 import copy
 import json
-import os
-import subprocess
-import sys
 import tempfile
 import unittest
 from datetime import UTC, datetime
@@ -29,6 +26,11 @@ from invest.dependencies.model import CompanyBusinessMap, DependencyEdge, Discov
 from invest.dependencies.transmission import FactorShock, parse_shock, simulate_shock
 from invest.errors import CycleError, EvidenceError, ValidationError
 from invest.reporting.render import render_dependencies_mermaid, render_dependencies_text, report_to_json
+
+try:
+    from tests._helpers import run_cli, run_cli_subprocess
+except ImportError:  # pragma: no cover - direct module execution
+    from _helpers import run_cli, run_cli_subprocess
 
 ROOT = Path(__file__).resolve().parents[1] if (Path(__file__).resolve().parents[1] / "src" / "invest").is_dir() else Path(__file__).resolve().parents[2]
 AS_OF = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
@@ -699,16 +701,15 @@ class DependencyCaseReportTests(unittest.TestCase):
 
 
 def _run_cli(args):
-    env = os.environ.copy()
-    env["PYTHONPATH"] = str(ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
-    return subprocess.run([sys.executable, "-m", "invest", *args], cwd=ROOT, env=env, text=True, capture_output=True, check=False)
+    return run_cli(args)
 
 
 class DependencyCliTests(unittest.TestCase):
     """CLI inspection, shocks, Mermaid and replay."""
 
     def test_cli_drivers_case_json_mermaid_shock_and_replay(self):
-        json_run = _run_cli(["drivers-case", "--company", "airline,ferrari", "--format", "json"])
+        # One real subprocess smoke for the ``python -m invest`` entry point.
+        json_run = run_cli_subprocess(["drivers-case", "--company", "airline,ferrari", "--format", "json"])
         self.assertEqual(json_run.returncode, 0, json_run.stderr)
         report = json.loads(json_run.stdout)
         self.assertEqual(report["milestone"], "5")

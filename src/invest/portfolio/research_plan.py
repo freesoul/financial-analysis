@@ -19,6 +19,7 @@ executable actions from decisions blocked by insufficient evidence.
 
 from __future__ import annotations
 
+from ..coercion import to_float as _num
 from .security_assessment import PARTIAL, UNAVAILABLE
 
 # Weights used to prioritise research effort (deterministic; no arbitrary randomness).
@@ -31,15 +32,6 @@ CACHE_DISCOUNT = 0.25
 
 SEVERITY_MULTIPLIER = {"critical": 2.0, "high": 1.75, "medium": 1.4, "low": 1.1, "none": 1.0, None: 1.0}
 UNCERTAINTY_MULTIPLIER = {"high": 0.7, "medium": 0.85, "low": 1.0, None: 0.7}
-
-
-def _num(value):
-    try:
-        if value is None:
-            return None
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 DECISION_BLOCKERS = {

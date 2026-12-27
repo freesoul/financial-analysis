@@ -59,8 +59,10 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import date
 from pathlib import Path
+
+from ..coercion import parse_date as _parse_date
+from ..coercion import to_float as _num
 
 STATES = (
     "verified_non_payer",
@@ -164,24 +166,6 @@ _BROAD_TOTAL_TAGS = {
 _CURRENT_ANNUAL_WINDOW_DAYS = 550
 _INTERIM_CONTINUITY_WINDOW_DAYS = 730
 _INTERIM_LATEST_MAX_AGE_DAYS = 400
-
-
-def _num(value):
-    try:
-        if value is None:
-            return None
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
-def _parse_date(value):
-    if not value:
-        return None
-    try:
-        return date.fromisoformat(str(value)[:10])
-    except ValueError:
-        return None
 
 
 def _duration_days(row):

@@ -9,6 +9,7 @@ import json
 import math
 import statistics
 
+from ..coercion import linear_percentile
 from ..errors import ModelValidationError
 from ..valuation.cost_of_capital import bottom_up_beta
 from .financial_reconciliation import UNRESOLVED_CLAIM_STATUSES
@@ -26,20 +27,6 @@ PREFERRED_MULTIPLES = {
     "diversified": ["ev_ebit", "ev_ebitda", "price_fcf"],
 }
 MINIMUM_CREDIBLE_PEERS = 3
-
-
-def _percentile(sorted_values: list[float], fraction: float) -> float | None:
-    if not sorted_values:
-        return None
-    if len(sorted_values) == 1:
-        return sorted_values[0]
-    position = (len(sorted_values) - 1) * fraction
-    low = math.floor(position)
-    high = math.ceil(position)
-    if low == high:
-        return sorted_values[low]
-    weight = position - low
-    return sorted_values[low] * (1.0 - weight) + sorted_values[high] * weight
 
 
 def robust_statistics(values: list[float]) -> dict:
@@ -61,7 +48,7 @@ def robust_statistics(values: list[float]) -> dict:
             "small_sample": True,
         }
     median = statistics.median(clean)
-    q1, q3 = _percentile(clean, 0.25), _percentile(clean, 0.75)
+    q1, q3 = linear_percentile(clean, 0.25), linear_percentile(clean, 0.75)
     loo_medians = [statistics.median(clean[:i] + clean[i + 1 :]) for i in range(n)] if n >= 2 else [median]
     sensitivity = (max(loo_medians) - min(loo_medians)) / abs(median) if median else None
     return {

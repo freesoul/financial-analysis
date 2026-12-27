@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import math
 
+from ..coercion import to_float
+
 
 def _number(value, name):
-    value = float(value)
-    if not math.isfinite(value):
+    number = to_float(value)
+    if number is None:
         raise ValueError(f"{name} must be finite")
-    return value
+    return number
 
 
 def resolve_tax_rate(

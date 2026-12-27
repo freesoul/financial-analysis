@@ -22,6 +22,7 @@ import re
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
+from ..coercion import to_float
 from ..errors import ValidationError
 
 # Generic business abbreviations used to reconcile narrative segment names with XBRL
@@ -52,10 +53,6 @@ _SEGMENT_ABBREVIATIONS = {
     "ind": "industrial",
 }
 _SEGMENT_SUFFIX_TOKENS = {"segment", "segments", "division", "divisions", "reportable", "operating", "the", "and"}
-_GENERIC_SINGLE_SEGMENT_RE = re.compile(
-    r"^(?:single|one|sole|only)\s+(?:reportable\s+|operating\s+)?segment$|^(?:all\s+other|other|corporate)\s*(?:segment)?$",
-    re.IGNORECASE,
-)
 
 
 def normalize_segment_identity(name: str) -> str:
@@ -193,15 +190,6 @@ class SegmentPlan:
         }
 
 
-def _num(value) -> float | None:
-    if value is None:
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
 def reconcile_segments_to_consolidated(plan: SegmentPlan, consolidated: dict, *, tolerance: float = 0.02) -> dict:
     """Validate segment evidence against consolidated statements.
 
@@ -212,17 +200,17 @@ def reconcile_segments_to_consolidated(plan: SegmentPlan, consolidated: dict, *,
     excess is reported as an explicit ``unallocated`` residual only when segments
     sum *below* consolidated (a normal "corporate/other" bucket).
     """
-    consolidated_revenue = _num(consolidated.get("revenue"))
-    consolidated_ebitda = _num(consolidated.get("ebitda"))
-    seg_revenue = sum(_num(s.revenue) or 0.0 for s in plan.segments)
-    seg_ebitda = sum(_num(s.ebitda) or 0.0 for s in plan.segments)
+    consolidated_revenue = to_float(consolidated.get("revenue"))
+    consolidated_ebitda = to_float(consolidated.get("ebitda"))
+    seg_revenue = sum(to_float(s.revenue) or 0.0 for s in plan.segments)
+    seg_ebitda = sum(to_float(s.ebitda) or 0.0 for s in plan.segments)
     issues = []
     if consolidated_revenue is not None and consolidated_revenue > 0 and seg_revenue > consolidated_revenue * (1.0 + tolerance):
         issues.append(f"segment_revenue_exceeds_consolidated:{seg_revenue:.1f}>{consolidated_revenue:.1f} (double counting or overlapping revenue)")
     if consolidated_ebitda is not None and consolidated_ebitda > 0 and seg_ebitda > consolidated_ebitda * (1.0 + tolerance):
         issues.append(f"segment_ebitda_exceeds_consolidated:{seg_ebitda:.1f}>{consolidated_ebitda:.1f}")
     # Shared assets counted in more than one segment.
-    shared_total = sum(_num(s.shared_asset_share) or 0.0 for s in plan.segments)
+    shared_total = sum(to_float(s.shared_asset_share) or 0.0 for s in plan.segments)
     if shared_total > 1.0 + tolerance:
         issues.append(f"shared_assets_double_counted:sum(shared_asset_share)={shared_total:.2f}>1")
     if issues:
@@ -250,7 +238,7 @@ def assess_segmentation(plan: SegmentPlan, consolidated: dict) -> dict:
     """
     if not plan.is_multi_business or len(plan.segments) < 2:
         return {"approach": "consolidated", "reason": "single_business", "parts": [], "limitation": None}
-    valued = [s for s in plan.segments if _num(s.revenue) is not None or _num(s.ebitda) is not None]
+    valued = [s for s in plan.segments if to_float(s.revenue) is not None or to_float(s.ebitda) is not None]
     if len(valued) < 2:
         return {
             "approach": "consolidated",
@@ -275,8 +263,8 @@ def assess_segmentation(plan: SegmentPlan, consolidated: dict) -> dict:
             {
                 "name": seg.name,
                 "basis": "enterprise_value",
-                "value": _num(seg.ebitda) if _num(seg.ebitda) is not None else _num(seg.revenue),
-                "value_driver": "ebitda" if _num(seg.ebitda) is not None else "revenue",
+                "value": to_float(seg.ebitda) if to_float(seg.ebitda) is not None else to_float(seg.revenue),
+                "value_driver": "ebitda" if to_float(seg.ebitda) is not None else "revenue",
                 "ownership": 1.0,
                 "method": "segment_placeholder_requires_multiple",
                 "source": "segments_from_evidence",

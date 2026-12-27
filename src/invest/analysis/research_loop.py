@@ -175,6 +175,8 @@ from dataclasses import dataclass, fields, replace
 from datetime import datetime
 from typing import Any
 
+from ..artifacts import sha256_text
+from ..coercion import clamp01, float_or_default
 from ..errors import ValidationError
 
 VOI_FORMULA_VERSION = "research_voi_v3"
@@ -381,10 +383,6 @@ def research_policy_for_depth(depth: str, *, budget_overrides: dict | None = Non
     return replace(policy, **overrides)
 
 
-def _clamp01(value: float) -> float:
-    return min(1.0, max(0.0, float(value)))
-
-
 def _materiality_prior(gap: ResearchGap, overrides: dict, state: dict) -> tuple[float, str]:
     """Return the bounded materiality prior fraction and its provenance for an unquantified gap."""
     sensitivity = overrides.get("sensitivity", gap.sensitivity)
@@ -413,15 +411,15 @@ def score_research_gap(gap: ResearchGap, *, state: dict | None = None) -> dict:
     high = overrides.get("impact_high", gap.impact_high)
     quantified = low is not None or high is not None
     impact = None if not quantified else max(abs(float(low)) if low is not None else 0.0, abs(float(high)) if high is not None else 0.0)
-    uncertainty = _clamp01(_num(overrides.get("uncertainty"), gap.uncertainty))
-    resolvability = _clamp01(_num(overrides.get("resolvability"), gap.resolvability))
+    uncertainty = clamp01(float_or_default(overrides.get("uncertainty"), gap.uncertainty))
+    resolvability = clamp01(float_or_default(overrides.get("resolvability"), gap.resolvability))
     # WP-D1: prioritisation also uses contradiction, success probability and cost.
     # Defaults are neutral (no contradiction, probability=resolvability, no known
     # cost), so legacy gaps score exactly as before. Absence of evidence is never
     # treated as immaterial: unquantified core/blocker gaps above keep their prior.
-    contradiction = _clamp01(_num(overrides.get("contradiction"), gap.contradiction))
+    contradiction = clamp01(float_or_default(overrides.get("contradiction"), gap.contradiction))
     probability_raw = overrides.get("probability", gap.probability)
-    probability = _clamp01(float(probability_raw)) if probability_raw is not None else resolvability
+    probability = clamp01(float(probability_raw)) if probability_raw is not None else resolvability
     expected_cost_raw = overrides.get("expected_cost_eur", gap.expected_cost_eur)
     expected_cost_eur = max(0.0, float(expected_cost_raw)) if expected_cost_raw is not None else None
     contradiction_factor = 1.0 + contradiction
@@ -506,10 +504,6 @@ def _gap_overrides(state: dict, gap_id: str, stage: str) -> dict:
     return merged
 
 
-def _num(value, default: float) -> float:
-    return float(value) if value is not None else default
-
-
 def _make_gap(
     state: dict,
     *,
@@ -547,11 +541,11 @@ def _make_gap(
         impact_low=overrides.get("impact_low", impact_low),
         impact_high=overrides.get("impact_high", impact_high),
         sensitivity=None if override_sensitivity is None else float(override_sensitivity),
-        uncertainty=_num(overrides.get("uncertainty"), uncertainty),
-        resolvability=_num(overrides.get("resolvability"), resolvability),
+        uncertainty=float_or_default(overrides.get("uncertainty"), uncertainty),
+        resolvability=float_or_default(overrides.get("resolvability"), resolvability),
         action=str(overrides.get("action") or action),
         refusal_reason=overrides.get("refusal_reason", refusal_reason),
-        contradiction=_num(overrides.get("contradiction"), contradiction),
+        contradiction=float_or_default(overrides.get("contradiction"), contradiction),
         probability=overrides.get("probability", probability),
         expected_cost_eur=overrides.get("expected_cost_eur", expected_cost_eur),
     )
@@ -959,11 +953,6 @@ def _resolve_adapter_with_key(adapters, gap: ResearchGap) -> tuple[str | None, A
     return None, None
 
 
-def _resolve_adapter(adapters: dict, gap: ResearchGap) -> Adapter | None:
-    _key, adapter = _resolve_adapter_with_key(adapters, gap)
-    return adapter
-
-
 def _objective_gaps(gaps: list[ResearchGap], objectives: tuple[str, ...]) -> list[ResearchGap]:
     objective_set = set(objectives)
     blockers = DECISION_BLOCKER_OBJECTIVE in objective_set
@@ -1058,7 +1047,7 @@ def _evidence_digest(record: dict) -> str | None:
     text = str(record.get("text") or "").strip()
     if not text:
         return None
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return sha256_text(text)
 
 
 def _known_evidence(acquisition) -> tuple[set[str], set[str]]:

@@ -24,6 +24,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from ..coercion import as_text_or_empty as as_text
 from .issuer_resolution import _distinctive_tokens
 from .resolution_outcomes import VERIFIED_STORE, normalise_name
 
@@ -31,12 +32,8 @@ _FUND_BASES = {"finnhub_fund_listed"}
 _NON_COMPANY_PATTERNS = re.compile(r"\b(bitcoin|ethereum|crypto|gold trust|physical gold|etf|ucits|fund)\b", re.IGNORECASE)
 
 
-def _text(value: Any) -> str:
-    return str(value or "").strip()
-
-
 def _norm_symbol(value: Any) -> str:
-    return re.sub(r"[^A-Z0-9]", "", _text(value).upper())
+    return re.sub(r"[^A-Z0-9]", "", as_text(value).upper())
 
 
 def _fresh(record: dict, now: datetime | None = None) -> bool:
@@ -51,8 +48,8 @@ def _fresh(record: dict, now: datetime | None = None) -> bool:
 
 def _evidence_description(entry: dict) -> str:
     for row in entry.get("evidence") or []:
-        if isinstance(row, dict) and _text(row.get("description")):
-            return _text(row.get("description"))
+        if isinstance(row, dict) and as_text(row.get("description")):
+            return as_text(row.get("description"))
     return ""
 
 
@@ -61,8 +58,8 @@ def _matched_name(entry: dict) -> str:
     identifiers = identifiers if isinstance(identifiers, dict) else {}
     for key in ("issuer", "ticker"):
         value = (identifiers.get(key) or {}).get("value")
-        if _text(value):
-            return _text(value)
+        if as_text(value):
+            return as_text(value)
     return ""
 
 
@@ -75,7 +72,7 @@ def _fuzzy_match_is_plausible(entry: dict) -> tuple[bool, str]:
     whose provider name is a shorter prefix of a different company (Leonardo SPA → Leonardo DRS)
     is rejected because the matched issuer has an extra distinctive token (`DRS`).
     """
-    basis = _text(entry.get("basis")).casefold()
+    basis = as_text(entry.get("basis")).casefold()
     if "sec_fuzzy_name" not in basis:
         return True, ""
     description = _evidence_description(entry)
@@ -92,8 +89,8 @@ def _fuzzy_match_is_plausible(entry: dict) -> tuple[bool, str]:
 
 
 def _entry_non_company(entry: dict) -> str | None:
-    basis = _text(entry.get("basis")).casefold()
-    detail = _text(entry.get("detail")).casefold()
+    basis = as_text(entry.get("basis")).casefold()
+    detail = as_text(entry.get("detail")).casefold()
     description = _evidence_description(entry)
     matched = _matched_name(entry)
     combined = " ".join([description, matched, detail])
@@ -112,7 +109,7 @@ def _identity_record(key: str, entry: dict) -> dict:
 
     def identifier(field: str) -> str | None:
         value = (identifiers.get(field) or {}).get("value")
-        return _text(value) or None
+        return as_text(value) or None
 
     venue_info = {}
     for row in entry.get("evidence") or []:
@@ -123,9 +120,9 @@ def _identity_record(key: str, entry: dict) -> dict:
     adr_ratio = (entry.get("identifiers") or {}).get("adr_ratio") if isinstance(entry.get("identifiers"), dict) else None
     plausible, reason = _fuzzy_match_is_plausible(entry)
     non_company = _entry_non_company(entry)
-    cik = _text(entry.get("cik")) or None
-    ticker = identifier("ticker") or _text(entry.get("ticker")) or None
-    issuer_name = identifier("issuer") or _text(entry.get("name")) or None
+    cik = as_text(entry.get("cik")) or None
+    ticker = identifier("ticker") or as_text(entry.get("ticker")) or None
+    issuer_name = identifier("issuer") or as_text(entry.get("name")) or None
     if non_company in {"fund", "crypto"}:
         return {
             "key": key,
@@ -135,7 +132,7 @@ def _identity_record(key: str, entry: dict) -> dict:
             "canonical_ticker": None,
             "canonical_cik": None,
             "canonical_name": issuer_name or _evidence_description(entry) or key,
-            "exchange": _text(entry.get("exchange")) or venue_info.get("venue"),
+            "exchange": as_text(entry.get("exchange")) or venue_info.get("venue"),
             "mic": identifier("mic") or venue_info.get("mic"),
             "country_hint": venue_info.get("country"),
             "basis": entry.get("basis"),
@@ -152,7 +149,7 @@ def _identity_record(key: str, entry: dict) -> dict:
             "canonical_ticker": None,
             "canonical_cik": None,
             "canonical_name": _evidence_description(entry) or issuer_name or key,
-            "exchange": _text(entry.get("exchange")) or venue_info.get("venue"),
+            "exchange": as_text(entry.get("exchange")) or venue_info.get("venue"),
             "mic": identifier("mic") or venue_info.get("mic"),
             "country_hint": venue_info.get("country"),
             "basis": entry.get("basis"),
@@ -170,7 +167,7 @@ def _identity_record(key: str, entry: dict) -> dict:
         "canonical_ticker": ticker,
         "canonical_cik": cik,
         "canonical_name": issuer_name,
-        "exchange": _text(entry.get("exchange")) or venue_info.get("venue"),
+        "exchange": as_text(entry.get("exchange")) or venue_info.get("venue"),
         "mic": identifier("mic") or venue_info.get("mic"),
         "country_hint": venue_info.get("country"),
         "listing_symbol": identifier("symbol"),
@@ -218,12 +215,12 @@ def lookup_verified_identity(issuer: dict, identities: dict[str, dict] | None = 
         return None
     candidates: list[str] = []
     for field in ("symbol", "ticker", "issuer_id"):
-        value = _text(issuer.get(field))
+        value = as_text(issuer.get(field))
         if value:
             candidates.append(value.casefold())
             candidates.append(f"sym:{_norm_symbol(value)}")
     for field in ("name", "issuer_name"):
-        value = _text(issuer.get(field))
+        value = as_text(issuer.get(field))
         if value:
             candidates.append(value.casefold())
             name = normalise_name(value)
@@ -231,7 +228,7 @@ def lookup_verified_identity(issuer: dict, identities: dict[str, dict] | None = 
                 candidates.append(f"name:{name}")
     resolved = issuer.get("resolved_identity") if isinstance(issuer.get("resolved_identity"), dict) else {}
     for field in ("canonical_ticker", "listing_symbol", "key"):
-        value = _text(resolved.get(field))
+        value = as_text(resolved.get(field))
         if value:
             candidates.append(value.casefold())
             candidates.append(f"sym:{_norm_symbol(value)}")
@@ -287,19 +284,12 @@ def enrich_issuer_identity(issuer: dict, identities: dict[str, dict] | None = No
         {
             value
             for value in (
-                _text(issuer.get("symbol")),
-                _text(issuer.get("ticker")),
-                _text(record.get("canonical_ticker")),
-                _text(record.get("canonical_name")),
+                as_text(issuer.get("symbol")),
+                as_text(issuer.get("ticker")),
+                as_text(record.get("canonical_ticker")),
+                as_text(record.get("canonical_name")),
             )
             if value
         }
     )
     return updated
-
-
-def enrich_issuers(issuers: list[dict], identities: dict[str, dict] | None = None) -> list[dict]:
-    """Enrich each issuer row with verified canonical identity information."""
-    if identities is None:
-        identities = load_verified_identities()
-    return [enrich_issuer_identity(issuer, identities) for issuer in issuers if isinstance(issuer, dict)]

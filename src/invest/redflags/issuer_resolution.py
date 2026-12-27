@@ -146,10 +146,6 @@ _SUFFIX_VENUES = {
     ".BO": ("IN", "BSE India", "XBOM"),
 }
 
-#: ISIN country prefix (first two letters) that is a *strong* domicile signal for US instruments.
-_US_ISIN_PREFIX = "US"
-
-
 def normalise_venue_to_mic(venue: str | None) -> str | None:
     """Return the MIC for a broker venue label, or ``None`` when it cannot be verified."""
     return VENUE_MICS.get(str(venue or "").strip().upper())
@@ -166,10 +162,6 @@ def venue_from_suffix(symbol: str | None) -> dict | None:
         return None
     country, venue, mic = info
     return {"country": country, "venue": venue, "mic": mic, "suffix": suffix}
-
-
-def _brave_company_name(name: str | None) -> bool:
-    return bool(_COMPANY_HINT.search(name or ""))
 
 
 _COMPANY_HINT = re.compile(
@@ -925,11 +917,6 @@ def _pick_openfigi_equity(candidates: list[dict]) -> dict:
     """Choose the equity candidate a listed ticker can be read from (never a fund/derivative)."""
     equities = [c for c in candidates if c.get("market_sector") in (None, "Equity") and c.get("ticker")]
     return (equities or candidates or [{}])[0]
-
-
-def _suffix_of(symbol: str) -> str:
-    raw = str(symbol or "").upper()
-    return "." + raw.rsplit(".", 1)[1] if "." in raw else ""
 
 
 def _pick_finnhub_candidate(items: list[dict], query: str, *, exchange: str | None, name: str | None) -> dict | None:

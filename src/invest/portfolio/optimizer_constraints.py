@@ -27,7 +27,9 @@ authoritative recommendation in :mod:`invest.portfolio.optimizer`.
 
 from __future__ import annotations
 
+from ..coercion import to_float as _num
 from .allocation import ASSET_ORDER
+from .asset_classes import asset_class_key
 
 DEFAULT_CONSTRAINTS = {
     "long_only": True,
@@ -144,15 +146,6 @@ def canonical_constraint_name(name) -> str:
     return _CONSTRAINT_ALIASES.get(key, key)
 
 
-def _num(value):
-    try:
-        if value is None:
-            return None
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
 def merge_constraints(config: dict | None) -> dict:
     merged = {**DEFAULT_CONSTRAINTS, **(config or {})}
     merged["soft_settings"] = {**DEFAULT_CONSTRAINTS["soft_settings"], **((config or {}).get("soft_settings") or {})}
@@ -197,27 +190,6 @@ def assess_mandatory_constraints(catalog: dict, config: dict | None) -> tuple[bo
     mandatory = mandatory_constraints_from_config(config)
     unsatisfied = [name for name in mandatory if (catalog.get(name) or {}).get("status") != "enforced"]
     return (not unsatisfied, unsatisfied)
-
-
-def asset_class_key(asset_class: str | None) -> str:
-    value = str(asset_class or "").lower()
-    if value in {"equity", "adr", "reit", "equity_etf"}:
-        return "equities"
-    if value in {"government_bond", "short_duration", "money_market", "overnight_rate_etf"}:
-        return "government_bonds"
-    if value == "corporate_bond":
-        return "corporate_bonds"
-    if value == "cash":
-        return "cash"
-    if value in {"physical_precious_metal", "listed_precious_metal"}:
-        return "gold"
-    if value == "commodity":
-        return "commodities"
-    if value == "crypto":
-        return "crypto"
-    if value == "real_estate":
-        return "real_estate"
-    return "equities" if value else "other"
 
 
 def _issuer_of(sid: str, row: dict) -> str:

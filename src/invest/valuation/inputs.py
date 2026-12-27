@@ -93,14 +93,6 @@ MONETARY_KEYS = {
     "nonoperating_assets",
     "other_claims",
 }
-CLAIM_STATUS_VALUES = {
-    "verified",
-    "verified_zero",
-    "missing_unresolved",
-    "missing_immaterial",
-    "unavailable_assumed_zero",
-    "immaterial_assumed_zero",
-}
 FINANCIAL_ARCHETYPE_TOKENS = ("bank", "insurer", "insurance", "financial")
 UNRESOLVED_CLAIM_STATUSES = {
     "missing_unresolved",

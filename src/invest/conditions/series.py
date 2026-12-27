@@ -4,6 +4,7 @@ import calendar
 import re
 from datetime import UTC, date, datetime, timedelta
 
+from ..coercion import require_date
 from .model import percentile_rank, uncertainty_interval
 
 FRESHNESS_MAX_AGE_DAYS = {
@@ -13,10 +14,6 @@ FRESHNESS_MAX_AGE_DAYS = {
     "quarterly": 180,
     "annual": 450,
 }
-
-
-def _parse_date(value: str) -> date:
-    return date.fromisoformat(value[:10])
 
 
 def _clean_frequency(frequency: str | None) -> str:
@@ -81,7 +78,7 @@ def freshness(period_date: date, frequency: str | None, as_of: datetime) -> dict
 
 def availability_at(observation_date: str, kind: str = "daily_close") -> datetime:
     """Return conservative availability timestamp for date-only observations."""
-    parsed = _parse_date(observation_date)
+    parsed = require_date(observation_date[:10])
     if kind == "daily_close":
         return datetime.combine(parsed + timedelta(days=1), datetime.min.time(), tzinfo=UTC)
     return datetime.combine(parsed + timedelta(days=1), datetime.min.time(), tzinfo=UTC)
@@ -149,7 +146,7 @@ def summarize_series(
         }
     dates_raw = series.get("dates", [])
     values = [float(v) for v in series.get("values", [])]
-    dates = [_parse_date(d) for d in dates_raw]
+    dates = [require_date(d[:10]) for d in dates_raw]
     frequency_name = _clean_frequency(series.get("frequency"))
     if frequency_name in ("daily", "weekly"):
         # ``availability_at`` for a date-only close is midnight AFTER the observation, so

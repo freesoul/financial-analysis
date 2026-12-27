@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
-from ..artifacts import dedupe_and_sort
+from ..artifacts import dedupe_and_sort, iso_utc_optional
 from ..facts import FactPeriodUnit
 
 COMMON_IFRS_METRIC_MAP = {
@@ -17,12 +17,6 @@ COMMON_IFRS_METRIC_MAP = {
     "ifrs-full:CashAndCashEquivalents": "cash_and_equivalents",
     "ifrs-full:Borrowings": "borrowings",
 }
-
-
-def _iso(value: datetime | None) -> str | None:
-    if value is None:
-        return None
-    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 @dataclass(frozen=True)
@@ -112,7 +106,7 @@ class StatementFact(FactPeriodUnit):
             "language": self.language,
             "source_url": self.source_url,
             "locator": self.locator,
-            "available_at": _iso(self.available_at),
+            "available_at": iso_utc_optional(self.available_at),
             "original_label": self.original_label,
             "translated_label": self.translated_label,
             "translation": self.translation.to_dict() if self.translation else None,
@@ -296,8 +290,8 @@ class ReleaseVersion:
             "form": self.form,
             "accession": self.accession,
             "source_url": self.source_url,
-            "published_at": _iso(self.published_at),
-            "retrieved_at": _iso(self.retrieved_at),
+            "published_at": iso_utc_optional(self.published_at),
+            "retrieved_at": iso_utc_optional(self.retrieved_at),
             "language": self.language,
             "version": self.version,
             "supersedes": self.supersedes,
@@ -330,8 +324,8 @@ class ClaimVersion:
             "claim_key": self.claim_key,
             "release_id": self.release_id,
             "text": self.text,
-            "available_at": _iso(self.available_at),
-            "first_observed_at": _iso(self.first_observed_at),
+            "available_at": iso_utc_optional(self.available_at),
+            "first_observed_at": iso_utc_optional(self.first_observed_at),
             "version": self.version,
             "supersedes": self.supersedes,
             "source_url": self.source_url,

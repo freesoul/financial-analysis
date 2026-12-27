@@ -5,7 +5,6 @@ import re
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from ..data.http import CachedHttpClient
 from .model import (
     COMMON_IFRS_METRIC_MAP,
     FactContext,
@@ -15,39 +14,12 @@ from .model import (
     normalize_statement_fact,
 )
 
-MOPS_REPORT_URL = "https://mopsov.twse.com.tw/server-java/t164sb01?step=1&CO_ID={company_id}&SYEAR={year}&SSEASON={season}&REPORT_ID=C"
-
 MOPS_METRIC_MAP = {
     **COMMON_IFRS_METRIC_MAP,
     "ifrs-full:PurchaseOfPropertyPlantAndEquipment": "capex",
 }
 
 _TAG_ATTR_RE = re.compile(r'([\w:-]+)\s*=\s*"([^"]*)"')
-
-
-class MopsClient:
-    """Client for public Taiwan MOPS quarterly and annual financial reports."""
-
-    def __init__(self, http: CachedHttpClient) -> None:
-        self.http = http
-
-    def fetch_report(self, company_id: str, year: int, season: int) -> tuple[bytes, dict]:
-        """Fetch a raw MOPS HTML report and return bytes with response metadata."""
-        url = MOPS_REPORT_URL.format(company_id=company_id, year=year, season=season)
-        response = self.http.get(url, headers={"Accept": "text/html"})
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ValueError(f"MOPS HTTP {response.status} for {company_id} {year}Q{season}")
-        meta = {
-            "source_url": response.url,
-            "retrieved_at": response.retrieved_at.astimezone(UTC).isoformat().replace("+00:00", "Z"),
-            "sha256": response.sha256,
-            "http_status": response.status,
-            "year": year,
-            "season": season,
-            "company_id": company_id,
-        }
-        return response.body, meta
 
 
 def _decode_mops(raw: bytes) -> str:

@@ -8,6 +8,7 @@ from pathlib import Path
 from ..artifacts import (
     attach_replay_verification,
     build_core_payload,
+    file_digests,
     iso_utc,
     manifest_from_core,
     prepare_replay,
@@ -597,7 +598,7 @@ def _corrected_release_case(fixtures: Path) -> dict:
 
 def _fixture_digests(fixtures: Path) -> dict:
     statements_dir = fixtures / "statements"
-    return {path.name: sha256_file(path) for path in sorted(statements_dir.iterdir()) if path.is_file()}
+    return file_digests([path for path in sorted(statements_dir.iterdir()) if path.is_file()], root=statements_dir)
 
 
 def build_statements_case_report(

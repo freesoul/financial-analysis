@@ -7,6 +7,7 @@ from pathlib import Path
 from ..artifacts import (
     attach_replay_verification,
     build_core_payload,
+    file_digests,
     iso_utc,
     load_json,
     manifest_from_core,
@@ -79,7 +80,8 @@ def _condition_files(fixtures: Path) -> dict:
 
 
 def _fixture_digests(fixtures: Path) -> dict:
-    return {name: sha256_file(path) for name, path in sorted(_condition_files(fixtures).items())}
+    digests = file_digests(_condition_files(fixtures).values(), root=fixtures, require_all=True)
+    return {Path(relative).name: digests[relative] for relative in sorted(digests, key=lambda name: Path(name).name)}
 
 
 def _structured_inputs(macro: dict, volatility: dict, risk: dict, sectors: dict) -> dict:

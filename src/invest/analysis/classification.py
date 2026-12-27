@@ -20,6 +20,7 @@ import json
 import re
 from dataclasses import dataclass, field, replace
 
+from ..coercion import to_float as _as_float
 from ..company.ai import CitationError, validate_citations
 from ..company.analysis import _automotive_affirmative_signal_count, _classify_business_model, _tag_text
 from ..errors import AuthenticationError, ProviderError
@@ -1094,15 +1095,6 @@ def _primary_activity_text(evidence: list[dict]) -> str:
             if _activity_evidence(sentence)["archetype"] is not None:
                 parts.append(sentence.strip())
     return " ".join(dict.fromkeys(part for part in parts if part)).strip()
-
-
-def _as_float(value) -> float | None:
-    if value is None:
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def _as_share(value) -> float | None:
@@ -2699,10 +2691,6 @@ def reconcile_economic_classification(market: dict | None, *, evidence: list[dic
             "segments": [{"name": row["name"], "revenue": row["revenue"], "revenue_share": row["revenue_share"], "archetype": row["archetype"]} for row in segment_rows],
         },
     }
-
-
-def _offline_archetype(market: dict) -> str:
-    return reconcile_economic_classification(market)["archetype"]
 
 
 def _segment_hints(segment_rows: list[dict]) -> list[dict]:

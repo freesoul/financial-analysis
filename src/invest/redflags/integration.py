@@ -192,11 +192,6 @@ def _assessment_from_coverage(findings: list, actionable: list, coverage: dict) 
     }
 
 
-def _restriction_categories(coverage: dict) -> list[str]:
-    rows = (coverage or {}).get("categories") or {}
-    return sorted(cat for cat, row in rows.items() if row.get("state") == "unassessed" and row.get("applicable_rules"))
-
-
 def _assessment_note(purchase: str, actionable: list, overall: str) -> str:
     if purchase == "unassessed":
         return "No usable evidence retrieved: the issuer is unassessed, NOT healthy."

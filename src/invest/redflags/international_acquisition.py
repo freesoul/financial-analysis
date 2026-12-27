@@ -23,15 +23,12 @@ so a rate-limited provider cannot block analysis through the independent SEC sou
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-ANALYSIS_CACHE = Path(".cache/invest/analyze")
-RESOLUTION_CACHE = Path(".cache/redflags/issuer_identifiers.json")
+from ..artifacts import load_json_or, write_json_atomic
 
-# Foreign private issuers file 20-F; the "annual" form set for SEC acquisition.
-_ANNUAL_FORMS = ("10-K", "20-F", "40-F")
+ANALYSIS_CACHE = Path(".cache/invest/analyze")
 
 
 def _parse_as_of(as_of) -> datetime:
@@ -42,20 +39,6 @@ def _parse_as_of(as_of) -> datetime:
         return datetime.fromisoformat(raw).replace(tzinfo=UTC)
     except ValueError:
         return datetime.now(UTC)
-
-
-def _load_json(path: Path) -> dict | None:
-    try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-
-
-def _save_json(path: Path, data: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
-    tmp.replace(path)
 
 
 # --------------------------------------------------------------------------------------------
@@ -100,7 +83,10 @@ def _cached_analysis(ticker: str, cache_root: Path, as_of: datetime) -> dict | N
         Path(".cache/reports/research") / f"{ticker.casefold()}.json",
     )
     for candidate in candidates:
-        document = _load_json(candidate)
+        try:
+            document = load_json_or(candidate, None)
+        except (OSError, ValueError):
+            document = None
         if not document:
             continue
         stamp = str(document.get("as_of") or "")[:10]
@@ -174,7 +160,7 @@ def acquire_statements_only(ticker: str, *, cik: str, identity_name: str, http, 
         ],
     }
     # persist for reuse/resume
-    _save_json(root / "analysis.json", analysis)
+    write_json_atomic(root / "analysis.json", analysis, sort_keys=True, ensure_ascii=True)
     return {"analysis": analysis, "source": "sec_statements", "partial": True}
 
 

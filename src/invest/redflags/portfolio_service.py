@@ -22,6 +22,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+from ..coercion import as_text_or_empty as as_text
+from ..coercion import to_float
 from ..reporting.render import report_to_json
 from ..valuation.workbook import write_xlsx
 from .context_builder import _apply_governance_block, _fetch_governance, build_payload_from_analysis
@@ -103,20 +105,6 @@ _PRIVATE_FIELDS = frozenset(
 # --------------------------------------------------------------------------------------
 
 
-def _num(value) -> float | None:
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return None
-    return number
-
-
-def _text(value) -> str:
-    return str(value or "").strip()
-
-
 def _enum_value(value):
     return getattr(value, "value", value)
 
@@ -155,7 +143,7 @@ def _as_datetime(value) -> datetime | None:
 
 
 def _normalise_name(value) -> str:
-    text = _text(value).lower().replace("&", " and ").replace("'", "").replace("\u2019", "")
+    text = as_text(value).lower().replace("&", " and ").replace("'", "").replace("\u2019", "")
     text = re.sub(r"\.com\b", "", text)
     text = _SHARE_CLASS_PATTERN.sub(" ", text)
     text = _ADR_PATTERN.sub(" ", text)
@@ -167,7 +155,7 @@ def _normalise_name(value) -> str:
 
 
 def _normalise_symbol(value) -> str:
-    return re.sub(r"[^A-Z0-9]", "", _text(value).upper())
+    return re.sub(r"[^A-Z0-9]", "", as_text(value).upper())
 
 
 def _symbol_quality(value: str) -> tuple[int, int, str]:
@@ -177,13 +165,13 @@ def _symbol_quality(value: str) -> tuple[int, int, str]:
 def _is_fund_like(position: dict, asset_class: str) -> bool:
     if asset_class in _FUND_ASSET_CLASSES:
         return True
-    instrument_type = _text(position.get("instrument_type")).casefold().replace("_", " ")
+    instrument_type = as_text(position.get("instrument_type")).casefold().replace("_", " ")
     if instrument_type in _FUND_INSTRUMENT_TYPES:
         return True
     classification = position.get("classification") or {}
-    if _text(classification.get("fund_structure")).casefold() in {"etf", "etc", "fund"}:
+    if as_text(classification.get("fund_structure")).casefold() in {"etf", "etc", "fund"}:
         return True
-    return bool(_FUND_NAME_PATTERN.search(_text(position.get("name"))))
+    return bool(_FUND_NAME_PATTERN.search(as_text(position.get("name"))))
 
 
 def _research_eligible(position: dict, asset_class: str, fund_like: bool) -> bool:
@@ -203,7 +191,7 @@ def _research_eligible(position: dict, asset_class: str, fund_like: bool) -> boo
 def _position_aliases(position: dict, eligible: bool, asset_class: str, index: int) -> set[str]:
     scope = "research" if eligible else f"nonresearch:{asset_class or 'other'}"
     aliases: set[str] = set()
-    issuer_id = _text(position.get("issuer_id"))
+    issuer_id = as_text(position.get("issuer_id"))
     if issuer_id:
         aliases.add(f"{scope}:issuer:{issuer_id.casefold()}")
     for raw in (
@@ -211,7 +199,7 @@ def _position_aliases(position: dict, eligible: bool, asset_class: str, index: i
         (position.get("classification") or {}).get("isin"),
         (position.get("instrument") or {}).get("isin"),
     ):
-        isin = _text(raw).upper()
+        isin = as_text(raw).upper()
         if isin:
             aliases.add(f"{scope}:isin:{isin}")
     for raw in (position.get("name"), position.get("issuer_name")):
@@ -228,7 +216,7 @@ def _position_aliases(position: dict, eligible: bool, asset_class: str, index: i
     canonical_symbols = [position.get("canonical_ticker"), resolved.get("canonical_ticker"), resolved.get("listing_symbol")]
     canonical_symbols.extend(position.get("issuer_aliases") or [])
     for raw in canonical_symbols:
-        text = _text(raw)
+        text = as_text(raw)
         if not text:
             continue
         symbol = _normalise_symbol(text)
@@ -246,7 +234,7 @@ def _position_aliases(position: dict, eligible: bool, asset_class: str, index: i
         if name:
             aliases.add(f"{scope}:name:{name}")
     if not aliases:
-        fallback = _text(position.get("instrument_id")) or _text(position.get("lot_id")) or str(index)
+        fallback = as_text(position.get("instrument_id")) or as_text(position.get("lot_id")) or str(index)
         aliases.add(f"{scope}:instrument:{fallback}")
     return aliases
 
@@ -286,27 +274,27 @@ def _merge_positions(items: list[tuple[dict, bool, str, bool, set[str]]], ordina
     nav = 0.0
     value_missing = False
     for position in positions:
-        value = _num(position.get("market_value_base"))
+        value = to_float(position.get("market_value_base"))
         if value is None:
             value_missing = True
         else:
             nav += value
-    issuer_ids = [_text(position.get("issuer_id")) for position in positions if _text(position.get("issuer_id"))]
-    symbols = [_text(position.get("symbol") or position.get("ticker")) for position in positions if _text(position.get("symbol") or position.get("ticker"))]
-    names = [_text(position.get("name")) or _text(position.get("issuer_name")) for position in positions if _text(position.get("name")) or _text(position.get("issuer_name"))]
-    issuer_names = [_text(position.get("issuer_name")) for position in positions if _text(position.get("issuer_name"))]
+    issuer_ids = [as_text(position.get("issuer_id")) for position in positions if as_text(position.get("issuer_id"))]
+    symbols = [as_text(position.get("symbol") or position.get("ticker")) for position in positions if as_text(position.get("symbol") or position.get("ticker"))]
+    names = [as_text(position.get("name")) or as_text(position.get("issuer_name")) for position in positions if as_text(position.get("name")) or as_text(position.get("issuer_name"))]
+    issuer_names = [as_text(position.get("issuer_name")) for position in positions if as_text(position.get("issuer_name"))]
     ticker = min(symbols, key=_symbol_quality) if symbols else ""
     issuer_id = issuer_ids[0] if issuer_ids else (ticker or (max(names, key=len) if names else f"unidentified-{ordinal}"))
     name = max(names, key=len) if names else (ticker or issuer_id)
-    isin = next((_text(position.get("isin")).upper() for position in positions if _text(position.get("isin"))), None)
-    sector = next((_text(position.get("sector")) for position in positions if _text(position.get("sector"))), None)
-    exchange = next((_text(position.get("exchange")) for position in positions if _text(position.get("exchange"))), None)
-    accounts = {_text(position.get("account_id")) for position in positions if _text(position.get("account_id"))}
+    isin = next((as_text(position.get("isin")).upper() for position in positions if as_text(position.get("isin"))), None)
+    sector = next((as_text(position.get("sector")) for position in positions if as_text(position.get("sector"))), None)
+    exchange = next((as_text(position.get("exchange")) for position in positions if as_text(position.get("exchange"))), None)
+    accounts = {as_text(position.get("account_id")) for position in positions if as_text(position.get("account_id"))}
     resolved_records = [position.get("resolved_identity") for position in positions if isinstance(position.get("resolved_identity"), dict)]
-    canonical_ticker = next((_text(record.get("canonical_ticker")) for record in resolved_records if _text(record.get("canonical_ticker"))), None)
-    canonical_cik = next((_text(record.get("canonical_cik")) for record in resolved_records if _text(record.get("canonical_cik"))), None)
-    canonical_name = next((_text(record.get("canonical_name")) for record in resolved_records if _text(record.get("canonical_name"))), None)
-    issuer_aliases = sorted({alias for position in positions for alias in (position.get("issuer_aliases") or []) if _text(alias)})
+    canonical_ticker = next((as_text(record.get("canonical_ticker")) for record in resolved_records if as_text(record.get("canonical_ticker"))), None)
+    canonical_cik = next((as_text(record.get("canonical_cik")) for record in resolved_records if as_text(record.get("canonical_cik"))), None)
+    canonical_name = next((as_text(record.get("canonical_name")) for record in resolved_records if as_text(record.get("canonical_name"))), None)
+    issuer_aliases = sorted({alias for position in positions for alias in (position.get("issuer_aliases") or []) if as_text(alias)})
     return {
         "issuer_id": issuer_id,
         "ticker": ticker or issuer_id,
@@ -327,7 +315,7 @@ def _merge_positions(items: list[tuple[dict, bool, str, bool, set[str]]], ordina
         "canonical_ticker": canonical_ticker,
         "canonical_cik": canonical_cik,
         "canonical_name": canonical_name,
-        "cik": canonical_cik or next((_text(position.get("cik")) for position in positions if _text(position.get("cik"))), None),
+        "cik": canonical_cik or next((as_text(position.get("cik")) for position in positions if as_text(position.get("cik"))), None),
         "issuer_aliases": issuer_aliases,
         "resolved_identity": resolved_records[0] if resolved_records else None,
         "issuer_identifiers": next((position.get("issuer_identifiers") for position in positions if isinstance(position.get("issuer_identifiers"), dict)), None),
@@ -337,18 +325,18 @@ def _merge_positions(items: list[tuple[dict, bool, str, bool, set[str]]], ordina
 
 def _cash_position(portfolio: dict) -> dict | None:
     rows = [row for row in (portfolio.get("cash_positions") or []) if isinstance(row, dict)]
-    total = _num((portfolio.get("totals") or {}).get("total_cash"))
+    total = to_float((portfolio.get("totals") or {}).get("total_cash"))
     value_missing = False
     if total is None:
         total = 0.0
         for row in rows:
-            parts = [_num(row.get("settled_base")), _num(row.get("unsettled_base")), _num(row.get("unclassified_base"))]
+            parts = [to_float(row.get("settled_base")), to_float(row.get("unsettled_base")), to_float(row.get("unclassified_base"))]
             if any(part is None for part in parts):
                 value_missing = True
             total += sum(part for part in parts if part is not None)
     if not rows and not total:
         return None
-    accounts = {_text(row.get("account_id")) for row in rows if _text(row.get("account_id"))}
+    accounts = {as_text(row.get("account_id")) for row in rows if as_text(row.get("account_id"))}
     return {
         "issuer_id": "CASH",
         "ticker": "CASH",
@@ -370,12 +358,12 @@ def _cash_position(portfolio: dict) -> dict | None:
 
 
 def _looks_like_company_name(value: str) -> bool:
-    return bool(re.search(r"\s", _text(value)))
+    return bool(re.search(r"\s", as_text(value)))
 
 
 def _identity_key(position: dict) -> str:
     for field in ("issuer_id", "symbol", "name"):
-        value = _text(position.get(field))
+        value = as_text(position.get(field))
         if value:
             return value.casefold()
     return ""
@@ -394,13 +382,13 @@ def _research_exempt_issuers(portfolio: dict) -> set[str]:
     exempt: set[str] = set()
     rows = portfolio.get("exempt_issuers") or (portfolio.get("classification") or {}).get("exempt_issuers") or []
     for row in rows:
-        key = _text(row if isinstance(row, str) else row.get("symbol") or row.get("identifier") or "")
+        key = as_text(row if isinstance(row, str) else row.get("symbol") or row.get("identifier") or "")
         if key:
             exempt.add(key.casefold())
     for position in portfolio.get("positions") or []:
         if not isinstance(position, dict) or position.get("research_eligible") is not False:
             continue
-        if _text(position.get("asset_class")).casefold() != "equity":
+        if as_text(position.get("asset_class")).casefold() != "equity":
             continue
         key = _identity_key(position)
         if key:
@@ -424,7 +412,7 @@ def resolve_positions(portfolio: dict) -> list[dict]:
     identities = _load_verified_identities()
     for index, raw_position in enumerate(positions):
         position = enrich_issuer_identity(raw_position, identities)
-        asset_class = _text(position.get("asset_class")).casefold() or "other"
+        asset_class = as_text(position.get("asset_class")).casefold() or "other"
         resolved = position.get("resolved_identity") if isinstance(position.get("resolved_identity"), dict) else {}
         non_company = bool(resolved.get("non_company_kind") or position.get("non_research_reason"))
         fund_like = _is_fund_like(position, asset_class) or non_company or _identity_key(position) in exempt
@@ -469,7 +457,7 @@ def _unwrap_analysis_document(document):
 
 
 def _normalise_cik(value) -> str:
-    digits = re.sub(r"\D", "", _text(value))
+    digits = re.sub(r"\D", "", as_text(value))
     return digits.lstrip("0") or digits
 
 
@@ -482,14 +470,14 @@ def _analysis_ticker_of(analysis: dict) -> str:
     package = analysis.get("financial_package") or {}
     inputs = package.get("company_inputs") or {}
     for value in (analysis.get("ticker"), identity.get("ticker"), profile.get("ticker"), market.get("ticker"), inputs.get("ticker")):
-        text = _text(value)
+        text = as_text(value)
         if text:
             return text
     tickers = identity.get("tickers") or profile.get("tickers") or []
     if isinstance(tickers, list):
         for value in tickers:
-            if _text(value):
-                return _text(value)
+            if as_text(value):
+                return as_text(value)
     return ""
 
 
@@ -842,9 +830,9 @@ def _revalidated_cached_analysis(analysis: dict, cache_root: str | Path | None =
                         bridge_recomputation = recompute_equity_bridge_after_claim_recovery(
                             valuation_for_bridge,
                             recovered_claims,
-                            reporting_to_valuation_rate=_num(profile.get("reporting_to_valuation_rate")),
-                            reporting_currency=_text(profile.get("reporting_currency")) or None,
-                            valuation_currency=_text(profile.get("valuation_currency")) or _text(valuation_for_bridge.get("valuation_currency")) or None,
+                            reporting_to_valuation_rate=to_float(profile.get("reporting_to_valuation_rate")),
+                            reporting_currency=as_text(profile.get("reporting_currency")) or None,
+                            valuation_currency=as_text(profile.get("valuation_currency")) or as_text(valuation_for_bridge.get("valuation_currency")) or None,
                         )
                     except (KeyError, TypeError, ValueError):
                         bridge_recomputation = {"executed": False, "blocked_reason": "recomputation_failed"}
@@ -932,12 +920,12 @@ def _analysis_lookup_keys(document: dict, path: Path) -> set[tuple[str, str]]:
             keys.add(("name", name))
 
     def add_isin(value) -> None:
-        isin = _text(value).upper()
+        isin = as_text(value).upper()
         if isin:
             keys.add(("isin", isin))
 
     def add_company_id(value) -> None:
-        company_id = _text(value).casefold()
+        company_id = as_text(value).casefold()
         if company_id:
             keys.add(("company_id", company_id))
 
@@ -1000,7 +988,7 @@ def _issuer_lookup_keys(issuer: dict) -> list[tuple[str, str]]:
     """
     keys: list[tuple[str, str]] = []
     for value in (issuer.get("company_id"), (issuer.get("classification") or {}).get("company_id")):
-        company_id = _text(value).casefold()
+        company_id = as_text(value).casefold()
         if company_id:
             keys.append(("company_id", company_id))
     for value in (issuer.get("cik"), (issuer.get("classification") or {}).get("cik")):
@@ -1021,7 +1009,7 @@ def _issuer_lookup_keys(issuer: dict) -> list[tuple[str, str]]:
         (issuer.get("classification") or {}).get("isin"),
         (issuer.get("instrument") or {}).get("isin"),
     ):
-        isin = _text(raw).upper()
+        isin = as_text(raw).upper()
         if isin:
             keys.append(("isin", isin))
 
@@ -1059,12 +1047,12 @@ def _issuer_lookup_keys(issuer: dict) -> list[tuple[str, str]]:
 
 
 def _issuer_is_fund_like(issuer: dict) -> bool:
-    asset_class = _text(issuer.get("asset_class")).casefold()
+    asset_class = as_text(issuer.get("asset_class")).casefold()
     if issuer.get("fund_like") is True:
         return True
     if _is_fund_like(issuer, asset_class):
         return True
-    return any(_FUND_NAME_PATTERN.search(_text(issuer.get(field))) for field in ("name", "issuer_name"))
+    return any(_FUND_NAME_PATTERN.search(as_text(issuer.get(field))) for field in ("name", "issuer_name"))
 
 
 def _doc_is_fund_like(document: dict) -> bool:
@@ -1089,13 +1077,13 @@ def _analysis_names(document: dict) -> list[str]:
     package = document.get("financial_package") or {}
     inputs = package.get("company_inputs") or {}
     names = [
-        _text(document.get("company_name")),
-        _text(identity.get("name")),
-        _text(profile.get("name")),
-        _text(market.get("company_name")),
-        _text(research.get("company_name")),
-        _text(inputs.get("entity_name")),
-        _text(inputs.get("company_name")),
+        as_text(document.get("company_name")),
+        as_text(identity.get("name")),
+        as_text(profile.get("name")),
+        as_text(market.get("company_name")),
+        as_text(research.get("company_name")),
+        as_text(inputs.get("entity_name")),
+        as_text(inputs.get("company_name")),
     ]
     return [name for name in dict.fromkeys(names) if name]
 
@@ -1205,7 +1193,7 @@ class _AnalysisLibrary:
             tokens = set()
             for name in _analysis_names(document_for_keys):
                 tokens |= set(_normalise_name(name).split())
-        economic_key = _normalise_cik(identity.get("cik") or profile.get("cik")) or _text(identity.get("company_id") or profile.get("company_id")).casefold()
+        economic_key = _normalise_cik(identity.get("cik") or profile.get("cik")) or as_text(identity.get("company_id") or profile.get("company_id")).casefold()
         ticker = _analysis_ticker_of(document_for_keys)
         if not economic_key:
             economic_key = _normalise_symbol(ticker) or (_normalise_name(_analysis_names(document_for_keys)[0]) if _analysis_names(document_for_keys) else str(path))
@@ -1434,7 +1422,7 @@ def _analysis_from_cache_root(cache_root: Path | None, ticker: str) -> tuple[dic
         return None, None
     root = Path(cache_root)
     # Direct ticker-directory candidates first (original behaviour, now wrapper-aware).
-    lookup_name = _text(ticker)
+    lookup_name = as_text(ticker)
     candidates = (root / lookup_name.casefold() / "analysis.json", root / f"{lookup_name.casefold()}_analysis.json")
     for path in candidates:
         if path.is_file():
@@ -1465,13 +1453,13 @@ def _analysis_is_current(analysis: dict, as_of_dt: datetime | None) -> bool:
 
 
 def _looks_like_ticker(value: str) -> bool:
-    return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.\-]{0,14}", _text(value)))
+    return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.\-]{0,14}", as_text(value)))
 
 
 def _governance_block(issuer: dict, analysis: dict, cache_root: Path, as_of_text: str, skip_governance: bool, offline: bool) -> dict | None:
     if skip_governance or offline:
         return None
-    ticker = _text(analysis.get("ticker") or issuer.get("ticker") or issuer.get("issuer_id"))
+    ticker = as_text(analysis.get("ticker") or issuer.get("ticker") or issuer.get("issuer_id"))
     if not ticker:
         return None
     target = Path(cache_root) / ticker.casefold()
@@ -1549,7 +1537,7 @@ def _acquire_one(
     limitation = None
     if lookup.get("matched") and analysis is None and lookup.get("reason"):
         limitation = lookup["reason"]
-    ticker = _text(issuer.get("ticker") or issuer.get("issuer_id") or issuer.get("name"))
+    ticker = as_text(issuer.get("ticker") or issuer.get("issuer_id") or issuer.get("name"))
     if resolve_ticker is not None and ticker and not issuer.get("ticker"):
         resolved = resolve_ticker(ticker)
         if resolved:
@@ -1561,7 +1549,7 @@ def _acquire_one(
             # value for a ticker produced by resolve_ticker above.
             analysis = fallback_analysis
             source = cached_path
-            if cache_match_basis is None or ticker != _text(issuer.get("ticker") or issuer.get("symbol")):
+            if cache_match_basis is None or ticker != as_text(issuer.get("ticker") or issuer.get("symbol")):
                 cache_match_basis = cache_match_basis or "ticker"
             schema_status = schema_status or _analysis_schema_status(analysis)[0]
             analysis_as_of = analysis_as_of or _analysis_as_of_text(analysis)
@@ -1772,7 +1760,7 @@ def _append_thesis_finding(result: dict, payload: dict, assessment: dict) -> Non
     ``Finding.from_dict``, which raises.  Building the finding here also lets us carry the
     thesis evolution in ``lifecycle`` so portfolio aggregation can see invalidated theses.
     """
-    state = _text(assessment.get("evolution")) or "insufficient_evidence"
+    state = as_text(assessment.get("evolution")) or "insufficient_evidence"
     row = thesis_finding(payload.get("issuer_id") or result.get("issuer_id"), assessment)
     finding = Finding(
         finding_id=row["finding_id"],
@@ -1900,7 +1888,7 @@ def _management_summary(issuers: list[dict], per_issuer: dict[str, dict]) -> dic
         coverage = item.get("coverage") or {}
         detail = (coverage.get("categories") or {}).get("management_and_governance") or {}
         state = detail.get("state") or (coverage.get("overall") if coverage else "unassessed")
-        gov_findings = [row for row in (item.get("findings") or []) if _text(row.get("rule_id")).startswith("GOV_")]
+        gov_findings = [row for row in (item.get("findings") or []) if as_text(row.get("rule_id")).startswith("GOV_")]
         finding_count += len(gov_findings)
         if state in (FULLY_ASSESSED, PARTIALLY_ASSESSED):
             assessed_issuers += 1
@@ -1938,7 +1926,7 @@ def _guidance_summary(issuers: list[dict], per_issuer: dict[str, dict]) -> dict:
         item = per_issuer.get(issuer["issuer_id"]) or {}
         ledger = item.get("ledger")
         counts = (ledger or {}).get("counts") or {}
-        guide_findings = [row for row in (item.get("findings") or []) if _text(row.get("rule_id")).startswith("GUIDE_")]
+        guide_findings = [row for row in (item.get("findings") or []) if as_text(row.get("rule_id")).startswith("GUIDE_")]
         finding_count += len(guide_findings)
         commitment_count += int(counts.get("total") or 0)
         evaluated_count += int(counts.get("evaluated") or 0)
@@ -2033,7 +2021,7 @@ def _thesis_changes(issuers: list[dict], per_issuer: dict[str, dict], thesis_sto
 
 def _merge_invalidated_theses(summary: dict, thesis_changes: list[dict]) -> None:
     bucket = summary.setdefault("invalidated_theses", [])
-    known = {_text(row.get("issuer_id")) for row in bucket}
+    known = {as_text(row.get("issuer_id")) for row in bucket}
     for row in thesis_changes:
         if row.get("evolution") in ("partially_invalidated", "invalidated") and row.get("issuer_id") not in known:
             bucket.append(
@@ -2129,7 +2117,7 @@ def build_portfolio_report(
     eligible = [row for row in resolved if row.get("research_eligible")]
     resolved_nav = round(sum(float(row.get("nav") or 0.0) for row in resolved), 2)
     research_nav = round(sum(float(row.get("nav") or 0.0) for row in eligible), 2)
-    stated_total = _num((portfolio.get("totals") or {}).get("total_net_assets"))
+    stated_total = to_float((portfolio.get("totals") or {}).get("total_net_assets"))
     # The authoritative accounting total (``compute_portfolio``/``nav-bridge``) is never silently
     # replaced by a larger reconstructed sum. The resolved rows can legitimately be smaller (e.g.
     # fund look-through rows are excluded to avoid double counting) or, on a stale/enriched
@@ -2274,7 +2262,7 @@ def public_report(report: dict) -> dict:
 
 
 def _nav_text(value) -> str:
-    number = _num(value)
+    number = to_float(value)
     return "n/a" if number is None else f"{number:,.2f}"
 
 
@@ -2397,7 +2385,7 @@ def render_portfolio_text(report: dict, *, view: str = "red-flags") -> str:
 
 
 def _md_cell(value) -> str:
-    return _text(value).replace("|", "\\|")
+    return as_text(value).replace("|", "\\|")
 
 
 def _md_table(headers: list[str], rows: list[list]) -> list[str]:
@@ -2588,7 +2576,7 @@ def _workbook_sheets(report: dict) -> list[dict]:
                 row.get("state"),
                 row.get("assessed_fraction"),
                 len(row.get("findings") or []),
-                ", ".join(_text(finding.get("rule_id")) for finding in row.get("findings") or []),
+                ", ".join(as_text(finding.get("rule_id")) for finding in row.get("findings") or []),
             ]
         )
     guidance_rows = [["Issuer", "NAV", "Commitments", "Evaluated", "Hits", "Hit rate", "Directional accuracy", "Optimism rate", "Deadline slips", "Definition changes", "Abandoned"]]
@@ -2630,7 +2618,7 @@ def write_portfolio_reports(report: dict, *, out_dir: str | Path = DEFAULT_OUT_D
     """Write private Markdown/JSON/Excel reports under ``out_dir`` and return their paths."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    command = _text(report.get("command") or report.get("view") or "report").casefold().replace(" ", "-") or "report"
+    command = as_text(report.get("command") or report.get("view") or "report").casefold().replace(" ", "-") or "report"
     base = f"portfolio-{command}"
     paths: dict[str, str] = {}
     for output_format in formats:

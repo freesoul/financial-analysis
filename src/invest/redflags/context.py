@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from ..coercion import safe_divide
+
 
 @dataclass
 class CompanyContext:
@@ -75,11 +77,7 @@ class CompanyContext:
 
 def safe_div(numerator, denominator, *, allow_zero_denominator=False):
     """Divide returning None on missing inputs (never fabricate a ratio)."""
-    if numerator is None or denominator is None:
-        return None
-    if denominator == 0:
-        return None if not allow_zero_denominator else 0.0
-    return numerator / denominator
+    return safe_divide(numerator, denominator, allow_zero_denominator=allow_zero_denominator)
 
 
 def pct_change(curr, prior):

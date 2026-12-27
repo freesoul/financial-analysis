@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ..coercion import clamp01
 from ..errors import UnitMismatchError, ValidationError
 from ..units import Quantity
 from .direction import direction_components
 from .factors import EconomicFactorRegistry
-from .graph import CompiledGraph, ResearchGraph
+from .graph import CompiledGraph
 from .model import CompanyBusinessMap, DependencyEdge
 
 
@@ -81,8 +82,8 @@ def _compare(value: float, operator: str, threshold: float) -> bool:
 def _protection_factor(edge: DependencyEdge) -> float:
     hedge = edge.hedge_coverage if edge.hedge_coverage is not None else 0.0
     pass_through = edge.pass_through if edge.pass_through is not None else 0.0
-    hedge = min(1.0, max(0.0, float(hedge)))
-    pass_through = min(1.0, max(0.0, float(pass_through)))
+    hedge = clamp01(hedge)
+    pass_through = clamp01(pass_through)
     return (1.0 - hedge) * (1.0 - pass_through)
 
 
@@ -535,27 +536,3 @@ def simulate_shock(  # pylint: disable=too-many-locals,too-many-branches,too-man
         "factor_alias_resolutions": alias_resolutions,
         "identity_propagation_edge_ids": list(compiled.identity_propagation_edge_ids),
     }
-
-
-def evaluate_scenarios(
-    compiler,
-    graph: ResearchGraph,
-    registry: EconomicFactorRegistry,
-    companies: dict[str, CompanyBusinessMap],
-    shocks: list[FactorShock],
-    *,
-    horizon: int = 4,
-) -> dict:
-    """Compile and evaluate a baseline plus each shared scenario path."""
-    scenario_ids = ["baseline"] + [path["path_id"] for path in registry.scenario_paths]
-    results = {}
-    for scenario in scenario_ids:
-        try:
-            compiled = compiler.compile(graph, scenario=scenario, horizon=horizon)
-            results[scenario] = {
-                "compiled": compiled.to_dict(),
-                "shock_result": simulate_shock(compiled, registry, companies, shocks),
-            }
-        except ValidationError as exc:
-            results[scenario] = {"error": str(exc)}
-    return results

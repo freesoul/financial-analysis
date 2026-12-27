@@ -10,6 +10,7 @@ from pathlib import Path
 from ..artifacts import (
     attach_replay_verification,
     build_core_payload,
+    file_digests,
     iso_utc,
     manifest_from_core,
     prepare_replay,
@@ -99,10 +100,9 @@ def _fixture_digests(fixtures: Path) -> dict:
         fixtures / "statements" / "corrected_release_tsmc_2025q2.json",
     ]
     real_paths.extend(sorted((fixtures / "conditions").glob("*.json")))
-    digests = {str(path.relative_to(fixtures)): sha256_file(path) for path in real_paths if path.exists()}
+    digests = file_digests(real_paths, root=fixtures)
     synthetic_path = _synthetic_fixture_path(fixtures)
-    if synthetic_path.exists():
-        digests[str(synthetic_path.relative_to(fixtures.parent))] = sha256_file(synthetic_path)
+    digests.update(file_digests([synthetic_path], root=fixtures.parent))
     return digests
 
 

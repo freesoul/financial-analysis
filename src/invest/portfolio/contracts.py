@@ -26,7 +26,10 @@ Neither function performs I/O, network access or mutation of its inputs.
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
+
+from ..coercion import as_text as _text
+from ..coercion import parse_date as _as_date
+from ..coercion import to_float as _num
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -85,21 +88,6 @@ _ADR_RE = re.compile(r"\b(adr|ads|gdr)\b", re.IGNORECASE)
 # ---------------------------------------------------------------------------
 
 
-def _text(value) -> str:
-    if value is None:
-        return ""
-    return str(value).strip()
-
-
-def _num(value):
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
 def _first(mapping: dict, keys, default=None):
     for key in keys:
         if isinstance(mapping, dict) and mapping.get(key) is not None and mapping.get(key) != "":
@@ -121,28 +109,6 @@ def _nested_first(position: dict, keys, default=None):
             if value is not None:
                 return value
     return default
-
-
-def _as_date(value):
-    """Best-effort date (date part) for strings/dates/datetimes; None when unparseable."""
-    if value is None:
-        return None
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    text = _text(value)
-    if not text:
-        return None
-    # ISO date or datetime; take the date component when parseable.
-    try:
-        return datetime.fromisoformat(text[:19]).date()
-    except ValueError:
-        pass
-    try:
-        return date.fromisoformat(text[:10])
-    except ValueError:
-        return None
 
 
 def _issue(code: str, severity: str, detail: str, **extra) -> dict:
@@ -1166,6 +1132,12 @@ def _contract(document, as_of_dt=None) -> dict:
     }
 
 
+def _contract_document(document, *, as_of_dt=None, **kwargs) -> dict:
+    if as_of_dt is None:
+        as_of_dt = kwargs.get("as_of") or kwargs.get("requested_as_of") or kwargs.get("requested_as_of_dt")
+    return _contract(document, as_of_dt=as_of_dt)
+
+
 def validate_analysis_contract(analysis, *, as_of_dt=None, **kwargs) -> dict:
     """Validate one company-analysis document against the WP2 analysis contract.
 
@@ -1177,9 +1149,7 @@ def validate_analysis_contract(analysis, *, as_of_dt=None, **kwargs) -> dict:
     superseded documents.  ``as_of_dt`` (datetime/date/ISO string) is optional; when given,
     a differing document ``as_of`` date is an explicit ``as_of_mismatch`` error.
     """
-    if as_of_dt is None:
-        as_of_dt = kwargs.get("as_of") or kwargs.get("requested_as_of") or kwargs.get("requested_as_of_dt")
-    return _contract(analysis, as_of_dt=as_of_dt)
+    return _contract_document(analysis, as_of_dt=as_of_dt, **kwargs)
 
 
 def analyze_cache_compatibility(document, *, as_of_dt=None, **kwargs) -> dict:
@@ -1190,9 +1160,7 @@ def analyze_cache_compatibility(document, *, as_of_dt=None, **kwargs) -> dict:
     Pure and deterministic; intended for use by research orchestration before reusing a
     cached result as current evidence.
     """
-    if as_of_dt is None:
-        as_of_dt = kwargs.get("as_of") or kwargs.get("requested_as_of") or kwargs.get("requested_as_of_dt")
-    return _contract(document, as_of_dt=as_of_dt)
+    return _contract_document(document, as_of_dt=as_of_dt, **kwargs)
 
 
 __all__ = [

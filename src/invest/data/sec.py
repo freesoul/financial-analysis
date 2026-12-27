@@ -442,23 +442,20 @@ class SecEdgarClient:
     def __init__(self, http: CachedHttpClient) -> None:
         self.http = http
 
-    def fetch_submissions(self, cik: str | int) -> tuple[dict, HttpResponse]:
-        """Fetch SEC submissions for a CIK."""
-        url = submissions_url(cik)
+    def _fetch_json(self, url: str) -> tuple[dict, HttpResponse]:
         response = self.http.get(url)
         if response.status != 200:
             self.http.raise_for_status(response)
             raise ProviderError(f"HTTP {response.status} from {url}")
         return response.json(), response
 
+    def fetch_submissions(self, cik: str | int) -> tuple[dict, HttpResponse]:
+        """Fetch SEC submissions for a CIK."""
+        return self._fetch_json(submissions_url(cik))
+
     def fetch_companyfacts(self, cik: str | int) -> tuple[dict, HttpResponse]:
         """Fetch company facts for a CIK."""
-        url = companyfacts_url(cik)
-        response = self.http.get(url)
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ProviderError(f"HTTP {response.status} from {url}")
-        return response.json(), response
+        return self._fetch_json(companyfacts_url(cik))
 
     def fetch_filing_document(
         self,

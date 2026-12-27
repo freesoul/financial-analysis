@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import math
 
+from ..coercion import to_float as _num
 from .costs import transaction_cost
 from .optimizer_constraints import merge_constraints
 
@@ -26,15 +27,6 @@ DEFAULT_BROKER_PROFILES = {
     "manual": {"fractional": False, "lot_size": 1.0, "settlement_days": 0},
     "default": {"fractional": False, "lot_size": 1.0, "settlement_days": 2},
 }
-
-
-def _num(value):
-    try:
-        if value is None:
-            return None
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def broker_of(account_id: str | None, computed: dict) -> str:

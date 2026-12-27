@@ -1,25 +1,15 @@
 """Issuer, security, listing and ticker-history identity registry."""
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 from typing import Any
 
+from ..coercion import require_date
 from ..errors import AmbiguousIdentityError, IdentityError, ValidationError
 
 
-def _parse_date(value: str) -> date:
-    return date.fromisoformat(value)
-
-
 def _parse_optional_date(value: str | None) -> date | None:
-    return _parse_date(value) if value else None
-
-
-def _parse_datetime(value: str) -> datetime:
-    parsed = datetime.fromisoformat(value)
-    if parsed.tzinfo is None:
-        raise ValidationError("timestamp requires an explicit timezone")
-    return parsed
+    return require_date(value) if value else None
 
 
 @dataclass(frozen=True)
@@ -411,8 +401,3 @@ class IdentityRegistry:
         """Return recorded ticker history for a listing."""
         listing = self.listings[listing_id]
         return [symbol.to_dict() for symbol in listing.ticker_history]
-
-
-def parse_registry_datetime(value: str) -> datetime:
-    """Parse a registry timestamp into UTC."""
-    return _parse_datetime(value)

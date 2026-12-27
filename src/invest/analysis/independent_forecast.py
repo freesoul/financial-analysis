@@ -20,7 +20,6 @@ refused.
 
 from __future__ import annotations
 
-import hashlib
 import itertools
 import json
 import math
@@ -30,6 +29,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from ..artifacts import sha256_text
+from ..coercion import parse_date as _parse_date
 from .cutoffs import resolve_analytical_cutoff
 
 SCHEMA = "independent_operating_forecast_v1"
@@ -37,7 +38,7 @@ SCHEMA = "independent_operating_forecast_v1"
 
 def _fingerprint(payload: Any) -> str:
     text = json.dumps(payload, sort_keys=True, default=str, separators=(",", ":"))
-    return hashlib.sha256(text.encode()).hexdigest()[:16]
+    return sha256_text(text)[:16]
 
 
 def _damped_growth_path(observed: list[float], horizon: int) -> list[float]:
@@ -82,13 +83,6 @@ def _damped_level_path(observed: list[float], horizon: int, *, max_drift: float 
         value = anchor + (latest - anchor) * (0.5 ** (offset + 1))
         path.append(round(min(max(value, low_bound), high_bound), 10))
     return path
-
-
-def _parse_date(value: Any) -> date | None:
-    try:
-        return date.fromisoformat(str(value)[:10])
-    except (TypeError, ValueError):
-        return None
 
 
 def _series_for(
@@ -171,37 +165,6 @@ def _align_level_series(a: dict, b: dict) -> list[tuple[str, float, float]]:
         if isinstance(va, (int, float)) and isinstance(vb, (int, float)) and va is not None and vb not in (None, 0):
             aligned.append((period, float(va), float(vb)))
     return aligned
-
-
-def _factor_growths(series: dict, kind: str) -> dict[str, float]:
-    """Return {current_period: yoy growth} using exact matching prior-year periods."""
-    points = []
-    for obs in series.get("observations") or []:
-        end = _parse_date(obs.get("period_end"))
-        value = obs.get("value")
-        if end and isinstance(value, (int, float)) and math.isfinite(float(value)) and float(value) != 0:
-            points.append((end, float(value)))
-    points.sort()
-    out: dict[str, float] = {}
-    for end, value in points:
-        for prior_end, prior_value in points:
-            delta = (end - prior_end).days
-            if kind == "quarter" and 345 <= delta <= 385 and prior_value > 0:
-                out[end.isoformat()] = value / prior_value - 1.0
-                break
-            if kind == "annual" and 330 <= delta <= 400 and prior_value > 0:
-                out[end.isoformat()] = value / prior_value - 1.0
-                break
-    return out
-
-
-def _combined_factor_growths(series_a: dict, series_b: dict, kind: str) -> list[float]:
-    ga = _factor_growths(series_a, kind)
-    gb = _factor_growths(series_b, kind)
-    combined = []
-    for period in sorted(set(ga) & set(gb)):
-        combined.append((1.0 + ga[period]) * (1.0 + gb[period]) - 1.0)
-    return combined
 
 
 def _base_financials(document: dict, cutoff_date: date) -> tuple[int | None, float | None, str | None, dict | None]:

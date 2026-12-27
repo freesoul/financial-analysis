@@ -43,12 +43,12 @@ Verdicts
 from __future__ import annotations
 
 import copy
-import hashlib
 import re
 import urllib.parse
 from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 
+from ..artifacts import sha256_text
 from ..data.http import OfflineViolation
 from ..errors import ValidationError
 from .classification import is_boilerplate_or_cover
@@ -323,7 +323,7 @@ def _text_digest(text: str) -> str | None:
     normalized = _norm_text(text)
     if not normalized:
         return None
-    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:16]
+    return sha256_text(normalized)[:16]
 
 
 def _as_date(value) -> date | None:
@@ -623,7 +623,7 @@ def _cluster_records(records: list[dict], entity_tokens: set[str]) -> list[list[
 
 def _event_key(label: str, published: date | None, title: str, suffix: str = "") -> str:
     payload = f"{label}|{published.isoformat() if published else 'undated'}|{_norm_text(title)}|{suffix}"
-    return "NEWS_EVT_" + hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]
+    return "NEWS_EVT_" + sha256_text(payload)[:12]
 
 
 def _conflicting(records: list[dict]) -> bool:
@@ -1007,7 +1007,7 @@ def _shared_event_key(records: list[dict], *, entity_tokens: set[str], enrichmen
     tokens = sorted(_title_tokens(representative.get("title") or "", entity_tokens))
     published = representative.get("published")
     payload = f"{published.isoformat() if published else 'undated'}|{' '.join(tokens)}|{enrichment.get('category') or 'unknown'}"
-    return "NEWS_EVT_SHARED_" + hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12], tokens
+    return "NEWS_EVT_SHARED_" + sha256_text(payload)[:12], tokens
 
 
 def _event_from_cluster(cluster: list[dict], *, as_of: date, terms: dict) -> dict:
@@ -2084,7 +2084,7 @@ def follow_up_material_lead(
             upgraded_event, _upgrade_attempts = _apply_primary_evidence(lead_copy, selected, terms=terms, as_of=as_of_day)
 
     evidence_ids = sorted({str(row["evidence_id"]) for row in [*supporting_primary, *corroborating, *contradicting] if row.get("evidence_id")})
-    followup_id = "NEWS_FOLLOWUP_" + hashlib.sha256(f"{view['event_key']}|{as_of_day.isoformat()}|{','.join(evidence_ids)}|{outcome_status}".encode()).hexdigest()[:12]
+    followup_id = "NEWS_FOLLOWUP_" + sha256_text(f"{view['event_key']}|{as_of_day.isoformat()}|{','.join(evidence_ids)}|{outcome_status}")[:12]
     reasons: list[str] = []
     if supporting_primary:
         reasons.append("validated_accessible_primary_evidence_at_or_before_as_of")

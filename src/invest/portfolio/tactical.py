@@ -20,6 +20,9 @@ Design principles:
 
 from __future__ import annotations
 
+from ..coercion import clamp as _clip
+from ..coercion import to_float
+
 ASSET_ORDER = ("equities", "government_bonds", "corporate_bonds", "cash", "gold", "commodities", "crypto", "real_estate")
 
 # Maximum tactical tilt per asset class (fraction of NAV), before any grouping cap.
@@ -36,10 +39,6 @@ DEFAULT_MAX_TILT = {
 
 # Cash reserve band relative to the strategic cash weight.
 CASH_RESERVE_BAND = (0.01, 0.25)
-
-
-def _clip(value: float, low: float, high: float) -> float:
-    return max(low, min(high, value))
 
 
 def _signal(score: float, *, confidence: float, evidence: str, expected_duration_months: int, reversal: str) -> dict:
@@ -225,11 +224,9 @@ _BAND_SEVERITY = {"low": 0.0, "benign": 0.0, "normal": 0.1, "moderate": 0.4, "el
 
 def _num(value):
     """Extract a numeric observation value from a conditions summary dict or scalar."""
-    if value is None:
-        return None
     if isinstance(value, dict):
-        return value.get("value")
-    return value
+        value = value.get("value")
+    return to_float(value)
 
 
 def _credit_stress_signal(macro: dict) -> dict | None:

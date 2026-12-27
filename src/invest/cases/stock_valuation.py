@@ -10,12 +10,12 @@ company-specific fixtures, ticker branches, or manually prepared research cases 
 
 from __future__ import annotations
 
-import json
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
-from ..artifacts import iso_utc
+from ..artifacts import iso_utc, load_json
+from ..coercion import clamp
 from ..company.ai import OpenAIClient
 from ..config import env, fixtures_dir, load_dotenv, sec_user_agent
 from ..data.http import CachedHttpClient
@@ -82,13 +82,7 @@ GENERIC_SCENARIOS = {
 
 def _load_cap_data(fixtures: Path) -> dict:
     path = fixtures.parent / "real" / "valuation" / "cost_of_capital_data.json"
-    if not path.exists():
-        raise EvidenceError(f"missing shared cost-of-capital fixture: {path}")
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def _clip(value: float, low: float, high: float) -> float:
-    return max(low, min(high, value))
+    return load_json(path, missing="shared cost-of-capital fixture")
 
 
 def _fallback_assumptions(history: list[dict], actuals: dict, horizon: int) -> dict:
@@ -102,7 +96,7 @@ def _fallback_assumptions(history: list[dict], actuals: dict, horizon: int) -> d
         last_value, last_date = revenues[-1]
         years = max(1, int(last_date[:4]) - int(first_date[:4]))
         start_growth = (last_value / first_value) ** (1.0 / years) - 1.0
-        start_growth = _clip(start_growth, -0.05, 0.20)
+        start_growth = clamp(start_growth, -0.05, 0.20)
         fallback_notes.append(f"revenue growth start anchored to {years}y reported CAGR {start_growth:.2%}")
     else:
         start_growth = 0.04
@@ -124,7 +118,7 @@ def _fallback_assumptions(history: list[dict], actuals: dict, horizon: int) -> d
     else:
         margin = 0.10
         fallback_notes.append("operating margin fallback 10% (missing history and current operating income)")
-    margin = _clip(margin, -0.50, 0.65)
+    margin = clamp(margin, -0.50, 0.65)
     tax_rate = actuals.get("cash_tax_rate")
     if tax_rate is None or not 0.0 <= float(tax_rate) <= 0.45:
         tax_rate = 0.21
@@ -186,7 +180,7 @@ def _fallback_assumptions(history: list[dict], actuals: dict, horizon: int) -> d
     if receivables is not None and inventory is not None and payables is not None:
         nwc_ratio = max(0.0, (float(receivables) + float(inventory) - float(payables)) / revenue)
         fallback_notes.append("incremental NWC ratio anchored to reported working-capital balances")
-        nwc_ratio = _clip(nwc_ratio, 0.0, 0.40)
+        nwc_ratio = clamp(nwc_ratio, 0.0, 0.40)
     else:
         nwc_ratio = 0.02
         fallback_notes.append("incremental NWC ratio fallback 2% of incremental revenue (working-capital components unavailable)")
@@ -200,12 +194,12 @@ def _fallback_assumptions(history: list[dict], actuals: dict, horizon: int) -> d
     invested = float(equity or 0.0) + float(debt) - float(cash)
     nopat = float(actuals.get("operating_income") or 0.0) * (1.0 - tax_rate)
     if invested > 0 and nopat > 0:
-        terminal_roi = _clip(nopat / invested, 0.08, 0.25)
+        terminal_roi = clamp(nopat / invested, 0.08, 0.25)
         fallback_notes.append(f"terminal ROIC fallback anchored to current NOPAT/invested capital {terminal_roi:.1%}")
     else:
         terminal_roi = 0.12
         fallback_notes.append("terminal ROIC fallback 12% (invested capital or NOPAT unavailable)")
-    terminal_margin = _clip(margin, 0.02, 0.75)
+    terminal_margin = clamp(margin, 0.02, 0.75)
     return {
         "archetype": "operating company",
         "assumptions": {

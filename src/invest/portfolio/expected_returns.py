@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import math
 
+from ..coercion import to_float as _num
+
 HORIZONS = (1, 3, 5, 10)
 # Convergence assumptions: the fraction of the current valuation gap realised over the horizon.
 # ``persistent`` keeps the valuation gap open (no convergence); ``contraction`` assumes the
@@ -39,15 +41,6 @@ DEFAULT_MIN_EXPECTED_RETURN = -0.60
 # Maximum hard cap on the fundamental FCF/share return contribution; a DCF with an implausibly
 # high implied yield is treated as unreliable rather than trusted as a high expected return.
 FUNDAMENTAL_RETURN_SANITY_CAP = 0.60
-
-
-def _num(value):
-    try:
-        if value is None:
-            return None
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 # --- Canonical expected-return basis classification (Milestone 7.4 WP7) ---
@@ -233,25 +226,6 @@ def valuation_publication(analysis: dict | None) -> dict:
         "eligibility_flag": elig_flag,
         "publication_flag": pub_flag,
     }
-
-
-def _is_valuation_withheld(analysis: dict, valuation: dict) -> bool:
-    """True when the authoritative point estimate may not be published (WP1/WP3 gate)."""
-    _ = valuation
-    return bool(valuation_publication(analysis)["withheld"])
-
-
-def _confidence_rank(label: str | None) -> float:
-    return {"high": 0.85, "medium": 0.6, "low": 0.35}.get(str(label or "").lower(), 0.25)
-
-
-def _cagr(total_growth: float, years: float) -> float | None:
-    if years <= 0:
-        return None
-    base = 1.0 + total_growth
-    if base <= 0:
-        return -1.0 if years <= 1 else None
-    return base ** (1.0 / years) - 1.0
 
 
 def _share_count_audit(analysis: dict, profile: dict, denominator_shares, denominator_source, shares_growth) -> dict:
@@ -1638,8 +1612,3 @@ __all__ = [
     "scenario_return",
     "valuation_publication",
 ]
-
-
-def _guard_math():
-    # Kept for static checkers that flag an unused import when math is only used defensively.
-    return math.inf

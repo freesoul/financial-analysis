@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import html as html_module
 import json
 import re
@@ -12,6 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+from ..artifacts import fingerprint, sha256_text
 from ..data.fred import FredClient
 from ..data.http import CachedHttpClient, sanitize_url
 from ..data.sec import SecCompanySnapshot, SecEdgarClient
@@ -66,10 +66,6 @@ def load_research_catalog(fixtures: Path) -> dict:
     if not path.exists():
         raise ProviderError(f"research catalog missing: {path}")
     return json.loads(path.read_text(encoding="utf-8"))
-
-
-def _digest(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
 def _strip_html(raw: bytes) -> str:
@@ -290,7 +286,7 @@ class ResearchExecutor:
             "metrics": sorted(request.get("metrics", [])),
             "max_items": request.get("max_items"),
         }
-        return _digest(json.dumps(payload, sort_keys=True, separators=(",", ":")))
+        return fingerprint(payload)
 
     def execute(
         self,
@@ -557,7 +553,7 @@ class ResearchExecutor:
             text = _strip_html(raw)
             snippets = extract_snippets(text, terms, max_snippets=max_items, max_chars=self.config.max_snippet_chars)
             for snippet_index, snippet in enumerate(snippets):
-                snippet_digest = _digest(f"{filing.accession}:{snippet['start']}:{snippet['text']}")
+                snippet_digest = sha256_text(f"{filing.accession}:{snippet['start']}:{snippet['text']}")
                 evidence.append(
                     _evidence_record(
                         evidence_id=f"RES_SEC_{target.get('tickers', ['NA'])[0]}_{filing.form.replace('-', '')}_{filing.filing_date.isoformat()}_{snippet_index}_{snippet_digest[:8]}",
@@ -625,7 +621,7 @@ class ResearchExecutor:
                 f"{entity['name']} {latest.form} period ending {latest.period_end.isoformat()} reported {metric} "
                 f"{latest.value:,.3f} {latest.standard_unit} (original tag {latest.original_tag}; filed {latest.filed_date.isoformat()})."
             )
-            digest = _digest(f"{entity['cik']}:{metric}:{latest.accession}:{latest.period_end}:{latest.value}")
+            digest = sha256_text(f"{entity['cik']}:{metric}:{latest.accession}:{latest.period_end}:{latest.value}")
             evidence.append(
                 _evidence_record(
                     evidence_id=f"RES_FACT_{target_id.upper()}_{metric}_{latest.period_end.isoformat()}_{digest[:8]}",
@@ -713,7 +709,7 @@ class ResearchExecutor:
         text = _strip_html(raw_response.body)
         snippets = extract_snippets(text, terms, max_snippets=max_items, max_chars=self.config.max_snippet_chars)
         for snippet_index, snippet in enumerate(snippets):
-            digest = _digest(f"{filing.accession}:{exhibits[0]}:{snippet['start']}:{snippet['text']}")
+            digest = sha256_text(f"{filing.accession}:{exhibits[0]}:{snippet['start']}:{snippet['text']}")
             evidence.append(
                 _evidence_record(
                     evidence_id=f"RES_8K_{target.get('tickers', ['NA'])[0]}_{filing.filing_date.isoformat()}_{snippet_index}_{digest[:8]}",
@@ -868,7 +864,7 @@ class ResearchExecutor:
             summary = re.sub(r"\s+", " ", summary).strip()[: self.config.max_snippet_chars]
             if not title:
                 continue
-            digest = _digest(f"{title}:{link}")
+            digest = sha256_text(f"{title}:{link}")
             evidence.append(
                 _evidence_record(
                     evidence_id=f"RES_NEWS_{target.get('tickers', ['NA'])[0]}_{digest[:10]}",
@@ -928,7 +924,7 @@ class ResearchExecutor:
                 source_entries = [item for item in raw_sources if isinstance(item, dict)]
             source_url = source_entries[0].get("url", "") if source_entries else ""
             sources = source_entries
-            digest = _digest(event_text)
+            digest = sha256_text(event_text)
             evidence.append(
                 _evidence_record(
                     evidence_id=f"RES_COND_EVENT_{event.get('event_id', 'event')!s}_{digest[:8]}",
@@ -952,7 +948,7 @@ class ResearchExecutor:
             if terms and not (any(term in condition_id.lower() for term in terms) or any(token in condition_id.lower() for token in term_tokens)):
                 continue
             text = f"Shared Milestone 3 condition {condition_id} = {value} as of {conditions.get('as_of')}; source public macro/central bank series."
-            digest = _digest(text)
+            digest = sha256_text(text)
             evidence.append(
                 _evidence_record(
                     evidence_id=f"RES_COND_{condition_id.replace('.', '_').upper()}_{digest[:8]}",

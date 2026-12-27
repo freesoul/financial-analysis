@@ -35,10 +35,11 @@ from __future__ import annotations
 
 import math
 
+from ..coercion import to_float as _num
 from ..redflags.research_eligibility import classify_research_eligibility
+from .asset_classes import asset_class_key
 from .optimizer_constraints import (
     assess_mandatory_constraints,
-    asset_class_key,
     build_constraint_enforcement,
     evaluate_constraints,
     mandatory_constraints_from_config,
@@ -52,15 +53,6 @@ DEFAULT_TURNOVER_PENALTY = 1.5
 DEFAULT_UNCERTAINTY_PENALTY = 0.75
 UNRELIABLE_CONFIDENCE_PENALTY = 0.03
 MAX_ITERATIONS = 2000
-
-
-def _num(value):
-    try:
-        if value is None:
-            return None
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 _NON_OPERATING_KIND_TO_ASSET_CLASS = {
@@ -108,14 +100,6 @@ def _classify_security_position(position: dict, assessment: dict | None) -> tupl
     if mapped_class and existing_class in {"", "equity", "other"}:
         return False, mapped_class
     return False, existing_class or "other"
-
-
-def _is_operating_company_security(position: dict, assessment: dict | None) -> bool:
-    return _classify_security_position(position, assessment)[0]
-
-
-def _operating_company_asset_class(position: dict) -> str:
-    return _classify_security_position(position, None)[1]
 
 
 def build_investable_base(computed: dict, assessments: list[dict], *, baseline_return: float = 0.05, issuer_map: dict[str, str] | None = None) -> dict:
@@ -414,24 +398,6 @@ def _portfolio_stats(weights: dict[str, float], order: list[str], mu: dict[str, 
         "risk_contributions": {order[i]: contrib[i] for i in range(n)},
         "marginal_risk_contributions": {order[i]: marginal[i] for i in range(n)},
     }
-
-
-def _linear_solve(matrix: list[list[float]], rhs: list[float]) -> list[float] | None:
-    """Solve ``matrix x = rhs`` via Gauss-Jordan; returns ``None`` when singular."""
-    n = len(matrix)
-    aug = [[*list(matrix[i]), rhs[i]] for i in range(n)]
-    for col in range(n):
-        pivot = max(enumerate(range(col, n)), key=lambda item: abs(aug[item[1]][col]))[1]
-        if abs(aug[pivot][col]) < 1e-14:
-            return None
-        aug[col], aug[pivot] = aug[pivot], aug[col]
-        pv = aug[col][col]
-        aug[col] = [value / pv for value in aug[col]]
-        for r in range(n):
-            if r != col and abs(aug[r][col]) > 1e-14:
-                factor = aug[r][col]
-                aug[r] = [aug[r][k] - factor * aug[col][k] for k in range(n + 1)]
-    return [aug[i][n] for i in range(n)]
 
 
 def _risk_budget_weights(order: list[str], cov: list[list[float]], *, budget: float, max_single: float) -> list[float]:

@@ -16,6 +16,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ..coercion import to_float
 from ..redflags.portfolio_service import DEFAULT_ANALYSES_DIR, DEFAULT_CACHE_DIR
 from ..reporting.render import report_to_json
 from ..valuation.workbook import write_xlsx
@@ -64,13 +65,8 @@ REPORT_SECTIONS = (
 )
 
 
-def _num(value):
-    try:
-        if value is None or isinstance(value, bool):
-            return None
-        return float(value)
-    except (TypeError, ValueError):
-        return None
+# Shared scalar coercion (rejects booleans and non-finite values).
+_num = to_float
 
 
 def _round(value, digits=6):
@@ -1125,27 +1121,7 @@ def _nav(value):
     return "n/a" if number is None else f"{number:,.2f}"
 
 
-def render_integrated_markdown(report: dict) -> str:
-    """Render the 22-section integrated report as Markdown from the canonical report object."""
-    integrated = report.get("integrated") or {}
-    summary = integrated.get("executive_summary") or {}
-    research = integrated.get("research") or {}
-    plan = research.get("plan") or {}
-    execution = research.get("execution") or {}
-    coverage = integrated.get("coverage") or {}
-    lines = [
-        f"# Integrated portfolio analysis — {report.get('portfolio_id') or 'default'}",
-        "",
-        f"- As of: **{report.get('as_of')}** | Base currency: **{report.get('base_currency')}** | Status: **{report.get('status')}**",
-        f"- NAV: **{_nav(summary.get('nav'))}** | Available cash: **{_nav(summary.get('available_cash'))}** | Restricted/locked: **{_nav(summary.get('restricted_or_locked_value'))}**",
-        f"- Counterfactual selection: **{summary.get('counterfactual_selection')}** ({summary.get('counterfactual_status')}; {summary.get('counterfactual_reason_code')})",
-        (
-            f"- Mandate feasible: **{summary.get('mandate_feasible')}** | Feasibility: **{summary.get('feasibility_status')}** | "
-            f"Authoritative recommendation eligible: **{summary.get('authoritative_recommendation_eligible')}**"
-        ),
-        "",
-    ]
-
+def _render_executive_summary_section(lines, integrated, summary):
     # 1 Executive summary
     lines += ["## 1. Executive summary", ""]
     rec = integrated.get("recommendation") or {}
@@ -1155,7 +1131,10 @@ def render_integrated_markdown(report: dict) -> str:
     lines += _table(["Coverage metric", "Value"], [[k, v] for k, v in cov.items() if k != "denominators"])
     lines.append("")
     lines += [f"- {action}" for action in (summary.get("next_actions") or [])]
+    return rec
 
+
+def _render_inputs_provenance_section(lines, integrated):
     # 2 Inputs & provenance
     prov = integrated.get("inputs_and_provenance") or {}
     lines += ["", "## 2. Inputs and provenance", ""]
@@ -1175,6 +1154,8 @@ def render_integrated_markdown(report: dict) -> str:
     )
     lines += ["", f"Position price provenance: {_cell(prov.get('position_prices'))}."]
 
+
+def _render_accounting_nav_section(lines, integrated):
     # 3 Accounting & NAV
     accounting = integrated.get("accounting_and_nav") or {}
     lines += ["", "## 3. Accounting and NAV reconciliation", ""]
@@ -1189,6 +1170,8 @@ def render_integrated_markdown(report: dict) -> str:
         ],
     )
 
+
+def _render_data_quality_section(lines, integrated):
     # 4 Data quality
     lines += ["", "## 4. Data quality and disclosures", ""]
     disclosures = (integrated.get("data_quality") or {}).get("disclosures") or {}
@@ -1197,6 +1180,8 @@ def render_integrated_markdown(report: dict) -> str:
     if disclosures.get("note"):
         lines.append(f"- {disclosures['note']}")
 
+
+def _render_research_plan_section(lines, execution, plan):
     # 5 Research plan & acquisition
     lines += ["", "## 5. Research plan and automatic acquisition", ""]
     lines += _table(
@@ -1224,6 +1209,8 @@ def render_integrated_markdown(report: dict) -> str:
             ],
         )
 
+
+def _render_coverage_funnel_section(lines, coverage):
     # 6 Coverage funnel
     lines += ["", "## 6. Coverage funnel and missing-evidence root causes", ""]
     lines += _table(
@@ -1259,6 +1246,8 @@ def render_integrated_markdown(report: dict) -> str:
         lines += ["", "Capability readiness:"]
         lines += _table(["Capability", "Status", "Reasons"], [[k, (v or {}).get("status"), (v or {}).get("reasons")] for k, v in readiness.items()])
 
+
+def _render_company_findings_section(lines, integrated):
     # 7 Company findings
     findings = integrated.get("company_findings") or {}
     lines += ["", "## 7. Company findings", ""]
@@ -1276,6 +1265,10 @@ def render_integrated_markdown(report: dict) -> str:
     econ = integrated.get("economic_exposure") or {}
     factors = econ.get("factors") or {}
     stress = integrated.get("stress") or {}
+    return factors, stress
+
+
+def _render_economic_exposure_section(lines, factors):
     lines += ["", "## 8. Economic exposure and dependency graph", ""]
     factor_rows = factors.get("factor_exposure_rows") or []
     if factor_rows:
@@ -1289,6 +1282,8 @@ def render_integrated_markdown(report: dict) -> str:
     else:
         lines.append(f"Factor exposure: {_cell(factors.get('status'))} — {factors.get('reason') or 'see provenance'}")
 
+
+def _render_strategic_groups_section(lines, integrated):
     # 14 Stress is rendered here in sequence later; 9-13 next.
     # 9 Strategic groups
     lines += ["", "## 9. Industry and strategic groups", ""]
@@ -1302,6 +1297,8 @@ def render_integrated_markdown(report: dict) -> str:
         ],
     )
 
+
+def _render_fundamental_scenarios_section(lines, integrated):
     # 10 Fundamental scenarios
     lines += ["", "## 10. Fundamental scenarios", ""]
     lines.append((integrated.get("fundamental_scenarios") or {}).get("note") or "No fundamental scenarios available.")
@@ -1321,6 +1318,10 @@ def render_integrated_markdown(report: dict) -> str:
 
     # 11 Valuation ranges
     valuation = integrated.get("valuation") or {}
+    return valuation
+
+
+def _render_valuation_ranges_section(lines, integrated, valuation):
     lines += ["", "## 11. Valuation ranges", ""]
     lines += _table(
         ["Issuer", "Ticker", "Value/share", "Price", "Upside", "Confidence", "Dispersion", "Publishable", "Withheld", "Missing"],
@@ -1343,6 +1344,10 @@ def render_integrated_markdown(report: dict) -> str:
 
     # 12 Expected returns
     er = integrated.get("expected_returns") or {}
+    return er
+
+
+def _render_expected_returns_section(lines, er, integrated):
     lines += ["", "## 12. Expected returns", ""]
     lines += _table(
         ["Issuer", "Ticker", "Annual", "Downside", "Upside", "Basis", "Conditional", "Company-specific", "Horizon", "Confidence"],
@@ -1368,6 +1373,10 @@ def render_integrated_markdown(report: dict) -> str:
 
     # 13 Risk & covariance
     risk = integrated.get("risk") or {}
+    return risk
+
+
+def _render_risk_covariance_section(lines, integrated, risk):
     lines += ["", "## 13. Risk and covariance", ""]
     lines += _table(
         ["Item", "Value"],
@@ -1460,6 +1469,8 @@ def render_integrated_markdown(report: dict) -> str:
         if excluded_by_class := weights_audit.get("excluded_by_asset_class"):
             lines += ["", f"Excluded-from-security-covariance NAV by asset class: {_cell(excluded_by_class)}"]
 
+
+def _render_stress_testing_section(lines, integrated, stress):
     # 14 Integrated stress
     lines += ["", "## 14. Integrated stress testing", ""]
     stress_rows = stress.get("scenarios") or {}
@@ -1486,6 +1497,10 @@ def render_integrated_markdown(report: dict) -> str:
 
     # 15 Strategic allocation
     strategic = integrated.get("strategic_allocation") or {}
+    return strategic
+
+
+def _render_strategic_allocation_section(lines, integrated, strategic):
     lines += ["", "## 15. Strategic allocation", ""]
     lines += _table(
         ["Item", "Value"],
@@ -1502,6 +1517,10 @@ def render_integrated_markdown(report: dict) -> str:
 
     # 16 Feasibility & optimization
     feasibility = integrated.get("feasibility") or {}
+    return feasibility
+
+
+def _render_feasibility_optimization_section(lines, feasibility, integrated):
     lines += ["", "## 16. Feasibility and optimization methods", ""]
     lines += _table(
         ["Item", "Value"],
@@ -1542,6 +1561,10 @@ def render_integrated_markdown(report: dict) -> str:
 
     # 17 Constraints
     constraints = integrated.get("constraints") or {}
+    return constraints
+
+
+def _render_constraint_statuses_section(lines, constraints, integrated):
     lines += ["", "## 17. Constraint enforcement statuses", ""]
     enforcement = constraints.get("enforcement") or {}
     if enforcement:
@@ -1554,6 +1577,10 @@ def render_integrated_markdown(report: dict) -> str:
 
     # 18 Recommended portfolio
     portfolio_block = integrated.get("recommended_portfolio") or {}
+    return portfolio_block
+
+
+def _render_recommended_portfolio_section(lines, integrated, portfolio_block):
     lines += ["", "## 18. Recommended portfolio and security weights", ""]
     targets = portfolio_block.get("target_weights") or []
     if targets:
@@ -1566,6 +1593,10 @@ def render_integrated_markdown(report: dict) -> str:
 
     # 19 Transactions
     transactions = integrated.get("transactions") or {}
+    return transactions
+
+
+def _render_transactions_section(lines, integrated, transactions):
     lines += ["", "## 19. Transactions, costs, funding and tax lots", ""]
     lines += _table(
         ["Item", "Value"],
@@ -1586,6 +1617,10 @@ def render_integrated_markdown(report: dict) -> str:
 
     # 20 Counterfactuals
     cf = integrated.get("counterfactuals") or {}
+    return cf
+
+
+def _render_counterfactuals_section(lines, cf):
     lines += ["", "## 20. Counterfactuals and alternatives", ""]
     cf_rec = cf.get("recommendation") or {}
     lines.append(f"Selection **{cf_rec.get('selection')}** — status **{cf_rec.get('status')}**, reason code **{cf_rec.get('reason_code')}**. {cf_rec.get('reason') or ''}")
@@ -1612,6 +1647,8 @@ def render_integrated_markdown(report: dict) -> str:
     if rejections:
         lines += ["", "Rejections: " + "; ".join(f"{k}: {v}" for k, v in rejections.items())]
 
+
+def _render_final_recommendation_section(lines, integrated, rec):
     # 21 Recommendation & limitations
     lines += ["", "## 21. Final recommendation, limitations and matters requiring review", ""]
     lines.append(f"- Selection: **{rec.get('selection')}** ({rec.get('status')}; {rec.get('reason_code')})")
@@ -1621,6 +1658,10 @@ def render_integrated_markdown(report: dict) -> str:
 
     # 22 Reproducibility
     repro = integrated.get("reproducibility") or {}
+    return repro
+
+
+def _render_reproducibility_section(lines, repro):
     lines += ["", "## 22. Reproducibility and provenance", ""]
     lines += _table(
         ["Item", "Value"],
@@ -1641,6 +1682,50 @@ def render_integrated_markdown(report: dict) -> str:
     )
     lines.append("")
     lines.append(repro.get("note") or "")
+
+
+def render_integrated_markdown(report: dict) -> str:
+    """Render the 22-section integrated report as Markdown from the canonical report object."""
+    integrated = report.get("integrated") or {}
+    summary = integrated.get("executive_summary") or {}
+    research = integrated.get("research") or {}
+    plan = research.get("plan") or {}
+    execution = research.get("execution") or {}
+    coverage = integrated.get("coverage") or {}
+    lines = [
+        f"# Integrated portfolio analysis — {report.get('portfolio_id') or 'default'}",
+        "",
+        f"- As of: **{report.get('as_of')}** | Base currency: **{report.get('base_currency')}** | Status: **{report.get('status')}**",
+        f"- NAV: **{_nav(summary.get('nav'))}** | Available cash: **{_nav(summary.get('available_cash'))}** | Restricted/locked: **{_nav(summary.get('restricted_or_locked_value'))}**",
+        f"- Counterfactual selection: **{summary.get('counterfactual_selection')}** ({summary.get('counterfactual_status')}; {summary.get('counterfactual_reason_code')})",
+        (
+            f"- Mandate feasible: **{summary.get('mandate_feasible')}** | Feasibility: **{summary.get('feasibility_status')}** | "
+            f"Authoritative recommendation eligible: **{summary.get('authoritative_recommendation_eligible')}**"
+        ),
+        "",
+    ]
+    rec = _render_executive_summary_section(lines, integrated, summary)
+    _render_inputs_provenance_section(lines, integrated)
+    _render_accounting_nav_section(lines, integrated)
+    _render_data_quality_section(lines, integrated)
+    _render_research_plan_section(lines, execution, plan)
+    _render_coverage_funnel_section(lines, coverage)
+    factors, stress = _render_company_findings_section(lines, integrated)
+    _render_economic_exposure_section(lines, factors)
+    _render_strategic_groups_section(lines, integrated)
+    valuation = _render_fundamental_scenarios_section(lines, integrated)
+    er = _render_valuation_ranges_section(lines, integrated, valuation)
+    risk = _render_expected_returns_section(lines, er, integrated)
+    _render_risk_covariance_section(lines, integrated, risk)
+    strategic = _render_stress_testing_section(lines, integrated, stress)
+    feasibility = _render_strategic_allocation_section(lines, integrated, strategic)
+    constraints = _render_feasibility_optimization_section(lines, feasibility, integrated)
+    portfolio_block = _render_constraint_statuses_section(lines, constraints, integrated)
+    transactions = _render_recommended_portfolio_section(lines, integrated, portfolio_block)
+    cf = _render_transactions_section(lines, integrated, transactions)
+    _render_counterfactuals_section(lines, cf)
+    repro = _render_final_recommendation_section(lines, integrated, rec)
+    _render_reproducibility_section(lines, repro)
     return "\n".join(lines).rstrip() + "\n"
 
 

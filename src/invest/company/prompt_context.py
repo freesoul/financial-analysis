@@ -24,10 +24,11 @@ The shared context is identical for all seven roles so provider prompt caching s
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from typing import Any
+
+from ..artifacts import sha256_text
 
 DEFAULT_SHARED_BUDGET_CHARS = 22_000
 DEFAULT_TAIL_BUDGET_CHARS = 2_800
@@ -73,10 +74,6 @@ def _norm(value: Any) -> str:
     return str(value or "").lower()
 
 
-def _sha(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
 def _parse_doc(record: dict) -> tuple[str, str]:
     """Split a locator into (document title, char range); e.g. '10-K filed ... chars 1-2 matched [...]'."""
     locator = str(record.get("locator") or "")
@@ -93,7 +90,7 @@ def dedupe_evidence(evidence: list[dict]) -> list[dict]:
     unique: list[dict] = []
     for record in evidence or []:
         text = str(record.get("text") or "")
-        digest = _sha(text)
+        digest = sha256_text(text)
         if digest in seen:
             continue
         seen.add(digest)

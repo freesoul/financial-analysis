@@ -5,18 +5,9 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 
+from ..artifacts import iso_utc, parse_iso
+from ..coercion import require_date
 from ..errors import FxError, ValidationError
-
-
-def _parse_date(value: str) -> date:
-    return date.fromisoformat(value)
-
-
-def _parse_datetime(value: str) -> datetime:
-    parsed = datetime.fromisoformat(value)
-    if parsed.tzinfo is None:
-        raise ValidationError("timestamp requires an explicit timezone")
-    return parsed.astimezone(UTC)
 
 
 @dataclass(frozen=True)
@@ -39,7 +30,7 @@ class FxRate:
             "quote": self.quote,
             "rate": self.rate,
             "rate_date": self.rate_date.isoformat(),
-            "available_at": self.available_at.astimezone(UTC).isoformat().replace("+00:00", "Z"),
+            "available_at": iso_utc(self.available_at),
             "source_url": self.source_url,
             "digest": self.digest,
             "verification": self.verification,
@@ -66,7 +57,7 @@ class FxSelection:
             "quote": self.quote,
             "rate": self.rate,
             "rate_date": self.rate_date.isoformat(),
-            "available_at": self.available_at.astimezone(UTC).isoformat().replace("+00:00", "Z"),
+            "available_at": iso_utc(self.available_at),
             "source_url": self.source_url,
             "inverted": self.inverted,
             "direct": self.direct,
@@ -92,8 +83,8 @@ class FxTable:
                     base=item["base"].upper(),
                     quote=item["quote"].upper(),
                     rate=float(item["rate"]),
-                    rate_date=_parse_date(item["rate_date"]),
-                    available_at=_parse_datetime(item["available_at"]),
+                    rate_date=require_date(item["rate_date"]),
+                    available_at=parse_iso(item["available_at"]),
                     source_url=item.get("source_url", ""),
                     digest=item.get("digest", ""),
                     verification=item.get("verification", "verified"),
@@ -130,7 +121,7 @@ class FxTable:
         candidates: list[tuple[FxRate, bool]] = [(rate, False) for rate in direct]
         candidates.extend((rate, True) for rate in inverse)
         if not candidates:
-            raise FxError(f"no FX rate for {base}/{quote} available at {as_of.isoformat().replace('+00:00', 'Z')}")
+            raise FxError(f"no FX rate for {base}/{quote} available at {iso_utc(as_of)}")
         record, inverted = max(candidates, key=lambda item: (item[0].rate_date, item[0].available_at))
         factor = 1.0 / record.rate if inverted else record.rate
         return FxSelection(
@@ -194,7 +185,7 @@ class CorporateAction:
             "security_id": self.security_id,
             "action_type": self.action_type,
             "effective_date": self.effective_date.isoformat(),
-            "announced_at": self.announced_at.astimezone(UTC).isoformat().replace("+00:00", "Z"),
+            "announced_at": iso_utc(self.announced_at),
             "ratio": self.ratio,
             "old_ticker": self.old_ticker,
             "new_ticker": self.new_ticker,
@@ -214,8 +205,8 @@ def load_corporate_actions(payload: dict[str, Any]) -> list[CorporateAction]:
             issuer_id=item["issuer_id"],
             security_id=item["security_id"],
             action_type=item["action_type"],
-            effective_date=_parse_date(item["effective_date"]),
-            announced_at=_parse_datetime(item["announced_at"]),
+            effective_date=require_date(item["effective_date"]),
+            announced_at=parse_iso(item["announced_at"]),
             ratio=float(item["ratio"]) if item.get("ratio") is not None else None,
             old_ticker=item.get("old_ticker"),
             new_ticker=item.get("new_ticker"),

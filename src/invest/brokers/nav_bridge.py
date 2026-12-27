@@ -30,10 +30,6 @@ def _positions_by_lot(computed: dict) -> dict[str, dict]:
     return {row.get("lot_id"): row for row in computed.get("positions") or [] if row.get("lot_id")}
 
 
-def _fx_used(row: dict) -> dict:
-    return row.get("fx") or {}
-
-
 def build_nav_bridge(
     broker_computed: dict | None,
     market_computed: dict | None,

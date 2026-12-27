@@ -94,6 +94,19 @@ def _write_fixture(directory, ticker, name, *, manipulated=False):
     return path
 
 
+def _empty_cache(directory):
+    """Isolated empty analysis cache for builds.
+
+    Without this, ``build_portfolio_report`` defaults to the developer's real
+    ``.cache/invest/analyze`` and revalidates every ambient cached document on
+    every build (~13s per build locally, and non-hermetic). The fixtures under
+    ``analyses_dir`` are the intended inputs, so the cache must start empty.
+    """
+    cache = Path(directory) / "empty-cache"
+    cache.mkdir(parents=True, exist_ok=True)
+    return cache
+
+
 class ResolvePositionsTests(unittest.TestCase):
     def test_dedup_same_issuer_across_accounts_and_listings(self):
         portfolio = _portfolio(
@@ -151,7 +164,7 @@ class NavSeparationTests(unittest.TestCase):
                 ],
                 cash=40.0,
             )
-            report = build_portfolio_report(portfolio, analyses_dir=analyses, as_of=AS_OF, offline=True, skip_governance=True)
+            report = build_portfolio_report(portfolio, analyses_dir=analyses, cache=_empty_cache(directory), as_of=AS_OF, offline=True, skip_governance=True)
         self.assertEqual(report["total_nav"], 400.0)
         self.assertEqual(report["research_eligible_nav"], 300.0)
         self.assertEqual(report["non_research_eligible_nav"], 100.0)
@@ -167,7 +180,7 @@ class NavSeparationTests(unittest.TestCase):
             _write_fixture(analyses, "ACME", "Acme Inc")
             portfolio = _portfolio([_position("ACME", "ACME", "Acme Inc", 100.0)], cash=30.0)
             portfolio["totals"]["total_net_assets"] = 150.0
-            report = build_portfolio_report(portfolio, analyses_dir=analyses, as_of=AS_OF, offline=True, skip_governance=True)
+            report = build_portfolio_report(portfolio, analyses_dir=analyses, cache=_empty_cache(directory), as_of=AS_OF, offline=True, skip_governance=True)
         self.assertEqual(report["total_nav"], 150.0)
         self.assertEqual(report["research_eligible_nav"], 100.0)
         self.assertEqual(report["non_research_eligible_nav"], 50.0)
@@ -185,7 +198,7 @@ class NavReconciliationTests(unittest.TestCase):
             portfolio = _portfolio([_position("ACME", "ACME", "Acme Inc", 200.0)], cash=0.0)
             # authoritative total is SMALLER than the reconstructed rows (stale/enriched case)
             portfolio["totals"]["total_net_assets"] = 150.0
-            report = build_portfolio_report(portfolio, analyses_dir=analyses, as_of=AS_OF, offline=True, skip_governance=True)
+            report = build_portfolio_report(portfolio, analyses_dir=analyses, cache=_empty_cache(directory), as_of=AS_OF, offline=True, skip_governance=True)
         self.assertEqual(report["total_nav"], 150.0)
         recon = report["nav_reconciliation"]
         self.assertEqual(recon["authoritative_source"], "portfolio_accounting_total_net_assets")
@@ -202,16 +215,44 @@ class NavReconciliationTests(unittest.TestCase):
             _write_fixture(analyses, "ACME", "Acme Inc")
             portfolio = _portfolio([_position("ACME", "ACME", "Acme Inc", 200.0)], cash=0.0)
             portfolio["totals"].pop("total_net_assets")
-            report = build_portfolio_report(portfolio, analyses_dir=analyses, as_of=AS_OF, offline=True, skip_governance=True)
+            report = build_portfolio_report(portfolio, analyses_dir=analyses, cache=_empty_cache(directory), as_of=AS_OF, offline=True, skip_governance=True)
         self.assertEqual(report["total_nav"], 200.0)
         self.assertEqual(report["nav_reconciliation"]["authoritative_source"], "reconstructed_positions")
 
 
+class LegacyAnalysisFileTests(unittest.TestCase):
+    def test_incompatible_and_malformed_analysis_files_are_unassessed_not_reused(self):
+        # Re-homed from the deleted m7_5_2 coverage-docs module (which called the
+        # private loader): the public contract is that an incompatible-schema or
+        # malformed analysis file is not reused as if healthy.
+        with TemporaryDirectory() as directory:
+            analyses = Path(directory) / "analyses"
+            analyses.mkdir()
+            (analyses / "acme.json").write_text(
+                json.dumps({"results": [{"mode": "full", "ticker": "ACME", "identity": {}, "market": {}, "financial_package": {}, "research": {}}]}),
+                encoding="utf-8",
+            )
+            (analyses / "beta.json").write_text("{not json", encoding="utf-8")
+            portfolio = _portfolio(
+                [
+                    _position("ACME", "ACME", "Acme Inc", 100.0),
+                    _position("BETA", "BETA", "Beta Corp", 50.0),
+                ]
+            )
+            report = build_portfolio_report(portfolio, analyses_dir=analyses, cache=_empty_cache(directory), as_of=AS_OF, offline=True, skip_governance=True)
+        self.assertFalse(report["per_issuer"]["ACME"]["analysis_available"])
+        self.assertFalse(report["per_issuer"]["BETA"]["analysis_available"])
+        self.assertEqual({row["issuer_id"] for row in report["summary"]["unassessed"]}, {"ACME", "BETA"})
+
+
 class BuildReportTests(unittest.TestCase):
-    def _build(self):
-        self._tmp = TemporaryDirectory()  # pylint: disable=attribute-defined-outside-init
-        self.addCleanup(self._tmp.cleanup)
-        root = Path(self._tmp.name)
+    # One shared build for all tests in this class (previously each of the four
+    # tests rebuilt the identical report). Each test deep-copies it in setUp so
+    # no test can mutate another test's report.
+    @classmethod
+    def setUpClass(cls):
+        cls._tmp = TemporaryDirectory()  # pylint: disable=attribute-defined-outside-init
+        root = Path(cls._tmp.name)
         analyses = root / "analyses"
         analyses.mkdir()
         _write_fixture(analyses, "ACME", "Acme Inc")
@@ -229,19 +270,26 @@ class BuildReportTests(unittest.TestCase):
             ],
             cash=75.0,
         )
-        report = build_portfolio_report(
+        cls._report = build_portfolio_report(
             portfolio,
             analyses_dir=analyses,
+            cache=_empty_cache(root),
             thesis_store=thesis,
             as_of=AS_OF,
             offline=True,
             skip_governance=True,
             max_workers=2,
         )
-        return report
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp.cleanup()
+
+    def setUp(self):
+        self.report = copy.deepcopy(self._report)
 
     def test_build_report_buckets_coverage_and_unassessed(self):
-        report = self._build()
+        report = self.report
         self.assertEqual(report["issuer_count"], 6)
         self.assertEqual(report["research_eligible_issuer_count"], 4)
         self.assertEqual(report["total_nav"], 2150.0)
@@ -281,7 +329,7 @@ class BuildReportTests(unittest.TestCase):
         self.assertTrue(report["per_issuer"]["ACME"]["analysis_available"])
 
     def test_thesis_changes_present_when_store_has_entry(self):
-        report = self._build()
+        report = self.report
         rows = [row for row in report["thesis_changes"] if row["issuer_id"] == "BETA"]
         self.assertTrue(rows)
         self.assertEqual(rows[0]["original_as_of"], "2025-06-30")
@@ -289,7 +337,7 @@ class BuildReportTests(unittest.TestCase):
         self.assertIsInstance(rows[0]["material_changes"], list)
 
     def test_management_and_guidance_cover_each_issuer(self):
-        report = self._build()
+        report = self.report
         management_ids = {row["issuer_id"] for row in report["management"]["issuers"]}
         guidance_ids = {row["issuer_id"] for row in report["guidance_history"]["issuers"]}
         self.assertEqual(management_ids, {"ACME", "BETA", "GAMMA", "MISSING"})
@@ -301,7 +349,7 @@ class BuildReportTests(unittest.TestCase):
             self.assertIn("Portfolio red flags", render_portfolio_text(public_report(report), view=view))
 
     def test_public_report_removes_portfolio_amounts(self):
-        report = self._build()
+        report = self.report
         public = public_report(report)
         self.assertNotIn("total_nav", public)
         self.assertNotIn("nav", public["per_issuer"]["ACME"])
@@ -318,7 +366,7 @@ class WriteReportsTests(unittest.TestCase):
             analyses.mkdir()
             _write_fixture(analyses, "ACME", "Acme Inc")
             portfolio = _portfolio([_position("ACME", "ACME", "Acme Inc", 100.0)])
-            report = build_portfolio_report(portfolio, analyses_dir=analyses, as_of=AS_OF, offline=True, skip_governance=True)
+            report = build_portfolio_report(portfolio, analyses_dir=analyses, cache=_empty_cache(directory), as_of=AS_OF, offline=True, skip_governance=True)
             out = root / "private"
             paths = write_portfolio_reports(report, out_dir=out)
             self.assertEqual(set(paths), {"md", "json", "xlsx"})
@@ -335,16 +383,6 @@ class WriteReportsTests(unittest.TestCase):
 
 
 class CliTests(unittest.TestCase):
-    def test_portfolio_subcommands_parse(self):
-        from invest.cli import build_parser
-
-        for command in ("red-flags", "thesis-changes", "management", "guidance-history"):
-            args = build_parser().parse_args(["portfolio", command, "--portfolio", "overview.json", "--offline"])
-            self.assertEqual(args.portfolio_command, command)
-            self.assertTrue(args.latest)
-            self.assertEqual(args.analyses_dir, ".cache/reports/research")
-            self.assertEqual(args.out_dir, ".cache/redflags/portfolio")
-
     def test_portfolio_red_flags_cli_replay(self):
         from invest.cli import main
 
@@ -362,6 +400,7 @@ class CliTests(unittest.TestCase):
             )
             portfolio_path = root / "computed.json"
             portfolio_path.write_text(json.dumps(portfolio), encoding="utf-8")
+            empty_cache = _empty_cache(directory)
             out_dir = root / "private"
             json_out = root / "explicit.json"
             stdout, stderr = io.StringIO(), io.StringIO()
@@ -374,6 +413,8 @@ class CliTests(unittest.TestCase):
                         str(portfolio_path),
                         "--analyses-dir",
                         str(analyses),
+                        "--cache-dir",
+                        str(empty_cache),
                         "--thesis-file",
                         str(root / "thesis.json"),
                         "--as-of",

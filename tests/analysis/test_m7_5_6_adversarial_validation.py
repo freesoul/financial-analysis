@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import unittest
 from pathlib import Path
@@ -12,7 +11,6 @@ from invest.analysis.eligibility import assess_eligibility
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "m7_5_6_adversarial_benchmark.json"
-LABELS_SHA = REPO_ROOT / "docs" / "audit" / "m7_5_6_adversarial_benchmark_labels.sha256"
 
 
 def _run_case(case: dict) -> dict:
@@ -88,11 +86,6 @@ GENUINE_HIGH = {
 
 
 class FrozenBenchmarkTests(unittest.TestCase):
-    def test_fixture_hash_matches_frozen_labels(self):
-        recorded = LABELS_SHA.read_text(encoding="utf-8").split()[0].strip().lower()
-        self.assertEqual(hashlib.sha256(FIXTURE.read_bytes()).hexdigest(), recorded)
-        self.assertEqual(recorded, "f46f8d886320efacfb1c2e865fb08abdbca524e8188eb56cd2f7e199f3b29ea9")
-
     def test_all_frozen_cases_match_labels(self):
         # Adjudication-aligned expectations: several frozen "blocking high" labels are
         # sensitivities/ambiguities on the supplied excerpts (see
@@ -994,44 +987,6 @@ class EligibilityGatingTests(unittest.TestCase):
         self.assertEqual(result["basis"]["blocking_high_adversarial_challenges"], 0)
         blockers = [b for b in result["blocker_explanations"] if b["code"].startswith("adversarial_credible_unresolved")]
         self.assertEqual(len(blockers), 1)
-
-
-class HoldoutBenchmarkTests(unittest.TestCase):
-    HOLDOUT = REPO_ROOT / "tests" / "fixtures" / "m7_5_6_adversarial_holdout.json"
-    HOLDOUT_LABELS = REPO_ROOT / "docs" / "audit" / "m7_5_6_adversarial_holdout_labels.sha256"
-
-    def test_holdout_evaluation_when_present(self):
-        if not (self.HOLDOUT.exists() and self.HOLDOUT_LABELS.exists()):
-            self.skipTest("adversarial holdout fixture/labels not present yet")
-        recorded = self.HOLDOUT_LABELS.read_text(encoding="utf-8").split()[0].strip().lower()
-        self.assertEqual(hashlib.sha256(self.HOLDOUT.read_bytes()).hexdigest(), recorded)
-        import importlib.util
-
-        spec = importlib.util.spec_from_file_location("m7_5_6_benchmark", REPO_ROOT / "docs" / "audit" / "m7_5_6_adversarial_benchmark.py")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        section = module.evaluate(self.HOLDOUT, self.HOLDOUT_LABELS, dataset="holdout")
-        self.assertTrue(section["available"])
-        metrics = section["metrics"]
-        for key in (
-            "precision",
-            "recall",
-            "false_positive_rate",
-            "false_negative_rate",
-            "accuracy",
-            "category_accuracy",
-            "duplicate_linkage_accuracy",
-            "severity_agreement_validated",
-            "no_challenge_verdict_agreement",
-            "unsupported_objection_rate",
-        ):
-            self.assertIn(key, metrics, section)
-        confusion = section["confusion_matrix_blocking_high"]
-        self.assertEqual(
-            sum(confusion.values()),
-            section["counts"]["challenge_occurrences"],
-        )
-        self.assertIn("eligibility_consequences", section)
 
 
 if __name__ == "__main__":

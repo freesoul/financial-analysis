@@ -13,29 +13,15 @@ import re
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+from ..artifacts import sha256_text
+from ..coercion import safe_divide as _safe_div
+from ..coercion import strict_float as _num
 from .economic_profile import ARCHETYPE_TEMPLATES, build_economic_profile
 from .financial_reconciliation import assess_capital_claims
 from .peer_discovery import canonical_issuer_key, resolve_peer_identity
 
 CACHE_SCHEMA = "peer_financial_package_cache_v1"
 COMPARABILITY = {"directly_comparable", "comparable_after_adjustment", "partially_comparable", "incompatible", "insufficient_evidence"}
-
-
-def _num(value):
-    """Return a finite float or None for non-numeric/boolean input."""
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)) and math.isfinite(float(value)):
-        return float(value)
-    return None
-
-
-def _safe_div(numerator, denominator):
-    """Safe ratio helper returning None for zero/missing denominators."""
-    if numerator is None or denominator is None or denominator == 0:
-        return None
-    value = float(numerator) / float(denominator)
-    return value if math.isfinite(value) else None
 
 
 def _growth(current, previous):
@@ -66,7 +52,7 @@ def _as_date(value) -> str | None:
 def canonical_financial_key(*, issuer_key: str, as_of: str, evidence_scope: str = "annual_interim", data_version: str = "v1", freshness_policy: str = "current_at_cutoff") -> str:
     """Stable reusable keyed identity: canonical issuer + cutoff + data version + scope + freshness."""
     material = "|".join([str(issuer_key), _as_date(as_of) or str(as_of)[:10], str(evidence_scope), str(data_version), str(freshness_policy)])
-    return hashlib.sha256(material.encode("utf-8")).hexdigest()
+    return sha256_text(material)
 
 
 class PeerFinancialCache:

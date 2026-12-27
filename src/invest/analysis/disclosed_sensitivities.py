@@ -51,17 +51,6 @@ SENSITIVITY_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
-USD_PER_UNIT = {
-    "bbl": 1.0,
-    "barrel": 1.0,
-    "mmbtu": 1.0,
-    "million metric british thermal unit": 1.0,
-    "million metric british thermal units": 1.0,
-    "mwh": 1.0,
-    "megawatt hour": 1.0,
-    "megawatt-hour": 1.0,
-}
-
 
 def _clean_text(raw: bytes) -> str:
     text = raw.decode("utf-8", "replace")

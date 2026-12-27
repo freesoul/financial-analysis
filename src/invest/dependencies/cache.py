@@ -2,16 +2,11 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 from dataclasses import dataclass, field
 
+from ..artifacts import fingerprint
 from ..errors import ValidationError
 from .factors import EconomicFactorRegistry
-
-
-def _signature(payload: dict) -> str:
-    return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 @dataclass
@@ -100,7 +95,7 @@ class DependencyResultCache:
             raise ValidationError(f"unknown cache consumer: {consumer_key}")
         factor_ids = sorted(self._consumer_factor_closure(consumer_key))
         versions = self.snapshot_factor_versions(factor_ids, registry, as_of=as_of)
-        signature = _signature({"scenario": scenario, "factor_versions": versions, "result": result})
+        signature = fingerprint({"scenario": scenario, "factor_versions": versions, "result": result})
         entry = {
             "consumer_key": consumer_key,
             "company_id": record.company_id,

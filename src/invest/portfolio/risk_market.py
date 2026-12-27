@@ -8,9 +8,10 @@ import copy
 import json
 import math
 import statistics
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
+from ..coercion import parse_date as _parse_date
 from ..errors import EvidenceError, ValidationError
 from .accounting import compute_portfolio, merge_fx_rates
 
@@ -79,18 +80,6 @@ ASSET_CLASS_ALIASES = {
     "crypto": "crypto",
     "reit": "reit",
 }
-
-
-def _parse_date(value) -> date | None:
-    if value is None:
-        return None
-    if isinstance(value, date) and not isinstance(value, datetime):
-        return value
-    text = str(value)[:10]
-    try:
-        return date.fromisoformat(text)
-    except ValueError:
-        return None
 
 
 def normalize_asset_class(value: str | None, instrument_metadata: dict | None = None) -> str:

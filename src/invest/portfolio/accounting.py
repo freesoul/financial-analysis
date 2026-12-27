@@ -10,6 +10,7 @@ import re
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+from ..coercion import parse_date as _parse_date
 from .classification_apply import classify_portfolio
 from .currency_model import currency_exposure_bridge
 from .importers import empty_collections, norm_id, parse_date_value
@@ -581,16 +582,6 @@ def _to_base(amount, currency: str, portfolio: dict, issues: list, context: str,
         )
         return None
     return float(amount) * rate
-
-
-def _parse_date(value) -> date | None:
-    if not value:
-        return None
-    text = str(value)[:10]
-    try:
-        return date.fromisoformat(text)
-    except ValueError:
-        return None
 
 
 def _corporate_action_reflected_in_lot(action: dict, lot: dict) -> bool:

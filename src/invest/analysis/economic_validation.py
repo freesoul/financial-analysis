@@ -6,6 +6,7 @@ import json
 import math
 import re
 
+from ..coercion import to_float
 from ..company.ai import OpenAIClient
 from ..errors import ProviderError, ValidationError
 from ..valuation.forecasting import OPERATING_FORECAST_METRICS, build_fcff_forecast
@@ -19,14 +20,6 @@ ADVERSARIAL_SYSTEM_PROMPT = (
     "and state that no material challenge is justified; never invent objections to fill a quota. "
     "Do not rewrite the thesis to fit market prices. Return only valid JSON."
 )
-
-
-def _safe(value, default=0.0):
-    try:
-        number = float(value)
-        return number if math.isfinite(number) else default
-    except (TypeError, ValueError):
-        return default
 
 
 def _median(values):
@@ -56,12 +49,12 @@ def _history_anchors(history: list[dict], actuals: dict) -> dict:
             capex_ratios.append(float(m["capex"]) / float(m["revenue"]))
         if m.get("revenue") and m.get("depreciation_amortization") is not None:
             da_ratios.append(float(m["depreciation_amortization"]) / float(m["revenue"]))
-    revenue = _safe(actuals.get("revenue"), 0.0)
-    operating = _safe(actuals.get("operating_income"), 0.0)
-    tax = _safe(actuals.get("cash_tax_rate"), 0.21)
-    equity = _safe(actuals.get("stockholders_equity"), 0.0)
-    debt = _safe(actuals.get("total_debt"), 0.0)
-    cash = _safe(actuals.get("cash_and_investments", actuals.get("cash_and_equivalents")), 0.0)
+    revenue = to_float(actuals.get("revenue"), 0.0)
+    operating = to_float(actuals.get("operating_income"), 0.0)
+    tax = to_float(actuals.get("cash_tax_rate"), 0.21)
+    equity = to_float(actuals.get("stockholders_equity"), 0.0)
+    debt = to_float(actuals.get("total_debt"), 0.0)
+    cash = to_float(actuals.get("cash_and_investments", actuals.get("cash_and_equivalents")), 0.0)
     invested = equity + debt - cash
     roic = (operating * (1.0 - tax) / invested) if invested > 0 and operating > 0 else None
     if roic is not None:

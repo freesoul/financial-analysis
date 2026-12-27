@@ -5,11 +5,11 @@
 from __future__ import annotations
 
 
-def _fmt(value, digits=2):
+def _fmt(value, digits=2, suffix=""):
     if value is None:
         return "n/a"
     try:
-        return f"{float(value):,.{digits}f}"
+        return f"{float(value):,.{digits}f}{suffix}"
     except (TypeError, ValueError):
         return str(value)
 

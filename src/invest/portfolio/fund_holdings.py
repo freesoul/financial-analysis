@@ -65,6 +65,13 @@ def _normalise_weight(value: float | None) -> float | None:
     return round(value / 100.0, 8) if value > 1.0 else round(value, 8)
 
 
+def _header_column(header: list[str], *names: str) -> int | None:
+    for name in names:
+        if name in header:
+            return header.index(name)
+    return None
+
+
 def parse_ishares_csv(text: str) -> dict:
     """Parse an iShares/State Street holdings CSV into ``{holdings, as_of, source}``.
 
@@ -83,15 +90,9 @@ def parse_ishares_csv(text: str) -> dict:
     if header_index is None or header is None:
         return {"holdings": [], "as_of": None, "source": "ishares_csv", "parse": "no_header"}
 
-    def col(*names):
-        for name in names:
-            if name in header:
-                return header.index(name)
-        return None
-
-    c_ticker, c_name, c_isin = col("ticker"), col("name", "holding name"), col("isin")
-    c_weight = col("market weight", "weight (%)", "weight")
-    c_country, c_sector = col("country"), col("sector")
+    c_ticker, c_name, c_isin = _header_column(header, "ticker"), _header_column(header, "name", "holding name"), _header_column(header, "isin")
+    c_weight = _header_column(header, "market weight", "weight (%)", "weight")
+    c_country, c_sector = _header_column(header, "country"), _header_column(header, "sector")
     as_of = None
     for row in rows[:header_index]:
         joined = " ".join(row)
@@ -185,14 +186,8 @@ def _grid_to_holdings(grid: list[list[str]], source: str) -> dict:
     if header_index is None or header is None:
         return {"holdings": [], "as_of": None, "source": source, "parse": "no_header"}
 
-    def col(*names):
-        for name in names:
-            if name in header:
-                return header.index(name)
-        return None
-
-    c_name, c_ticker = col("name", "holding name", "security"), col("ticker")
-    c_weight = col("market weight", "weight", "weight (%)", "market value (%)")
+    c_name, c_ticker = _header_column(header, "name", "holding name", "security"), _header_column(header, "ticker")
+    c_weight = _header_column(header, "market weight", "weight", "weight (%)", "market value (%)")
     holdings = []
     for row in grid[header_index + 1 :]:
         name = row[c_name].strip() if c_name is not None and c_name < len(row) else ""

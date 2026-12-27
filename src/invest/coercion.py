@@ -1,0 +1,139 @@
+"""Shared scalar, date and URL coercion helpers used across packages."""
+
+from __future__ import annotations
+
+import math
+import urllib.parse
+from collections.abc import Sequence
+from datetime import date, datetime
+from typing import Any
+
+_TRACKING_QUERY_KEYS = frozenset({"utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "fbclid", "gclid"})
+
+
+def to_float(value: Any, default: float | None = None) -> float | None:
+    """Return a finite float for numeric input, ignoring booleans and non-finite values."""
+    if value is None or isinstance(value, bool):
+        return default
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return default
+    return number if math.isfinite(number) else default
+
+
+def strict_float(value: Any) -> float | None:
+    """Return a finite float for int/float input only, rejecting bools and strings."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
+def as_text(value: Any) -> str:
+    """Return a stripped string, mapping None to an empty string."""
+    return "" if value is None else str(value).strip()
+
+
+def as_text_or_empty(value: Any) -> str:
+    """Return stripped text for truthy values, mapping falsy values (None, 0, False) to ''."""
+    return str(value or "").strip()
+
+
+def float_or_default(value: Any, default: float | None = None) -> float | None:
+    """Convert non-None input with float(), using default only for None; malformed input raises."""
+    return default if value is None else float(value)
+
+
+def optional_text(value: Any) -> str | None:
+    """Return a stripped non-empty string or None."""
+    rendered = as_text(value)
+    return rendered or None
+
+
+def parse_date(value: Any) -> date | None:
+    """Parse an ISO date/datetime prefix leniently, returning None on failure."""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        return date.fromisoformat(text[:10])
+    except ValueError:
+        return None
+
+
+def require_date(value: Any) -> date:
+    """Parse an ISO date, raising ValueError when it is not a valid calendar date."""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    return date.fromisoformat(str(value))
+
+
+def clamp(value: float, low: float, high: float) -> float:
+    """Clamp a numeric value into the closed interval [low, high]."""
+    return max(low, min(high, value))
+
+
+def clamp01(value: float) -> float:
+    """Clamp a numeric value into [0, 1]."""
+    return clamp(float(value), 0.0, 1.0)
+
+
+def safe_divide(
+    numerator: Any,
+    denominator: Any,
+    default: float | None = None,
+    *,
+    allow_zero_denominator: bool = False,
+) -> float | None:
+    """Divide finite numeric inputs, returning ``default`` when missing or undefined."""
+    num = to_float(numerator)
+    den = to_float(denominator)
+    if num is None or den is None:
+        return default
+    if den == 0:
+        return 0.0 if allow_zero_denominator else default
+    result = num / den
+    return result if math.isfinite(result) else default
+
+
+def linear_percentile(sorted_values: Sequence[float], fraction: float) -> float | None:
+    """Return the linearly interpolated percentile of a pre-sorted sequence."""
+    if not sorted_values:
+        return None
+    if len(sorted_values) == 1:
+        return float(sorted_values[0])
+    position = (len(sorted_values) - 1) * fraction
+    low = math.floor(position)
+    high = math.ceil(position)
+    if low == high:
+        return float(sorted_values[low])
+    weight = position - low
+    return float(sorted_values[low]) * (1.0 - weight) + float(sorted_values[high]) * weight
+
+
+def canonical_url(url: str | None) -> str | None:
+    """Normalize an absolute URL: lowercase scheme/host, strip tracking params, sort query."""
+    if not url:
+        return None
+    try:
+        parts = urllib.parse.urlsplit(str(url).strip())
+    except ValueError:
+        return None
+    if not parts.scheme or not parts.netloc:
+        return None
+    query_pairs = [
+        (key, value)
+        for key, value in urllib.parse.parse_qsl(parts.query, keep_blank_values=False)
+        if key.lower() not in _TRACKING_QUERY_KEYS
+    ]
+    query = urllib.parse.urlencode(sorted(query_pairs))
+    return urllib.parse.urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/") or "/", query, ""))

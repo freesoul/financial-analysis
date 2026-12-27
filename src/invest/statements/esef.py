@@ -4,7 +4,6 @@ import json
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from ..data.http import CachedHttpClient
 from .model import (
     COMMON_IFRS_METRIC_MAP,
     FactContext,
@@ -20,27 +19,6 @@ ESEF_METRIC_MAP = {
 }
 
 _ALLOWED_DIMENSIONS = {"concept", "entity", "period", "unit", "language"}
-
-
-class EsefClient:
-    """Client for ESEF xBRL-JSON documents."""
-
-    def __init__(self, http: CachedHttpClient) -> None:
-        self.http = http
-
-    def fetch_xbrl_json(self, url: str) -> tuple[dict, dict]:
-        """Fetch an ESEF xBRL-JSON document from a public URL."""
-        response = self.http.get(url, headers={"Accept": "application/json"})
-        if response.status != 200:
-            self.http.raise_for_status(response)
-            raise ValueError(f"ESEF HTTP {response.status} for {url}")
-        metadata = {
-            "source_url": response.url,
-            "retrieved_at": response.retrieved_at.astimezone(UTC).isoformat().replace("+00:00", "Z"),
-            "sha256": response.sha256,
-            "http_status": response.status,
-        }
-        return response.json(), metadata
 
 
 def _period_boundary(value: str, *, end_boundary: bool) -> date:

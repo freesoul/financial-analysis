@@ -10,7 +10,7 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-from ..artifacts import iso_utc, sha256_file
+from ..artifacts import file_digests, iso_utc
 from ..artifacts import load_json as _load_json
 from ..cases.conditions_case import build_conditions_case_report
 from ..company.ai import OpenAIClient
@@ -263,7 +263,7 @@ def _fixture_digests(fixtures: Path) -> dict:
         fixtures / "statements" / "ferrari_esef_2025.json",
     ]
     paths.extend(sorted((fixtures / "conditions").glob("*.json")))
-    return {str(path.relative_to(fixtures)): sha256_file(path) for path in paths if path.exists()}
+    return file_digests(paths, root=fixtures)
 
 
 def _find_evidence_ids(evidence: list[dict], company_id: str, terms: list[str], *, limit: int = 12) -> list[str]:

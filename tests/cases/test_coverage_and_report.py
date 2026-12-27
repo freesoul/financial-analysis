@@ -1,9 +1,7 @@
 """Tests for coverage, combined data report and replay."""
 
 import json
-import os
 import subprocess
-import sys
 import tempfile
 import unittest
 from datetime import UTC, datetime
@@ -15,23 +13,16 @@ from invest.data.coverage import coverage_gaps, load_coverage_snapshot
 from invest.errors import EvidenceError
 from invest.reporting.render import report_to_json
 
+try:
+    from tests._helpers import run_cli, run_cli_subprocess
+except ImportError:  # pragma: no cover - direct module execution
+    from _helpers import run_cli, run_cli_subprocess
+
 ROOT = Path(__file__).resolve().parents[1] if (Path(__file__).resolve().parents[1] / "src" / "invest").is_dir() else Path(__file__).resolve().parents[2]
 
 
 def _run_cli(args, env_extra=None, cwd=ROOT):
-    env = os.environ.copy()
-    env["PYTHONPATH"] = str(ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
-    env.pop("SEC_USER_AGENT_CONTACT", None)
-    if env_extra:
-        env.update(env_extra)
-    return subprocess.run(
-        [sys.executable, "-m", "invest", *args],
-        cwd=cwd,
-        env=env,
-        text=True,
-        capture_output=True,
-        check=False,
-    )
+    return run_cli(args, cwd=cwd, env_extra=env_extra, pop_env=("SEC_USER_AGENT_CONTACT",))
 
 
 class CoverageTests(unittest.TestCase):
@@ -235,7 +226,8 @@ class Milestone1CliTests(unittest.TestCase):
     """Tests for coverage, identity and data-case CLI commands."""
 
     def test_coverage_cli_offline_text_and_json(self):
-        json_run = _run_cli(["coverage", "--format", "json"])
+        # One real subprocess smoke for the ``python -m invest`` entry point.
+        json_run = run_cli_subprocess(["coverage", "--format", "json"], pop_env=("SEC_USER_AGENT_CONTACT",))
         self.assertEqual(json_run.returncode, 0, json_run.stderr)
         snapshot = json.loads(json_run.stdout)
         self.assertEqual(len(snapshot["pilot"]), 12)

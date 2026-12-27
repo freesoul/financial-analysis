@@ -6,6 +6,7 @@ import copy
 import re
 
 from ..artifacts import iso_utc
+from ..coercion import float_or_default, optional_text
 from ..dependencies.factors import FactorKey
 from ..errors import ValidationError
 from .consistency import (
@@ -70,11 +71,6 @@ def _name_key(value) -> str:
     return re.sub(r"[^a-z0-9]+", "_", str(value or "").strip().lower()).strip("_")
 
 
-def _text(value) -> str | None:
-    text = str(value).strip() if value is not None else ""
-    return text or None
-
-
 def _factor_identity(value) -> str | None:
     if isinstance(value, dict):
         canonical = value.get("canonical_id")
@@ -83,8 +79,8 @@ def _factor_identity(value) -> str | None:
         try:
             return FactorKey.from_dict(value).canonical_id
         except ValidationError:
-            return _text(value.get("factor_id") or value.get("id"))
-    return _text(value)
+            return optional_text(value.get("factor_id") or value.get("id"))
+    return optional_text(value)
 
 
 def _line_family(financial_line: str | None, metric_class: str | None = None) -> str | None:
@@ -114,10 +110,6 @@ def _basis_label(value) -> str | None:
     return None if text in ("", "unknown") else text
 
 
-def _optional_float(value) -> float | None:
-    return None if value is None else float(value)
-
-
 def _timing(source: dict, fallback: dict | None = None) -> dict:
     """Normalise lag/duration/fade attributes, marking unknown units explicitly."""
 
@@ -139,14 +131,14 @@ def _timing(source: dict, fallback: dict | None = None) -> dict:
     if duration is None:
         duration = pick("duration_periods")
         duration_unit = "periods"
-    lag = _optional_float(lag)
-    duration = _optional_float(duration)
+    lag = float_or_default(lag)
+    duration = float_or_default(duration)
     return {
         "lag": lag,
         "lag_unit": lag_unit if lag is not None else None,
         "duration": duration,
         "duration_unit": duration_unit if duration is not None else None,
-        "fade_years": _optional_float(pick("fade_years")),
+        "fade_years": float_or_default(pick("fade_years")),
         "known": lag is not None and duration is not None,
     }
 
@@ -210,8 +202,8 @@ def _overlay_channels(overlay: dict) -> list[dict]:
     for raw in overlay.get("channels") or []:
         if not isinstance(raw, dict):
             continue
-        financial_line = _text(raw.get("financial_line"))
-        metric_class = _text(raw.get("metric_class")) or (classify_metric(financial_line) if financial_line else None)
+        financial_line = optional_text(raw.get("financial_line"))
+        metric_class = optional_text(raw.get("metric_class")) or (classify_metric(financial_line) if financial_line else None)
         family = _line_family(financial_line, metric_class)
         keys = raw.get("keys") or raw.get("overlay_keys")
         if isinstance(keys, str):
@@ -231,7 +223,7 @@ def _overlay_channels(overlay: dict) -> list[dict]:
                 "overlay",
                 str(raw.get("id") or raw.get("channel_id") or financial_line or "overlay_channel"),
                 factor=_factor_identity(raw.get("factor") or raw.get("factor_id") or raw.get("cause_id")),
-                mechanism=_text(raw.get("mechanism") or raw.get("economic_mechanism")),
+                mechanism=optional_text(raw.get("mechanism") or raw.get("economic_mechanism")),
                 segment_ids=_segment_ids(raw.get("segment_ids") or raw.get("segment") or raw.get("segment_id")),
                 financial_line=financial_line,
                 metric_class=metric_class,
@@ -291,7 +283,7 @@ def _dependency_channels(schedule: dict | None) -> list[dict]:
                 "dependency",
                 str(key),
                 factor=_factor_identity(line.get("factor") or line.get("factor_id") or line.get("cause_id") or line.get("cause_factor_id") or edge.get("factor") or edge.get("cause_id")),
-                mechanism=_text(line.get("mechanism") or line.get("economic_mechanism") or edge.get("mechanism")),
+                mechanism=optional_text(line.get("mechanism") or line.get("economic_mechanism") or edge.get("mechanism")),
                 segment_ids=_segment_ids(line.get("segment_ids") or line.get("segment") or line.get("segment_id") or edge.get("segment_ids")),
                 financial_line=financial_line,
                 metric_class=metric_class,
@@ -300,8 +292,8 @@ def _dependency_channels(schedule: dict | None) -> list[dict]:
                 evidence_ids=sorted({str(item) for item in evidence if item}),
                 delta=float(delta or 0.0),
                 delta_unit="schedule_native_value",
-                overlap_group=_text(line.get("overlap_group") or edge.get("overlap_group")),
-                estimation_method=_text(line.get("estimation_method") or edge.get("estimation_method")),
+                overlap_group=optional_text(line.get("overlap_group") or edge.get("overlap_group")),
+                estimation_method=optional_text(line.get("estimation_method") or edge.get("estimation_method")),
             )
         )
     return channels

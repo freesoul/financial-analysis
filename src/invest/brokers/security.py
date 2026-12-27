@@ -4,16 +4,7 @@ from __future__ import annotations
 
 import re
 import ssl
-import uuid
 from urllib.parse import parse_qsl, urlsplit
-
-SECRET_QUERY_KEYS = frozenset({"t", "q", "token", "key", "account"})
-
-
-def is_secret_key(key: str) -> bool:
-    """Identify credential and personal identifier fields."""
-    compact = re.sub(r"[^a-z0-9]", "", str(key).lower())
-    return any(part in compact for part in ("token", "secret", "password", "authorization", "key", "cookie", "session", "credential", "account", "queryid"))
 
 
 def redact_value(value) -> str:
@@ -31,20 +22,10 @@ def redact_mapping(payload, *, depth: int = 0):
     return "<redacted>"
 
 
-def redact_text(text) -> str:
-    """Free-form messages cannot be safely distinguished from secrets."""
-    return "<redacted>" if text else ""
-
-
 def redact_url(url: str, *, secret_query_keys: set[str] | None = None) -> str:
     """Omit authority, path, query and fragment; any of these can contain secrets."""
     del secret_query_keys
     return "<redacted-url>" if url else ""
-
-
-def redact_headers(headers: dict[str, str] | None) -> dict[str, str]:
-    """Do not disclose arbitrary header names or values."""
-    return {"<redacted>": "<redacted>"} if headers else {}
 
 
 def safe_error_payload(exc: BaseException) -> dict:
@@ -117,11 +98,6 @@ class EndpointAllowlist:
     def describe(self) -> dict:
         """Return the configured endpoint rules."""
         return {"host": self.host, "port": self.port, "GET": list(self.rules["GET"]), "query": {path: sorted(keys) for path, keys in self.query.items()}}
-
-
-def new_request_id() -> str:
-    """Return a request identifier."""
-    return str(uuid.uuid4())
 
 
 def configured_tls_context(ca_bundle: str | None = None) -> ssl.SSLContext:

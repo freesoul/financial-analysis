@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import hashlib
-import math
 import re
 from datetime import UTC, datetime
 
 from .base import batch
 from .errors import BrokerReportIncompleteError
+from .normalize_common import parse_currency, strict_number
 
 
 def _invalid():
@@ -16,17 +16,11 @@ def _invalid():
 
 
 def _number(value, *, optional=False):
-    if value is None and optional:
-        return None
-    if isinstance(value, bool) or not isinstance(value, (float, int)) or not math.isfinite(value):
-        _invalid()
-    return float(value)
+    return strict_number(value, optional=optional, invalid=_invalid)
 
 
 def _currency(value):
-    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z]{3}", value):
-        _invalid()
-    return value.upper()
+    return parse_currency(value, invalid=_invalid)
 
 
 def _metric(summary, key, base_currency=None):

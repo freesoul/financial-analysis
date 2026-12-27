@@ -53,6 +53,19 @@ class AssessContractTests(unittest.TestCase):
         # insurer_valuation is experimental -> not in available, but in not_production_ready
         self.assertIn("insurer_valuation", {e["template_id"] for e in result["not_production_ready"]})
 
+    def test_units_currency_rules_are_complete_rule_strings(self):
+        expected = {
+            "reverse_dcf_fcff": "target price and forecast per-share values same currency/listing",
+            "relative_valuation_historical": "metric and multiple compatible units/currency",
+            "forward_relative_valuation": "forward metric and per-share value aligned to currency and share basis",
+            "peer_valuation": "peer and subject metrics same currency/period basis",
+            "sum_of_the_parts": "all part values and bridge claims same currency basis",
+        }
+        for template_id, rule in expected.items():
+            spec = self.registry.get(template_id).spec
+            self.assertEqual(spec.units_currency_rules, (rule,))
+            self.assertEqual(spec.to_dict()["units_currency_rules"], [rule])
+
 
 class ReitFixesTests(unittest.TestCase):
     def _profile(self, reit_inputs: dict) -> dict:

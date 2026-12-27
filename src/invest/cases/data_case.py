@@ -8,6 +8,7 @@ from typing import Any
 from ..artifacts import (
     attach_replay_verification,
     build_core_payload,
+    file_digests,
     iso_utc,
     manifest_from_core,
     parse_iso,
@@ -339,11 +340,11 @@ def build_data_case_report(
         },
     ]
     provider_responses_dir = fixtures / "provider_responses"
-    provider_response_digests = {}
-    if provider_responses_dir.exists():
-        for path in sorted(provider_responses_dir.iterdir()):
-            if path.is_file():
-                provider_response_digests[path.name] = sha256_file(path)
+    provider_response_digests = (
+        file_digests([path for path in sorted(provider_responses_dir.iterdir()) if path.is_file()], root=provider_responses_dir)
+        if provider_responses_dir.exists()
+        else {}
+    )
     input_digests = {
         "pilot_coverage_sha256": sha256_file(coverage_path),
         "identity_registry_sha256": sha256_file(registry_path),

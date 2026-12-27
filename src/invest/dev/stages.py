@@ -12,14 +12,15 @@ environment configured in ``scripts/dev.py``.
 from __future__ import annotations
 
 import copy
-import hashlib
 import json
-import math
 import time
 from collections.abc import Callable
 from pathlib import Path
 from statistics import median
 from typing import Any
+
+from ..artifacts import sha256_text
+from ..coercion import strict_float
 
 ROOT = Path(__file__).resolve().parents[3]
 SCHEMA = "m7_5_1_component_stage_v1"
@@ -144,89 +145,9 @@ STAGE_ALIASES = {
     "event_cache_reuse": "event_cache_reuse",
 }
 
-STAGE_FUNCTIONS = {
-    "financials": "financial_package + statement completeness/reconciliation/debt/cash component reconstruction (analysis helpers)",
-    "debt": "analysis.statement_components.reconstruct_debt + analysis.financials._apply_inline_xbrl_summary on frozen evidence",
-    "cash_flow": "analysis.statement_components.reconstruct_cash + cash/investment reconciliation on frozen statements",
-    "financial_reconciliation": "analysis.financial_reconciliation.reconcile_financial_statements on recovered frozen evidence",
-    "capital_claims": "analysis.financial_reconciliation.assess_capital_claims on recovered frozen evidence",
-    "equity_bridge": "analysis.financial_reconciliation.assess_capital_claims equity bridge and materiality",
-    "reit_financials": "analysis.specialized_financials.extract_reit_ffo_affo / recovered specialized REIT evidence",
-    "geography": "analysis.orchestrator._inline_geography_rows + analysis.geopolitical.investigate_geopolitical_exposure",
-    "segments": "analysis.orchestrator._inline_segment_financials + frozen segment_financials summary",
-    "operating_kpis": "analysis.operating_drivers.extract_operating_drivers",
-    "guidance": "analysis.guidance.build_structured_guidance",
-    "guidance_reconciliation": "analysis.guidance.build_structured_guidance + compare_guidance_to_forecast",
-    "management_evidence": "redflags.governance_fetch.acquire_governance on cached SEC filings",
-    "business_model": "analysis.classification.classify_business on frozen evidence",
-    "guidance_document_acquisition": "redflags.promise_ledger.acquire_guidance_evidence on cached SEC releases",
-    "operating_forecast": "analysis.operating_drivers.propose_driver_forecast + apply_driver_forecast on frozen evidence",
-    "operating_document_acquisition": "analysis.operating_history.acquire_operating_history (cached public primary documents)",
-    "historical_operating_kpis": "analysis.operating_history.acquire_operating_history + comparable_series_summary",
-    "kpi_definition_continuity": "analysis.operating_history definition/unit/period continuity audit",
-    "independent_operating_forecast": "analysis.independent_forecast.compute_independent_operating_forecast (guidance-blind)",
-    "forecast_comparison": "analysis.independent_forecast.reconcile_independent_with_guidance",
-    "production_integration_check": "shared analysis.operating_intelligence bundle vs isolated stages vs direct services",
-    "valuation_attribution": "valuation.engine.value_company with historical/driver/guidance forecast variants",
-    "dependency_transmission": "invest.valuation.forecasting.build_fcff_forecast with/without dependency_schedule from existing recursive graph",
-    "management_redflags": "analysis.orchestrator.attach_redflags_to_analysis",
-    "capital_allocation": "analysis.capital_allocation.analyze_capital_allocation on frozen financial package/history",
-    "peers": "portfolio.security_assessment._peers_component + frozen peer basket metrics",
-    "news": "analysis.news.assess_news_evidence",
-    "forecast": "analysis.economic_validation.validate_economic_forecast",
-    "reinvestment_validation": "analysis.economic_validation.validate_economic_forecast (reinvestment/capex checks)",
-    "valuation": "valuation.engine.value_company on frozen forecast/cost/capital evidence",
-    "valuation_eligibility": "analysis.reliability._compute_claim_bounds + analysis.eligibility.assess_eligibility",
-    "expected_return": "portfolio.expected_returns.investment_return_scenarios + bounded_expected_return",
-    "portfolio_coverage": "portfolio.coverage.coverage_report on a frozen integrated portfolio report",
-    "economic_profile": "analysis.economic_profile.build_economic_profile (multi-archetype canonical profile with provenance)",
-    "peer_discovery": "analysis.peer_discovery.discover_peer_candidates (multi-source candidate hypotheses)",
-    "peer_identity_resolution": "analysis.peer_discovery.resolve_peer_identity (issuer/listing/security identity resolution)",
-    "peer_business_verification": "analysis.peer_discovery.verify_peer_business (deterministic business-model verification)",
-    "peer_similarity": "analysis.peer_discovery.assess_peer_similarity (business-model-aware configurable similarity)",
-    "peer_baskets": "analysis.peer_discovery.classify_peer_baskets_full (seven independent purpose-separated baskets)",
-    "peer_financial_acquisition": "analysis.peer_financials.acquire_peer_financials (Level 0-6 progressive reusable acquisition)",
-    "peer_financial_normalization": "analysis.peer_financials.normalize_peer_financials (explicit accounting/FX/period comparability)",
-    "peer_metrics": "analysis.peer_financials.compute_peer_metrics (normalized operating/financial/valuation metrics)",
-    "peer_operating_comparison": "analysis.peer_comparison.compare_peer_performance (evidence-grounded relative performance)",
-    "peer_forecast_challenge": "analysis.peer_comparison.challenge_independent_forecast (frozen standalone forecast peer challenge)",
-    "peer_relative_valuation": "analysis.peer_comparison.robust_relative_valuation (robust multiples with minimum-peer refusal)",
-    "peer_beta": "analysis.peer_comparison.review_beta_and_cost_of_capital (business-risk beta peer review)",
-    "peer_integration": "analysis.peer_intelligence.run_peer_intelligence (integrated peer pipeline, reused core functions)",
-    "news_discovery": "analysis.event_pipeline.news_discovery_stage (dynamic research agenda + source routing)",
-    "news_document_acquisition": "analysis.event_pipeline.news_document_acquisition_stage (bounded primary/document excerpts)",
-    "news_relevance": "analysis.event_pipeline.news_relevance_stage (exposure-dimensional relevance)",
-    "event_extraction": "analysis.event_pipeline.event_extraction_stage (claims, categories, lifecycle, quality)",
-    "event_deduplication": "analysis.event_pipeline.event_deduplication_stage (canonical event registry + dedup)",
-    "event_verification": "analysis.event_pipeline.event_verification_stage (source authority + corroboration)",
-    "event_timeline": "analysis.event_pipeline.event_timeline_stage (version chronology diff)",
-    "event_duration": "analysis.event_pipeline.event_duration_stage (duration + unweighted scenario paths)",
-    "geopolitical_exposure": "analysis.event_pipeline.geopolitical_exposure_stage (legal vs geographic exposure)",
-    "economic_transmission": "analysis.event_pipeline.economic_transmission_stage (exploratory + quantitative graph)",
-    "event_financial_impact": "analysis.event_pipeline.event_financial_impact_stage (evidence-graded financial effects)",
-    "event_valuation_impact": "analysis.event_pipeline.event_valuation_impact_stage (valuation transmission + refusals)",
-    "beneficiary_discovery": "analysis.event_pipeline.beneficiary_discovery_stage (supported potential beneficiaries)",
-    "thesis_changes": "analysis.event_pipeline.thesis_changes_stage (thesis evolution preserving origin)",
-    "event_portfolio_exposure": "analysis.event_pipeline.event_portfolio_exposure_stage (portfolio event exposure briefing)",
-    "event_cache_reuse": "analysis.event_pipeline.event_cache_reuse_stage (cross-company reuse + selective invalidation)",
-}
-
-
 # ---------------------------------------------------------------------------
 # Generic helpers
 # ---------------------------------------------------------------------------
-
-
-def _num(value):
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)) and math.isfinite(float(value)):
-        return float(value)
-    return None
-
-
-def _sha256(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _unwrap(document: Any) -> dict:
@@ -314,7 +235,7 @@ def resolve_evidence_path(ticker: str, evidence: str | Path | None = None) -> Pa
 def load_evidence(ticker: str, evidence: str | Path | None = None) -> tuple[Path, dict, str]:
     path = resolve_evidence_path(ticker, evidence)
     raw = path.read_text(encoding="utf-8")
-    return path, _unwrap(json.loads(raw)), _sha256(raw)
+    return path, _unwrap(json.loads(raw)), sha256_text(raw)
 
 
 def _source_references(document: dict, *, evidence_ids: list[str] | None = None, urls: list[str] | None = None, limit: int = 12) -> list[dict]:
@@ -510,7 +431,7 @@ def stage_debt(document: dict) -> dict:
         metric = meta.get("metric")
         if metric not in _INLINE_XBRL_ACCOUNTING_KEYS or not meta.get("numeric_use_allowed"):
             continue
-        value = _num(meta.get("value_m"))
+        value = strict_float(meta.get("value_m"))
         if value is None:
             continue
         if anchor and meta.get("period_end") and str(meta.get("period_end")) != str(anchor) and meta.get("period_start") is None:
@@ -548,8 +469,8 @@ def stage_debt(document: dict) -> dict:
     else:
         issues = []
     has_inline = bool(fp.get("xbrl_evidence") or inline.get("available"))
-    recomputed = _num(actuals_copy.get("total_debt"))
-    frozen_total = _num(actuals.get("total_debt"))
+    recomputed = strict_float(actuals_copy.get("total_debt"))
+    frozen_total = strict_float(actuals.get("total_debt"))
     components = actuals_copy.get("total_debt_components") or {}
     outputs = {
         "inline_xbrl": {
@@ -565,9 +486,9 @@ def stage_debt(document: dict) -> dict:
         "recomputed": {
             "total_debt_m": recomputed,
             "total_debt_components": components,
-            "short_term_borrowings_m": _num(actuals_copy.get("short_term_borrowings")),
-            "short_term_securitization_borrowings_m": _num(actuals_copy.get("short_term_securitization_borrowings")),
-            "long_term_debt_noncurrent_m": _num(actuals_copy.get("long_term_debt_noncurrent")),
+            "short_term_borrowings_m": strict_float(actuals_copy.get("short_term_borrowings")),
+            "short_term_securitization_borrowings_m": strict_float(actuals_copy.get("short_term_securitization_borrowings")),
+            "long_term_debt_noncurrent_m": strict_float(actuals_copy.get("long_term_debt_noncurrent")),
             "claim_status_total_debt": (actuals_copy.get("claim_statuses") or {}).get("total_debt"),
         },
         "frozen_observation": {"total_debt_m": frozen_total, "total_debt_components": actuals.get("total_debt_components")},
@@ -618,10 +539,10 @@ def stage_cash_flow(document: dict) -> dict:
             "source_references": [],
         }
     cash = reconstruct_cash(actuals, statuses)
-    operating = _num(actuals.get("operating_cash_flow"))
-    capex = _num(actuals.get("capex"))
-    investing = _num(actuals.get("investing_cash_flow"))
-    financing = _num(actuals.get("financing_cash_flow"))
+    operating = strict_float(actuals.get("operating_cash_flow"))
+    capex = strict_float(actuals.get("capex"))
+    investing = strict_float(actuals.get("investing_cash_flow"))
+    financing = strict_float(actuals.get("financing_cash_flow"))
     cash_flow_reconciliation = None
     if operating is not None and investing is not None and financing is not None:
         free_cash_flow = operating - abs(capex or 0.0)
@@ -830,18 +751,18 @@ def stage_geography(document: dict) -> dict:
     rows = _inline_geography_rows(fp)
     selected = _select_inline_group(fp.get("geography_revenue") or [], "geography")
     reconciliation = ((selected or {}).get("group") or {}).get("reconciliation") or {}
-    consolidated_revenue = _num(actuals.get("revenue")) or _num(((selected or {}).get("group") or {}).get("consolidated_revenue_m"))
+    consolidated_revenue = strict_float(actuals.get("revenue")) or strict_float(((selected or {}).get("group") or {}).get("consolidated_revenue_m"))
     canonical: dict[str, float] = {}
     normalized_rows = []
     for row in rows:
         raw_name = str(row.get("name") or row.get("geography") or "")
         canonical_name = _canonical_geography_loose(raw_name) or raw_name or "unknown"
-        revenue = _num(row.get("revenue"))
+        revenue = strict_float(row.get("revenue"))
         if revenue is None:
             continue
         canonical[canonical_name] = canonical.get(canonical_name, 0.0) + revenue
         normalized_rows.append({**row, "canonical_geography": canonical_name})
-    total_disclosed = sum(_num(row.get("revenue")) or 0.0 for row in rows)
+    total_disclosed = sum(strict_float(row.get("revenue")) or 0.0 for row in rows)
     coverage_fraction = (total_disclosed / consolidated_revenue) if consolidated_revenue else None
     segments_payload = {
         "segments": [
@@ -934,10 +855,10 @@ def stage_segments(document: dict) -> dict:
                 "period_end": row.get("period_end") or (row.get("period") or {}).get("end"),
                 "currency": row.get("currency"),
                 "member_count": len(row.get("members") or []),
-                "members": [{"name": member.get("member_name") or member.get("member"), "value_m": _num(member.get("value_m"))} for member in (row.get("members") or [])],
-                "sum_leaf_members_m": _num(row.get("sum_leaf_members_m")),
-                "sum_presented_members_m": _num(row.get("sum_presented_members_m")),
-                "consolidated_revenue_m": _num(row.get("consolidated_revenue_m")),
+                "members": [{"name": member.get("member_name") or member.get("member"), "value_m": strict_float(member.get("value_m"))} for member in (row.get("members") or [])],
+                "sum_leaf_members_m": strict_float(row.get("sum_leaf_members_m")),
+                "sum_presented_members_m": strict_float(row.get("sum_presented_members_m")),
+                "consolidated_revenue_m": strict_float(row.get("consolidated_revenue_m")),
                 "reconciliation": row.get("reconciliation"),
                 "source_url": row.get("source_url"),
                 "available_at": row.get("available_at"),
@@ -1410,7 +1331,7 @@ def stage_peers(document: dict) -> dict:
     metric_rows = [row for row in peer_metrics.values() if isinstance(row, dict) and row.get("included")]
     medians = {}
     for key in ("revenue_cagr", "operating_margin", "capex_pct_revenue", "ev_ebitda", "pe_ratio"):
-        values = [_num(row.get(key)) for row in metric_rows]
+        values = [strict_float(row.get(key)) for row in metric_rows]
         finite = [value for value in values if value is not None]
         medians[key] = float(median(finite)) if finite else None
     outputs = {
@@ -2581,8 +2502,8 @@ def stage_valuation_attribution(document: dict) -> dict:
             horizon=horizon,
         )
         return {
-            "base_equity_value": _num(result.get("base_equity_value")),
-            "base_value_per_share": _num(result.get("base_value_per_share")),
+            "base_equity_value": strict_float(result.get("base_equity_value")),
+            "base_value_per_share": strict_float(result.get("base_value_per_share")),
             "valuation_currency": result.get("valuation_currency"),
             "valuation_status": result.get("valuation_status"),
             "refused": result.get("refused"),
@@ -2700,8 +2621,8 @@ def stage_valuation_attribution(document: dict) -> dict:
         "guidance_informed": attribution["guidance_extrapolated"],
         "combined": attribution["evidence_reconciled_final"],
         "frozen_integrated_valuation": {
-            "base_value_per_share": _num((document.get("valuation") or {}).get("base_value_per_share")),
-            "base_equity_value": _num((document.get("valuation") or {}).get("base_equity_value")),
+            "base_value_per_share": strict_float((document.get("valuation") or {}).get("base_value_per_share")),
+            "base_equity_value": strict_float((document.get("valuation") or {}).get("base_equity_value")),
             "valuation_status": (document.get("valuation") or {}).get("valuation_status"),
         },
         "independent_forecast": {
@@ -2903,15 +2824,15 @@ def stage_valuation(document: dict) -> dict:
         horizon=horizon,
     )
     frozen = document.get("valuation") or {}
-    frozen_ps = _num(frozen.get("base_value_per_share"))
-    new_ps = _num(recomputed.get("base_value_per_share"))
+    frozen_ps = strict_float(frozen.get("base_value_per_share"))
+    new_ps = strict_float(recomputed.get("base_value_per_share"))
     match = bool(new_ps is not None and frozen_ps is not None and abs(new_ps - frozen_ps) <= max(1e-6, abs(frozen_ps) * 1e-6))
     methods = [
         {
             "method": row.get("method") or row.get("template_id") or row.get("name"),
             "applicable": row.get("applicable"),
-            "value_per_share": _num(row.get("value_per_share") or row.get("value")),
-            "weight": _num(row.get("weight")),
+            "value_per_share": strict_float(row.get("value_per_share") or row.get("value")),
+            "weight": strict_float(row.get("weight")),
             "reason": row.get("reason") or row.get("refusal_reason"),
         }
         for row in (recomputed.get("methods") or [])[:10]
@@ -2923,8 +2844,8 @@ def stage_valuation(document: dict) -> dict:
         "valuation_status": recomputed.get("valuation_status"),
         "frozen_valuation_status": frozen.get("valuation_status"),
         "valuation_currency": recomputed.get("valuation_currency"),
-        "base_equity_value": _num(recomputed.get("base_equity_value")),
-        "shares": _num(recomputed.get("shares")),
+        "base_equity_value": strict_float(recomputed.get("base_equity_value")),
+        "shares": strict_float(recomputed.get("shares")),
         "methods": methods,
         "method_combination": recomputed.get("method_combination"),
         "refused": recomputed.get("refused"),
@@ -3188,11 +3109,11 @@ def stage_portfolio_coverage(document: dict | None = None, *, report_path: str |
     research = integrated.get("research") or {}
     assessments = integrated.get("security_assessments") or []
     rows = research.get("per_issuer_coverage") or []
-    total_nav = _num((integrated.get("summary") or {}).get("nav"))
+    total_nav = strict_float((integrated.get("summary") or {}).get("nav"))
     holdings = {}
     for row in rows:
         issuer_id = str(row.get("issuer_id"))
-        value = _num(row.get("value_base")) or 0.0
+        value = strict_float(row.get("value_base")) or 0.0
         holdings[issuer_id] = {
             "issuer_id": issuer_id,
             "ticker": row.get("ticker"),
@@ -3204,7 +3125,7 @@ def stage_portfolio_coverage(document: dict | None = None, *, report_path: str |
             "symbol": row.get("ticker"),
             "name": row.get("issuer_name"),
         }
-    available_cash = _num((integrated.get("summary") or {}).get("available_cash")) or 0.0
+    available_cash = strict_float((integrated.get("summary") or {}).get("available_cash")) or 0.0
     base = {
         "holdings": holdings,
         "nav": total_nav,
@@ -3551,7 +3472,7 @@ def run_stage(
         payload = stage_portfolio_coverage(integrated, report_path=path)
         source = {
             "path": str(path),
-            "sha256": _sha256(raw),
+            "sha256": sha256_text(raw),
             "ticker": None,
             "mode": "integrated_portfolio_report",
             "as_of": integrated.get("as_of"),
@@ -3573,7 +3494,7 @@ def run_stage(
             payload = stage_event_portfolio_exposure(portfolio_document)
             source = {
                 "path": str(path),
-                "sha256": _sha256(raw),
+                "sha256": sha256_text(raw),
                 "ticker": None,
                 "mode": "portfolio_event_exposure",
                 "as_of": portfolio_document.get("as_of"),

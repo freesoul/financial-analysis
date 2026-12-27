@@ -19,8 +19,6 @@ from ..data.policies import DEFAULT_PROVIDER_POLICIES
 from ..errors import AuthenticationError, ProviderError, ValidationError
 
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
-# Backward-compatible view for callers/tests that import this name; canonical table lives in ai.pricing.
-MODEL_PRICES_USD_PER_M = {name: (pricing.input_usd_per_m, pricing.output_usd_per_m) for name, pricing in MODEL_PRICING.items()}
 
 
 class BudgetExceededError(ValidationError):

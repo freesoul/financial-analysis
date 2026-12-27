@@ -23,6 +23,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, date, datetime
 
+from ..coercion import parse_date as _parse_date
 from ..conditions.model import DurationBranch, event_duration_metrics
 from .event_understanding import classify_event_kind
 
@@ -71,16 +72,6 @@ _EVENT_KIND_DURATION_STATUS = {
     "speculation": "not_applicable_for_non_event",
     "unverified_claim": "not_applicable_for_non_event",
 }
-
-
-def _parse_date(value: object) -> date | None:
-    text = str(value or "").strip()
-    if not text:
-        return None
-    try:
-        return date.fromisoformat(text[:10])
-    except ValueError:
-        return None
 
 
 def _as_of_date(value: object) -> date:

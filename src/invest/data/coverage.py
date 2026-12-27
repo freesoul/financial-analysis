@@ -752,14 +752,6 @@ def load_coverage_snapshot(path: str | Path) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def scorecard_by_field(snapshot: dict) -> dict[str, list[dict]]:
-    """Group scorecard rows by field name."""
-    grouped: dict[str, list[dict]] = {}
-    for row in snapshot.get("scorecard", []):
-        grouped.setdefault(row["field"], []).append(row)
-    return grouped
-
-
 def coverage_gaps(snapshot: dict) -> list[dict]:
     """Return scorecard rows whose status is not verified."""
     gaps = []

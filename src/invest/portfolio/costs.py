@@ -13,19 +13,11 @@ recommended.
 
 from __future__ import annotations
 
+from ..coercion import to_float as _num
 from .costs_defaults import DEFAULT_COST_PROFILES, DEFAULT_TAX_RULES
 
 CONFIDENCE = {"supported", "conditional", "unknown", "insufficient_information"}
 LOT_METHODS = {"fifo", "avco", "broker_default"}
-
-
-def _num(value):
-    try:
-        if value is None:
-            return None
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def default_cost_profile(broker: str) -> dict:

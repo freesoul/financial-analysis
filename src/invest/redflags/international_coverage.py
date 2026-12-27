@@ -19,15 +19,7 @@ reported. It is read-only and deterministic (no AI); acquisition is opt-in via `
 
 from __future__ import annotations
 
-STAGES = (
-    "identified",
-    "sec_reachable",
-    "statements_available",
-    "statements_normalized",
-    "diagnostics_executed",
-    "governance_available",
-    "full_analysis",
-)
+from ..coercion import safe_divide
 
 
 def _source_text(outcome) -> str | None:
@@ -163,7 +155,8 @@ def identify_portfolio_issuers(portfolio: dict, *, resolver, positions: list[dic
 
 
 def _pct(value: float, total: float) -> float | None:
-    return round(value / total * 100.0, 3) if total else None
+    ratio = safe_divide(value, total)
+    return round(ratio * 100.0, 3) if ratio is not None else None
 
 
 def validate_sec_reachability(identified: dict, *, http, as_of=None, max_workers: int = 4) -> dict:

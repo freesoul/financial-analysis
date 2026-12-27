@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import hashlib
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -50,10 +49,6 @@ ROUTE_CATALOG = {
     "public_news_rss": {"description": "Public RSS news headlines/snippets (context only, not sole quantitative evidence)"},
     "shared_conditions": {"description": "Shared Milestone 3 macro/regulatory/sector conditions"},
 }
-
-
-def _digest(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _fact_evidence(company_id: str, ticker: str, inputs: dict, history: list[dict], market: dict, reporting_currency: str) -> list[dict]:

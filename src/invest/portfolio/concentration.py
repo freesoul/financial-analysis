@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import math
 
+from ..coercion import to_float as _num
+
 # Severe scenario definitions applied to asset classes when a security-level stress is not
 # available. Sets are labelled and incomplete scenarios are disclosed.
 SEVERE_SCENARIOS = {
@@ -26,15 +28,6 @@ SEVERE_SCENARIOS = {
     "rate_shock": {"equities": -0.12, "equity_etf": -0.12, "reit": -0.18, "corporate_bond": -0.08, "government_bond": -0.07, "gold": -0.03, "cash": 0.0, "crypto": -0.15},
     "ai_capex_collapse": {"equities": -0.20, "equity_etf": -0.20, "cash": 0.0, "government_bond": 0.04},
 }
-
-
-def _num(value):
-    try:
-        if value is None:
-            return None
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def _asset_class_bucket(asset_class: str | None) -> str:

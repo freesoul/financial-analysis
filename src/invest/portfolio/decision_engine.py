@@ -21,6 +21,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ..coercion import parse_date, to_float
 from ..redflags.portfolio_service import (
     DEFAULT_ANALYSES_DIR,
     DEFAULT_CACHE_DIR,
@@ -63,24 +64,9 @@ VIEW_COMMANDS = {
 }
 
 
-def _num(value):
-    try:
-        if value is None:
-            return None
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
-def _parse_date(value):
-    if not value:
-        return None
-    for fmt in (str(value)[:19].replace("Z", "+00:00"), str(value)[:10]):
-        try:
-            return datetime.fromisoformat(fmt).date()
-        except ValueError:
-            continue
-    return None
+# Shared scalar/date coercion helpers.
+_num = to_float
+_parse_date = parse_date
 
 
 def _rekey_listing_covariance(result: dict, listing_to_asset: dict[str, str]) -> dict:
@@ -277,11 +263,6 @@ def _portfolio_restricted(computations: dict) -> dict:
     return {"rows": restricted.get("restricted_positions") or [], "count": len(restricted.get("restricted_positions") or [])}
 
 
-def _nav_targets(base: dict, weights: dict[str, float], *, budget: float) -> dict[str, float]:
-    total = sum(weights.values()) or 1.0
-    return {asset_id: value / total * budget for asset_id, value in weights.items()}
-
-
 def _merge_cost_overrides(profiles: dict, overrides: dict | None) -> dict:
     if not overrides:
         return profiles
@@ -382,52 +363,7 @@ def _apply_tax_estimate(trades: dict, base: dict, computed: dict, portfolio: dic
     }
 
 
-def build_decision_report(
-    portfolio: dict,
-    computed: dict,
-    *,
-    analyses_dir: str | Path | None = DEFAULT_ANALYSES_DIR,
-    cache: str | Path | None = DEFAULT_CACHE_DIR,
-    market_data: dict | None = None,
-    factor_analysis: dict | None = None,
-    as_of: str | None = None,
-    offline: bool = True,
-    ai_client=None,
-    budget_eur: float = 0.0,
-    constraints: dict | None = None,
-    contributions: float = 0.0,
-    withdrawals: float = 0.0,
-    contributions_only: bool = False,
-    no_sales: bool = False,
-    high_confidence_only: bool = False,
-    what_if: bool = False,
-    brokers: list[str] | None = None,
-    jurisdiction: str = "LU",
-    inflation: float | None = 0.02,
-    baseline_return: float = DEFAULT_BASELINE_RETURN,
-    review_decisions_path: str | Path | None = None,
-    skip_redflags: bool = False,
-    redflag_report: dict | None = None,
-    covariance: dict | None = None,
-    strategic_allocation: dict | None = None,
-    mode: str | None = None,
-    cost_profile_overrides: dict | None = None,
-    convergence_primary_case: str = "partial",
-    covariance_override: dict | None = None,
-    stress_correlation: float | None = None,
-    user_target=None,
-    refresh_tickers: list[str] | None = None,
-    force_refresh: bool = False,
-    max_workers: int = 4,
-    research_plan_result: dict | None = None,
-    research_execution: dict | None = None,
-) -> dict:
-    """Build the private 7.3 portfolio decision report."""
-    as_of_text = as_of or computed.get("as_of") or datetime.now(UTC).date().isoformat()
-    base_currency = computed.get("base_currency") or portfolio.get("base_currency") or "EUR"
-    constraints = dict(constraints or {})
-    if high_confidence_only:
-        constraints.setdefault("max_single_position", 0.15)
+def _decision_redflag_assessment(ai_client, analyses_dir, as_of_text, budget_eur, cache, computed, offline, redflag_report, research_execution, skip_redflags):
     # 1. Reuse the 7.2E portfolio assessment for findings and cached analyses. When the unified
     # analyzer supplies an executed research plan, its per-issuer outcomes are reused so the
     # research engine is not run twice and the budget cap is not bypassed.
@@ -457,6 +393,10 @@ def build_decision_report(
         )
     per_issuer = redflags.get("per_issuer") or {}
     issued = redflags.get("issuers") or []
+    return issued, per_issuer, redflags
+
+
+def _decision_acquire_analyses(ai_client, analyses_dir, as_of_text, budget_eur, cache, computed, force_refresh, max_workers, offline, refresh_tickers, research_execution, research_plan_result):
     # 2. Acquire (or reuse cached) company analyses directly, keyed by issuer, reusing the exact
     # 7.2E acquisition chain. The batch acquisition isolates every issuer so a single failure can
     # NEVER discard the successes of the rest: a failure is classified and reported, and every
@@ -625,7 +565,13 @@ def build_decision_report(
             "summary": research_execution.get("summary"),
             "remaining_priorities": research_execution.get("remaining_priorities"),
         }
+    return acquisition_diagnostics, outcomes_by_issuer, resolved_positions
 
+
+def _decision_build_assessments(
+    analyses_dir, as_of_text, base_currency, baseline_return, cache, computed, convergence_primary_case, inflation, issued, market_data, outcomes_by_issuer, per_issuer, redflags,
+    research_execution, resolved_positions,
+):
     # Issuer-id-keyed successful analyses (the stable key; tickers/names differ across sources).
     analyses_by_issuer = {str(iid): outcome["analysis"] for iid, outcome in outcomes_by_issuer.items() if outcome and outcome.get("analysis")}
     # 2a. Build 7.3A assessments per issuer using the analysis embedded in the red-flag report.
@@ -679,6 +625,10 @@ def build_decision_report(
             market_history=market_history_by_issuer.get(issuer_id),
         )
         assessments.append(assessment)
+    return assessments, issuer_map, positions_by_issuer
+
+
+def _decision_eligibility_permissions(as_of_text, assessments, issued, per_issuer, positions_by_issuer, redflags, review_decisions_path):
     # 2b. Eligibility/calibration and permissions.
     decisions_store = load_decisions(review_decisions_path)
     permissions_by_issuer = {}
@@ -688,6 +638,13 @@ def build_decision_report(
         overrides = decisions_for_issuer(decisions_store, issuer_id, as_of=as_of_text)
         permissions_by_issuer[issuer_id] = action_permissions(assessment, restricted=restricted, review_overrides=overrides)
     calibration = calibrate_findings(issued, per_issuer, total_nav=redflags.get("total_nav"), eligible_nav=redflags.get("research_eligible_nav"))
+    return calibration, decisions_store, permissions_by_issuer
+
+
+def _decision_portfolio_construction(
+    as_of_text, assessments, baseline_return, computed, constraints, covariance, covariance_override, factor_analysis, issuer_map, market_data, mode, permissions_by_issuer,
+    strategic_allocation, stress_correlation, user_target,
+):
     # 3. Portfolio construction and optimization.
     base = build_investable_base(computed, assessments, baseline_return=baseline_return, issuer_map=issuer_map)
     # Strategic-allocation mode: keep it explicit; the equity sleeve bounds the security solve.
@@ -740,6 +697,13 @@ def build_decision_report(
         covariance_model={"asset_order": cov.get("asset_order") or [], "matrix": cov.get("covariance") or []} if cov.get("covariance") else None,
         expected_returns={a: (r.get("expected_return") or 0.0) for a, r in _expected_map(assessments, base).items()},
     )
+    return base, concentration, cov, full_targets, nav, optimizer_result, sleeve, target_weights
+
+
+def _decision_implementable_trades(
+    assessments, base, computed, contributions, contributions_only, cost_profile_overrides, cov, high_confidence_only, nav, no_sales, optimizer_result, permissions_by_issuer,
+    withdrawals,
+):
     # 4. Multi-broker implementable trades. Purchases are only permitted for issuers whose
     # purchase action is permitted (or permitted under conditions); a blocked/manual-review/insufficient
     # -evidence issuer never receives new capital, even if the optimiser would add weight.
@@ -794,7 +758,13 @@ def build_decision_report(
             high_confidence_set=high_confidence_assets & increase_allowed,
             allowed_increase_assets=increase_allowed,
         )
+    return _trades_for, covariance_model, current_inv, expected_map_full, no_sales
 
+
+def _decision_counterfactual_selection(
+    _trades_for, as_of_text, base, computed, constraints, contributions, covariance_model, current_inv, expected_map_full, full_targets, jurisdiction, nav, optimizer_result, portfolio,
+    strategic_allocation,
+):
     # Every alternative builds and costs its OWN implementable transaction plan, then is valued from the
     # reconstructed post-trade portfolio NET of transaction + tax costs.
     base_for_compare = dict(base, expected_returns=expected_map_full, contributions=contributions)
@@ -835,6 +805,13 @@ def build_decision_report(
             "candidates": prior_rec.get("candidates") or {},
             "rejections": prior_rec.get("rejections") or {},
         }
+    return _build_plan, counterfactual
+
+
+def _decision_final_decisions(
+    _build_plan, _trades_for, ai_client, as_of_text, assessments, base, budget_eur, computed, counterfactual, current_inv, full_targets, jurisdiction, no_sales, offline,
+    permissions_by_issuer, portfolio,
+):
     selection = (counterfactual.get("recommendation") or {}).get("selection")
     # The final proposed transactions must correspond to the SELECTED alternative.
     selected_scenario = (counterfactual.get("alternatives") or {}).get(selection or "") or {}
@@ -863,6 +840,12 @@ def build_decision_report(
         as_of=as_of_text,
         adversarial_review=ai_result.get("reviews") or None,
     )
+    return ai_result, decisions, effective_targets, tax_block, trades
+
+
+def _decision_coverage_research(
+    acquisition_diagnostics, as_of_text, assessments, base, computed, counterfactual, decisions, nav, optimizer_result, permissions_by_issuer, redflags, research_plan_result,
+):
     rp = research_plan(assessments, portfolio_nav=nav, permissions_by_issuer=permissions_by_issuer)
     relevant_by_class: dict[str, float] = {}
     for holding in (base.get("holdings") or {}).values():
@@ -895,6 +878,83 @@ def build_decision_report(
     research = _research_block(assessments, rp, coverage=coverage, acquisition_diagnostics=acquisition_diagnostics, er_distribution=er_distribution, counterfactual=counterfactual)
     if research_plan_result is not None:
         research["research_plan"] = research_plan_result
+    return coverage, research
+
+
+def build_decision_report(
+    portfolio: dict,
+    computed: dict,
+    *,
+    analyses_dir: str | Path | None = DEFAULT_ANALYSES_DIR,
+    cache: str | Path | None = DEFAULT_CACHE_DIR,
+    market_data: dict | None = None,
+    factor_analysis: dict | None = None,
+    as_of: str | None = None,
+    offline: bool = True,
+    ai_client=None,
+    budget_eur: float = 0.0,
+    constraints: dict | None = None,
+    contributions: float = 0.0,
+    withdrawals: float = 0.0,
+    contributions_only: bool = False,
+    no_sales: bool = False,
+    high_confidence_only: bool = False,
+    what_if: bool = False,
+    brokers: list[str] | None = None,
+    jurisdiction: str = "LU",
+    inflation: float | None = 0.02,
+    baseline_return: float = DEFAULT_BASELINE_RETURN,
+    review_decisions_path: str | Path | None = None,
+    skip_redflags: bool = False,
+    redflag_report: dict | None = None,
+    covariance: dict | None = None,
+    strategic_allocation: dict | None = None,
+    mode: str | None = None,
+    cost_profile_overrides: dict | None = None,
+    convergence_primary_case: str = "partial",
+    covariance_override: dict | None = None,
+    stress_correlation: float | None = None,
+    user_target=None,
+    refresh_tickers: list[str] | None = None,
+    force_refresh: bool = False,
+    max_workers: int = 4,
+    research_plan_result: dict | None = None,
+    research_execution: dict | None = None,
+) -> dict:
+    """Build the private 7.3 portfolio decision report."""
+    as_of_text = as_of or computed.get("as_of") or datetime.now(UTC).date().isoformat()
+    base_currency = computed.get("base_currency") or portfolio.get("base_currency") or "EUR"
+    constraints = dict(constraints or {})
+    if high_confidence_only:
+        constraints.setdefault("max_single_position", 0.15)
+    issued, per_issuer, redflags = _decision_redflag_assessment(ai_client, analyses_dir, as_of_text, budget_eur, cache, computed, offline, redflag_report, research_execution, skip_redflags)
+    acquisition_diagnostics, outcomes_by_issuer, resolved_positions = _decision_acquire_analyses(
+        ai_client, analyses_dir, as_of_text, budget_eur, cache, computed, force_refresh, max_workers, offline, refresh_tickers, research_execution, research_plan_result,
+    )
+    assessments, issuer_map, positions_by_issuer = _decision_build_assessments(
+        analyses_dir, as_of_text, base_currency, baseline_return, cache, computed, convergence_primary_case, inflation, issued, market_data, outcomes_by_issuer, per_issuer, redflags,
+        research_execution, resolved_positions,
+    )
+    calibration, decisions_store, permissions_by_issuer = _decision_eligibility_permissions(as_of_text, assessments, issued, per_issuer, positions_by_issuer, redflags, review_decisions_path)
+    base, concentration, cov, full_targets, nav, optimizer_result, sleeve, target_weights = _decision_portfolio_construction(
+        as_of_text, assessments, baseline_return, computed, constraints, covariance, covariance_override, factor_analysis, issuer_map, market_data, mode, permissions_by_issuer,
+        strategic_allocation, stress_correlation, user_target,
+    )
+    _trades_for, covariance_model, current_inv, expected_map_full, no_sales = _decision_implementable_trades(
+        assessments, base, computed, contributions, contributions_only, cost_profile_overrides, cov, high_confidence_only, nav, no_sales, optimizer_result, permissions_by_issuer,
+        withdrawals,
+    )
+    _build_plan, counterfactual = _decision_counterfactual_selection(
+        _trades_for, as_of_text, base, computed, constraints, contributions, covariance_model, current_inv, expected_map_full, full_targets, jurisdiction, nav, optimizer_result,
+        portfolio, strategic_allocation,
+    )
+    ai_result, decisions, effective_targets, tax_block, trades = _decision_final_decisions(
+        _build_plan, _trades_for, ai_client, as_of_text, assessments, base, budget_eur, computed, counterfactual, current_inv, full_targets, jurisdiction, no_sales, offline,
+        permissions_by_issuer, portfolio,
+    )
+    coverage, research = _decision_coverage_research(
+        acquisition_diagnostics, as_of_text, assessments, base, computed, counterfactual, decisions, nav, optimizer_result, permissions_by_issuer, redflags, research_plan_result,
+    )
     return {
         "command": "decision-report",
         "view": "decision-report",

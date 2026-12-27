@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -14,11 +15,48 @@ def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def sha256_text(text: str) -> str:
+    """Return the SHA-256 hex digest of UTF-8 text."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def file_digests(paths: Iterable[Path], *, root: Path, require_all: bool = False) -> dict[str, str]:
+    """Return relative-path SHA-256 digests for existing files; ``require_all`` fails on gaps."""
+    resolved = list(paths)
+    if require_all:
+        missing = next((path for path in resolved if not path.exists()), None)
+        if missing is not None:
+            raise FileNotFoundError(missing)
+    return {str(path.relative_to(root)): sha256_file(path) for path in resolved if path.exists()}
+
+
 def load_json(path: Path, *, missing: str = "fixture") -> Any:
     """Load a JSON fixture, raising EvidenceError when the file is absent."""
     if not path.exists():
         raise EvidenceError(f"missing {missing}: {path}")
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def load_json_or(path: Path, default: Any) -> Any:
+    """Load JSON from ``path`` when it exists, otherwise return ``default``."""
+    if path.is_file():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return default
+
+
+def write_json_atomic(
+    path: Path,
+    payload: Any,
+    *,
+    indent: int | None = 2,
+    ensure_ascii: bool = False,
+    sort_keys: bool = False,
+) -> None:
+    """Write JSON to a temporary sibling and atomically replace the destination."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(payload, indent=indent, ensure_ascii=ensure_ascii, sort_keys=sort_keys), encoding="utf-8")
+    tmp.replace(path)
 
 
 def canonical_json(payload: Any) -> str:
@@ -42,6 +80,11 @@ def parse_iso(value: str) -> datetime:
 def iso_utc(value: datetime) -> str:
     """Format a datetime as a UTC ISO-8601 string."""
     return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def iso_utc_optional(value: datetime | None) -> str | None:
+    """Format an optional datetime as a UTC ISO-8601 string, preserving None."""
+    return iso_utc(value) if value else None
 
 
 def cost_summary(

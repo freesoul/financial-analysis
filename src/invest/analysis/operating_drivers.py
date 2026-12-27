@@ -87,6 +87,8 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
+from ..coercion import parse_date as _parse_iso_date
+from ..coercion import to_float as _num
 from .evidence_scope import subject_evidence
 
 RECONCILIATION_TOLERANCE = 0.05
@@ -1508,22 +1510,6 @@ def _as_date(value) -> date:
     return parsed
 
 
-def _parse_iso_date(value) -> date | None:
-    if value is None:
-        return None
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    text = str(value).strip()
-    if not text:
-        return None
-    try:
-        return date.fromisoformat(text[:10])
-    except ValueError:
-        return None
-
-
 def _parse_month_date(text: str) -> date | None:
     cleaned = re.sub(r"\s+", " ", text.strip()).replace("Sept", "Sep")
     for fmt in ("%B %d, %Y", "%b %d, %Y", "%B %d %Y", "%b %d %Y"):
@@ -2169,16 +2155,6 @@ def _as_dict(value) -> dict:
         if callable(method):
             return method()
     return {}
-
-
-def _num(value) -> float | None:
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return None
-    return number if math.isfinite(number) else None
 
 
 _CONSOLIDATED_SCOPES = frozenset({"consolidated", "total", "group", "company", "all", "companywide", "company wide", "company-wide", "enterprise"})

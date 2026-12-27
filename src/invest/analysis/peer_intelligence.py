@@ -48,22 +48,6 @@ def _actuals_from(document: dict) -> dict:
     return actuals
 
 
-def _normalized_from_actuals(actuals: dict, *, period_end: str, currency: str | None, identity: dict) -> dict:
-    """Minimal latest-period package for subject metrics when frozen history is absent."""
-    return {
-        "identity": identity or {},
-        "reporting_currency": currency,
-        "rows": [{"period_end": period_end, "metrics": actuals, "source": "frozen_document_actuals"}],
-        "latest_period_end": period_end,
-        "standard_compatibility": "directly_comparable",
-        "currency_compatibility": "directly_comparable",
-        "period_compatibility": "directly_comparable",
-        "comparability_by_metric_group": {"income_statement": "directly_comparable", "balance_sheet": "directly_comparable", "cash_flow": "directly_comparable"},
-        "limitations": ["single latest period used because frozen history rows were unavailable"],
-        "reported_preserved": True,
-    }
-
-
 def subject_metrics_from_document(document: dict, *, economic_profile: dict | None = None) -> dict:
     """Compute production-comparable subject metrics from a frozen analysis document."""
     document = document or {}

@@ -126,34 +126,36 @@ def verify_isin(value: str | None) -> dict:
     return {"valid": True, "reason": "valid ISIN", "normalised": raw}
 
 
-def verify_figi(value: str | None) -> dict:
-    """Return a verification verdict for a FIGI (12-char ``BBG`` + 9 alphanumerics)."""
-    raw = str(value or "").strip().upper()
+def _verify_pattern(value, pattern: re.Pattern, *, fail_reason: str, ok_reason: str, uppercase: bool = True, normalise=None) -> dict:
+    """Shared empty -> regex -> verdict checker for the pure-pattern identifier types.
+
+    ``normalise`` optionally maps the matched text to its canonical form (CIK leading
+    zeros are stripped). Returns the same ``{valid, reason, normalised}`` verdict
+    shape as every other verifier in this module.
+    """
+    raw = str(value or "").strip()
+    if uppercase:
+        raw = raw.upper()
     if not raw:
         return {"valid": False, "reason": "empty", "normalised": None}
-    if not _FIGI_RE.match(raw):
-        return {"valid": False, "reason": "format", "normalised": None}
-    return {"valid": True, "reason": "valid FIGI", "normalised": raw}
+    if not pattern.match(raw):
+        return {"valid": False, "reason": fail_reason, "normalised": None}
+    return {"valid": True, "reason": ok_reason, "normalised": normalise(raw) if normalise is not None else raw}
+
+
+def verify_figi(value: str | None) -> dict:
+    """Return a verification verdict for a FIGI (12-char ``BBG`` + 9 alphanumerics)."""
+    return _verify_pattern(value, _FIGI_RE, fail_reason="format", ok_reason="valid FIGI")
 
 
 def verify_cik(value: str | int | None) -> dict:
     """Return a verification verdict for a numeric SEC CIK."""
-    raw = str(value or "").strip()
-    if not raw:
-        return {"valid": False, "reason": "empty", "normalised": None}
-    if not _CIK_RE.match(raw):
-        return {"valid": False, "reason": "not numeric", "normalised": None}
-    return {"valid": True, "reason": "numeric CIK", "normalised": str(int(raw))}
+    return _verify_pattern(value, _CIK_RE, fail_reason="not numeric", ok_reason="numeric CIK", uppercase=False, normalise=lambda raw: str(int(raw)))
 
 
 def verify_mic(value: str | None) -> dict:
     """Return a verification verdict for a 4-character ISO 10383 MIC."""
-    raw = str(value or "").strip().upper()
-    if not raw:
-        return {"valid": False, "reason": "empty", "normalised": None}
-    if not _MIC_RE.match(raw):
-        return {"valid": False, "reason": "format", "normalised": None}
-    return {"valid": True, "reason": "4-char MIC", "normalised": raw}
+    return _verify_pattern(value, _MIC_RE, fail_reason="format", ok_reason="4-char MIC")
 
 
 _VERIFIERS = {WKN: verify_wkn, ISIN: verify_isin, FIGI: verify_figi, CIK: verify_cik, MIC: verify_mic}

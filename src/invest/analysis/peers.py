@@ -417,17 +417,6 @@ def _revenue_frame_year(as_of=None) -> int:
     return max(2000, parsed - 1)
 
 
-def _sec_revenue_frame(http: CachedHttpClient, as_of=None) -> dict[int, float]:
-    """Fetch SEC XBRL revenue frames to rank SIC candidates by reported revenue (free, no FMP quota).
-
-    The frame year derives from ``as_of`` (last completed calendar year, falling back
-    one further year when the primary frame is empty/unavailable). Never hardcodes a
-    calendar year.
-    """
-    by_cik, _year = _sec_revenue_frame_with_year(http, as_of=as_of)
-    return by_cik
-
-
 def _sec_revenue_frame_with_year(http: CachedHttpClient, as_of=None) -> tuple[dict[int, float], int]:
     primary_year = _revenue_frame_year(as_of)
     for year in (primary_year, primary_year - 1):

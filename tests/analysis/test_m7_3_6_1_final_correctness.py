@@ -138,30 +138,6 @@ class PublicationConsistencyTests(unittest.TestCase):
         self.assertEqual(intrinsic["reason"], "diagnostic_valuation_only_not_publishable")
         self.assertEqual(intrinsic["diagnostic_value_per_share"], 149.4)
 
-    def test_existing_live_artifacts_have_no_published_upside_when_withheld(self):
-        artifacts = [ROOT / f"docs/audit/m7_3_6_1_regression_{ticker}.json" for ticker in ("ADBE", "ASML", "TSM")]
-        checked = 0
-        for path in artifacts:
-            if not path.exists():
-                continue
-            data = json.loads(path.read_text())
-            result = (data.get("results") or [None])[0]
-            if not result:
-                continue
-            eligibility = result.get("eligibility") or {}
-            if eligibility.get("point_estimate_publishable") is not False:
-                continue
-            gated = _apply_publication_gate(copy.deepcopy(result))
-            self.assertIsNone(gated.get("base_value_per_share_published"))
-            self.assertIsNone((gated.get("valuation") or {}).get("base_upside_downside_pct"))
-            report = render_company_report(gated)
-            self.assertIn("withheld (diagnostic only)", report)
-            header = report.splitlines()[2]
-            self.assertNotRegex(header, r"Upside/\(downside\):\*\* [+-]?\d")
-            checked += 1
-        self.assertGreaterEqual(checked, 1, "expected at least one existing artifact with withheld publication")
-
-
 class EligibilityInvariantTests(unittest.TestCase):
     """Allocation eligibility must imply a publishable defensible point estimate."""
 

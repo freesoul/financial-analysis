@@ -11,12 +11,12 @@ the source of truth.
 from __future__ import annotations
 
 import hashlib
-import math
 import re
 from datetime import UTC, datetime
 
 from .base import batch
 from .errors import BrokerReportIncompleteError
+from .normalize_common import parse_currency, text_number
 
 _SECTIONS = ("AccountInformation", "EquitySummaryInBase", "OpenPositions", "CashReport")
 
@@ -26,23 +26,11 @@ def _invalid():
 
 
 def _number(value, *, optional=False):
-    if value is None and optional:
-        return None
-    if isinstance(value, bool):
-        _invalid()
-    try:
-        result = float(str(value).replace(",", ""))
-    except (TypeError, ValueError):
-        _invalid()
-    if not math.isfinite(result):
-        _invalid()
-    return result
+    return text_number(value, optional=optional, invalid=_invalid)
 
 
 def _currency(value):
-    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z]{3}", value):
-        _invalid()
-    return value.upper()
+    return parse_currency(value, invalid=_invalid)
 
 
 def _child(root, tag):

@@ -39,10 +39,6 @@ class BrokerUnavailableError(BrokerError):
     """Raised when a broker endpoint is unavailable, timed out or failed transiently."""
 
 
-class UnsupportedCapabilityError(BrokerError):
-    """Raised when a broker connector does not support a requested capability."""
-
-
 class BrokerHttpError(BrokerError):
     """Raised for non-retryable or exhausted HTTP responses from a broker endpoint."""
 
