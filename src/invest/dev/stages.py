@@ -3264,7 +3264,7 @@ stage_event_cache_reuse = _event_pipeline_runner("event_cache_reuse_stage")
 
 def stage_equibles_evidence(document: dict) -> dict:  # pylint: disable=import-outside-toplevel
     """Inspect/recompute Equibles enrichment consumption from frozen production evidence."""
-    from invest.analysis.distributions import extract_distribution_evidence
+    from invest.analysis.distributions import extract_distribution_evidence  # pylint: disable=import-outside-toplevel
     from invest.analysis.guidance import build_structured_guidance
     from invest.analysis.operating_history import acquire_operating_history
 
