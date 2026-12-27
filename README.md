@@ -10,7 +10,7 @@
 
 Suppose Brent crude rises **$5 per barrel for one year**. How much does that matter to an oil producer and an airline?
 
-In a [recorded case study](docs/audit/m7_5_4b_1_case_studies.md), the engine applied the same shock to two companies, held terminal value fixed and recalculated each valuation.
+In a recorded case study (preserved in Git history), the engine applied the same shock to two companies, held terminal value fixed and recalculated each valuation. The current event rules are in [research and evidence](docs/research_and_evidence.md).
 
 | Company | How the shock reaches the business | Modeled annual effect | Change in intrinsic value per share |
 |---|---|---:|---:|
@@ -106,7 +106,7 @@ Each relationship carries an evidence basis.
 | E | Analyst assumption | A stress test for a specified share of exposed revenue |
 | F | Qualitative only | A plausible channel with no defensible coefficient |
 
-A headline can initiate research. A regulation can establish that a rule exists. Applying it to a particular company also requires evidence about products, jurisdictions and effective dates. The [event studies](docs/audit/m7_5_4b_1_case_studies.md) show how the engine handles both supported effects and unresolved applicability.
+A headline can initiate research. A regulation can establish that a rule exists. Applying it to a particular company also requires evidence about products, jurisdictions and effective dates. The [event methodology](docs/research_and_evidence.md) shows how the engine handles both supported effects and unresolved applicability.
 
 ### How to read a valuation
 
@@ -173,7 +173,7 @@ uv run invest portfolio analyze --latest --offline \
 | OpenFIGI, GLEIF and market-data providers | Issuer and listing resolution, quotes, history and cross-checks |
 | Official releases and news feeds | Event verification and discovery leads, with different evidence requirements |
 
-International coverage varies by issuer. Some report locations require manual verification. Historical analysis is limited by the publication dates and vintages available for each input. See [source capabilities and entitlements](docs/audit/m7_5_4b_source_entitlements.md).
+International coverage varies by issuer. Some report locations require manual verification. Historical analysis is limited by the publication dates and vintages available for each input. See [data sources and entitlements](docs/data_sources.md).
 
 AI can propose research questions, interpret excerpts and challenge forecasts. Deterministic code checks citations, validates numerical inputs and performs the financial calculations. A supported citation still leaves room for a mistaken economic interpretation.
 
@@ -186,15 +186,16 @@ AI can propose research questions, interpret excerpts and challenge forecasts. D
 
 These records show how the project tests conclusions and corrects mistakes. Each describes a particular dataset and code revision.
 
-| Audit | What it demonstrates |
+| Document | What it records |
 |---|---|
-| [Event case studies](docs/audit/m7_5_4b_1_case_studies.md) | Opposing oil exposures, product-level regulatory scope and changes to an investment thesis |
-| [Forecast attribution](docs/audit/m7_5_3_1_valuation_decomposition.md) | How a margin annotation and a duplicated partial year distorted earlier valuations |
-| [Financial reconciliation](docs/audit/m7_5_2b_correctness_pass.md) | Why missing evidence for a capital claim cannot establish a zero balance |
-| [Portfolio integration](docs/audit/m7_4_acceptance.md) | How research coverage affects portfolio decisions |
-| [AI efficiency](docs/audit/m7_3_5_final_efficiency_acceptance.md) | Paired measurements of token usage, cost, grounded claims and replay time |
+| [Financial methodology](docs/financial_methodology.md) | Point-in-time evidence, reconciliation, translation, valuation, forecasting and publication rules |
+| [Research and evidence](docs/research_and_evidence.md) | Source hierarchy, event intelligence, AI boundaries and independent benchmarks |
+| [Portfolio methodology](docs/portfolio_methodology.md) | Accounting, coverage, covariance, expected returns and allocation safeguards |
+| [Data sources](docs/data_sources.md) | Provider entitlements, caching and privacy |
+| [Known limitations](docs/known_limitations.md) | Current financial, research and operational gaps |
+| [Development](docs/development.md) | Offline validation tiers, component runners and fixtures |
 
-The audits test extraction, calculations and decision rules. They do not establish predictive accuracy or excess investment returns.
+These documents describe current rules and limitations. Historical acceptance audits remain available in Git history. The tests and rules do not establish predictive accuracy or excess investment returns.
 
 ## Develop offline
 
@@ -216,4 +217,4 @@ scripts/run-tests.sh uv run ruff check .
 scripts/run-tests.sh uv run ruff format --check .
 ```
 
-See the [component testing guide](docs/audit/m7_5_1_component_testing_guide.md), [development instructions](AGENTS.md) and [project history](PROGRESS.md). Use `uv run invest --help` or append `--help` to a subcommand for the full CLI reference.
+See the [development guide](docs/development.md), [engineering instructions](AGENTS.md) and [project status](PROGRESS.md). Use `uv run invest --help` or append `--help` to a subcommand for the full CLI reference.

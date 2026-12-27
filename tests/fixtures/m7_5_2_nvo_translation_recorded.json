@@ -1492,7 +1492,7 @@
     }
   },
   "_provenance": {
-    "source_artifact": "docs/audit/generic_analysis_results_final.json",
+    "source_artifact": "docs/audit/generic_analysis_results_final.json (historical artifact; preserved in Git history)",
     "source_record": "results[ticker=NVO]",
     "note": "Compact extraction of the recorded NVO analysis document preserving the real translation/listing evidence used by tests/analysis/test_m7_5_2_translation.py; no financial values were modified."
   }

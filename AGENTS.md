@@ -1,8 +1,9 @@
 # Large data files and token budget
 
-This repository contains large generated audit artifacts and raw fixture data
-(multiple MB each) under `docs/audit/` and `fixtures/`. Reading them wholesale
-inflates context and token cost dramatically.
+This repository contains recorded regression/benchmark evidence and raw fixture data
+(multiple MB each) under `fixtures/`, `tests/fixtures/` and `benchmarks/`. Reading them
+wholesale inflates context and token cost dramatically. Historical audit reports are
+preserved in Git history and are not runtime dependencies.
 
 Rules for agents working in this repository:
 
@@ -13,14 +14,14 @@ Rules for agents working in this repository:
   to the artifact.
 - When a large JSON file is genuinely needed, query only the required fields
   with Python/jq-style code instead of dumping the whole file.
-- `.rgignore` excludes the main large generated artifacts from repository-wide
-  search. If a search result is missing from `docs/audit/` or `fixtures/`, check
+- `.rgignore` excludes the main large evidence artifacts from repository-wide
+  search. If a search result is missing from `fixtures/` or `benchmarks/`, check
   there explicitly rather than broadening the search blindly.
 - Audit artifacts are historical evidence. Do not delete or rewrite them unless
   the user explicitly requests cleanup.
 
-Test dependency: `tests/test_portfolio_risk.py` loads
-`docs/audit/wp_a_dependency_results_v2.json`. Keep that file present.
+Test dependency: `tests/risk/test_portfolio_risk.py` loads
+`fixtures/real/dependencies/wp_a_dependency_results_v2.json`. Keep that file present.
 
 
 
@@ -111,7 +112,7 @@ answers a specific question offline evidence cannot, and never repeat paid work 
   raises `OfflineViolation` explicitly — never allow it to silently go live. `offline_http`/`offline_ai_client`
   and `invest.dev.offline.offline_env()` build cache-only clients for scripts/tests.
 - **Never delete caches to simulate cold starts.** Preserve `.cache/invest`, `.cache/invest/analyze`,
-  `.cache/invest/ai` (AI result cache + usage ledger), recorded AI responses and audit artifacts. For cold-start
+  `.cache/invest/ai` (AI result cache + usage ledger), recorded AI responses and permanent fixtures. For cold-start
   experiments use a fresh scoped directory (e.g. `.cache/invest/dev/<experiment>` or a temp dir) and distinguish
   cold provider cache / cold local AI cache / cold derived cache / warm caches / provider prompt cache.
 - **Frozen artifacts are checkpoints.** Prefer `invest.dev.replay` over rerunning upstream: `recompute_valuation`

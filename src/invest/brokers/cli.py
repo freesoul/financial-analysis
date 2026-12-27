@@ -125,7 +125,7 @@ def add_brokers_parser(subparsers) -> argparse.ArgumentParser:
 
 
 IBKR_SETUP_TEXT = """IBKR setup guidance (offline)
-Complete official setup guide: docs/milestones/m7.1.2_broker_integration.md
+Complete official setup guide: docs/broker_integration.md
 
 Read-only scope
   - The primary IBKR source is the local Client Portal Gateway. No trading or
@@ -160,7 +160,7 @@ Commands
 """
 
 ETORO_SETUP_TEXT = """eToro setup guidance (offline)
-Complete official setup guide: docs/milestones/m7.1.2_broker_integration.md
+Complete official setup guide: docs/broker_integration.md
 
 Read-only scope
   - Create personal API credentials with read-only permissions in the eToro portal.
@@ -184,7 +184,7 @@ Profiles
   INVEST_BROKER_PROFILE / pass --profile to `invest brokers status`.
 
 Portal steps
-  Follow docs/milestones/m7.1.2_broker_integration.md for exact eToro portal navigation: generating
+  Follow docs/broker_integration.md for exact eToro portal navigation: generating
   personal API and user keys, granting read-only real/demo permissions, verifying
   credential sources and expiry, and setting ETORO_ENVIRONMENT to real or demo.
   Official references:

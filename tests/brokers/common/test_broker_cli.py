@@ -31,7 +31,7 @@ class BrokerCliTests(unittest.TestCase):
         for broker in ("ibkr", "etoro"):
             text = render_setup_text(broker)
             self.assertIn("offline", text)
-            self.assertIn("docs/milestones/m7.1.2_broker_integration.md", text)
+            self.assertIn("docs/broker_integration.md", text)
 
     def test_status_never_shows_secret_values(self):
         args = argparse.Namespace(brokers_command="status", profile="default", output_format="json")

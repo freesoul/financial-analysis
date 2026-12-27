@@ -1,0 +1,107 @@
+# Portfolio methodology
+
+The portfolio layer is read-only and accounting-grounded. It separates identity, accounting,
+coverage, risk, expected return, allocation eligibility and execution feasibility.
+
+## Identity and accounting
+
+- Issuer identity (research/economic entity), instrument identity (share class, ADR/fund unit),
+  listing identity (venue, symbol, broker instrument id), share class/ADS ratio, reporting/trading/
+  base currencies and economic exposure are distinct and never collapsed.
+- Research is reused by issuer; prices, tradability, restrictions, FX and tax lots remain
+  instrument/listing-specific. Cross-listings and fund look-through exposures are shown as separate
+  listings with duplicate-exposure warnings rather than silently merged prices. Fund look-through
+  does not double-count NAV.
+- Market FX is applied to raw lots before accounting. Missing FX or cash currency is disclosed
+  rather than silently reducing NAV or assuming 1.0. Multi-currency costs/FX attribution are
+  explicit.
+- Lots, cash, pending orders, dividends, fees, financing, contributions/withdrawals and corporate
+  actions (splits, ticker changes, ADS/FX adjustments) are recorded with provenance. FIFO/AVCO lot
+  matching is supported where appropriate; snapshot dates are never treated as proven acquisition
+  dates.
+- Cash is reserved per account and reconciled per broker; no cross-broker funding and no leverage.
+  Withdrawals are not silently clipped; underfunding is reported. Restricted/locked/non-tradable
+  assets are preserved in accounting NAV but excluded from investable NAV and never sold/deployed.
+- NAV decomposition reconciles to 1.0 across investable base, cash/liquid assets, restricted/
+  locked assets, funds/alternatives and excluded items. Unsupported/unknown tax is conditional or
+  unknown, never zero.
+
+## Coverage and readiness
+
+- Separate denominators: total accounting NAV, investable NAV, research-eligible NAV,
+  operating-company equity NAV, security-optimization universe and applicable asset-class NAV.
+  Non-research assets (cash, gold, funds, crypto) are not counted as missing company research.
+- Per-holding funnel: accounting identification → economic classification → issuer identity →
+  price/history → statements → research → guidance/management/red flags → peers/dependencies →
+  publishable valuation → expected return → allocation/purchase eligibility → limitations.
+- Missing coverage is grouped by primary root cause with NAV impact: missing company research,
+  missing filing/observation, insufficient management evidence, unsupported specialized
+  methodology, unavailable provider, budget, stale data, ambiguous classification, validation
+  failure, material red flags or unresolved claims.
+- Statement availability, research availability, publishable valuation, allocation eligibility and
+  purchase eligibility are distinct; the funnel never treats a generic baseline as company-specific
+  research.
+
+## Historical performance and risk
+
+- Historical performance reports TWR/XIRR, volatility, downside/drawdown, VaR/CVaR, beta, Sharpe,
+  Sortino and Calmar, with local/FX attribution and coverage/liquidity caveats. Reconstructed
+  holdings history is labeled reconstructed, not actual investor performance; hypothetical
+  counterfactuals are separated from realized results.
+- Security covariance uses the shared pairwise engine: monthly returns, pairwise-complete-case
+  observations over the common window (120 observations target), corporate-action integrity
+  filtering, currency/FX-aware returns, constant-correlation shrinkage and PSD validation.
+  Insufficient-history names receive an explicit conservative proxy; annualization is applied at
+  the security-covariance boundary (`×12`).
+- Portfolio volatility reconciles as `wᵀΣw`; component and marginal risk contributions reconcile to
+  total volatility. Optimizer covariance uses the same annualized basis. Stress correlation floors
+  are explicit and supported scenarios/historical/hypothetical/custom shocks are reported with
+  attribution and precedence.
+- VaR/CVaR tail reliability is reported; thin samples are flagged. Factor look-through and
+  overlapping economic exposures are used alongside instrument weights. Liquidity and survivability
+  metrics use recorded inputs and disclose missing data.
+- Risk metrics are descriptive statistics on recorded data; they do not predict returns.
+
+## Expected returns and convergence
+
+- Company-specific expected returns use the exact DCF roll-forward: enterprise value grows by the
+  forecast free cash flow, equity is EV minus the capital claims bridge, and the price-to-value
+  ratio converges symmetrically by a stated fraction toward intrinsic value. Zero-growth/no-claim
+  cases reproduce intrinsic value; leverage, buybacks and dilution are handled consistently.
+- Bounds keep the same convergence fraction and cap across bear/central/bull, varying only the
+  present-value uncertainty multiplier (`1 ± band`). Ordered bounds are enforced for non-negative
+  convergence; inconsistent bounds return explicit refusal with raw values preserved. Contraction
+  cases with negative convergence can be non-ordered and are labelled as separate economic shocks;
+  negative terminal price paths are refused.
+- Non-DCF/relative-only templates refuse an industrial FCFF expected return rather than forcing a
+  proxy. Refused/missing company returns are not fabricated; a generic market baseline may be shown
+  with provenance but is marked unavailable/non-company-specific and excluded from valuation-driven
+  eligibility.
+- Share-count evolution models buybacks/dilution once; buyback yield is not added separately.
+  Shareholder distributions use distribution evidence states (verified payer forecast, verified
+  non-payer, unknown, etc.). Forecast distributions are conditional hold-current nominal ordinary
+  DPS; special dividends are not extrapolated. Simple-additivity distribution contribution is an
+  explicitly labelled approximation when the full cash/share-count bridge is unavailable.
+- Return bases stay comparable: verified total return, conditional total return, price-only return,
+  strategic asset-class baseline, generic market baseline and missing. Mixing material weights of
+  incompatible bases withholds active recommendations.
+
+## Optimization, rebalancing and safeguards
+
+- Optimizer inputs distinguish solver convergence, constraint feasibility and economic
+  eligibility. Permissions/restrictions are enforced as admissible weight bounds inside the solve
+  (blocked cannot add; locked/restricted fixed). Constraints carry explicit status
+  (`enforced`, `partially_enforced`, `unsupported`, `not_applicable`); unsupported mandatory
+  constraints block authoritative recommendations. Infeasible mandates are explicit.
+- Current holdings are always a valid do-nothing alternative. Reported transactions correspond to
+  the selected counterfactual alternative; do-nothing yields no trades. Turnover uses true NAV
+  weights and optimizable assets only.
+- Transaction costs and conditional/unknown tax lots are explicit. Unknown tax feeds the
+  material-unknown-tax gate; snapshot acquisition dates are unknown. Red-flag purchase gates
+  (critical/serious/blocked) block valuation-driven optimization and purchases.
+- Active recommendations are withheld when company-specific research coverage is below the
+  configured minimum (50% of weighted expected return) or return bases are incompatible, and the
+  report does not claim the current portfolio is proven optimal.
+- Allocation states remain separate from publication: a publishable point estimate may still be
+  allocation-ineligible due to manual review, model uncertainty, data-quality, peer-sample or
+  adversarial-validation safeguards. The system never places orders or changes broker state.
