@@ -20,6 +20,7 @@ from datetime import timedelta
 from typing import Any
 
 from invest.briefing.contracts import DECISION_STATES, first_present, parse_datetime, priority_rank, round_or_none
+from invest.briefing.privacy import PUBLIC_SENSITIVE_TEXT_PATTERNS
 from invest.briefing.render import (
     MATERIAL_PRIORITIES,
     MAX_ATTENTION_ITEMS,
@@ -90,6 +91,8 @@ def _walk(value: Any, path: str = "$", parent: dict | None = None) -> Iterator[t
     """Yield ``(path, key, value, parent)`` for every leaf in a nested report."""
     if isinstance(value, dict):
         for key, item in value.items():
+            if str(key).lower().startswith("_private"):
+                continue
             child = f"{path}.{key}"
             if isinstance(item, (dict, list)):
                 yield from _walk(item, child, value)
@@ -360,6 +363,8 @@ def _private_values(report: dict) -> list[Any]:
     def visit(value: Any, private: bool, key: str, path: tuple[str, ...]) -> None:
         if isinstance(value, dict):
             for child, item in value.items():
+                if str(child).lower().startswith("_private"):
+                    continue
                 child_key = str(child)
                 child_private = private or is_private_key(child) or is_context_private_key(path, child)
                 visit(item, child_private, child_key.lower(), (*path, child_key))
@@ -423,8 +428,17 @@ def check_privacy(report: dict) -> list[Finding]:
         pattern = re.compile(rf"(?<![\w.,])(?:{alternation})(?![\w])")
         for name, text in renders.items():
             leaks.extend({"output": name, "value": match} for match in sorted(set(pattern.findall(text))))
-    if leaked_keys or leaks:
-        return [_finding("public_output_private_free", FAIL, "Private amounts or identifiers appear in public output.", {"keys": leaked_keys, "values": leaks})]
+    free_text_leaks = []
+    for path, key, item, _parent in _walk(report):
+        if not isinstance(item, str) or not item:
+            continue
+        lowered_key = str(key or "").lower()
+        if lowered_key.endswith("_id") or is_private_key(lowered_key) or ".portfolio.account" in path.lower():
+            continue
+        if any(pattern.search(item) for pattern in PUBLIC_SENSITIVE_TEXT_PATTERNS):
+            free_text_leaks.append({"path": path, "key": key})
+    if leaked_keys or leaks or free_text_leaks:
+        return [_finding("public_output_private_free", FAIL, "Private amounts or identifiers appear in public output.", {"keys": leaked_keys, "values": leaks, "free_text": free_text_leaks})]
     return [_finding("public_output_private_free", PASS, "Public outputs contain weights and conclusions only.")]
 
 

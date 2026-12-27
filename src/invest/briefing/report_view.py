@@ -5,11 +5,14 @@ Split from :mod:`invest.briefing.orchestrator` to keep the orchestrator focused 
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
 from datetime import datetime
 from pathlib import Path
 
 from ..coercion import to_float
+from . import changes as changes_module
 from . import render as render_module
 from .contracts import (
     BRIEFING_SCHEMA,
@@ -19,7 +22,7 @@ from .contracts import (
     parse_datetime,
     round_or_none,
 )
-from .inputs import _inventory_rows
+from .inputs import _company_versions, _inventory_rows, _valuations_from_companies
 
 
 def _research_coverage(inventory: dict, exposure: dict) -> dict:
@@ -185,23 +188,6 @@ def _sanitize_data_quality(data_quality) -> dict:
             message = re.sub(r"\b\d[\d,]*\.?\d*\b", "[value]", message)
             result["items"].append({"level": level, "code": row.get("code"), "message": message})
     return result
-
-
-def _redact_identifiers(value):
-    """Replace private broker position/lot/account identifiers in report strings."""
-
-    pattern = re.compile(r"\b(?:ibkr|etoro|manual|generic)_[A-Za-z0-9_]+|\bU\d{6,12}\b", re.IGNORECASE)
-
-    def scrub(item):
-        if isinstance(item, dict):
-            return {key: scrub(val) for key, val in item.items()}
-        if isinstance(item, list):
-            return [scrub(val) for val in item]
-        if isinstance(item, str):
-            return pattern.sub("[redacted-id]", item).replace(",]", "]")
-        return item
-
-    return scrub(value)
 
 
 def _stress_rows(stress) -> list[dict]:
@@ -419,40 +405,204 @@ def _attach_report_compat(  # pylint: disable=too-many-branches,too-many-stateme
     }
 
 
-def _write_outputs(report: dict, *, out_dir: Path, report_format: str | None = None) -> dict:
-    """Write detailed private and executive reports to latest + dated locations."""
-    out_dir.mkdir(parents=True, exist_ok=True)
-    date_dir = out_dir / "briefings" / str(report.get("as_of") or "")[:10]
-    date_dir.mkdir(parents=True, exist_ok=True)
-    briefing_id = str(report.get("briefing_id") or "briefing")
+def _portfolio_positions(exposure: dict, *, detailed: bool = True) -> list[dict]:
+    """Return public-safe portfolio position rows (optionally minimal for calendar inputs)."""
+    keys = ("issuer_id", "ticker", "name", "weight", "research_eligible", "asset_class", "restricted", "watchlist") if detailed else ("issuer_id", "ticker", "name", "weight")
+    rows = []
+    for row in (exposure or {}).values():
+        if not isinstance(row, dict):
+            continue
+        item = {key: (bool(row.get(key)) if key == "watchlist" else row.get(key)) for key in keys}
+        rows.append(item)
+    return rows
+
+
+def _build_portfolio_report(
+    *,
+    snapshot: dict,
+    snapshot_identity: str | None,
+    exposure: dict,
+    computed: dict,
+    portfolio_info: dict,
+    portfolio_assessment: dict,
+    coverage: dict,
+) -> dict:
+    """Build the report's portfolio section from the production outputs."""
+    return {
+        "status": snapshot.get("status"),
+        "snapshot_identity": snapshot_identity,
+        "snapshot_fingerprint": snapshot_identity,
+        "snapshot_as_of": snapshot.get("snapshot_as_of"),
+        "stale": bool(snapshot.get("stale")),
+        "source": snapshot.get("source"),
+        "positions_count": snapshot.get("positions_count"),
+        "summary": portfolio_assessment,
+        "exposures": {
+            "positions": _portfolio_positions(exposure, detailed=True),
+            "accounting_total_nav": portfolio_assessment.get("accounting_nav"),
+            "currency_exposure": computed.get("currency_exposure"),
+            "geography_exposure": computed.get("geography_exposure"),
+            "sector_exposure": computed.get("sector_exposure"),
+            "issuer_concentration": computed.get("issuer_concentration"),
+            "lookthrough": computed.get("lookthrough") or computed.get("lookthrough_summary"),
+            "restricted_assets": computed.get("restricted_assets"),
+        },
+        "changes": portfolio_info,
+        "accounting": computed.get("accounting"),
+        "data_quality": _sanitize_data_quality(computed.get("data_quality")),
+        "coverage": coverage,
+    }
+
+
+def _build_state_payload(
+    *,
+    portfolio_scope: dict,
+    portfolio_state: dict,
+    market_data_timestamps: dict | None = None,
+    snapshot: dict,
+    snapshot_identity: str | None,
+    company_state: dict,
+    inventory: dict,
+    theses: list[dict],
+    risk: dict,
+    environment: dict,
+    state_developments: list[dict],
+    missing_information: list[dict],
+    research_priorities: list[dict],
+    all_research_priorities: list[dict],
+    previous_state: dict | None,
+) -> dict:
+    """Assemble the compact state payload persisted between briefings."""
+    portfolio_state_payload = {
+        **portfolio_state,
+        "snapshot_identity": snapshot_identity,
+        "snapshot_fingerprint": snapshot_identity,
+        "as_of": snapshot.get("snapshot_as_of"),
+        "snapshot_as_of": snapshot.get("snapshot_as_of"),
+        "stale": bool(snapshot.get("stale")),
+        "source": snapshot.get("source"),
+        "positions_count": snapshot.get("positions_count"),
+    }
+    thesis_state_map = {row.get("issuer_id"): row for row in theses if isinstance(row, dict) and row.get("issuer_id")}
+    risk_snapshot = {key: risk.get(key) for key in ("status", "overall_risk_level", "fingerprint", "concentration", "risk_contributions", "top_contributors", "stress_summary") if key in risk}
+    development_rows = [
+        {
+            "development_id": row.get("development_id"),
+            "event_id": row.get("event_id"),
+            "category": row.get("category"),
+            "subcategory": row.get("subcategory"),
+            "title": row.get("title"),
+            "status": row.get("status"),
+            "priority": row.get("priority"),
+            "issuer_id": row.get("issuer_id"),
+            "ticker": row.get("ticker"),
+            "available_at": row.get("available_at"),
+            "dedup_group": row.get("dedup_group"),
+            "underlying_status": (row.get("payload") or {}).get("underlying_status") or row.get("status"),
+            "content_signature": changes_module.development_content_signature(row),
+        }
+        for row in state_developments
+    ][:200]
+    return {
+        "scope": portfolio_scope,
+        "portfolio": portfolio_state_payload,
+        "portfolio_snapshot": portfolio_state_payload,
+        "market_data_timestamps": market_data_timestamps or {},
+        "companies": company_state.get("companies") or {},
+        "company_versions": _company_versions(company_state),
+        "company_research_versions": _company_versions(company_state),
+        "valuations": company_state.get("valuations") or _valuations_from_companies(company_state),
+        "previous_valuations": company_state.get("valuations") or _valuations_from_companies(company_state),
+        "fundamentals": company_state.get("fundamentals") or {},
+        "guidance": company_state.get("guidance") or {},
+        "red_flags": company_state.get("red_flags") or {},
+        "theses": thesis_state_map,
+        "thesis_states": {key: (row.get("state") if isinstance(row, dict) else row) for key, row in thesis_state_map.items()},
+        "risk": risk_snapshot,
+        "risk_findings": risk_snapshot,
+        "environment": {key: environment.get(key) for key in ("status", "as_of", "fingerprint_payload", "summary", "freshness") if key in environment},
+        "macro_conditions": environment.get("regions") or environment.get("macro") or {},
+        "sector_conditions": environment.get("sector_cycles") or environment.get("sectors") or {},
+        "developments": development_rows,
+        "significant_events": development_rows,
+        "event_ids_seen": [str(row.get("event_id")) for row in state_developments if row.get("event_id")][:200],
+        "development_ids": [row.get("development_id") for row in state_developments][:200],
+        "missing_evidence": missing_information[:100],
+        "unresolved_questions": [row.get("question") for row in research_priorities if isinstance(row, dict) and row.get("question")][:50],
+        "research_priorities_seen": [row.get("attempt_key") for row in all_research_priorities if isinstance(row, dict) and row.get("attempt_key")],
+        "research_attempts": ((previous_state or {}).get("state_payload") or {}).get("research_attempts") or {},
+        "research_priority_items_total": len(all_research_priorities),
+        "extraction_cache": company_state.get("extraction_cache") or inventory.get("extraction_cache") or {},
+        "source_versions": inventory.get("sources") or [],
+    }
+
+
+def _prepare_output_texts(report: dict) -> dict[str, str]:
+    """Render all private/executive report texts in memory (validated before state commit)."""
     detailed_json = render_module.render_report_json(report, public=False)
     detailed_md = render_module.render_detailed_markdown(report, include_private=True)
     executive_md = render_module.render_executive_markdown(report, include_private=False)
-    dated_json = date_dir / f"{briefing_id}.json"
-    dated_md = date_dir / f"{briefing_id}.md"
-    dated_exec = date_dir / f"{briefing_id}.executive.md"
-    for path, text in ((dated_json, detailed_json), (dated_md, detailed_md), (dated_exec, executive_md)):
-        tmp = path.with_suffix(path.suffix + ".tmp")
-        tmp.write_text(text, encoding="utf-8")
-        tmp.replace(path)
-    latest_json = out_dir / "latest.json"
-    latest_md = out_dir / "latest.md"
-    latest_exec = out_dir / "latest_executive.md"
-    for path, text in ((latest_json, detailed_json), (latest_md, detailed_md), (latest_exec, executive_md)):
-        tmp = path.with_suffix(path.suffix + ".tmp")
-        tmp.write_text(text, encoding="utf-8")
-        tmp.replace(path)
-    paths = {
-        "latest_json": str(latest_json),
-        "latest_markdown": str(latest_md),
-        "latest_executive": str(latest_exec),
-        "dated_json": str(dated_json),
-        "dated_markdown": str(dated_md),
-        "dated_executive": str(dated_exec),
+    return {"detailed_json": detailed_json, "detailed_markdown": detailed_md, "executive_markdown": executive_md}
+
+
+def _output_paths(out_dir: Path, report: dict) -> dict[str, Path]:
+    date_dir = out_dir / "briefings" / str(report.get("as_of") or "")[:10]
+    briefing_id = str(report.get("briefing_id") or "briefing")
+    return {
+        "latest_json": out_dir / "latest.json",
+        "latest_markdown": out_dir / "latest.md",
+        "latest_executive": out_dir / "latest_executive.md",
+        "dated_json": date_dir / f"{briefing_id}.json",
+        "dated_markdown": date_dir / f"{briefing_id}.md",
+        "dated_executive": date_dir / f"{briefing_id}.executive.md",
     }
+
+
+def _stage_outputs(report: dict, texts: dict[str, str], *, out_dir: Path) -> dict:
+    """Write report outputs to a private staging directory before committing briefing state."""
+    final_paths = _output_paths(out_dir, report)
+    staging_dir = out_dir / f".staging-{report.get('briefing_id') or 'briefing'}-{os.getpid()}"
+    if staging_dir.exists():
+        shutil.rmtree(staging_dir)
+    staging_dir.mkdir(parents=True, exist_ok=True)
+    mapping = {
+        "detailed_json": ("latest_json", "dated_json"),
+        "detailed_markdown": ("latest_markdown", "dated_markdown"),
+        "executive_markdown": ("latest_executive", "dated_executive"),
+    }
+    staged: dict[str, str] = {}
+    for text_key, path_keys in mapping.items():
+        for path_key in path_keys:
+            target = staging_dir / path_key
+            target.write_text(texts[text_key], encoding="utf-8")
+            staged[path_key] = str(target)
+    return {"staging_dir": str(staging_dir), "staged": staged, "final": {key: str(path) for key, path in final_paths.items()}}
+
+
+def _publish_staged(staged_result: dict, report_format: str | None = None) -> dict:
+    """Atomically publish staged outputs to latest + dated final paths."""
+    final = {key: Path(value) for key, value in (staged_result.get("final") or {}).items()}
+    for key, source in (staged_result.get("staged") or {}).items():
+        destination = final.get(key)
+        if destination is None:
+            continue
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        Path(source).replace(destination)
+    staging_dir = Path(staged_result.get("staging_dir") or "")
+    if staging_dir.exists():
+        shutil.rmtree(staging_dir, ignore_errors=True)
+    paths = {key: str(path) for key, path in final.items()}
     if report_format in {"json", "markdown", "text"}:
         paths["requested_format"] = report_format
     return paths
+
+
+def _write_outputs(report: dict, *, out_dir: Path, report_format: str | None = None) -> dict:
+    """Write detailed private and executive reports to latest + dated locations."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    texts = _prepare_output_texts(report)
+    staged = _stage_outputs(report, texts, out_dir=out_dir)
+    return _publish_staged(staged, report_format=report_format)
 
 
 def _build_report_skeleton(*, as_of: datetime, session: dict, mode: dict, baseline: dict, observed_at: str) -> dict:

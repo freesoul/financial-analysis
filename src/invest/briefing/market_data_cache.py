@@ -33,8 +33,9 @@ def _trim_series(rows, max_points: int) -> tuple[list, str | None]:
     trimmed.sort(key=lambda row: str(row.get("date") or row.get("as_of") or ""))
     if not trimmed:
         return [], None
-    earliest = str(trimmed[0].get("date") or trimmed[0].get("as_of") or "") or None
-    return trimmed[-max_points:], earliest
+    kept = trimmed[-max_points:]
+    earliest = str(kept[0].get("date") or kept[0].get("as_of") or "") or None
+    return kept, earliest
 
 
 def _compact(normalized: dict, max_points: int) -> dict:
@@ -108,6 +109,7 @@ def load_briefing_market_data(  # pylint: disable=too-many-return-statements
         return None
     cache_root = Path(cache_dir) if cache_dir is not None else Path(".cache/reports/briefing/cache")
     cutoff = parse_datetime(as_of)
+    needs_full_history = False
     try:
         stat_result = source.stat()
         cache_file = _cache_path(cache_root, source, stat_result, max_points)
@@ -115,14 +117,23 @@ def load_briefing_market_data(  # pylint: disable=too-many-return-statements
             cached = json.loads(cache_file.read_text(encoding="utf-8"))
             if isinstance(cached, dict) and cached.get("schema") == COMPACT_SCHEMA:
                 retained_from = cached.get("retained_from_date")
-                if not (cutoff and retained_from and cutoff.date().isoformat() < retained_from):
+                if cutoff and retained_from and cutoff.date().isoformat() < retained_from:
+                    needs_full_history = True
+                else:
                     cached.pop("schema", None)
                     return cached
     except (OSError, ValueError):
         pass
     normalized = load_market_data(source)
+    if needs_full_history:
+        # A historical cutoff predates the retained window: return the complete
+        # normalized history for this run rather than trimming it again.
+        return normalized
     try:
         payload = _compact(normalized, max_points)
+        retained_from = payload.get("retained_from_date")
+        if cutoff and retained_from and cutoff.date().isoformat() < retained_from:
+            return normalized
         cache_root.mkdir(parents=True, exist_ok=True)
         target = _cache_path(cache_root, source, source.stat(), max_points)
         temp = target.with_name(f".{target.name}.{os.getpid()}.tmp")

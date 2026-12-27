@@ -96,16 +96,34 @@ def _parse_since(value: str | None, as_of: datetime, timezone_name: str) -> dict
     return {"raw": value, "kind": "explicit_analytical_date", "cutoff": iso_utc(parsed)}
 
 
-def _latest_cached_conditions(explicit: str | None) -> Path | None:
-    """Locate the newest cached production conditions report (read-only)."""
+def _conditions_report_eligible(path: Path, cutoff: datetime | None) -> bool:
+    """Return whether a cached conditions report does not postdate the analytical cutoff."""
+    if cutoff is None:
+        return True
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return True
+    if not isinstance(payload, dict):
+        return True
+    report_as_of = parse_datetime(payload.get("as_of"))
+    return report_as_of is None or report_as_of <= cutoff
+
+
+def _latest_cached_conditions(explicit: str | None, as_of: datetime | None = None) -> Path | None:
+    """Locate the newest cutoff-eligible cached production conditions report (read-only)."""
+    cutoff = as_of if isinstance(as_of, datetime) else parse_datetime(as_of)
     if explicit:
         path = Path(explicit)
-        return path if path.is_file() else None
+        return path if path.is_file() and _conditions_report_eligible(path, cutoff) else None
     candidates = sorted(Path(".cache/reports/portfolio").glob("*/conditions.json"), key=lambda p: p.stat().st_mtime, reverse=True)
-    if candidates:
-        return candidates[0]
+    for candidate in candidates:
+        if _conditions_report_eligible(candidate, cutoff):
+            return candidate
     fallback = Path(".cache/reports/conditions.json")
-    return fallback if fallback.is_file() else None
+    if fallback.is_file() and _conditions_report_eligible(fallback, cutoff):
+        return fallback
+    return None
 
 
 def _load_events(path: str | None, information_cutoff: datetime) -> list[dict]:
@@ -157,6 +175,19 @@ def _load_conditions_report(path: Path | None) -> dict | None:
     except (OSError, ValueError):
         return None
     return payload if isinstance(payload, dict) else None
+
+
+def _portfolio_scope(*, brokers, portfolio_id: str, base_currency: str, portfolio_path: str | None) -> dict:
+    """Return a stable portfolio comparison scope for state isolation/validation."""
+    selected = sorted(str(b).strip() for b in (brokers or []) if str(b).strip())
+    explicit = str(Path(portfolio_path).expanduser().resolve()) if portfolio_path else None
+    payload = {
+        "brokers": selected,
+        "portfolio_id": str(portfolio_id or "default"),
+        "base_currency": str(base_currency or "EUR").upper(),
+        "portfolio_path": explicit,
+    }
+    return {**payload, "scope_id": f"SCOPE_{short_hash(payload, 16)}"}
 
 
 def _normalise_ticker_list(values) -> list[str]:

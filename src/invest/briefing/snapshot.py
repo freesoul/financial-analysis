@@ -167,8 +167,11 @@ def snapshot_metadata(
     broker_dates = _broker_snapshot_dates(raw)
     # Broker statement/import dates are authoritative for snapshot age. A consolidated
     # portfolio's updated_at is the consolidation timestamp (now), not the age of the
-    # underlying broker statements, so only use it when no broker date exists.
-    snapshot_day = max(broker_dates.values()) if broker_dates else _date_of(raw.get("updated_at"))
+    # underlying broker statements, so only use it when no broker date exists. When
+    # broker ages differ, use the oldest date so a freshly refreshed broker cannot mask
+    # another stale broker's data.
+    snapshot_day = min(broker_dates.values()) if broker_dates else (_date_of(raw.get("updated_at")) or _date_of(raw.get("as_of")) or _date_of(raw.get("snapshot_as_of")))
+    latest_broker_day = max(broker_dates.values()) if broker_dates else snapshot_day
     age_days = (reference - snapshot_day).days if snapshot_day else None
     broker_ages = {
         broker: {
@@ -178,6 +181,13 @@ def snapshot_metadata(
         }
         for broker, day in sorted(broker_dates.items())
     }
+    any_broker_stale = any(info["stale"] for info in broker_ages.values())
+    any_broker_fresh = any(not info["stale"] for info in broker_ages.values())
+    mixed_age = bool(len(broker_ages) > 1 and any_broker_stale and any_broker_fresh)
+    if mixed_age and isinstance(warnings, list):
+        warning = "mixed-age broker snapshots: " + ", ".join(f"{broker} {info['snapshot_date']} ({info['age_days']}d)" for broker, info in sorted(broker_ages.items()))
+        if warning not in warnings:
+            warnings.append(warning)
     positions = (computed or {}).get("positions") or []
     computed_restricted = (computed or {}).get("restricted_assets") or {}
     fingerprint = snapshot_fingerprint(raw, computed)
@@ -189,9 +199,11 @@ def snapshot_metadata(
         "as_of": reference.isoformat(),
         "snapshot_as_of": snapshot_day.isoformat() if snapshot_day else None,
         "age_days": age_days,
-        "stale": bool(age_days is not None and age_days > stale_after_days),
+        "stale": bool((age_days is not None and age_days > stale_after_days) or any_broker_stale),
         "stale_after_days": int(stale_after_days),
         "broker_snapshot_dates": {broker: day.isoformat() for broker, day in sorted(broker_dates.items())},
+        "latest_broker_date": latest_broker_day.isoformat() if latest_broker_day else None,
+        "mixed_age": mixed_age,
         "broker_ages": broker_ages,
         "positions_count": len(positions) if positions else len(raw.get("lots") or []),
         "lots_count": len(raw.get("lots") or []),
@@ -248,32 +260,47 @@ def _normalize_market_data(market_data: Any, warnings: list[str]) -> dict | None
         return None
 
 
-def _attempt_refresh(portfolio_id: str, base_currency: str, refresh_fn: Any, selected_brokers: Any = None) -> tuple[str, str | None]:
-    """Attempt one bounded broker refresh; failures preserve the stored snapshot."""
-    try:
-        if refresh_fn is not None:
+def _attempt_refresh(portfolio_id: str, base_currency: str, refresh_fn: Any, selected_brokers: Any = None) -> tuple[str, str | None, int]:
+    """Attempt one bounded broker refresh per selected broker; failures preserve the stored snapshot.
+
+    Dispatches the production ``sync`` command with explicit broker selection and base
+    currency (the legacy ``snapshot`` alias unconditionally forces both brokers and EUR).
+    Returns ``(status, error_summary, attempts)``.
+    """
+    if refresh_fn is not None:
+        try:
             refresh_fn()
-        else:
-            chosen = [str(b).strip() for b in (selected_brokers or []) if str(b).strip()]
-            broker_arg = chosen[0] if len(chosen) == 1 else None
-            broker_args = argparse.Namespace(
-                brokers_command="snapshot",
-                broker=broker_arg,
-                all_brokers=broker_arg is None,
-                dry_run=False,
-                portfolio=None,
-                portfolio_id=portfolio_id,
-                base_currency=base_currency,
-                profile=None,
-                output_format="json",
-                output=None,
-            )
+            return "ok", None, 1
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            return "failed", f"{type(exc).__name__}: {exc}", 1
+    chosen = [str(b).strip() for b in (selected_brokers or []) if str(b).strip()]
+    if not chosen:
+        chosen = ["ibkr", "etoro"]
+    errors: list[str] = []
+    attempts = 0
+    for broker in chosen:
+        attempts += 1
+        broker_args = argparse.Namespace(
+            brokers_command="sync",
+            broker=broker,
+            all_brokers=False,
+            dry_run=False,
+            portfolio=None,
+            portfolio_id=portfolio_id,
+            base_currency=base_currency,
+            profile=None,
+            output_format="json",
+            output=None,
+        )
+        try:
             handle_brokers(broker_args)
-    except Exception as exc:  # pylint: disable=broad-exception-caught
-        # Refresh is best-effort by contract: any broker failure leaves the
-        # last valid stored snapshot authoritative and is reported, not raised.
-        return "failed", str(exc)
-    return "ok", None
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            # Refresh is best-effort by contract: any broker failure leaves the
+            # last valid stored snapshot authoritative and is reported, not raised.
+            errors.append(f"{broker}: {type(exc).__name__}")
+    if errors:
+        return "failed", "; ".join(errors), attempts
+    return "ok", None, attempts
 
 
 def _consolidation_paths(brokers: Any, portfolio_id: str) -> list[Path]:
@@ -395,13 +422,13 @@ def load_portfolio_snapshot(
     is preserved. Missing snapshots return ``status="unavailable"``.
     """
     warnings: list[str] = []
-    refresh_status, refresh_error = "not_requested", None
+    refresh_status, refresh_error, refresh_attempts = "not_requested", None, 0
     if refresh and offline:
         warnings.append("refresh requested while offline; using the last valid stored snapshot")
     elif refresh:
-        refresh_status, refresh_error = _attempt_refresh(portfolio_id, base_currency, refresh_fn, selected_brokers=brokers)
+        refresh_status, refresh_error, refresh_attempts = _attempt_refresh(portfolio_id, base_currency, refresh_fn, selected_brokers=brokers)
         if refresh_status == "failed":
-            warnings.append(f"broker refresh failed ({refresh_error}); preserved the last valid stored snapshot")
+            warnings.append("broker refresh failed; preserved the last valid stored snapshot")
     market = _normalize_market_data(market_data, warnings)
     as_of_date = _as_of_date(as_of)
     resolved = _resolve_source(
@@ -414,8 +441,26 @@ def load_portfolio_snapshot(
         refresh_error=refresh_error,
     )
     if resolved[3] is not None:
+        resolved[3]["refresh_attempts"] = refresh_attempts
+        resolved[3]["provider_requests"] = refresh_attempts
         return resolved[3]
     raw, computed, source, _failure = resolved
+    # Historical point-in-time eligibility: never let a snapshot statement dated after
+    # the analytical cutoff stand in as historical evidence.
+    raw_dates = list(_broker_snapshot_dates(raw).values()) if isinstance(raw, dict) else []
+    raw_snapshot_day = max(raw_dates) if raw_dates else (_date_of(raw.get("updated_at")) or _date_of(raw.get("as_of")) or _date_of(raw.get("snapshot_as_of")) if isinstance(raw, dict) else None)
+    if raw_snapshot_day is not None and raw_snapshot_day > as_of_date:
+        unavailable = _unavailable(
+            [f"snapshot_postdates_as_of: snapshot date {raw_snapshot_day.isoformat()} is after analytical cutoff {as_of_date.isoformat()}"],
+            warnings=warnings,
+            refresh_status=refresh_status,
+            refresh_error=refresh_error,
+            portfolio_id=portfolio_id,
+            base_currency=base_currency,
+        )
+        unavailable["refresh_attempts"] = refresh_attempts
+        unavailable["provider_requests"] = refresh_attempts
+        return unavailable
     if computed is None:
         working = copy.deepcopy(raw)
         _attach_restricted(working, _restricted_path(portfolio_id, restricted_assets_path, cache_dir), warnings)
@@ -436,6 +481,18 @@ def load_portfolio_snapshot(
             )
         raw = working
     meta = snapshot_metadata(raw, computed, as_of=as_of_date, source=source, market_data=market, warnings=warnings, stale_after_days=stale_after_days)
+    if meta.get("latest_broker_date") and parse_datetime(meta["latest_broker_date"]) and parse_datetime(meta["latest_broker_date"]).date() > as_of_date:
+        unavailable = _unavailable(
+            [f"snapshot_postdates_as_of: broker statement dated {meta['latest_broker_date']} is after analytical cutoff {as_of_date.isoformat()}"],
+            warnings=warnings,
+            refresh_status=refresh_status,
+            refresh_error=refresh_error,
+            portfolio_id=portfolio_id,
+            base_currency=base_currency,
+        )
+        unavailable["refresh_attempts"] = refresh_attempts
+        unavailable["provider_requests"] = refresh_attempts
+        return unavailable
     restricted = meta["restricted"]
     return {
         "schema": SNAPSHOT_SCHEMA,
@@ -444,6 +501,8 @@ def load_portfolio_snapshot(
         "warnings": warnings,
         "refresh_status": refresh_status,
         "refresh_error": refresh_error,
+        "refresh_attempts": refresh_attempts,
+        "provider_requests": refresh_attempts,
         "source": source,
         "portfolio_id": raw.get("portfolio_id") or computed.get("portfolio_id") or portfolio_id,
         "base_currency": computed.get("base_currency") or raw.get("base_currency") or base_currency,
@@ -456,6 +515,8 @@ def load_portfolio_snapshot(
         "stale_after_days": meta["stale_after_days"],
         "broker_snapshot_dates": meta["broker_snapshot_dates"],
         "broker_ages": meta["broker_ages"],
+        "latest_broker_date": meta.get("latest_broker_date"),
+        "mixed_age": meta.get("mixed_age", False),
         "fx_status": meta["fx_status"],
         "restricted": restricted,
         "positions_count": meta["positions_count"],

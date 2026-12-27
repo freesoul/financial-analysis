@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from invest.briefing.contracts import canonical_json, date_text, first_present, round_or_none, sort_developments
+from invest.briefing.privacy import redact_identifiers
 from invest.formatting import format_number, format_percent_points, format_ratio_percent
 from invest.markdown import markdown_table
 from invest.valuation.workbook import write_xlsx
@@ -247,7 +248,7 @@ def public_report(report: dict) -> dict:
     weights, percentages, issuers, evidence, calculations and conclusions. The input is never
     mutated; a ``privacy.public_sanitized`` marker is added to the copy.
     """
-    sanitized = _strip_private(report if isinstance(report, dict) else {})
+    sanitized = redact_identifiers(_strip_private(report if isinstance(report, dict) else {}))
     sanitized["privacy"] = {**_mapping(sanitized.get("privacy")), "public_sanitized": True}
     return sanitized
 
@@ -964,9 +965,13 @@ def _valuation_lines(view: dict) -> list[str]:
     ]
     lines = ["## Valuation attribution", "", *_table(("Company", "Status", "Price Δ", "Value Δ", "Components", "Interactions", "Residual", "Total", "Gap"), rows, "Valuation attribution unavailable.")]
     for row in records:
-        notes = _items(row.get("incompatibilities")) + _items(first_present(row, "withheld_reasons", "diagnostics"))
-        if is_withheld_valuation(row, status_keys=("status", "valuation_status", "publication_status")) or notes:
+        withheld = is_withheld_valuation(row, status_keys=("status", "valuation_status", "publication_status")) or bool(row.get("withheld_reasons"))
+        incompatible = _items(row.get("incompatibilities"))
+        notes = incompatible + _items(first_present(row, "withheld_reasons", "diagnostics"))
+        if withheld:
             lines.append(f"- {_issuer(row)}: diagnostic only, not an allocation basis — {_text(notes, 'no reason recorded')}")
+        elif incompatible:
+            lines.append(f"- {_issuer(row)}: numerical comparison unavailable — {_text(incompatible, 'incompatible methodology')}")
     return [*lines, ""]
 
 

@@ -827,6 +827,7 @@ def identify_opportunities(
     summaries = _summaries_by_issuer(inventory)
     assessment_map = _assessment_by_issuer(assessments)
     previous = _previous_companies(previous_state)
+    scope_supplied = portfolio_exposure is not None or watchlist is not None
     exposure_map = portfolio_exposure if isinstance(portfolio_exposure, dict) else {}
     watch_keys = {str(row.get("ticker") or row.get("issuer_id")) for row in _as_list(watchlist) if isinstance(row, dict) and (row.get("ticker") or row.get("issuer_id"))} | {
         str(row) for row in _as_list(watchlist) if isinstance(row, str)
@@ -842,8 +843,9 @@ def identify_opportunities(
         ticker = identity.get("ticker")
         in_portfolio = issuer_id in exposure_map or str(ticker) in exposure_map if ticker else issuer_id in exposure_map
         on_watchlist = issuer_id in watch_keys or (ticker is not None and str(ticker) in watch_keys)
-        # Stay inside the supplied portfolio/watchlist scope; no global screening.
-        if exposure_map and not in_portfolio and not on_watchlist:
+        # Stay inside the supplied portfolio/watchlist scope; no global screening. An
+        # explicitly empty scope (empty dict/list) must fail closed, not open.
+        if scope_supplied and not in_portfolio and not on_watchlist:
             continue
         valuation = _as_dict(summary.get("valuation"))
         publication = _as_dict(valuation.get("publication"))

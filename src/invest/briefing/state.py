@@ -340,11 +340,16 @@ class BriefingStateStore:
                 pass
         return parse_datetime(as_of) or utc_now()
 
-    def _since_target(self, since: str | None, cutoff: datetime) -> tuple[date | None, bool]:
-        """Resolve a ``since`` selector to (target date, strictly-before-cutoff flag)."""
+    def _since_target(self, since: str | None, cutoff: datetime) -> tuple[date | datetime | None, bool]:  # pylint: disable=too-many-return-statements
+        """Resolve a ``since`` selector to (target date/timestamp, strictly-before-cutoff flag).
+
+        Explicit timestamps and relative-hour windows preserve time-of-day precision so an
+        intraday comparison cutoff cannot select a later briefing from the same date.
+        """
         if since is None:
             return None, False
-        text = str(since).strip().lower()
+        raw_text = str(since).strip()
+        text = raw_text.lower()
         if text in {"previous", "latest", "previous_successful", "previous_successful_briefing"}:
             return None, False
         if text in {"previous_session", "previous_trading_session", "previous_trading_day", "prior_trading_session"}:
@@ -354,9 +359,13 @@ class BriefingStateStore:
             days_back = int(text[:-1])
         if days_back is not None:
             return cutoff.date() - timedelta(days=days_back), False
-        parsed = parse_datetime(text)
+        if text.endswith("h") and text[:-1].isdigit():
+            return cutoff - timedelta(hours=int(text[:-1])), False
+        parsed = parse_datetime(raw_text)
         if parsed is not None:
-            return parsed.date(), False
+            if len(raw_text) == 10:
+                return parsed.date(), False
+            return parsed, False
         raise ValueError(f"unknown since selector: {since!r}")
 
     def load_previous(self, *, as_of: Any = None, since: Any = None, include_uncommitted: bool = False) -> dict | None:
@@ -378,11 +387,13 @@ class BriefingStateStore:
             if (analytical and analytical > cutoff) or (information and information > cutoff):
                 continue
             entry_day = _entry_day(row)
+            entry_stamp = information or analytical
             if strictly_before and entry_day is not None and entry_day >= cutoff.date():
                 continue
-            if target_day is not None and entry_day is not None and entry_day > target_day:
-                continue
-            if target_day is not None and entry_day is None:
+            if isinstance(target_day, datetime):
+                if entry_stamp is None or entry_stamp > target_day:
+                    continue
+            elif target_day is not None and (entry_day is None or entry_day > target_day):
                 continue
             eligible.append(row)
         for row in sorted(eligible, key=_entry_sort_key, reverse=True):

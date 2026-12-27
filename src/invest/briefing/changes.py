@@ -295,6 +295,30 @@ def _transition_against_previous(current: dict, previous_row: dict) -> str:
     return classify_transition(previous_row, current, kind=kind)
 
 
+def development_content_signature(development: dict) -> str:
+    """Return a substantive fingerprint of a development's observed content.
+
+    Status labels alone cannot distinguish two successive material revisions with the same
+    transition name (for example two ``revised`` macroeconomic observations), so persisted
+    state and change detection compare this content fingerprint as well.
+    """
+    row = development if isinstance(development, dict) else {}
+    payload = _payload_of(row)
+    change = payload.get("environment_change") if isinstance(payload.get("environment_change"), dict) else {}
+    return sha256_json(
+        {
+            "category": _category_of(row),
+            "subcategory": row.get("subcategory") or payload.get("subcategory"),
+            "title": row.get("title"),
+            "what_happened": row.get("what_happened") or row.get("summary"),
+            "what_changed": row.get("what_changed"),
+            "available_at": row.get("available_at") or row.get("published_at"),
+            "current_value": change.get("current_value"),
+            "previous_value": change.get("previous_value"),
+        }
+    )[:24]
+
+
 def _status_against_previous(current: dict, previous_row: dict) -> str:
     """Return the status to stamp on a development already seen previously."""
     previous_status = _status_text(previous_row)
@@ -302,6 +326,18 @@ def _status_against_previous(current: dict, previous_row: dict) -> str:
     previous_payload = _payload_of(previous_row)
     current_underlying = str(current_payload.get("underlying_status") or _status_text(current) or "").strip().lower()
     previous_underlying = str(previous_payload.get("underlying_status") or previous_row.get("underlying_status") or previous_status or "").strip().lower()
+    meaningful = {"newly_verified", "resolved", "superseded", "revised", "recovered", "improved", "deteriorated"}
+    content_previous = str(previous_row.get("content_signature") or development_content_signature(previous_row))
+    content_current = str(current.get("content_signature") or development_content_signature(current))
+    if content_previous and content_current and content_previous != content_current:
+        # Same event identity but different observed content: a genuine revision, never unchanged.
+        # Check lifecycle transitions first so rumor->confirmed still maps to newly_verified.
+        transition = _transition_against_previous(current, previous_row)
+        if transition in meaningful:
+            return transition
+        if current_underlying in meaningful:
+            return current_underlying
+        return "revised"
     if previous_status in {"persistent", "unchanged"} and current_underlying == previous_underlying:
         return "persistent" if (current.get("event_id") or previous_row.get("event_id")) else "unchanged"
     comparison_previous = dict(previous_row)
@@ -621,6 +657,13 @@ def _shared_key(development: dict) -> str | None:
     return str(raw) if raw else None
 
 
+def _explicit_event_identity(development: dict) -> str | None:
+    """Return an explicit canonical/e registry event identity for conflict checks."""
+    payload = _payload_of(development)
+    raw = first_present(development, "canonical_event_id", "event_id") or first_present(payload, "canonical_event_id", "event_id")
+    return str(raw) if raw else None
+
+
 def _affected_entry(development: dict) -> dict:
     """Return one issuer entry for a shared development's affected list."""
     issuer_id, ticker = _issuer_of(development)
@@ -682,11 +725,15 @@ def group_shared_developments(developments: list[dict]) -> list[dict]:
         placed = False
         for group in groups:
             head = group[0]
-            same_key = _shared_key(row) is not None and _shared_key(row) == _shared_key(head)
+            row_key, head_key = _shared_key(row), _shared_key(head)
+            same_key = row_key is not None and row_key == head_key
+            row_event, head_event = _explicit_event_identity(row), _explicit_event_identity(head)
+            conflicting_event_ids = bool(row_event and head_event and row_event != head_event and not same_key)
             row_issuer, head_issuer = _issuer_of(row), _issuer_of(head)
-            different_issuer = row_issuer != head_issuer or not all(row_issuer) or not all(head_issuer)
+            both_have_distinct_issuers = all(row_issuer) and all(head_issuer) and row_issuer != head_issuer
             same_subject = (
-                different_issuer
+                not conflicting_event_ids
+                and both_have_distinct_issuers
                 and _category_of(row) == _category_of(head)
                 and _category_of(row) in SHARED_SUBJECT_CATEGORIES
                 and _containment(_tokens(row.get("title"), row.get("what_happened")), _tokens(head.get("title"), head.get("what_happened"))) >= 0.6
@@ -716,9 +763,12 @@ def group_shared_developments(developments: list[dict]) -> list[dict]:
         merged["merged_development_ids"] = [row.get("development_id") for row in group if row.get("development_id")]
         source_ids = sorted({str(s) for row in group for s in [*(row.get("source_ids") or []), row.get("source_id")] if s})
         merged["source_ids"] = source_ids
-        best_priority = min(group, key=lambda row: priority_rank(row.get("priority"))).get("priority")
+        best_row = min(group, key=lambda row: priority_rank(row.get("priority")))
+        best_priority = best_row.get("priority")
         if best_priority in ATTENTION_LEVELS:
             merged["priority"] = best_priority
+            if best_row is not group[0] and isinstance(best_row.get("materiality"), dict):
+                merged["materiality"] = copy.deepcopy(best_row["materiality"])
         output.append(merged)
     return output
 

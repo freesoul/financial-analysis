@@ -192,8 +192,10 @@ def parse_datetime(value: Any, *, default_tz=UTC) -> datetime | None:
     text = str(value).strip()
     if not text:
         return None
-    if text.endswith("Z"):
+    if text.endswith(("Z", "z")):
         text = text[:-1] + "+00:00"
+    if "t" in text:
+        text = text.replace("t", "T", 1)
     try:
         parsed = datetime.fromisoformat(text)
     except ValueError:

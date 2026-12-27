@@ -41,7 +41,6 @@ from .inputs import (
     _assess_environment_developments,
     _calendar_summaries,
     _collect_analysis_map,
-    _company_versions,
     _enrich_research_issuers,
     _inventory_rows,
     _issuer_exposure_map,
@@ -52,21 +51,25 @@ from .inputs import (
     _normalise_ticker_list,
     _parse_as_of,
     _parse_since,
+    _portfolio_scope,
     _previous_for_companies,
     _research_availability_developments,
     _selective_recomputation,
     _StageTimer,
-    _valuations_from_companies,
 )
+from .privacy import redact_identifiers as _redact_identifiers
 from .report_view import (
     _attach_report_compat,
+    _build_portfolio_report,
     _build_report_skeleton,
+    _build_state_payload,
     _decision_assessment,
     _portfolio_assessment,
-    _redact_identifiers,
+    _portfolio_positions,
+    _prepare_output_texts,
+    _publish_staged,
     _research_coverage,
-    _sanitize_data_quality,
-    _write_outputs,
+    _stage_outputs,
 )
 from .snapshot import load_portfolio_snapshot
 from .state import BriefingStateStore, content_fingerprint
@@ -141,16 +144,39 @@ def run_briefing(
     # The briefing is deterministic in this milestone. Budget and a client are recorded for
     # auditing, but no paid AI call is made (see docs/daily_briefing.md).
 
+    broker_selection = [str(b).strip() for b in (brokers.split(",") if isinstance(brokers, str) else brokers or []) if str(b).strip()]
+    portfolio_scope = _portfolio_scope(brokers=broker_selection, portfolio_id=portfolio_id, base_currency=base_currency, portfolio_path=portfolio_path)
+
+    def _state_scope_id(state: dict | None) -> str | None:
+        if not isinstance(state, dict):
+            return None
+        payload = state.get("state_payload") if isinstance(state.get("state_payload"), dict) else {}
+        scope = payload.get("scope") if isinstance(payload.get("scope"), dict) else {}
+        return str(scope.get("scope_id")) if scope.get("scope_id") else None
+
     latest_committed = store.load_latest()
+    latest_scope = _state_scope_id(latest_committed)
+    if latest_scope and latest_scope != portfolio_scope["scope_id"]:
+        latest_committed = None
     latest_as_of = parse_datetime((latest_committed or {}).get("as_of")) if latest_committed else None
     historical_effective = bool(historical) or bool(latest_as_of and as_of_dt < latest_as_of)
     previous_state = store.load_previous(as_of=as_of_dt, since=since_info.get("cutoff"))
+    previous_scope = _state_scope_id(previous_state)
+    scope_changed = bool(previous_state is not None and previous_scope != portfolio_scope["scope_id"])
+    if scope_changed:
+        previous_state = None
     baseline = {
         "is_baseline": previous_state is None,
         "previous_briefing_id": (previous_state or {}).get("briefing_id"),
         "comparison_cutoff": (previous_state or {}).get("as_of") if previous_state else since_info.get("cutoff"),
         "comparison_window": since_info,
-        "reason": "no previous authoritative briefing state available; first briefing establishes a baseline" if previous_state is None else "compared with previous authoritative briefing",
+        "portfolio_scope": portfolio_scope,
+        "scope_changed_from_previous": scope_changed,
+        "reason": (
+            "portfolio scope changed or no comparable previous authoritative briefing; established a new baseline"
+            if scope_changed
+            else ("no previous authoritative briefing state available; first briefing establishes a baseline" if previous_state is None else "compared with previous authoritative briefing")
+        ),
         "authoritative_previous": bool(previous_state and previous_state.get("authoritative", True)),
     }
     mode = {
@@ -173,7 +199,10 @@ def run_briefing(
     limitations: list[str] = []
     if historical_effective and not historical:
         limitations.append("historical cutoff precedes the latest authoritative briefing; baseline was not advanced")
+    if scope_changed:
+        limitations.append("portfolio comparison scope changed (brokers/portfolio id/base currency/source); previous state was not treated as comparable and a new baseline was established")
     missing_information: list[dict] = []
+    private_errors: list[str] = []
     provider_requests = 0
     ai_calls = 0
     ai_cost = 0.0
@@ -191,7 +220,7 @@ def run_briefing(
     timer.start("portfolio_snapshot")
     market_data = _load_market_data(market_data_path, cache_dir=state_root / "cache", as_of=as_of_dt)
     snapshot = load_portfolio_snapshot(
-        brokers=[str(b).strip() for b in (brokers.split(",") if isinstance(brokers, str) else brokers or []) if str(b).strip()],
+        brokers=broker_selection,
         portfolio_id=portfolio_id,
         base_currency=base_currency,
         portfolio_path=portfolio_path,
@@ -206,9 +235,11 @@ def run_briefing(
     timer.stop("portfolio_snapshot")
     portfolio = snapshot.get("portfolio") if isinstance(snapshot.get("portfolio"), dict) else {}
     computed = snapshot.get("computed") if isinstance(snapshot.get("computed"), dict) else {}
+    provider_requests += int(snapshot.get("refresh_attempts") or snapshot.get("provider_requests") or 0)
     if snapshot.get("refresh_status") == "failed":
-        limitations.append(f"broker refresh failed; preserved last valid snapshot ({snapshot.get('refresh_error') or 'unknown error'})")
-        provider_requests += int(snapshot.get("provider_requests") or 0)
+        if snapshot.get("refresh_error"):
+            private_errors.append(f"broker refresh failed: {snapshot.get('refresh_error')}")
+        limitations.append("broker refresh failed; preserved the last valid stored snapshot")
     snapshot_ok = snapshot.get("status") in {"available", "ok"}
     if not snapshot_ok:
         partial = True
@@ -247,7 +278,8 @@ def run_briefing(
         )
     except Exception as exc:
         partial = True
-        limitations.append(f"research inventory unavailable ({type(exc).__name__}: {str(exc)[:180]})")
+        private_errors.append(f"research inventory: {type(exc).__name__}: {str(exc)[:300]}")
+        limitations.append(f"research inventory unavailable ({type(exc).__name__})")
         inventory = {"issuers": {}, "watchlist": [], "cache_stats": {}, "missing": [], "sources": []}
     timer.stop("research_inventory")
     timer.start("exposure_enrichment")
@@ -279,7 +311,9 @@ def run_briefing(
 
     # -------- environment --------
     timer.start("environment")
-    conditions_file = _latest_cached_conditions(conditions_path)
+    conditions_file = _latest_cached_conditions(conditions_path, as_of=as_of_dt)
+    if conditions_path and conditions_file is None:
+        limitations.append("supplied or cached conditions evidence postdates the analytical cutoff (or is unavailable); refused rather than substituting future evidence")
     conditions_report = _load_conditions_report(conditions_file)
     events = _load_events(events_path, as_of_dt)
     previous_payload = (previous_state or {}).get("state_payload") if isinstance((previous_state or {}).get("state_payload"), dict) else {}
@@ -300,9 +334,8 @@ def run_briefing(
             "timezone_name": tz,
             "fred_api_key": __import__("os").environ.get("FRED_API_KEY"),
         }
-        live_refresh_attempted = False
         if refresh and not offline_effective and not conditions_path:
-            live_refresh_attempted = True
+            provider_requests += 1
             try:
                 live_environment = environment_module.build_environment(
                     conditions_report=None,
@@ -310,18 +343,19 @@ def run_briefing(
                     cache_dir=None,
                     **env_kwargs,
                 )
-            except Exception:
+            except Exception as exc:  # pylint: disable=broad-exception-caught
+                private_errors.append(f"live conditions refresh: {type(exc).__name__}: {str(exc)[:300]}")
                 live_environment = None
             live_available = isinstance(live_environment, dict) and live_environment.get("status") not in {"unavailable", None, "error"}
             if live_available:
                 environment = live_environment
-                provider_requests += 1
             else:
+                fallback_kwargs = {**env_kwargs, "refresh": False}
                 environment = environment_module.build_environment(
                     conditions_report=conditions_report,
                     conditions_path=str(conditions_file) if conditions_file else None,
                     cache_dir=cache_dir,
-                    **env_kwargs,
+                    **fallback_kwargs,
                 )
                 limitations.append("live macro/sector refresh unavailable or incomplete; used cached conditions" + (f" from {conditions_file}" if conditions_file else " (none available)"))
         else:
@@ -331,14 +365,13 @@ def run_briefing(
                 cache_dir=cache_dir,
                 **env_kwargs,
             )
-        if live_refresh_attempted and environment.get("source") == "production_live":
-            provider_requests = max(provider_requests, 1)
     except Exception as exc:
         partial = True
-        limitations.append(f"environment analysis unavailable ({type(exc).__name__}: {str(exc)[:180]})")
+        private_errors.append(f"environment analysis: {type(exc).__name__}: {str(exc)[:300]}")
+        limitations.append(f"environment analysis unavailable ({type(exc).__name__})")
         environment = {
             "status": "unavailable",
-            "reason": f"{type(exc).__name__}: {str(exc)[:180]}",
+            "reason": f"{type(exc).__name__}",
             "regions": {},
             "sector_cycles": {},
             "geopolitical_regulatory": {},
@@ -389,7 +422,8 @@ def run_briefing(
         )
     except Exception as exc:
         partial = True
-        limitations.append(f"company development detection unavailable ({type(exc).__name__}: {str(exc)[:180]})")
+        private_errors.append(f"company development detection: {type(exc).__name__}: {str(exc)[:300]}")
+        limitations.append(f"company development detection unavailable ({type(exc).__name__})")
         developments = []
     timer.stop("company_developments")
     timer.start("environment_developments")
@@ -431,11 +465,13 @@ def run_briefing(
                     development["transmission"] = transmission
                     if not development.get("portfolio_exposure") and transmission.get("portfolio_exposure"):
                         development["portfolio_exposure"] = transmission["portfolio_exposure"]
-            except Exception as exc:
-                development["transmission_error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
+            except Exception as exc:  # pylint: disable=broad-exception-caught
+                private_errors.append(f"economic transmission: {type(exc).__name__}: {str(exc)[:300]}")
+                development["transmission_error"] = type(exc).__name__
                 continue
     except Exception as exc:
-        limitations.append(f"economic transmission partly unavailable ({type(exc).__name__}: {str(exc)[:120]})")
+        private_errors.append(f"economic transmission: {type(exc).__name__}: {str(exc)[:300]}")
+        limitations.append(f"economic transmission partly unavailable ({type(exc).__name__})")
     timer.stop("transmission")
 
     # -------- thesis + valuation + portfolio intel --------
@@ -449,7 +485,8 @@ def run_briefing(
         )
     except Exception as exc:
         partial = True
-        limitations.append(f"thesis assessment unavailable ({type(exc).__name__}: {str(exc)[:180]})")
+        private_errors.append(f"thesis assessment: {type(exc).__name__}: {str(exc)[:300]}")
+        limitations.append(f"thesis assessment unavailable ({type(exc).__name__})")
         theses = []
     timer.stop("theses")
     timer.start("valuation_attribution")
@@ -457,7 +494,8 @@ def run_briefing(
         valuation_attribution = company_module.compare_valuations(_previous_for_companies(previous_state), inventory, as_of=as_of_dt)
     except Exception as exc:
         partial = True
-        limitations.append(f"valuation comparison unavailable ({type(exc).__name__}: {str(exc)[:180]})")
+        private_errors.append(f"valuation comparison: {type(exc).__name__}: {str(exc)[:300]}")
+        limitations.append(f"valuation comparison unavailable ({type(exc).__name__})")
         valuation_attribution = []
     timer.stop("valuation_attribution")
     timer.start("portfolio_reconciliation")
@@ -472,10 +510,11 @@ def run_briefing(
         )
     except Exception as exc:
         partial = True
-        limitations.append(f"portfolio reconciliation unavailable ({type(exc).__name__}: {str(exc)[:180]})")
+        private_errors.append(f"portfolio reconciliation: {type(exc).__name__}: {str(exc)[:300]}")
+        limitations.append(f"portfolio reconciliation unavailable ({type(exc).__name__})")
         portfolio_info = {
             "status": "unavailable",
-            "reconciliation": {"status": "unavailable", "reason": str(exc)[:180]},
+            "reconciliation": {"status": "unavailable", "reason": type(exc).__name__},
             "downstream_restricted": True,
             "downstream_restricted_reasons": ["portfolio reconciliation failed"],
         }
@@ -493,8 +532,9 @@ def run_briefing(
         )
     except Exception as exc:
         partial = True
-        limitations.append(f"risk assessment unavailable ({type(exc).__name__}: {str(exc)[:180]})")
-        risk = {"status": "unavailable", "reason": f"{type(exc).__name__}: {str(exc)[:180]}", "unquantifiable_risks": []}
+        private_errors.append(f"risk assessment: {type(exc).__name__}: {str(exc)[:300]}")
+        limitations.append(f"risk assessment unavailable ({type(exc).__name__})")
+        risk = {"status": "unavailable", "reason": type(exc).__name__, "unquantifiable_risks": []}
     timer.stop("risk")
     timer.start("opportunities")
     try:
@@ -507,7 +547,8 @@ def run_briefing(
         )
     except Exception as exc:
         partial = True
-        limitations.append(f"opportunity analysis unavailable ({type(exc).__name__}: {str(exc)[:180]})")
+        private_errors.append(f"opportunity analysis: {type(exc).__name__}: {str(exc)[:300]}")
+        limitations.append(f"opportunity analysis unavailable ({type(exc).__name__})")
         opportunities = []
     timer.stop("opportunities")
     timer.start("decisions")
@@ -522,8 +563,9 @@ def run_briefing(
         )
     except Exception as exc:
         partial = True
-        limitations.append(f"decision support unavailable ({type(exc).__name__}: {str(exc)[:180]})")
-        decisions = {"status": "unavailable", "reason": f"{type(exc).__name__}: {str(exc)[:180]}", "items": [], "withheld": [], "trade_submitted": False}
+        private_errors.append(f"decision support: {type(exc).__name__}: {str(exc)[:300]}")
+        limitations.append(f"decision support unavailable ({type(exc).__name__})")
+        decisions = {"status": "unavailable", "reason": type(exc).__name__, "items": [], "withheld": [], "trade_submitted": False}
     coverage = _research_coverage(inventory, exposure)
     decisions = _decision_assessment(decisions, risk, coverage)
     timer.stop("decisions")
@@ -540,7 +582,8 @@ def run_briefing(
         )
     except Exception as exc:
         partial = True
-        limitations.append(f"research prioritization unavailable ({type(exc).__name__}: {str(exc)[:180]})")
+        private_errors.append(f"research prioritization: {type(exc).__name__}: {str(exc)[:300]}")
+        limitations.append(f"research prioritization unavailable ({type(exc).__name__})")
         research_priorities = []
     timer.stop("research_priorities")
     all_research_priorities = list(research_priorities or [])
@@ -565,16 +608,7 @@ def run_briefing(
         upcoming_portfolio = {
             "as_of": computed.get("as_of"),
             "base_currency": computed.get("base_currency"),
-            "positions": [
-                {
-                    "issuer_id": row.get("issuer_id"),
-                    "ticker": row.get("ticker"),
-                    "name": row.get("name"),
-                    "weight": row.get("weight"),
-                }
-                for row in exposure.values()
-                if isinstance(row, dict)
-            ],
+            "positions": _portfolio_positions(exposure, detailed=False),
         }
         upcoming_market = {"as_of": (market_data or {}).get("as_of"), "source": (market_data or {}).get("source")} if market_data else None
         upcoming_conditions = {
@@ -598,8 +632,9 @@ def run_briefing(
         )
     except Exception as exc:
         partial = True
-        limitations.append(f"upcoming events unavailable ({type(exc).__name__}: {str(exc)[:180]})")
-        upcoming = {"status": "unavailable", "buckets": {"next_24h": [], "next_7d": [], "next_30d": []}, "missing_evidence": [str(exc)[:180]]}
+        private_errors.append(f"upcoming events: {type(exc).__name__}: {str(exc)[:300]}")
+        limitations.append(f"upcoming events unavailable ({type(exc).__name__})")
+        upcoming = {"status": "unavailable", "buckets": {"next_24h": [], "next_7d": [], "next_30d": []}, "missing_evidence": [type(exc).__name__]}
     timer.stop("upcoming_events")
 
     # -------- materiality, dedup, baseline filtering --------
@@ -657,7 +692,7 @@ def run_briefing(
         baseline_observations = sort_developments(filtered)
         final_developments: list[dict] = []
     else:
-        ongoing_observations = sort_developments([row for row in filtered if row.get("status") in {"persistent", "unchanged"}])
+        ongoing_observations = sort_developments([row for row in deduped if row.get("status") in {"persistent", "unchanged"}])
         final_developments = sort_developments([row for row in filtered if row.get("status") not in {"persistent", "unchanged"}])
     if changes_only:
         final_developments = [row for row in final_developments if row.get("priority") in {"critical", "high", "medium"}]
@@ -741,118 +776,35 @@ def run_briefing(
     except Exception:
         portfolio_state = {}
     snapshot_identity = snapshot.get("snapshot_fingerprint") or snapshot.get("fingerprint")
-    portfolio_state_payload = {
-        **portfolio_state,
-        "snapshot_identity": snapshot_identity,
-        "snapshot_fingerprint": snapshot_identity,
-        "as_of": snapshot.get("snapshot_as_of"),
-        "snapshot_as_of": snapshot.get("snapshot_as_of"),
-        "stale": bool(snapshot.get("stale")),
-        "source": snapshot.get("source"),
-        "positions_count": snapshot.get("positions_count"),
-    }
-    thesis_state_map = {row.get("issuer_id"): row for row in theses if isinstance(row, dict) and row.get("issuer_id")}
-    state_payload = {
-        "portfolio": portfolio_state_payload,
-        "portfolio_snapshot": portfolio_state_payload,
-        "market_data_timestamps": data_freshness.get("market_data"),
-        "companies": company_state.get("companies") or {},
-        "company_versions": _company_versions(company_state),
-        "company_research_versions": _company_versions(company_state),
-        "valuations": company_state.get("valuations") or _valuations_from_companies(company_state),
-        "previous_valuations": company_state.get("valuations") or _valuations_from_companies(company_state),
-        "fundamentals": company_state.get("fundamentals") or {},
-        "guidance": company_state.get("guidance") or {},
-        "red_flags": company_state.get("red_flags") or {},
-        "theses": thesis_state_map,
-        "thesis_states": {key: (row.get("state") if isinstance(row, dict) else row) for key, row in thesis_state_map.items()},
-        "risk": {key: risk.get(key) for key in ("status", "overall_risk_level", "fingerprint", "concentration", "risk_contributions", "top_contributors", "stress_summary") if key in risk},
-        "risk_findings": {key: risk.get(key) for key in ("status", "overall_risk_level", "fingerprint", "concentration", "risk_contributions", "top_contributors", "stress_summary") if key in risk},
-        "environment": {key: environment.get(key) for key in ("status", "as_of", "fingerprint_payload", "summary", "freshness") if key in environment},
-        "macro_conditions": environment.get("regions") or environment.get("macro") or {},
-        "sector_conditions": environment.get("sector_cycles") or environment.get("sectors") or {},
-        "developments": [
-            {
-                "development_id": row.get("development_id"),
-                "event_id": row.get("event_id"),
-                "category": row.get("category"),
-                "subcategory": row.get("subcategory"),
-                "title": row.get("title"),
-                "status": row.get("status"),
-                "priority": row.get("priority"),
-                "issuer_id": row.get("issuer_id"),
-                "ticker": row.get("ticker"),
-                "available_at": row.get("available_at"),
-                "dedup_group": row.get("dedup_group"),
-                "underlying_status": (row.get("payload") or {}).get("underlying_status") or row.get("status"),
-            }
-            for row in state_developments
-        ][:200],
-        "significant_events": [
-            {
-                "development_id": row.get("development_id"),
-                "event_id": row.get("event_id"),
-                "category": row.get("category"),
-                "title": row.get("title"),
-                "status": row.get("status"),
-                "priority": row.get("priority"),
-                "issuer_id": row.get("issuer_id"),
-                "ticker": row.get("ticker"),
-                "available_at": row.get("available_at"),
-                "dedup_group": row.get("dedup_group"),
-                "underlying_status": (row.get("payload") or {}).get("underlying_status") or row.get("status"),
-            }
-            for row in state_developments
-        ][:200],
-        "event_ids_seen": [str(row.get("event_id")) for row in state_developments if row.get("event_id")][:200],
-        "development_ids": [row.get("development_id") for row in state_developments][:200],
-        "missing_evidence": missing_information[:100],
-        "unresolved_questions": [row.get("question") for row in research_priorities if isinstance(row, dict) and row.get("question")][:50],
-        "research_priorities_seen": [row.get("attempt_key") for row in all_research_priorities if isinstance(row, dict) and row.get("attempt_key")],
-        "research_attempts": ((previous_state or {}).get("state_payload") or {}).get("research_attempts") or {},
-        "research_priority_items_total": len(all_research_priorities),
-        "extraction_cache": company_state.get("extraction_cache") or inventory.get("extraction_cache") or {},
-        "source_versions": inventory.get("sources") or [],
-    }
+    state_payload = _build_state_payload(
+        portfolio_scope=portfolio_scope,
+        portfolio_state=portfolio_state,
+        market_data_timestamps=data_freshness.get("market_data") or {},
+        snapshot=snapshot,
+        snapshot_identity=snapshot_identity,
+        company_state=company_state,
+        inventory=inventory,
+        theses=theses,
+        risk=risk,
+        environment=environment,
+        state_developments=state_developments,
+        missing_information=missing_information,
+        research_priorities=research_priorities,
+        all_research_priorities=all_research_priorities,
+        previous_state=previous_state,
+    )
     report.update(
         {
             "status": "partial" if partial else "complete",
-            "portfolio": {
-                "status": snapshot.get("status"),
-                "snapshot_identity": snapshot_identity,
-                "snapshot_fingerprint": snapshot_identity,
-                "snapshot_as_of": snapshot.get("snapshot_as_of"),
-                "stale": bool(snapshot.get("stale")),
-                "source": snapshot.get("source"),
-                "positions_count": snapshot.get("positions_count"),
-                "summary": portfolio_assessment,
-                "exposures": {
-                    "positions": [
-                        {
-                            "issuer_id": row.get("issuer_id"),
-                            "ticker": row.get("ticker"),
-                            "name": row.get("name"),
-                            "weight": row.get("weight"),
-                            "research_eligible": row.get("research_eligible"),
-                            "asset_class": row.get("asset_class"),
-                            "restricted": row.get("restricted"),
-                            "watchlist": bool(row.get("watchlist")),
-                        }
-                        for row in exposure.values()
-                    ],
-                    "accounting_total_nav": portfolio_assessment.get("accounting_nav"),
-                    "currency_exposure": computed.get("currency_exposure"),
-                    "geography_exposure": computed.get("geography_exposure"),
-                    "sector_exposure": computed.get("sector_exposure"),
-                    "issuer_concentration": computed.get("issuer_concentration"),
-                    "lookthrough": computed.get("lookthrough") or computed.get("lookthrough_summary"),
-                    "restricted_assets": computed.get("restricted_assets"),
-                },
-                "changes": portfolio_info,
-                "accounting": computed.get("accounting"),
-                "data_quality": _sanitize_data_quality(computed.get("data_quality")),
-                "coverage": coverage,
-            },
+            "portfolio": _build_portfolio_report(
+                snapshot=snapshot,
+                snapshot_identity=snapshot_identity,
+                exposure=exposure,
+                computed=computed,
+                portfolio_info=portfolio_info,
+                portfolio_assessment=portfolio_assessment,
+                coverage=coverage,
+            ),
             "environment": environment,
             "developments": final_developments,
             "baseline_observations": baseline_observations,
@@ -909,9 +861,11 @@ def run_briefing(
         "note": "Per-run execution summary; zero AI calls and zero incremental provider requests are expected for unchanged offline briefings.",
     }
 
-    # Redact private broker identifiers from everything except the internal state payload.
+    # Redact private broker identifiers from public/report strings; raw provider errors
+    # are retained only in a private diagnostic field stripped by public_report().
     state_payload_for_persist = report.pop("state_payload", {})
     report = _redact_identifiers(report)
+    report["_private_errors"] = list(private_errors)
     report["state_payload"] = state_payload_for_persist
 
     # Content fingerprint excludes volatile timestamps/metrics/state/write paths.
@@ -932,14 +886,68 @@ def run_briefing(
     report["content_fingerprint"] = content_fingerprint(fingerprint_payload)
     report["briefing_id"] = f"BRF_{short_hash({'as_of': report['as_of'], 'fingerprint': report['content_fingerprint'], 'baseline': baseline['is_baseline']}, 20)}"
 
-    # -------- persistence, quality, outputs --------
+    # -------- quality, outputs, persistence transaction --------
     authoritative = not (partial or plan_only or dry_run or historical_effective or report["status"] == "failed")
-    persist_result = {"persisted": False, "committed": False, "authoritative": authoritative}
+    report.pop("state_payload", None)
+
+    def _state_snapshot(*, expected_persisted: bool, expected_committed: bool, state_path=None, latest_path=None, error=None) -> dict:
+        return {
+            "persisted": expected_persisted,
+            "committed": expected_committed,
+            "authoritative": authoritative,
+            "state_path": state_path,
+            "latest_path": latest_path,
+            "previous_briefing_id": baseline.get("previous_briefing_id"),
+            "error": error,
+            "content_fingerprint": report["content_fingerprint"],
+        }
+
+    report["state"] = _state_snapshot(expected_persisted=bool(authoritative and save_outputs), expected_committed=bool(authoritative and save_outputs))
+
+    timer.start("quality")
+    try:
+        from .quality import quality_summary
+
+        report = _redact_identifiers(report)
+        report["quality"] = quality_summary(report)
+    except Exception as exc:
+        report["quality"] = {"status": "unavailable", "reason": type(exc).__name__}
+    timer.stop("quality")
+    if (report.get("quality") or {}).get("overall") == "fail":
+        partial = True
+        authoritative = False
+        report["status"] = "partial"
+        limitations.append("briefing quality gate failed (contradictory/misleading or privacy issue); authoritative baseline was not advanced")
+        report["limitations"] = sorted(set(str(item) for item in limitations if item))
+        report["state"] = _state_snapshot(expected_persisted=False, expected_committed=False)
+
+    output_root = Path(out_dir or state_dir)
+    staged_outputs: dict | None = None
+    staging_failed = False
     if save_outputs:
+        timer.start("write_outputs")
+        try:
+            output_root.mkdir(parents=True, exist_ok=True)
+            prepared_texts = _prepare_output_texts(report)
+            staged_outputs = _stage_outputs(report, prepared_texts, out_dir=output_root)
+        except Exception as exc:
+            private_errors.append(f"report outputs staging: {type(exc).__name__}: {str(exc)[:300]}")
+            staging_failed = True
+            partial = True
+            authoritative = False
+            report["status"] = "partial"
+            report["limitations"] = sorted(set([*report["limitations"], f"private report outputs could not be prepared; authoritative baseline was not advanced ({type(exc).__name__})"]))
+            report["state"] = _state_snapshot(expected_persisted=False, expected_committed=False)
+        timer.stop("write_outputs")
+
+    report["state"]["authoritative"] = authoritative
+    persist_result = {"persisted": False, "committed": False, "authoritative": authoritative}
+    if save_outputs and not staging_failed:
         try:
             with store.lock(timeout=30.0):
+                report_for_persist = {**report, "state_payload": state_payload_for_persist}
                 persist_result = store.persist(
-                    report,
+                    report_for_persist,
                     authoritative=authoritative,
                     dry_run=bool(dry_run),
                     partial=bool(partial),
@@ -948,37 +956,39 @@ def run_briefing(
                     failed=bool(report["status"] == "failed"),
                 )
         except Exception as exc:
-            persist_result = {"persisted": False, "committed": False, "error": f"{type(exc).__name__}: {str(exc)[:180]}"}
-            limitations.append(f"briefing state could not be persisted ({type(exc).__name__}: {str(exc)[:120]}); previous authoritative state preserved")
+            private_errors.append(f"state persist: {type(exc).__name__}: {str(exc)[:300]}")
+            persist_result = {"persisted": False, "committed": False, "error": type(exc).__name__}
+            limitations.append(f"briefing state could not be persisted ({type(exc).__name__}); previous authoritative state preserved")
             report["limitations"] = sorted(set(str(item) for item in limitations if item))
-    report.pop("state_payload", None)
-    report["state"] = {
-        "persisted": bool(persist_result.get("persisted")),
-        "committed": bool(persist_result.get("committed")),
-        "authoritative": authoritative,
-        "state_path": persist_result.get("state_path"),
-        "latest_path": persist_result.get("latest_path"),
-        "previous_briefing_id": baseline.get("previous_briefing_id"),
-        "error": persist_result.get("error"),
-        "content_fingerprint": report["content_fingerprint"],
-    }
-    timer.start("quality")
-    try:
-        from .quality import quality_summary
+        if authoritative and not persist_result.get("persisted"):
+            # Do not publish a report whose authoritative baseline failed to persist.
+            authoritative = False
+            report["status"] = "partial"
+            report["state"] = _state_snapshot(expected_persisted=False, expected_committed=False, error=persist_result.get("error"))
+            if staged_outputs is not None:
+                import shutil
 
-        report = _redact_identifiers(report)
-        report["quality"] = quality_summary(report)
-    except Exception as exc:
-        report["quality"] = {"status": "unavailable", "reason": f"{type(exc).__name__}: {str(exc)[:120]}"}
-    timer.stop("quality")
-    if save_outputs:
+                staging_dir = Path(staged_outputs.get("staging_dir") or "")
+                if staging_dir.exists():
+                    shutil.rmtree(staging_dir, ignore_errors=True)
+                staged_outputs = None
+        else:
+            report["state"] = _state_snapshot(
+                expected_persisted=bool(persist_result.get("persisted")),
+                expected_committed=bool(persist_result.get("committed")),
+                state_path=persist_result.get("state_path"),
+                latest_path=persist_result.get("latest_path"),
+                error=persist_result.get("error"),
+            )
+    if save_outputs and staged_outputs is not None:
         timer.start("write_outputs")
-        output_root = Path(out_dir or state_dir)
         try:
-            report["state"]["outputs"] = _write_outputs(report, out_dir=output_root)
+            report["state"]["outputs"] = _publish_staged(staged_outputs, report_format=None)
         except Exception as exc:
-            report["limitations"] = sorted(set([*report["limitations"], f"private report outputs could not be written ({type(exc).__name__}: {str(exc)[:120]})"]))
+            private_errors.append(f"report outputs publish: {type(exc).__name__}: {str(exc)[:300]}")
+            report["limitations"] = sorted(set([*report["limitations"], f"private report outputs could not be published ({type(exc).__name__})"]))
         timer.stop("write_outputs")
+    report["_private_errors"] = list(private_errors)
     report["metrics"]["elapsed_seconds"] = round(time.perf_counter() - started, 4)
     report["metrics"]["stage_timings_seconds"] = timer.timings
     return report

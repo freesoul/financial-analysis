@@ -386,9 +386,21 @@ def _normalize_leaf(  # pylint: disable=too-many-arguments,too-many-positional-a
     change = change_raw if change_raw is not None else (round(display - previous, 6) if display is not None and previous is not None else None)
     direction, material, material_reason = _direction_and_material(defn, change, display, previous)
     obs_date = fields.get("date")
+    obs_dt = parse_datetime(obs_date, default_tz=as_of.tzinfo) if obs_date else None
+    future_observation = bool(obs_dt and obs_dt > as_of)
+    if future_observation:
+        fields = {**fields, "status": "unavailable", "reason": "observation date after analytical cutoff; refused rather than substituting future evidence"}
+        display = None
+        previous = None
+        change = None
+        material = False
+        direction = "unknown"
+        obs_date = None
     frequency = str(defn.get("frequency") or "monthly")
     cadence = cadences.get(series_id) if series_id else None
     freshness_label, age_days, is_stale = _freshness_for(obs_date, as_of, frequency, float(cadence) if isinstance(cadence, (int, float)) else None)
+    if future_observation:
+        freshness_label, is_stale = "unavailable", True
     supplied_label = supplied_freshness.get(series_id) if series_id else None
     if series_id and series_id in stale_series:
         is_stale = True
@@ -1509,7 +1521,15 @@ def build_environment(  # pylint: disable=too-many-arguments,too-many-positional
     regions: dict[str, Any] = {}
     all_missing: list[str] = []
     latest_dates: list[str] = []
+    report_postdates_cutoff = bool(report_as_of and report_as_of > as_of_dt)
     report_older_than_cutoff = bool(report_as_of and report_as_of.date() < as_of_dt.date())
+    refusal_reason = (
+        f"conditions report as_of {report_as_of.isoformat()} postdates analytical cutoff {as_of_dt.isoformat()}; future evidence refused rather than presented as historical"
+        if report_postdates_cutoff
+        else None
+    )
+    if refusal_reason:
+        panels = {region: None for region in panels}
     for region in sorted(panels):
         node = panels[region]
         indicators: list[dict[str, Any]] = []
@@ -1642,6 +1662,7 @@ def build_environment(  # pylint: disable=too-many-arguments,too-many-positional
         "report_as_of": report_as_of.date().isoformat() if report_as_of else None,
         "report_age_days": report_age_days,
         "report_older_than_cutoff": report_older_than_cutoff,
+        "report_postdates_cutoff": report_postdates_cutoff,
         "latest_observation_date": latest_observation,
         "stale_series_supplied": sorted(stale_series_set),
         "missing_series_supplied": missing_series,
@@ -1649,7 +1670,8 @@ def build_environment(  # pylint: disable=too-many-arguments,too-many-positional
         "unavailable_indicator_ids": sorted(set(all_missing)),
         "available_indicator_count": available_count,
         "total_indicator_count": total_count,
-        "reason": load_reason
+        "reason": refusal_reason
+        or load_reason
         or (
             "cached report predates cutoff; freshness recomputed versus cutoff"
             if report_older_than_cutoff
@@ -1657,6 +1679,8 @@ def build_environment(  # pylint: disable=too-many-arguments,too-many-positional
         ),
     }
     missing_evidence: list[str] = []
+    if refusal_reason:
+        missing_evidence.append(refusal_reason)
     if load_reason:
         missing_evidence.append(load_reason)
     if missing_series:
@@ -1683,6 +1707,8 @@ def build_environment(  # pylint: disable=too-many-arguments,too-many-positional
         "Regional ETF market-risk proxies are USD-listed instruments; listing currency is not geographic economic exposure.",
         "Geopolitical items rely on supplied events and their verification status; discovery-only reporting is never promoted to an established fact and company applicability may remain unresolved.",
     ]
+    if refusal_reason:
+        limitations.append(refusal_reason)
     if offline:
         limitations.append("Offline mode: only supplied/cached conditions were used; no live acquisition was attempted.")
     source_value = first_present(report, "source") or source_info.get("source") or source_info.get("kind")

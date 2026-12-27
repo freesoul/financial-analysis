@@ -56,8 +56,8 @@ distinguish newly observed/published/verified, revised, improved, deteriorated, 
 superseded, persistent, unchanged, unavailable and recovered items.
 
 Only successful, non-dry-run, non-historical, non-partial runs advance the authoritative
-baseline. Failed, preview, plan-only, historical and partial runs write uncommitted audit
-records without replacing the baseline. Writes are atomic (temp + fsync + replace) and
+baseline. Dry runs write nothing. Failed, preview, plan-only, historical and partial runs
+(with outputs enabled) write uncommitted audit records without replacing the baseline. Writes are atomic (temp + fsync + replace) and
 serialized with an exclusive file lock; malformed or interrupted state is recovered without
 corrupting the previous baseline.
 
@@ -112,14 +112,27 @@ never committed.
 ## Measured offline acceptance (private, recorded)
 
 On the real saved portfolio evidence (2026-12-27): baseline `invest briefing --offline`
-completed in ~2.9 s CLI wall (~1.7 s internal); an immediate repeat took ~1.9 s CLI wall
-(~0.84 s internal) with 0 new developments, 44 cached research reports reused, 0 provider
+completed in ~3.5 s CLI wall (~1.9 s internal); an immediate repeat took ~2.7 s CLI wall
+(~1.0 s internal) with 0 new developments, 44 cached research reports reused, 0 provider
 requests and EUR 0.00 AI; a third identical run reproduced the same content
 fingerprint/briefing id. A bounded `--refresh` run reached live production conditions
 (provider requests 1, EUR 0.00 AI, 25 s) while a failed broker sync preserved and disclosed the
 stale stored snapshot. Isolated controlled evidence verified all material change classes and
 shared-shock opposite-direction transmission; detailed records live under
 `.cache/reports/briefing/acceptance/` (not committed).
+
+## Point-in-time, scope and publication safeguards
+
+- Historical cutoffs never substitute later evidence: broker/portfolio snapshots, cached
+  conditions reports and individual observations postdating `as_of` are refused or marked
+  unavailable rather than used as historical facts.
+- Authoritative state is scoped by brokers/portfolio id/base currency/source; a scope change
+  establishes a new baseline instead of comparing incompatible portfolios.
+- Report outputs are rendered, quality-checked and staged before the authoritative baseline is
+  committed; a rendering/staging/quality failure preserves the previous baseline.
+- Public outputs redact account/position identifiers and sensitive balance-like amounts from
+  both structured fields and free text; raw provider errors are kept only in a private
+  diagnostic field stripped from public views.
 
 ## Known limitations
 

@@ -42,13 +42,13 @@ See `docs/known_limitations.md` for current gaps and `docs/*_methodology.md` for
   21 quantified-dependency issuers (~65% NAV), 12 publishable valuations (~50% NAV), 0
   allocation-eligible. Independent verification of 9 companies/90 checks had 0 failures.
 - Milestone 7.6 daily briefing acceptance (private `.cache/reports/briefing/acceptance/`):
-  real portfolio baseline 2.7s cold / 1.8s CLI wall, immediate repeat 0 new developments,
-  44 cached company analyses reused, 0 provider requests and EUR 0.00 AI; warm unchanged
-  ~0.9-1.4s internal; bounded live refresh reached production conditions (provider requests 1,
+  real portfolio baseline ~3.5s cold / ~2.7s repeat CLI wall (~1.0-1.9s internal), immediate
+  repeat 0 new developments, 44 cached company analyses reused, 0 provider requests and
+  EUR 0.00 AI; bounded live refresh reached production conditions (provider requests 1,
   AI EUR 0.00) and failed broker sync preserved the 4-day-old snapshot; isolated controlled
   evidence run detected price decline, new results, guidance revision/withdrawal, new red flag,
   regulatory event, shared oil shock with opposite company transmission, thesis
-  invalidation/strengthening and opportunity/valuation consequences; 205 offline briefing
+  invalidation/strengthening and opportunity/valuation consequences; 223 offline briefing
   tests pass (`tests/briefing`), quality checks pass, independent validator ok.
 - No live AI, broker or paid provider calls are required for development validation.
 - Milestone 7.5.6.1 Equibles acceptance (recorded offline replay, 8 issuers): 0 additional provider

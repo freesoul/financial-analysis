@@ -190,9 +190,10 @@ invest briefing --format json                # full structured report (local/pri
 - The first briefing establishes a baseline; repeated identical briefings issue no new
   events and warm runs reuse research/FX caches (zero AI cost). Failed, dry-run, plan-only
   and historical-cutoff runs never advance the authoritative baseline.
-- `--budget` records a per-run AI cap (max EUR 1.00); the deterministic briefing makes no paid AI calls and offline runs refuse AI expenditure. No
-  broker orders or mutations are performed; an unavailable broker gateway preserves the
-  last stored snapshot and discloses its age.
+- `--budget` records a per-run AI cap (max EUR 1.00); the deterministic briefing makes no
+  paid AI calls and offline runs refuse AI expenditure. No broker orders or mutations are
+  performed; an unavailable broker gateway preserves the last stored snapshot and discloses
+  its age.
 - Watchlist entries are private ticker-only JSON at `.cache/reports/briefing/watchlist.json`
   (load/save helpers in `invest.briefing.watchlist`).
 - Methodology/operations: `docs/daily_briefing.md`; component stages: `briefing_*` in

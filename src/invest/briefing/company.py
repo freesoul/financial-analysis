@@ -2413,6 +2413,42 @@ def compare_valuations(previous_state: dict | None, inventory: dict, *, as_of=No
         if row["changes"]["expected_return_change"] is None:
             row["changes"]["expected_return_reason"] = "unavailable: expected returns not stored on both sides"
         results.append(row)
+    # Flat compatibility fields consumed by the detailed renderer and the independent
+    # validator; nested previous/current blocks remain the authoritative detail.
+    for row in results:
+        current = _as_dict(row.get("current"))
+        previous_row = _as_dict(row.get("previous"))
+        changes = _as_dict(row.get("changes"))
+        withheld = bool(current.get("withheld") or previous_row.get("withheld"))
+        reason = str(row.get("reason") or "")
+        if row.get("comparison_available"):
+            status = "compared"
+        elif withheld:
+            status = "withheld_diagnostic"
+        elif "incompatible" in reason.casefold() or "methodology" in reason.casefold():
+            status = "incompatible_methodology"
+        elif not previous_row:
+            status = "baseline_unavailable"
+        else:
+            status = "unavailable"
+        row.update(
+            {
+                "status": status,
+                "valuation_status": status,
+                "market_price": current.get("market_price"),
+                "price": current.get("market_price"),
+                "intrinsic_value": current.get("base_value_per_share"),
+                "base_value_per_share": current.get("base_value_per_share"),
+                "valuation_gap": current.get("gap"),
+                "price_change": changes.get("price_change"),
+                "value_change": changes.get("value_change"),
+                "gap_change": changes.get("gap_change"),
+                "expected_return_change": changes.get("expected_return_change"),
+                "total": changes.get("value_change"),
+                "withheld_reasons": ["withheld diagnostic valuation is not an authoritative opportunity"] if withheld else [],
+                "incompatibilities": [reason] if status == "incompatible_methodology" and reason else [],
+            }
+        )
     return results
 
 

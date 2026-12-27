@@ -3914,7 +3914,11 @@ def stage_briefing_run(document: dict) -> dict:
             "detail": "offline component run must not spend AI",
         },
         {"check": "no_orders_submitted", "status": "pass" if (report.get("decisions") or {}).get("trade_submitted") is False else "fail", "detail": "decision support only"},
-        {"check": "quality_gate", "status": "pass" if (report.get("quality") or {}).get("status") != "fail" else "fail", "detail": str((report.get("quality") or {}).get("status"))},
+        {
+            "check": "quality_gate",
+            "status": "pass" if (report.get("quality") or {}).get("overall") in {"pass", "warn"} else "fail",
+            "detail": str((report.get("quality") or {}).get("overall") or "unavailable"),
+        },
     ]
     return _briefing_stage(document, inputs={"briefing_id": report.get("briefing_id"), "mode": report.get("mode")}, outputs=summary, checks=checks)
 
