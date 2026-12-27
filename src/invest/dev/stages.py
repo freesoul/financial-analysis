@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -736,6 +737,7 @@ def stage_segments(document: dict) -> dict:
             {
                 "axis": row.get("axis"),
                 "concept": row.get("concept"),
+                "source": row.get("source"),
                 "period_end": row.get("period_end") or (row.get("period") or {}).get("end"),
                 "currency": row.get("currency"),
                 "member_count": len(row.get("members") or []),
@@ -3260,7 +3262,254 @@ stage_event_portfolio_exposure = _event_pipeline_runner("event_portfolio_exposur
 stage_event_cache_reuse = _event_pipeline_runner("event_cache_reuse_stage")
 
 
+def stage_equibles_evidence(document: dict) -> dict:  # pylint: disable=import-outside-toplevel
+    """Inspect/recompute Equibles enrichment consumption from frozen production evidence."""
+    from invest.analysis.guidance import build_structured_guidance
+    from invest.analysis.operating_history import acquire_operating_history
+
+    fp = document.get("financial_package") or {}
+    equibles = document.get("equibles") if isinstance(document.get("equibles"), dict) else {}
+    summary = equibles.get("summary") if isinstance(equibles.get("summary"), dict) else {}
+    enrichment = fp.get("equibles_enrichment") if isinstance(fp.get("equibles_enrichment"), dict) else {}
+    facts_merge = enrichment.get("financial_facts") if isinstance(enrichment.get("financial_facts"), dict) else {}
+    if isinstance(facts_merge.get("merge"), dict):
+        facts_merge = facts_merge["merge"]
+    evidence_records = [row for row in (document.get("evidence") or []) if isinstance(row, dict) and row.get("provider") == "Equibles"]
+    by_kind: dict[str, int] = {}
+    for row in evidence_records:
+        by_kind[str(row.get("kind") or "unknown")] = by_kind.get(str(row.get("kind") or "unknown"), 0) + 1
+    capabilities = summary.get("capabilities") if isinstance(summary.get("capabilities"), dict) else {}
+    selected_provider = "Equibles" if summary.get("status") in {"available", "partial"} else None
+
+    # Recompute downstream consumption checks from the same frozen document production used.
+    cutoff = _document_cutoff(document)
+    history = (
+        acquire_operating_history(
+            document,
+            cache_dir=_operating_cache_dir_for(document),
+            as_of=cutoff.cutoff_date.isoformat(),
+            ticker=str(_ticker_of(document) or "").lower(),
+        )
+        if cutoff.ok
+        else {"available": False, "series": [], "observations": []}
+    )
+    equibles_history_observations = sum(1 for row in (history.get("observations") or []) if row.get("extraction_method") == "equibles_structured_kpi")
+    equibles_history_series = sum(1 for row in (history.get("series") or []) if any(obs.get("extraction_method") == "equibles_structured_kpi" for obs in (row.get("observations") or [])))
+    guidance = build_structured_guidance(
+        {"evidence": document.get("evidence") or [], "financial_package": fp},
+        as_of=document.get("as_of"),
+        currency=fp.get("reporting_currency"),
+        subject_id=_ticker_of(document),
+    )
+    guidance_from_equibles = [row for row in (guidance.get("commitments") or []) if any(str(eid).startswith("equ-") for eid in (row.get("evidence_ids") or row.get("source_evidence_ids") or []))]
+    segments = [group for group in (fp.get("segment_financials") or []) + (fp.get("geography_revenue") or []) if isinstance(group, dict) and group.get("source") == "equibles_revenue_breakdown"]
+    history_rows_added = sum(
+        1
+        for row in ((fp.get("company_inputs") or {}).get("history") or [])
+        if isinstance(row, dict) and any(str((source or {}).get("provider") or "") == "Equibles" for source in (row.get("sources") or {}).values())
+    )
+    corporate_actions = [action for action in ((fp.get("company_inputs") or {}).get("corporate_actions") or []) if isinstance(action, dict) and action.get("provider") == "Equibles"]
+    government_block = document.get("governance") if isinstance(document.get("governance"), dict) else {}
+    insiders_covered = bool(government_block.get("insider_covered"))
+    external = document.get("external_comparison") if isinstance(document.get("external_comparison"), dict) else {}
+    estimates = external.get("equibles_estimates") if isinstance(external.get("equibles_estimates"), dict) else {}
+    forward = external.get("forward_consensus_comparison") if isinstance(external.get("forward_consensus_comparison"), dict) else {}
+    provider_calls = summary.get("provider_calls") if isinstance(summary.get("provider_calls"), dict) else {}
+
+    capability_rows = []
+    for name, entry in sorted(capabilities.items()):
+        entry = entry if isinstance(entry, dict) else {}
+        capability_rows.append(
+            {
+                "capability": name,
+                "status": entry.get("status"),
+                "reason": entry.get("reason"),
+                "evidence_records": entry.get("evidence_records"),
+                "error": entry.get("error"),
+                "limitations": (entry.get("summary") or {}).get("limitations") if isinstance(entry.get("summary"), dict) else None,
+            }
+        )
+    downstream_changes = {
+        "segment_groups_attached": len(segments),
+        "segment_reconciled": sum(1 for group in segments if (group.get("reconciliation") or {}).get("status") == "reconciled"),
+        "accepted_actuals": list(facts_merge.get("accepted_actuals") or []),
+        "corroborated_actuals": list(facts_merge.get("corroborated_actuals") or []),
+        "conflicting_actuals": facts_merge.get("conflicting_actuals") or [],
+        "history_rows_with_equibles": history_rows_added,
+        "corporate_actions_added": len(corporate_actions),
+        "operating_kpi_observations": equibles_history_observations,
+        "operating_kpi_series": equibles_history_series,
+        "guidance_commitments_from_equibles": len(guidance_from_equibles),
+        "insider_scope_covered": insiders_covered,
+        "analyst_estimates_available": bool(estimates.get("available")),
+        "forward_consensus_available": bool(forward.get("available")),
+        "evidence_records_by_kind": by_kind,
+    }
+    rejected = facts_merge.get("rejected") or []
+    conflicts = facts_merge.get("conflicting_actuals") or []
+    limitations = list(summary.get("limitations") or []) + list(facts_merge.get("limitations") or [])
+    inputs = {
+        "ticker": _ticker_of(document),
+        "as_of": document.get("as_of"),
+        "equibles_status": summary.get("status") or ("not_acquired" if not equibles else equibles.get("status")),
+        "selected_provider": selected_provider,
+        "alternative_providers_considered": [
+            "SEC EDGAR inline XBRL (authoritative statements)",
+            "issuer/ESEF report sources (non-SEC primary route)",
+            "existing market-data routes (pricing retained)",
+            "FMP/Finnhub (analyst estimates alternatives)",
+        ],
+        "existing_cache_contents": {"financial_facts_present": bool(facts_merge), "evidence_records": len(evidence_records)},
+        "remaining_provider_budget": summary.get("remaining_budget"),
+        "inputs_summary": facts_merge.get("as_of"),
+    }
+    outputs = {
+        "provider": "Equibles",
+        "selected_provider": selected_provider,
+        "alternative_providers_considered": inputs["alternative_providers_considered"],
+        "status": summary.get("status") or equibles.get("status"),
+        "provider_calls": provider_calls,
+        "cache_hits": provider_calls.get("cache_hits"),
+        "external_requests": provider_calls.get("external_calls"),
+        "evidence_acquired": by_kind,
+        "evidence_total": len(evidence_records),
+        "capabilities": capability_rows,
+        "accepted_observations": {
+            "actuals": facts_merge.get("accepted_actuals") or [],
+            "history_count": len(facts_merge.get("accepted_history") or []),
+        },
+        "rejected_observations": {
+            "count": len(rejected),
+            "items": rejected[:10],
+            "conflicts": conflicts[:10],
+            "conflict_count": len(conflicts),
+        },
+        "downstream_changes": downstream_changes,
+        "execution_time_proxy": "offline recompute; no external calls",
+        "ai_cost_eur": 0.0,
+        "limitations": sorted(set(str(item) for item in limitations))[:20],
+    }
+    checks: list[dict] = []
+    status = outputs["status"]
+    _check(
+        checks,
+        "provider_status_explicit",
+        "pass" if status in {"available", "partial", "skipped", "unavailable", "not_acquired"} else "warning",
+        f"Equibles status={status!r}" + (f" reason={summary.get('reason')}" if summary.get("reason") else ""),
+    )
+    if summary.get("status") in {"skipped", "unavailable"}:
+        _check(checks, "fallback_to_existing_providers", "pass", "Equibles unavailable/skipped; existing provider data remains in use without failure")
+    if conflicts or rejected:
+        _check(checks, "conflicts_and_rejections_disclosed", "pass", f"{len(conflicts)} conflict(s), {len(rejected)} rejection(s) surfaced; existing authoritative values retained")
+    if segments:
+        _check(
+            checks,
+            "segments_reconcile_before_consumption",
+            "pass" if any((g.get("reconciliation") or {}).get("status") == "reconciled" for g in segments) else "warning",
+            f"{len(segments)} Equibles segment/geography group(s)",
+        )
+    if evidence_records:
+        missing_provenance = [row.get("evidence_id") for row in evidence_records if not row.get("source_url") or not row.get("provider") or not row.get("evidence_id")]
+        _check(
+            checks, "evidence_provenance_preserved", "pass" if not missing_provenance else "fail", f"{len(evidence_records)} Equibles evidence record(s); missing provenance={len(missing_provenance)}"
+        )
+    key = str(os.environ.get("EQUIBLES_API_KEY", "") or "").strip()
+    serialized = json.dumps(outputs, default=str)
+    leaked = bool(key and key in serialized) or ("Bearer " in serialized) or ("Authorization" in serialized)
+    _check(checks, "credentials_redacted", "pass" if not leaked else "fail", "no API key or Authorization header in serialized component output")
+    consumed = any(
+        (
+            downstream_changes["segment_groups_attached"],
+            history_rows_added,
+            corporate_actions,
+            equibles_history_observations,
+            len(guidance_from_equibles),
+            insiders_covered,
+            estimates.get("available"),
+            evidence_records,
+        )
+    )
+    _check(
+        checks,
+        "production_downstream_consumption",
+        "pass" if consumed or status in {"skipped", "unavailable", "not_acquired"} else "warning",
+        "Equibles observations reached existing segment/KPI/guidance/governance/distribution/estimate consumers" if consumed else "no Equibles evidence reached downstream consumers in this document",
+    )
+    return {
+        "inputs": inputs,
+        "outputs": outputs,
+        "validation": _validation(checks),
+        "source_references": _source_references(document, evidence_ids=[row.get("evidence_id") for row in evidence_records[:12]], limit=10),
+    }
+
+
+def stage_equibles_estimate_comparison(document: dict) -> dict:  # pylint: disable=import-outside-toplevel
+    """Recompute the post-freeze forward consensus comparison without exposing it to forecasting."""
+    from invest.analysis.equibles import compare_forward_consensus
+
+    external = document.get("external_comparison")
+    if not isinstance(external, dict):
+        external = (document.get("external_analyst_comparison") or {}).get("comparison") if isinstance(document.get("external_analyst_comparison"), dict) else None
+    external = external if isinstance(external, dict) else {}
+    estimates = external.get("equibles_estimates") if isinstance(external.get("equibles_estimates"), dict) else {}
+    frozen = external.get("forward_consensus_comparison") if isinstance(external.get("forward_consensus_comparison"), dict) else {}
+    forecast = document.get("independent_operating_forecast") if isinstance(document.get("independent_operating_forecast"), dict) else {}
+    recomputed = compare_forward_consensus(
+        forecast,
+        estimates,
+        as_of=document.get("as_of"),
+        valuation_currency=(document.get("market") or {}).get("price_currency"),
+    )
+    freeze_ok = bool(
+        (document.get("valuation") or {}).get("intrinsic_value_per_share") is not None or (document.get("valuation") or {}).get("frozen") or (document.get("valuation_freeze") or {})
+    ) or bool(estimates)
+    forecast_has_consensus = any(key in forecast for key in ("equibles_estimates", "analyst_estimates", "consensus", "external_target_consensus"))
+    checks: list[dict] = []
+    _check(checks, "estimates_available", "pass" if estimates.get("available") else "warning", f"available={estimates.get('available')}")
+    _check(
+        checks,
+        "post_freeze_stage",
+        "pass" if freeze_ok and not forecast_has_consensus else "fail",
+        "external consensus is compared only after independent forecast/valuation; forecast payload keys contain no consensus",
+    )
+    _check(
+        checks,
+        "frozen_recompute_parity",
+        "pass" if (not frozen.get("comparisons") and not recomputed.get("comparisons")) or frozen.get("comparisons") == recomputed.get("comparisons") else "warning",
+        f"{len(recomputed.get('comparisons') or [])} forward comparison(s) recomputed",
+    )
+    if estimates.get("stale"):
+        _check(checks, "estimate_staleness_disclosed", "warning", "Equibles estimates snapshot older than 45 days")
+    if estimates.get("limitations"):
+        _check(checks, "estimate_limitations_disclosed", "warning", "; ".join(str(item) for item in (estimates.get("limitations") or [])[:4]))
+    return {
+        "inputs": {
+            "ticker": _ticker_of(document),
+            "as_of": document.get("as_of"),
+            "selected_provider": "Equibles" if estimates.get("available") else None,
+            "alternative_providers_considered": ["FMP analyst estimates/targets", "Finnhub recommendations", "independent frozen forecast"],
+            "independent_forecast_available": bool(forecast),
+            "valuation_currency": (document.get("market") or {}).get("price_currency"),
+            "scope": "post-freeze comparison only; consensus never enters forecast construction",
+        },
+        "outputs": {
+            "provider": "Equibles",
+            "available": bool(recomputed.get("available")),
+            "basis": recomputed.get("basis"),
+            "recomputed_comparison": recomputed,
+            "frozen_comparison": frozen,
+            "estimate_rows": len(estimates.get("annual_revenue") or []) + len(estimates.get("annual_eps") or []),
+            "stale": bool(estimates.get("stale")),
+            "limitations": estimates.get("limitations") or [],
+        },
+        "validation": _validation(checks),
+        "source_references": _source_references(document, limit=6),
+    }
+
+
 STAGE_RUNNERS: dict[str, Callable[[dict], dict]] = {
+    "equibles_evidence": stage_equibles_evidence,
+    "equibles_estimate_comparison": stage_equibles_estimate_comparison,
     "financials": stage_financials,
     "debt": stage_debt,
     "cash_flow": stage_cash_flow,

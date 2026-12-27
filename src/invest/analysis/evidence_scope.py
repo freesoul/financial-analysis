@@ -64,8 +64,12 @@ _ISSUER_OWNED_KINDS = frozenset(
         "sec_company_fact_history",
         "filing_excerpt",
         "earnings_release_excerpt",
+        "earnings_call_transcript_excerpt",
         "disclosed_sensitivity_excerpt",
         "press_release_excerpt",
+        "segment_revenue_observation",
+        "equibles_operating_kpi",
+        "shareholder_distribution_observation",
     }
 )
 # Global company_id is used for shared/macro evidence.

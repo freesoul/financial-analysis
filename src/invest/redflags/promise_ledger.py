@@ -44,9 +44,7 @@ from .ledger import accounting_basis_compatible, evaluate_commitments, normalise
 # consumer iterating the mapping sees "operating income growth" before "operating income".
 # Pure data lives in data/redflags/promise_ledger_tables.json.
 _PROMISE_LEDGER_DATA = data_json("redflags/promise_ledger_tables.json")
-GUIDANCE_CUES = {
-    metric: (pattern, kind) for metric, (pattern, kind) in _PROMISE_LEDGER_DATA["guidance_cues"].items()
-}
+GUIDANCE_CUES = {metric: (pattern, kind) for metric, (pattern, kind) in _PROMISE_LEDGER_DATA["guidance_cues"].items()}
 
 _FUTURE_CUES = (
     "expect",
@@ -134,14 +132,8 @@ _PERIOD_SETTING_RE = re.compile(r"(?:guidance|outlook)\s+(?:for|is)\s+(?:its|the
 # Ordered metric rules: (label, required patterns, forbidden patterns). Rule order is the
 # precedence order (specific growth metrics before the generic labels they contain, per-share
 # variants before their bases); every pattern is searched in the lowercased text.
-_METRIC_RULE_SPECS = tuple(
-    (label, tuple(required), tuple(forbidden))
-    for label, required, forbidden in _PROMISE_LEDGER_DATA["metric_rule_specs"]
-)
-_METRIC_RULES = tuple(
-    (label, tuple(re.compile(pattern) for pattern in required), tuple(re.compile(pattern) for pattern in forbidden))
-    for label, required, forbidden in _METRIC_RULE_SPECS
-)
+_METRIC_RULE_SPECS = tuple((label, tuple(required), tuple(forbidden)) for label, required, forbidden in _PROMISE_LEDGER_DATA["metric_rule_specs"])
+_METRIC_RULES = tuple((label, tuple(re.compile(pattern) for pattern in required), tuple(re.compile(pattern) for pattern in forbidden)) for label, required, forbidden in _METRIC_RULE_SPECS)
 
 
 def _rule_hit(required: tuple, forbidden: tuple, text: str) -> bool:
@@ -190,7 +182,7 @@ def _period_from_text(text: str) -> str | None:
     if ":" in text:
         prefix = text.split(":", 1)[0].strip()
         if len(prefix) >= 4 and prefix != text.strip():
-            qprefix = re.search(r"\bQ([1-4])\s*(?:fiscal\s+)?(20\d{2})\b", prefix, re.IGNORECASE)
+            qprefix = re.search(r"\bQ([1-4])\s*(?:(?:fiscal(?:\s+year)?|fy)\s*)?(20\d{2})\b", prefix, re.IGNORECASE)
             if qprefix:
                 return f"Q{qprefix.group(1)}{qprefix.group(2)}"
             cprefix = re.search(r"\b([1-4])Q(\d{2})\b", prefix, re.IGNORECASE)
@@ -203,7 +195,7 @@ def _period_from_text(text: str) -> str | None:
     for pattern, order in (
         (r"(?:fiscal\s+)?(20\d{2})\s+(first|second|third|fourth)\s+quarter", "year_first"),
         (r"(first|second|third|fourth)[- ]quarter\s+(?:of\s+)?(?:fiscal\s+(?:year\s+)?|fy\s*)?(20\d{2})", "quarter_first"),
-        (r"\bQ([1-4])\s+(?:fiscal\s+)?(20\d{2})\b", "q_first"),
+        (r"\bQ([1-4])\s+(?:(?:fiscal(?:\s+year)?|fy)\s*)?(20\d{2})\b", "q_first"),
         (r"\bQ([1-4])['\u2019](\d{2})\b", "q_short"),
         (r"\b([1-4])Q(\d{2})\b", "compact"),
     ):
@@ -571,10 +563,7 @@ _LATE_RESULT_RULE_SPECS = (
 
 
 def _compile_result_specs(specs: tuple) -> tuple:
-    return tuple(
-        (tuple(re.compile(pattern) for pattern in required), tuple(re.compile(pattern) for pattern in forbidden))
-        for required, forbidden in specs
-    )
+    return tuple((tuple(re.compile(pattern) for pattern in required), tuple(re.compile(pattern) for pattern in forbidden)) for required, forbidden in specs)
 
 
 _EARLY_RESULT_RULES = _compile_result_specs(_EARLY_RESULT_RULE_SPECS)

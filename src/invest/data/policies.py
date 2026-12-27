@@ -1,5 +1,6 @@
 """Central provider policies for rate limits, quotas, retries and caching."""
 
+import os
 import urllib.parse
 from dataclasses import dataclass
 
@@ -300,7 +301,47 @@ DEFAULT_PROVIDER_POLICIES = {
         negative_ttl_quota_seconds=900.0,
         usage_policy="EIA API v2 public key optional; preserve units/series definitions; internal research use.",
     ),
+    "equibles": ProviderPolicy(
+        provider="equibles",
+        display_name="Equibles",
+        min_interval_seconds=0.25,
+        requests_per_minute=60,
+        daily_quota=80,
+        monthly_quota=None,
+        max_concurrency=1,
+        max_retries=0,
+        max_retry_after_seconds=300.0,
+        freshness_seconds=86400,
+        stale_retention_seconds=7776000,
+        negative_ttl_missing_seconds=1800.0,
+        negative_ttl_auth_seconds=300.0,
+        negative_ttl_transient_seconds=30.0,
+        negative_ttl_quota_seconds=300.0,
+        circuit_failure_threshold=3,
+        circuit_cooldown_seconds=300.0,
+        usage_policy=(
+            "Equibles REST API free tier: 100 requests/day shared with MCP, resets 00:00 UTC. "
+            "Default automated budget is 80/day to reserve ~20 interactive requests; override with "
+            "INVEST_EQUIBLES_DAILY_BUDGET. Credentials are sent only in the Authorization Bearer header "
+            "and must never be logged, cached in URLs or emitted. Personal/private research and sending "
+            "data to an AI assistant for the user's own analysis are permitted; display or redistribution "
+            "requires Equibles Pro/written permission. Persist raw responses only in gitignored caches."
+        ),
+    ),
 }
+
+
+def _env_daily_budget(default: int) -> int:
+    """Read a configurable positive integer daily budget from the environment."""
+    raw = str(os.environ.get("INVEST_EQUIBLES_DAILY_BUDGET", "")).strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        return default
+    return max(0, min(100, value))
+
 
 PROVIDER_HOSTS = {
     "data.sec.gov": "sec",
@@ -324,6 +365,7 @@ PROVIDER_HOSTS = {
     "www.federalreserve.gov": "federalreserve",
     "www.ecb.europa.eu": "ecb",
     "api.eia.gov": "eia",
+    "api.equibles.com": "equibles",
     "api.openai.com": "openai",
     "news.google.com": "news_rss",
 }
@@ -345,4 +387,14 @@ def get_policy(
     """Return a provider policy with optional explicit overrides."""
     if overrides and provider in overrides:
         return overrides[provider]
-    return DEFAULT_PROVIDER_POLICIES.get(provider, DEFAULT_PROVIDER_POLICIES["default"])
+    policy = DEFAULT_PROVIDER_POLICIES.get(provider, DEFAULT_PROVIDER_POLICIES["default"])
+    if provider == "equibles" and policy.daily_quota is not None:
+        budget = _env_daily_budget(policy.daily_quota)
+        if budget != policy.daily_quota:
+            policy = dataclass_replace(policy, daily_quota=budget)
+    return policy
+
+
+def dataclass_replace(policy: ProviderPolicy, **changes) -> ProviderPolicy:
+    """Return a copy of a provider policy with selected fields replaced."""
+    return ProviderPolicy(**{**policy.__dict__, **changes})

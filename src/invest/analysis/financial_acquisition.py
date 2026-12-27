@@ -223,6 +223,50 @@ def _lookup_sec_registry(query: str, http: CachedHttpClient | None) -> dict | No
     return None
 
 
+def _resolve_equibles_identity(query: str, http: CachedHttpClient | None) -> dict | None:
+    """Resolve an otherwise unknown issuer through Equibles listing search without fuzzy guessing."""
+    if http is None or not _text(query):
+        return None
+    try:
+        from .equibles import lookup_equibles_listing  # pylint: disable=import-outside-toplevel
+
+        listing = lookup_equibles_listing(query, http=http)
+    except Exception:  # pylint: disable=broad-exception-caught
+        listing = None
+    if not listing or not listing.get("ticker"):
+        return None
+    ticker = str(listing["ticker"])
+    use_sec = bool(listing.get("cik")) and str(listing.get("market") or "").upper() == "US" and ":" not in ticker
+    route = "sec_edgar" if use_sec else "equibles"
+    security_type = str(listing.get("security_type") or "")
+    instrument_kind = None
+    if security_type == "DepositaryReceipt":
+        instrument_kind = "depositary_receipt"
+    elif security_type in {"ExchangeTradedFund", "ExchangeTradedNote", "ClosedEndFund", "TrustUnit"}:
+        instrument_kind = "fund"
+    return {
+        "status": "resolved",
+        "route": route,
+        "canonical_ticker": ticker if not use_sec else ticker.upper(),
+        "canonical_cik": str(listing.get("cik")) if listing.get("cik") else None,
+        "canonical_name": listing.get("company_name") or ticker,
+        "legal_name": listing.get("company_name") or ticker,
+        "lei": listing.get("lei"),
+        "country": listing.get("market"),
+        "exchange": listing.get("exchange"),
+        "reporting_currency": listing.get("currency"),
+        "isin": listing.get("isin"),
+        "cusip": listing.get("cusip"),
+        "security_type": security_type or None,
+        "instrument_kind": instrument_kind,
+        "primary_listing": listing.get("primary"),
+        "equibles_ticker": ticker,
+        "basis": "equibles_listings_search",
+        "listing_provenance": listing.get("provenance"),
+        "reason": None,
+    }
+
+
 def resolve_financial_identity(
     query: str | dict,
     *,
@@ -270,16 +314,18 @@ def resolve_financial_identity(
                         "reason": None,
                     }
                 else:
-                    identity = {
-                        "status": "unresolved_identity",
-                        "route": "none",
-                        "canonical_ticker": None,
-                        "canonical_cik": None,
-                        "canonical_name": text_query,
-                        "legal_name": text_query,
-                        "reason": "issuer identity could not be verified from broker/SEC/report-source caches; fuzzy matching requires corroboration",
-                        "basis": "unresolved",
-                    }
+                    identity = _resolve_equibles_identity(text_query, http)
+                    if identity is None:
+                        identity = {
+                            "status": "unresolved_identity",
+                            "route": "none",
+                            "canonical_ticker": None,
+                            "canonical_cik": None,
+                            "canonical_name": text_query,
+                            "legal_name": text_query,
+                            "reason": "issuer identity could not be verified from broker/SEC/report-source/Equibles listing caches; fuzzy matching requires corroboration",
+                            "basis": "unresolved",
+                        }
     source = _find_report_source({**identity, **(raw if isinstance(raw, dict) else {})}, sources)
     if source is not None:
         identity["report_source"] = source
@@ -531,6 +577,86 @@ def acquire_financials(
                         "failure_classification": "provider_or_format_failure",
                     }
                 )
+        return _finalize_acquisition(result, http=http, started=started, calls_before=calls_before, cache_before=cache_before)
+
+    # Equibles structured route for non-SEC primary listings resolved through Equibles listings.
+    if identity.get("route") == "equibles" and identity.get("equibles_ticker"):
+        eq_ticker = str(identity.get("equibles_ticker"))
+        if mode == "documents":
+            result.update(
+                {
+                    "status": "documents_not_applicable_structured_route",
+                    "root_cause": "Equibles provides structured API evidence, not primary filing document packages",
+                    "failure_classification": "documents_not_applicable",
+                    "source_evidence": [{"provider": "Equibles", "route": "structured_financial_facts", "ticker": eq_ticker}],
+                }
+            )
+            return _finalize_acquisition(result, http=http, started=started, calls_before=calls_before, cache_before=cache_before)
+        try:
+            from .equibles import build_equibles_financial_package  # pylint: disable=import-outside-toplevel
+
+            built = build_equibles_financial_package(
+                ticker=eq_ticker,
+                identity={**identity, "company_id": identity.get("canonical_ticker") or eq_ticker},
+                http=http,
+                as_of=as_of_dt,
+            )
+            package = built["package"]
+            cache_root = _cache_root_for(http, cache_dir)
+            prepared_document, _evidence_assessment = prepare_financial_package_evidence(
+                {"identity": identity, "as_of": as_of_dt.isoformat(), "financial_package": package},
+                package=package,
+                cache_root=cache_root,
+                as_of=as_of_dt,
+            )
+            package = prepared_document["financial_package"]
+            actuals = (package.get("company_inputs") or {}).get("actuals") or {}
+            reconciliation = (package.get("financial_data_quality") or {}).get("statement_reconciliation") or reconcile_inline_statements(actuals)
+            package.setdefault("financial_data_quality", {})["statement_reconciliation"] = reconciliation
+            package["completeness"] = package.get("completeness") or assess_statement_completeness(package)
+            result["package"] = package
+            result["completeness"] = package["completeness"]
+            result["documents"] = {
+                "status": "structured_facts_only",
+                "filing_count": 0,
+                "documents": [],
+                "note": "Equibles structured financial facts cached through the shared HTTP client; raw provider response retained only in gitignored cache",
+            }
+            result["source_evidence"] = [
+                {
+                    "provider": "Equibles",
+                    "route": "structured_financial_facts",
+                    "ticker": eq_ticker,
+                    "listing": identity.get("listing_provenance"),
+                    "reconciliation": reconciliation,
+                    "merge_summary": {
+                        "accepted_actuals": built["summary"].get("accepted_actuals"),
+                        "conflicting_actuals": built["summary"].get("conflicting_actuals"),
+                    },
+                }
+            ]
+            result["status"] = (
+                "acquired"
+                if package["completeness"].get("usable_for_fundamental_analysis")
+                else ("partial_statements" if any(value is not None for key, value in actuals.items() if key != "claim_evidence") else "unavailable")
+            )
+            if result["status"] == "acquired":
+                result["root_cause"] = None
+                result["failure_classification"] = None
+            else:
+                result["root_cause"] = "statement_extraction_incomplete:" + ",".join(package["completeness"].get("missing_observations") or [])
+                result["failure_classification"] = "extraction_incomplete"
+        except OfflineViolation as exc:
+            result.update({"status": "offline_cache_miss", "root_cause": str(exc), "failure_classification": "offline_cache_miss"})
+        except (ProviderError, ValidationError, OSError, ValueError, KeyError) as exc:
+            status = "quota_or_entitlement_unavailable" if "quota" in str(exc).lower() or "entitlement" in str(exc).lower() else "acquisition_failed"
+            result.update(
+                {
+                    "status": status,
+                    "root_cause": f"{type(exc).__name__}: {exc}",
+                    "failure_classification": "provider_or_format_failure",
+                }
+            )
         return _finalize_acquisition(result, http=http, started=started, calls_before=calls_before, cache_before=cache_before)
 
     # Non-SEC primary route: issuer-hosted/ESEF report package or ESEF XBRL-JSON API.

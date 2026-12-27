@@ -973,6 +973,7 @@ def build_payload_from_analysis(
     resolved_industry, classification = _resolve_industry(industry, analysis, market, identity)
     industry_unsupported = bool((classification or {}).get("unsupported"))
     business = _business_scopes(resolved_industry, metrics, facts, prior_facts)
+    _apply_equibles_business_scopes(business, analysis)
     peers = _peer_stats(analysis, metrics, facts, market_value_equity_m)
     quarterly = _quarterly_info(analysis, package)
     annual_years = len({period for period, values in period_values.items() if values.get("revenue") is not None or values.get("total_assets") is not None})
@@ -1087,6 +1088,28 @@ def _altman_variant(industry: str | None) -> str:
     if (industry or "").strip().lower() in {"software", "retail", "pharma", "other"}:
         return "non_manufacturer_emerging"
     return "public_manufacturing"
+
+
+def _apply_equibles_business_scopes(scopes: dict, analysis: dict) -> None:
+    """Populate existing business scopes from sourced Equibles disclosure facts (no new score).
+
+    Only a revenue-basis top-customer share with an explicit disclosed percentage is used; receivable
+    concentration or missing disclosure remains unknown.
+    """
+    equibles = analysis.get("equibles") if isinstance(analysis, dict) else None
+    if not isinstance(equibles, dict) or not isinstance(scopes, dict):
+        return
+    risk = equibles.get("risk") if isinstance(equibles.get("risk"), dict) else {}
+    customer = risk.get("customer_concentration") if isinstance(risk.get("customer_concentration"), dict) else {}
+    headline = customer.get("headline") if isinstance(customer.get("headline"), dict) else None
+    percent = headline.get("percent") if isinstance(headline, dict) else None
+    basis = str(headline.get("basis") or "").lower() if isinstance(headline, dict) else ""
+    if scopes.get("top_customer_share") is None and isinstance(percent, (int, float)) and basis == "revenue":
+        scopes["top_customer_share"] = round(float(percent) / 100.0, 6)
+        scopes["top_customer_share_source"] = "Equibles customer-concentration disclosure"
+        scopes["top_customer_share_period"] = headline.get("period")
+        scopes["top_customer_share_form"] = customer.get("form")
+        scopes["top_customer_share_filed"] = customer.get("filed_date")
 
 
 def _business_scopes(industry: str | None, metrics: dict, facts: dict, prior_facts: dict) -> dict:

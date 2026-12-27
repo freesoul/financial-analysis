@@ -161,6 +161,16 @@ PROVIDERS = [
         "Free key needed; Korea local integration not implemented",
     ),
     ProviderDefinition(
+        "equibles",
+        "Equibles",
+        "equibles",
+        "EQUIBLES_API_KEY",
+        True,
+        True,
+        "live",
+        "Equibles Free REST API: 100 requests/day shared with MCP; automated budget default 80/day (INVEST_EQUIBLES_DAILY_BUDGET)",
+    ),
+    ProviderDefinition(
         "openai",
         "OpenAI",
         "openai",
@@ -244,9 +254,20 @@ def _build_provider_row(
         row["cache_hit_pct"] = cache_hits / requests
     policy = DEFAULT_PROVIDER_POLICIES.get(definition.policy_id or "")
     day_quota = policy.daily_quota if policy else None
+    provider_remaining = None
+    if quota_state.get("day") == today and quota_state.get("provider_remaining_day") == today and quota_state.get("provider_remaining") is not None:
+        try:
+            provider_remaining = int(quota_state["provider_remaining"])
+        except (TypeError, ValueError):
+            provider_remaining = None
+    if provider_remaining is not None:
+        row["provider_quota_remaining"] = provider_remaining
     if policy and quota_state.get("day") == today and day_quota is not None and int(quota_state.get("day_count", 0)) >= day_quota:
         row["status"] = "Degraded"
         row["notes"] = f"Daily quota reached ({day_quota}); {definition.note}".strip()
+    elif provider_remaining is not None and provider_remaining <= 0:
+        row["status"] = "Degraded"
+        row["notes"] = f"Provider-reported daily quota exhausted; {definition.note}".strip()
     elif errors > 0:
         row["status"] = "Degraded"
         error_types = provider_metrics.get("errors_by_type", {})

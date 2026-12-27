@@ -777,6 +777,37 @@ def _parse_litigation(text: str, filing: SecFiling, evidence: dict) -> tuple[lis
     return litigation, investigations, True
 
 
+def _attach_equibles_insiders(result: dict, issuer: dict, http: CachedHttpClient, cutoff: datetime) -> None:
+    """Populate the existing insider-transaction governance scope from Equibles where available."""
+    try:
+        from ..analysis.equibles import normalise_insider_transactions, response_provenance  # pylint: disable=import-outside-toplevel
+        from ..data.equibles import EquiblesClient  # pylint: disable=import-outside-toplevel
+
+        client = EquiblesClient(http)
+        if not client.configured:
+            return
+        ticker = str(issuer.get("equibles_ticker") or issuer.get("ticker") or "").strip()
+        if not ticker:
+            return
+        remaining = client.remaining_budget()
+        if remaining is not None and remaining <= 0:
+            return
+        start = cutoff.date() - timedelta(days=180)
+        response = client.insider_transactions(ticker, start_date=start, end_date=cutoff.date(), limit=100)
+        payload = response.json()
+        normalised = normalise_insider_transactions(payload, as_of=cutoff)
+        governance = result["governance"]
+        governance["insider_transactions"] = normalised["insider_transactions"]
+        governance["insider_covered"] = bool(normalised["insider_covered"])
+        governance["insider_coverage"] = {**normalised["coverage"], "provenance": response_provenance(response)}
+        if governance["insider_covered"]:
+            result["filings"]["insider_forms_retrieved"] = True
+            result["filings"]["insider_source"] = "Equibles"
+    except Exception as exc:  # pylint: disable=broad-except
+        result["limitations"].append(f"Equibles insider-transaction acquisition unavailable: {type(exc).__name__}")
+        result["governance"]["insider_coverage"] = {"provider": "Equibles", "status": "unavailable", "error_type": type(exc).__name__}
+
+
 def acquire_governance(issuer: dict, *, http: CachedHttpClient | None, as_of: datetime) -> dict:
     """Acquire governance/filing evidence for an issuer as of a point in time.
 
@@ -801,15 +832,15 @@ def acquire_governance(issuer: dict, *, http: CachedHttpClient | None, as_of: da
     evidence = result["evidence"]
     limitations: list[str] = result["limitations"]
 
+    cutoff = as_of.astimezone(UTC)
     if http is None:
         limitations.append("No HTTP client supplied; governance filings were not retrieved (unavailable, not clean).")
         return result
+    _attach_equibles_insiders(result, issuer, http, cutoff)
     cik = issuer.get("cik")
     if cik in (None, ""):
         limitations.append("No SEC CIK supplied for the issuer; governance filings were not retrieved (unavailable, not clean).")
         return result
-
-    cutoff = as_of.astimezone(UTC)
     client = SecEdgarClient(http)
     try:
         submissions, _response = client.fetch_submissions(cik)
@@ -1005,7 +1036,14 @@ def acquire_governance(issuer: dict, *, http: CachedHttpClient | None, as_of: da
         limitations.append("Annual report not retrieved; litigation/regulatory coverage is unavailable.")
 
     # --- deferred sources ----------------------------------------------------------------
-    limitations.append("Form 4 insider filings are not enumerated by the SEC company-submissions endpoint; insider transactions are not covered by this acquisition.")
+    if governance.get("insider_covered") is not True:
+        limitations.append("Form 4 insider filings are not enumerated by the SEC company-submissions endpoint; insider transactions are not covered by this acquisition.")
+    else:
+        source = (governance.get("insider_coverage") or {}).get("provider") or "provider"
+        limitations.append(
+            f"Insider transactions were sourced from {source} (Forms 3/4/5 and equivalent regimes); "
+            "coverage is limited to the provider's 180-day window and reported share quantities; intent is not inferred."
+        )
     limitations.append(
         "SEC enforcement/litigation releases were not queried (no per-company EDGAR endpoint); enforcement_retrieved=False. Litigation was assessed from annual-report disclosures only."
     )

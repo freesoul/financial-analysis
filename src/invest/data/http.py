@@ -1,5 +1,6 @@
 """Resilient cached HTTP client with provider policies and monitoring."""
 
+import contextlib
 import gzip
 import hashlib
 import http.client
@@ -430,6 +431,7 @@ class CachedHttpClient:
         provider: str,
         policy: ProviderPolicy,
         now: datetime,
+        freshness_seconds: float | None = None,
     ) -> tuple[HttpResponse | None, HttpResponse | None]:
         if self.store is None:
             return None, None
@@ -438,6 +440,9 @@ class CachedHttpClient:
             return None, None
         cached = replace(cached, provider=provider)
         fresh_until = cached.fresh_until or (cached.retrieved_at + timedelta(seconds=policy.freshness_seconds))
+        if freshness_seconds is not None and not cached.negative_cache:
+            endpoint_fresh_until = cached.retrieved_at + timedelta(seconds=freshness_seconds)
+            fresh_until = min(fresh_until, endpoint_fresh_until)
         stale_until = cached.stale_until or (cached.retrieved_at + timedelta(seconds=policy.stale_retention_seconds))
         if now <= fresh_until:
             cached = replace(cached, from_cache=True, fresh_until=fresh_until, stale_until=stale_until)
@@ -703,6 +708,35 @@ class CachedHttpClient:
             return fallback
         return self._save_response(key, method, url, fallback, policy)
 
+    def _observe_rate_limit_headers(self, provider: str, response: HttpResponse) -> None:
+        """Persist provider-reported daily remaining quota when rate-limit headers are present."""
+        headers = {str(key).lower(): value for key, value in (response.headers or {}).items()}
+        if not headers:
+            return
+
+        def _int(name: str) -> int | None:
+            raw = headers.get(name)
+            if raw is None:
+                return None
+            try:
+                return int(float(str(raw).strip()))
+            except (TypeError, ValueError):
+                return None
+
+        remaining = _int("x-ratelimit-remaining")
+        limit = _int("x-ratelimit-limit")
+        reset = _int("x-ratelimit-reset")
+        if remaining is None and limit is None and reset is None:
+            return
+        with contextlib.suppress(OSError):
+            self.quotas.observe_provider_remaining(
+                provider,
+                remaining=remaining,
+                limit=limit,
+                reset=reset,
+                now=response.retrieved_at,
+            )
+
     def _perform_request(
         self,
         method: str,
@@ -711,12 +745,15 @@ class CachedHttpClient:
         headers: dict[str, str] | None,
         provider: str | None,
         key: str,
+        freshness_seconds: float | None = None,
     ) -> HttpResponse:
         provider = provider or resolve_provider(url)
         policy = self._policy(provider)
+        if freshness_seconds is not None:
+            policy = replace(policy, freshness_seconds=max(0.0, float(freshness_seconds)))
         now = self.clock()
         self.metrics_collector.increment(provider, "requests")
-        cached, stale_candidate = self._check_cache(key, provider, policy, now)
+        cached, stale_candidate = self._check_cache(key, provider, policy, now, freshness_seconds)
         if cached is not None:
             self.metrics_collector.increment(provider, "cache_hits")
             if getattr(cached, "stale", False):
@@ -745,6 +782,7 @@ class CachedHttpClient:
                     continue
                 return self._resolve_fallback(fallback, key, method, url, policy)
             response = replace(response, attempts=attempts)
+            self._observe_rate_limit_headers(provider, response)
             retry_after = self._parse_retry_after(response.headers or {})
             status = response.status
             if 200 <= status < 300 or status in (401, 403):
@@ -774,6 +812,7 @@ class CachedHttpClient:
         body: bytes | None = None,
         headers: dict[str, str] | None = None,
         provider: str | None = None,
+        freshness_seconds: float | None = None,
     ) -> HttpResponse:
         """Execute a request with cache, single-flight, retries and monitoring."""
         key = ResponseStore.cache_key(method, url, body)
@@ -792,7 +831,7 @@ class CachedHttpClient:
             result = future.result()
             return replace(result, from_cache=True, deduplicated=True)
         try:
-            result = self._perform_request(method, url, body, headers, provider, key)
+            result = self._perform_request(method, url, body, headers, provider, key, freshness_seconds)
         except Exception as exc:
             future.set_exception(exc)
             raise
@@ -808,9 +847,10 @@ class CachedHttpClient:
         url: str,
         headers: dict[str, str] | None = None,
         provider: str | None = None,
+        freshness_seconds: float | None = None,
     ) -> HttpResponse:
         """Get a cached or freshly fetched item."""
-        return self.request("GET", url, headers=headers, provider=provider)
+        return self.request("GET", url, headers=headers, provider=provider, freshness_seconds=freshness_seconds)
 
     def get_json(
         self,

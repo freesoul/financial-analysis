@@ -63,6 +63,10 @@ class AuthenticationError(ProviderError):
     """Raised when provider credentials or authorization are rejected."""
 
 
+class EntitlementError(ProviderError):
+    """Raised when provider credentials are valid but the plan does not include the requested data."""
+
+
 class QuotaExhaustedError(ProviderError):
     """Raised when a provider or local quota is exhausted."""
 

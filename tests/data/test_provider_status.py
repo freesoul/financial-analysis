@@ -80,6 +80,7 @@ class ProviderStatusTests(unittest.TestCase):
             self.assertEqual(by_id["opendart"]["status"], "Missing key")
             self.assertEqual(by_id["openai"]["status"], "Healthy")
             self.assertEqual(by_id["openfigi"]["status"], "Healthy")
+            self.assertEqual(by_id["equibles"]["status"], "Missing key")
             text = render_provider_status_text(report)
             self.assertIn("| Provider | Status | Requests today | Cache hit | Errors | Notes |", text)
             self.assertIn("| SEC EDGAR | Healthy | 148 | 91% | 0 |", text)
@@ -88,7 +89,7 @@ class ProviderStatusTests(unittest.TestCase):
             self.assertIn("| FRED | Missing key | 0 | - | - |", text)
             self.assertIn("| OpenAI | Healthy | 0 | - | 0 |", text)
             payload = json.loads(report_to_json(report))
-            self.assertEqual(len(payload["providers"]), 18)
+            self.assertEqual(len(payload["providers"]), 19)
 
     def test_optional_key_missing_and_esef_recorded_degradation(self):
         now = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)

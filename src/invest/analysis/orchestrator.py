@@ -40,6 +40,11 @@ from .dependencies import run_generic_dependency_research
 from .disclosed_sensitivities import extract_disclosed_sensitivities
 from .economic_validation import run_adversarial_review, validate_economic_forecast
 from .eligibility import assess_eligibility
+from .equibles import (
+    acquire_equibles_evidence,
+    compare_forward_consensus,
+    enrich_equibles_package,
+)
 from .evidence import run_initial_acquisition
 from .financial_reconciliation import prepare_financial_package_evidence
 from .financials import acquire_financial_package
@@ -1575,6 +1580,21 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         allow_fmp=bool(market.get("fmp_available", True)),
         reference=reference,
     )
+    # Equibles structured enrichment fills missing canonical facts/history before reconciliation and
+    # claim assessment; authoritative SEC observations are never overwritten.
+    equibles_package_enrichment = enrich_equibles_package(
+        financial_package,
+        ticker=ticker,
+        http=http,
+        as_of=as_of,
+    )
+    if equibles_package_enrichment.get("status") == "available":
+        _eq_merge = equibles_package_enrichment.get("merge") or {}
+        interventions.append(
+            f"equibles_financial_facts:accepted={len(_eq_merge.get('accepted_actuals') or [])},"
+            f"corroborated={len(_eq_merge.get('corroborated_actuals') or [])},"
+            f"conflicts={len(_eq_merge.get('conflicting_actuals') or [])}"
+        )
     # Production integration: newly acquired packages receive the same shared recovery,
     # non-circular reconciliation, capital-claim assessment and completeness preparation as
     # cached portfolio research (no duplicate developer-only implementation).
@@ -1592,6 +1612,24 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     )
     financial_package = _prepared_document["financial_package"]
     financial_package["financial_evidence_assessment"] = _evidence_assessment
+    # Equibles evidence acquisition uses the shared HTTP cache/quota and runs before segment/peer/
+    # classification consumption so reconciled segments and KPI observations reach production models.
+    equibles_document = {
+        "identity": {**identity, "ticker": ticker, "exchange": exchange or market.get("exchange"), "reporting_currency": financial_package.get("reporting_currency")},
+        "as_of": as_of.isoformat() if hasattr(as_of, "isoformat") else str(as_of),
+        "financial_package": financial_package,
+    }
+    equibles_evidence_result = acquire_equibles_evidence(
+        document=equibles_document,
+        identity={**identity, "ticker": ticker, "slug": company_id},
+        http=http,
+        ticker=ticker,
+        as_of=as_of,
+        depth=depth,
+    )
+    _equibles_evidence_records = list(equibles_evidence_result.get("evidence") or [])
+    if _equibles_evidence_records:
+        interventions.append(f"equibles_evidence_records:{len(_equibles_evidence_records)}")
     fq = financial_package["financial_data_quality"]
     reporting_currency_fp = str(financial_package.get("reporting_currency") or "").upper()
     price_currency_fp = str(market.get("price_currency") or "").upper()
@@ -1728,6 +1766,9 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         depth=depth,
         fixtures=fixtures,
     )
+    if _equibles_evidence_records:
+        _existing_equibles_ids = {record.get("evidence_id") for record in acquisition.get("evidence") or []}
+        acquisition.setdefault("evidence", []).extend(record for record in _equibles_evidence_records if record.get("evidence_id") not in _existing_equibles_ids)
     # 4b. Directly disclosed quantitative sensitivities from the annual filing (generic extraction).
     disclosed_sensitivities = extract_disclosed_sensitivities(SecEdgarClient(http), financial_package["company_inputs"].get("annual_filing"))
     for idx, sensitivity in enumerate(disclosed_sensitivities.get("sensitivities") or []):
@@ -2058,6 +2099,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "identity": {**identity, "ticker": ticker, "reporting_currency": financial_package.get("reporting_currency")},
         "ticker": ticker,
         "as_of": as_of.isoformat(),
+        "equibles": equibles_document.get("equibles"),
     }
     operating_intelligence = build_operating_intelligence(
         _operating_document,
@@ -2523,6 +2565,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         fmp_key=env("FMP_API_KEY"),
         finnhub_key=env("FINNHUB_API_KEY"),
         skip_fmp=not bool(market.get("fmp_available", True)),
+        as_of=as_of,
     )
     external_for_compare = external_raw
     _frozen_has_value = bool(frozen.get("value_per_share") is not None or (frozen.get("payload") or {}).get("base_value_per_share") is not None)
@@ -2537,6 +2580,19 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         )
     except (ValidationError, ValueError, KeyError, ProviderError) as exc:
         external_comparison = {"error": f"{type(exc).__name__}: {exc}", "difference": {"external_target_consensus": None}}
+    if isinstance(external_comparison, dict):
+        external_comparison["forward_consensus_comparison"] = compare_forward_consensus(
+            independent_operating_forecast,
+            external_raw.get("equibles_estimates"),
+            as_of=as_of,
+            valuation_currency=market.get("price_currency"),
+        )
+        if external_raw.get("equibles_estimates"):
+            external_comparison["equibles_estimates"] = {
+                key: value
+                for key, value in external_raw["equibles_estimates"].items()
+                if key in {"provider", "available", "stale", "limitations", "scope", "provenance", "annual_revenue", "annual_eps"}
+            }
     # 15. Optional repeated AI forecast stability for this company (separate budget).
     stability = None
     if stability_runs and stability_runs > 1 and not claims_refusal:
@@ -2799,6 +2855,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "horizon_years": horizon,
         "identity": {**identity, "ticker": ticker, "exchange": exchange or market.get("exchange"), "reporting_currency": financial_package["reporting_currency"]},
         "market": market,
+        "equibles": equibles_document.get("equibles"),
         "market_data": {
             "provider": market.get("market_data_provider"),
             "price": market.get("price"),

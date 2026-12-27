@@ -36,9 +36,7 @@ SCHEMA = "operating_history_v1"
 _OPERATING_HISTORY_DATA = data_json("analysis/operating_history_metric_rules.json")
 _MONTHS = _OPERATING_HISTORY_DATA["months"]
 
-_METRIC_RULES: tuple[tuple[str, str, str], ...] = tuple(
-    (pattern, metric, unit_kind) for pattern, metric, unit_kind in _OPERATING_HISTORY_DATA["metric_rules"]
-)
+_METRIC_RULES: tuple[tuple[str, str, str], ...] = tuple((pattern, metric, unit_kind) for pattern, metric, unit_kind in _OPERATING_HISTORY_DATA["metric_rules"])
 
 
 class _TableParser(HTMLParser):
@@ -900,6 +898,77 @@ def _aggregate_series(observations: list[dict]) -> dict:
     return {"series": series, "conflicts": conflicts}
 
 
+def _equibles_kpi_observations(
+    document: dict,
+    *,
+    company_id: str,
+    currency: str | None,
+    cutoff_date: date,
+) -> tuple[list[dict], list[str]]:
+    """Map attached Equibles KPI points into the existing observation schema without re-fetching."""
+    try:
+        from .equibles import equibles_operating_kpi_points  # pylint: disable=import-outside-toplevel
+    except ImportError:  # pragma: no cover - defensive
+        return [], []
+    points = equibles_operating_kpi_points(document, cutoff_date=cutoff_date)
+    observations: list[dict] = []
+    limitations: list[str] = []
+
+    for point in points:
+        label = str(point.get("definition") or point.get("canonical_label") or "").strip()
+        metric_key = str(point.get("metric_key") or "").strip()
+        metric, _rule_unit_kind, clean_label = _metric_for_label(label, None)
+        if not metric:
+            slug = re.sub(r"[^a-z0-9]+", "_", (metric_key or label).lower()).strip("_")
+            metric = f"kpi:{slug}" if slug else None
+        if not metric:
+            continue
+        unit = str(point.get("unit") or "")
+        value = point.get("value")
+        if not isinstance(value, (int, float)):
+            continue
+        period_end_text = str(point.get("period_end") or "")
+        try:
+            period_end = date.fromisoformat(period_end_text)
+        except ValueError:
+            continue
+        if period_end > cutoff_date:
+            continue
+        observations.append(
+            {
+                "schema": SCHEMA,
+                "canonical_metric": metric,
+                "issuer": company_id,
+                "segment": None,
+                "geography": None,
+                "period_start": point.get("period_start"),
+                "period_start_basis": "derived_from_period_kind",
+                "period_end": period_end_text,
+                "period_kind": point.get("period_kind"),
+                "available_at": point.get("available_at"),
+                "published_at": point.get("published_at"),
+                "value": float(value),
+                "currency": point.get("currency") or (currency if unit in {"m", "per_share", "usd_per_share"} else None),
+                "unit": unit,
+                "scale": "millions" if unit == "m" else "reported",
+                "accounting_basis": point.get("accounting_basis") or "reported",
+                "measurement_basis": "reported_point_or_period",
+                "definition": clean_label or label,
+                "source_url": point.get("source_url") or (document.get("equibles") or {}).get("summary", {}).get("provenance", {}).get("source_url"),
+                "locator": f"equibles kpis metricKey={metric_key} label={label}",
+                "evidence_id": f"EQKPI_{hashlib.sha256(f'{company_id}|{metric_key}|{label}|{period_end_text}'.encode()).hexdigest()[:16]}",
+                "extraction_method": "equibles_structured_kpi",
+                "restatement_status": "original",
+                "supersession_status": "current",
+                "confidence": "medium",
+                "limitations": ["provider-normalized KPI from Equibles; definition retained verbatim; period derived from fiscal calendar when explicit periodEnd was absent"],
+            }
+        )
+    if observations:
+        limitations.append(f"equibles structured KPI observations: {len(observations)} point(s) across {len({o['canonical_metric'] for o in observations})} canonical metric(s)")
+    return observations, limitations
+
+
 def acquire_operating_history(
     document: dict,
     *,
@@ -923,30 +992,39 @@ def acquire_operating_history(
         }
     cutoff_date = resolution.cutoff_date
     cache_path = Path(cache_dir)
-    if not cache_path.exists():
-        return {
-            "available": False,
-            "schema": SCHEMA,
-            "cutoff_resolution": resolution.as_dict(),
-            "observations": [],
-            "series": [],
-            "conflicts": [],
-            "documents": [],
-            "limitations": ["per-ticker document cache does not exist"],
-        }
     identity = document.get("identity") or {}
     company_id = str((document.get("financial_package") or {}).get("company_inputs", {}).get("company_id") or ticker or identity.get("ticker") or "").lower()
     currency = (document.get("financial_package") or {}).get("reporting_currency") or identity.get("reporting_currency") or (document.get("market") or {}).get("currency")
-    selected, select_limits = _select_documents(
+    equibles_observations, equibles_limits = _equibles_kpi_observations(
         document,
-        cache_path,
-        cutoff_date,
-        ticker=ticker,
-        cik=identity.get("cik"),
+        company_id=company_id,
+        currency=currency,
+        cutoff_date=cutoff_date,
     )
+    if not cache_path.exists():
+        if not equibles_observations:
+            return {
+                "available": False,
+                "schema": SCHEMA,
+                "cutoff_resolution": resolution.as_dict(),
+                "observations": [],
+                "series": [],
+                "conflicts": [],
+                "documents": [],
+                "limitations": ["per-ticker document cache does not exist"],
+            }
+        selected, select_limits = [], ["per-ticker document cache does not exist; only attached Equibles KPI observations are available"]
+    else:
+        selected, select_limits = _select_documents(
+            document,
+            cache_path,
+            cutoff_date,
+            ticker=ticker,
+            cik=identity.get("cik"),
+        )
     documents_summary = []
-    observations: list[dict] = []
-    limitations = list(select_limits)
+    observations: list[dict] = list(equibles_observations)
+    limitations = list(select_limits) + list(equibles_limits)
     for doc in selected[:max_documents]:
         doc_hash = hashlib.sha256(doc["url"].encode()).hexdigest()[:12]
         result = extract_observations_from_html(

@@ -1,11 +1,17 @@
 """Provider quota, metrics, rate-limit and circuit-breaker state helpers."""
 
+import contextlib
 import json
 import threading
 from collections import deque
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+try:  # POSIX file locking gives atomic reservations across processes.
+    import fcntl
+except ImportError:  # pragma: no cover - non-POSIX fallback
+    fcntl = None  # type: ignore[assignment]
 
 from ..errors import CircuitOpenError, QuotaExhaustedError
 from .policies import ProviderPolicy
@@ -17,7 +23,15 @@ def _utc_now() -> datetime:
 
 
 class QuotaStore:
-    """Persistent per-provider daily and monthly API quota counters."""
+    """Persistent per-provider daily and monthly API quota counters.
+
+    Counters are shared across processes that point at the same path: every mutation reloads the file
+    under an exclusive advisory lock, applies the reservation, and writes atomically. Provider-reported
+    remaining quota (for example Equibles ``X-RateLimit-Remaining``) is persisted alongside local
+    counters and enforced before the next request.
+    """
+
+    _STATE_FIELDS = ("provider_remaining", "provider_limit", "provider_reset", "provider_remaining_day")
 
     def __init__(self, path: Path | None = None) -> None:
         """Initialize counters from an optional JSON file."""
@@ -32,6 +46,64 @@ class QuotaStore:
             except (OSError, json.JSONDecodeError):
                 self._data = {}
 
+    @contextlib.contextmanager
+    def _exclusive(self, *, reload: bool = True):
+        """Serialize access across threads and processes while holding the quota state."""
+        with self._lock:
+            if self.path is not None and fcntl is not None:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                lock_path = self.path.with_suffix(self.path.suffix + ".lock")
+                with lock_path.open("a+", encoding="utf-8") as handle:
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+                    try:
+                        if reload and self.path.exists():
+                            try:
+                                loaded = json.loads(self.path.read_text(encoding="utf-8"))
+                                if isinstance(loaded, dict):
+                                    self._data = loaded
+                            except (OSError, json.JSONDecodeError):
+                                pass
+                        yield
+                    finally:
+                        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+                return
+            if reload and self.path is not None and self.path.exists():
+                try:
+                    loaded = json.loads(self.path.read_text(encoding="utf-8"))
+                    if isinstance(loaded, dict):
+                        self._data = loaded
+                except (OSError, json.JSONDecodeError):
+                    pass
+            yield
+
+    @staticmethod
+    def _current_state(data: dict[str, dict[str, Any]], provider: str, day_key: str, month_key: str) -> dict[str, Any]:
+        state = data.setdefault(
+            provider,
+            {"day": day_key, "day_count": 0, "month": month_key, "month_count": 0},
+        )
+        if state.get("day") != day_key:
+            state["day"] = day_key
+            state["day_count"] = 0
+            for field in QuotaStore._STATE_FIELDS:
+                state.pop(field, None)
+        if state.get("month") != month_key:
+            state["month"] = month_key
+            state["month_count"] = 0
+        return state
+
+    @staticmethod
+    def _provider_remaining(state: dict[str, Any], day_key: str) -> int | None:
+        if state.get("provider_remaining_day") != day_key:
+            return None
+        value = state.get("provider_remaining")
+        if value is None:
+            return None
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return None
+
     def consume(
         self,
         provider: str,
@@ -40,36 +112,57 @@ class QuotaStore:
         amount: int = 1,
     ) -> None:
         """Reserve quota before an external call or raise QuotaExhaustedError."""
-        with self._lock:
+        with self._exclusive():
             day_key = now.astimezone(UTC).date().isoformat()
             month_key = now.astimezone(UTC).strftime("%Y-%m")
-            state = self._data.setdefault(
-                provider,
-                {"day": day_key, "day_count": 0, "month": month_key, "month_count": 0},
-            )
-            if state.get("day") != day_key:
-                state["day"] = day_key
-                state["day_count"] = 0
-            if state.get("month") != month_key:
-                state["month"] = month_key
-                state["month_count"] = 0
+            state = self._current_state(self._data, provider, day_key, month_key)
             if policy.daily_quota is not None and state["day_count"] + amount > policy.daily_quota:
                 raise QuotaExhaustedError(f"daily quota exhausted for {provider}: {state['day_count']}/{policy.daily_quota}")
+            provider_remaining = self._provider_remaining(state, day_key)
+            if provider_remaining is not None and provider_remaining < amount:
+                raise QuotaExhaustedError(f"provider-reported daily quota exhausted for {provider}: {provider_remaining} remaining")
             if policy.monthly_quota is not None and state["month_count"] + amount > policy.monthly_quota:
                 raise QuotaExhaustedError(f"monthly quota exhausted for {provider}: {state['month_count']}/{policy.monthly_quota}")
             state["day_count"] += amount
             state["month_count"] += amount
-            self._persist()
+            self._persist_locked()
 
-    def _persist(self) -> None:
+    def observe_provider_remaining(
+        self,
+        provider: str,
+        *,
+        remaining: int | None,
+        limit: int | None = None,
+        reset: int | None = None,
+        now: datetime,
+    ) -> None:
+        """Persist provider-reported remaining daily quota when the provider sends rate-limit headers."""
+        if remaining is None and limit is None and reset is None:
+            return
+        with self._exclusive():
+            day_key = now.astimezone(UTC).date().isoformat()
+            month_key = now.astimezone(UTC).strftime("%Y-%m")
+            state = self._current_state(self._data, provider, day_key, month_key)
+            state["provider_remaining_day"] = day_key
+            if remaining is not None:
+                state["provider_remaining"] = max(0, int(remaining))
+            if limit is not None:
+                state["provider_limit"] = int(limit)
+            if reset is not None:
+                state["provider_reset"] = int(reset)
+            self._persist_locked()
+
+    def _persist_locked(self) -> None:
         if self.path is None:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(self._data, sort_keys=True, indent=2), encoding="utf-8")
+        temp = self.path.with_suffix(self.path.suffix + ".tmp")
+        temp.write_text(json.dumps(self._data, sort_keys=True, indent=2), encoding="utf-8")
+        temp.replace(self.path)
 
     def snapshot(self) -> dict:
-        """Return a copy of quota counters."""
-        with self._lock:
+        """Return a copy of quota counters, reloading shared state from disk first."""
+        with self._exclusive():
             return json.loads(json.dumps(self._data))
 
 

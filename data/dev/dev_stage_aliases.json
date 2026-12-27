@@ -114,5 +114,10 @@
   "event_valuation_impact": "event_valuation_impact",
   "beneficiary_discovery": "beneficiary_discovery",
   "thesis_changes": "thesis_changes",
-  "event_cache_reuse": "event_cache_reuse"
+  "event_cache_reuse": "event_cache_reuse",
+  "equibles": "equibles_evidence",
+  "equibles_evidence": "equibles_evidence",
+  "equibles_enrichment": "equibles_evidence",
+  "equibles_estimate_comparison": "equibles_estimate_comparison",
+  "estimate_comparison": "equibles_estimate_comparison"
 }

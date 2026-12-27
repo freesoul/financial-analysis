@@ -7,10 +7,10 @@ from __future__ import annotations
 
 import json
 import urllib.parse
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
-from ..data.http import CachedHttpClient, sanitize_url
+from ..data.http import CachedHttpClient, OfflineTransport, sanitize_url
 from ..errors import ProviderError
 from .decision import freeze_valuation, verify_frozen_valuation
 
@@ -20,11 +20,29 @@ FMP_ESTIMATES_URL = "https://financialmodelingprep.com/stable/analyst-estimates"
 FINNHUB_RECOMMENDATION_URL = "https://finnhub.io/api/v1/stock/recommendation"
 
 
-def fetch_external_analyst_checks(http: CachedHttpClient, *, ticker: str, fmp_key: str, finnhub_key: str | None = None, skip_fmp: bool = False) -> dict:
+def fetch_external_analyst_checks(  # pylint: disable=too-many-branches,too-many-statements
+    http: CachedHttpClient,
+    *,
+    ticker: str,
+    fmp_key: str,
+    finnhub_key: str | None = None,
+    skip_fmp: bool = False,
+    as_of: datetime | None = None,
+    equibles_client=None,
+) -> dict:
     """Fetch available third-party analyst targets, ratings and forward estimates using existing provider keys."""
     warnings = []
     sources = []
-    result: dict = {"ticker": ticker, "analyst_targets": None, "grades_consensus": None, "finnhub_recommendations": None, "analyst_estimates": None, "warnings": warnings, "sources": sources}
+    result: dict = {
+        "ticker": ticker,
+        "analyst_targets": None,
+        "grades_consensus": None,
+        "finnhub_recommendations": None,
+        "analyst_estimates": None,
+        "equibles_estimates": None,
+        "warnings": warnings,
+        "sources": sources,
+    }
     if skip_fmp:
         warnings.append("FMP plan quota/access unavailable during this run; FMP analyst targets/grades/estimates were skipped and not fabricated")
     try:
@@ -114,6 +132,45 @@ def fetch_external_analyst_checks(http: CachedHttpClient, *, ticker: str, fmp_ke
             warnings.append(f"Finnhub recommendation unavailable: {type(exc).__name__}: {exc}")
     else:
         warnings.append("Finnhub key not configured; recommendations not fetched")
+    # Equibles analyst estimates: fetched only inside the post-freeze external comparison stage.
+    try:
+        from ..analysis.equibles import (  # pylint: disable=import-outside-toplevel
+            build_external_analyst_checks_from_estimates,
+            normalise_analyst_estimates,
+            response_provenance,
+        )
+        from ..data.equibles import EquiblesClient  # pylint: disable=import-outside-toplevel
+
+        client = equibles_client or EquiblesClient(http)
+        offline_transport = isinstance(getattr(http, "transport", None), OfflineTransport)
+        remaining = client.remaining_budget() if client.configured and not offline_transport else None
+        if not client.configured:
+            warnings.append("Equibles API key not configured or provider disabled; Equibles analyst estimates not fetched")
+        elif remaining is not None and remaining <= 0:
+            warnings.append("Equibles local daily budget exhausted; analyst estimates not fetched")
+        else:
+            response = client.analyst_estimates(ticker, as_of=as_of, limit=100)
+            payload = response.json()
+            provenance = response_provenance(response)
+            estimates = normalise_analyst_estimates(payload, provenance, as_of=as_of or datetime.now(UTC))
+            checks = build_external_analyst_checks_from_estimates(estimates, ticker=ticker)
+            checks["provenance"] = provenance
+            result["equibles_estimates"] = checks
+            if checks.get("available"):
+                sources.append(provenance.get("source_url") or sanitize_url(response.url))
+                if result.get("analyst_estimates") is None:
+                    rows = [{**row, "provider": "Equibles"} for row in (estimates.get("annual_revenue") or []) + (estimates.get("annual_eps") or [])]
+                    result["analyst_estimates"] = {
+                        "rows": rows,
+                        "source_url": provenance.get("source_url"),
+                        "retrieved_at": provenance.get("retrieved_at"),
+                        "sha256": provenance.get("sha256"),
+                        "provider": "Equibles",
+                    }
+            else:
+                warnings.append("Equibles analyst estimates returned no eligible forward rows")
+    except Exception as exc:  # pylint: disable=broad-except
+        warnings.append(f"Equibles analyst estimates unavailable: {type(exc).__name__}: {str(exc)[:200]}")
     return result
 
 
@@ -186,7 +243,7 @@ def acquire_and_compare_crosschecks(
     comparisons = {}
     raw_external = {}
     for company_id, ticker in tickers.items():
-        external = fetch_external_analyst_checks(http, ticker=ticker, fmp_key=fmp_key, finnhub_key=finnhub_key)
+        external = fetch_external_analyst_checks(http, ticker=ticker, fmp_key=fmp_key, finnhub_key=finnhub_key, as_of=as_of)
         raw_external[company_id] = external
         if company_id in frozen:
             comparisons[company_id] = compare_frozen_to_external(frozen_valuation=frozen[company_id], external=external)
