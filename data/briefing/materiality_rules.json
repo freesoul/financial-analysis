@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "description": "Explainable materiality rule thresholds for changes.assess_materiality. Rules are evaluated in a fixed order documented in the module; no opaque numeric score is computed. Missing quantification never lowers materiality on its own.",
+  "concentration_threshold": 0.1,
+  "large_concentration_threshold": 0.2,
+  "permanent_impairment_min_weight_for_critical": 0.1,
+  "permanent_impairment_min_weight_for_high": 0.02,
+  "large_move_threshold": 0.05,
+  "regulatory_categories": [
+    "regulatory_change",
+    "export_control",
+    "trade_restriction",
+    "tariff",
+    "sanctions",
+    "competition_ruling",
+    "regulatory",
+    "regulation"
+  ],
+  "geopolitical_categories": [
+    "armed_conflict_geopolitical_escalation",
+    "geopolitical",
+    "geopolitics",
+    "trade_route_disruption"
+  ],
+  "price_fluctuation_categories": [
+    "price_move",
+    "market_fluctuation",
+    "ordinary_price_move",
+    "commodity_price_movement",
+    "price_change"
+  ],
+  "low_reliability_values": [
+    "low",
+    "rumor",
+    "rumored",
+    "rumoured",
+    "unverified",
+    "speculative",
+    "discovery_only"
+  ],
+  "high_reliability_values": [
+    "high",
+    "official",
+    "verified",
+    "a",
+    "tier_a",
+    "primary"
+  ],
+  "verified_lifecycle_statuses": [
+    "announced",
+    "formally_adopted",
+    "enacted",
+    "effective",
+    "partially_implemented"
+  ],
+  "negative_lifecycle_statuses": [
+    "reversed",
+    "expired",
+    "superseded",
+    "resolved"
+  ],
+  "token_stopwords": [
+    "the",
+    "a",
+    "an",
+    "and",
+    "or",
+    "of",
+    "to",
+    "in",
+    "on",
+    "for",
+    "with",
+    "as",
+    "at",
+    "by",
+    "from",
+    "is",
+    "are",
+    "was",
+    "were",
+    "be",
+    "been",
+    "has",
+    "have",
+    "had",
+    "after",
+    "amid",
+    "over",
+    "under",
+    "says",
+    "said"
+  ]
+}

@@ -202,6 +202,44 @@ def _add_security_options(sub: argparse.ArgumentParser, *, analyze: bool = False
     sub.add_argument("--output-format", dest="security_format", choices=("text", "json", "markdown", "xlsx"), default="text", help="Console output format")
 
 
+def add_briefing_parser(subparsers) -> None:
+    """Register the Milestone 7.6 daily investment briefing command."""
+    briefing = subparsers.add_parser(
+        "briefing",
+        help="Daily investment briefing: incremental, prioritized, evidence-grounded portfolio monitoring (7.6)",
+    )
+    briefing.add_argument("--offline", action="store_true", default=False, help="No network and no AI; use recorded evidence only")
+    briefing.add_argument("--refresh", action="store_true", default=False, help="Permit bounded refresh of stale portfolio/macro/essential data (ignored with --offline)")
+    briefing.add_argument("--since", default=None, help="Comparison window: yesterday, 7d, session, week or ISO date/timestamp (default: previous authoritative briefing)")
+    briefing.add_argument("--as-of", default=None, help="Analytical cutoff ISO date/timestamp (default: now at run time)")
+    briefing.add_argument("--session", choices=("morning", "pre-us", "close", "intraday", "auto"), default="auto", help="Session label (default: inferred from the market calendar)")
+    briefing.add_argument("--timezone", default=None, help="Investor timezone (default Europe/Luxembourg or INVEST_TIMEZONE)")
+    briefing.add_argument("--ticker", action="append", default=None, help="Additional monitored ticker (repeatable or comma-separated; ad-hoc, does not edit the watchlist)")
+    briefing.add_argument("--watchlist", action="store_true", default=False, help="Include the persistent private watchlist")
+    briefing.add_argument("--watchlist-file", default=None, help="Watchlist JSON path (default .cache/reports/briefing/watchlist.json)")
+    briefing.add_argument("--research-depth", choices=("quick", "standard", "deep", "cached"), default="quick", help="Economical execution depth (default quick)")
+    briefing.add_argument("--budget", "--budget-eur", dest="budget_eur", type=float, default=0.0, help="Optional AI cap in EUR (reserved; deterministic briefing makes no paid AI calls; max 1.00)")
+    briefing.add_argument("--plan-only", action="store_true", default=False, help="Preview proposed research and costs without acquisition, AI or baseline update")
+    briefing.add_argument("--dry-run", action="store_true", default=False, help="Compute a preview without advancing the authoritative briefing baseline")
+    briefing.add_argument("--changes-only", action="store_true", default=False, help="Show only new/revised material developments")
+    briefing.add_argument("--portfolio", default=None, help="Portfolio overview/raw canonical JSON (omit to use the latest stored broker/consolidated snapshot)")
+    briefing.add_argument("--portfolio-id", default="default", help="Broker portfolio id (default default)")
+    briefing.add_argument("--base-currency", default="EUR", help="Portfolio/base presentation currency (default EUR)")
+    briefing.add_argument("--brokers", default="ibkr,etoro", help="Saved broker snapshots to consolidate (comma-separated)")
+    briefing.add_argument("--market-data", default=None, help="Recorded market data/FX JSON (default .cache/reports/market_data.json if present)")
+    briefing.add_argument("--conditions-file", default=None, help="Cached conditions JSON (default newest .cache/reports/portfolio/*/conditions.json)")
+    briefing.add_argument("--events-file", default=None, help="Event registry JSON (default .cache/invest/events/events.json)")
+    briefing.add_argument("--thesis-file", default=None, help="Thesis store JSON (default .cache/redflags/thesis.json if present)")
+    briefing.add_argument("--analyses-dir", default=".cache/reports/research", help="Cached company research directory")
+    briefing.add_argument("--cache-dir", default=".cache/invest/analyze", help="Company analysis cache root")
+    briefing.add_argument("--restricted-assets", default=None, help="Restricted/frozen asset declarations JSON")
+    briefing.add_argument("--state-dir", default=".cache/reports/briefing", help="Private briefing state/report directory (default .cache/reports/briefing)")
+    briefing.add_argument("--out-dir", default=None, help="Report output directory (default --state-dir)")
+    briefing.add_argument("--no-save", action="store_true", default=False, help="Do not write private report files or advance state")
+    briefing.add_argument("--format", choices=("text", "markdown", "json"), default="text", dest="output_format", help="Console output format (default text)")
+    briefing.add_argument("--output", default=None, help="Write chosen output format to a file instead of stdout")
+
+
 def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-statements
     """Build the command-line argument parser."""
     parser = argparse.ArgumentParser(
@@ -680,6 +718,8 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     add_ai_parser(subparsers)
 
     add_brokers_parser(subparsers)
+
+    add_briefing_parser(subparsers)
 
     replay = subparsers.add_parser(
         "replay",
@@ -2555,7 +2595,6 @@ def _emit(text: str, output) -> None:
         sys.stdout.write(text if text.endswith("\n") else text + "\n")
 
 
-
 # Milestone 7.5.4B event commands --------------------------------------------------------------
 
 
@@ -2902,6 +2941,59 @@ def _handle_replay(args) -> None:
     _write_output(payload, args.output)
 
 
+def _handle_briefing(args) -> None:
+    """Run the Milestone 7.6 daily investment briefing."""
+    from .briefing.orchestrator import run_briefing  # pylint: disable=import-outside-toplevel
+    from .briefing.render import render_executive_markdown, render_executive_text, render_report_json  # pylint: disable=import-outside-toplevel
+
+    report = run_briefing(
+        as_of=args.as_of,
+        since=args.since,
+        session=args.session,
+        timezone_name=args.timezone,
+        offline=bool(args.offline),
+        refresh=bool(args.refresh),
+        changes_only=bool(args.changes_only),
+        tickers=args.ticker,
+        include_watchlist=bool(args.watchlist),
+        watchlist_path=args.watchlist_file,
+        research_depth=args.research_depth,
+        budget_eur=args.budget_eur,
+        plan_only=bool(args.plan_only),
+        dry_run=bool(args.dry_run),
+        brokers=args.brokers,
+        portfolio_id=args.portfolio_id,
+        base_currency=args.base_currency,
+        portfolio_path=args.portfolio,
+        market_data_path=args.market_data,
+        conditions_path=args.conditions_file,
+        events_path=args.events_file,
+        analyses_dir=args.analyses_dir,
+        cache_dir=args.cache_dir,
+        thesis_file=args.thesis_file,
+        state_dir=args.state_dir,
+        out_dir=args.out_dir,
+        restricted_assets_path=args.restricted_assets,
+        save_outputs=not bool(args.no_save),
+    )
+    if args.output_format == "json":
+        payload = render_report_json(report, public=False)
+    elif args.output_format == "markdown":
+        payload = render_executive_markdown(report, include_private=False)
+    else:
+        payload = render_executive_text(report, include_private=False)
+        metrics = report.get("metrics") or {}
+        payload = (
+            payload.rstrip()
+            + "\n\nExecution: "
+            + f"{metrics.get('elapsed_seconds', 0):.2f}s | snapshot age {metrics.get('broker_snapshot_age_days')}d"
+            + f" | providers {metrics.get('provider_requests', 0)} | AI calls {metrics.get('ai_calls', 0)} (EUR {metrics.get('estimated_cost_eur', 0):.2f})"
+            + f" | companies refreshed {metrics.get('companies_refreshed', 0)}, reused {metrics.get('companies_reused', 0)}"
+            + f" | changes {metrics.get('material_changes_detected', 0)} | research gaps {metrics.get('outstanding_research_gaps', 0)}\n"
+        )
+    _write_output(payload, args.output)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the command-line interface."""
     load_dotenv()
@@ -2927,6 +3019,7 @@ def main(argv: list[str] | None = None) -> int:
         "providers": lambda: _handle_providers(args),
         "ai": lambda: handle_ai(args),
         "brokers": lambda: _handle_brokers(args),
+        "briefing": lambda: _handle_briefing(args),
         "replay": lambda: _handle_replay(args),
         "red-flags": lambda: _handle_redflags(args),
         "management": lambda: _handle_redflags(args),

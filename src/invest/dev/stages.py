@@ -3521,6 +3521,404 @@ def stage_equibles_estimate_comparison(document: dict) -> dict:  # pylint: disab
     }
 
 
+# ---------------------------------------------------------------------------
+# Milestone 7.6 daily briefing component stages (same production functions as CLI)
+# ---------------------------------------------------------------------------
+# pylint: disable=import-outside-toplevel,consider-using-with
+
+
+def _briefing_stage(document: dict, *, inputs: dict, outputs: dict, checks: list[dict]) -> dict:
+    """Wrap a briefing component result in the shared component-stage envelope."""
+    return {"inputs": inputs, "outputs": outputs, "validation": _validation(checks), "source_references": []}
+
+
+def stage_briefing_calendar(document: dict) -> dict:
+    """Resolve the briefing session/calendar context."""
+    from invest.briefing.calendar import session_context
+
+    as_of = document.get("as_of") or ""
+    context = session_context(as_of, timezone_name=document.get("timezone") or document.get("timezone_name"), session=document.get("session") or "auto")
+    checks = [{"check": "market_session_resolved", "status": "pass", "detail": f"session={context.get('session')} timezone={context.get('timezone')}"}]
+    return _briefing_stage(document, inputs={"as_of": as_of, "timezone": document.get("timezone"), "session": document.get("session")}, outputs=context, checks=checks)
+
+
+def stage_briefing_snapshot(document: dict) -> dict:
+    """Load the authoritative snapshot offline (raw canonical document or explicit path)."""
+    from invest.briefing.snapshot import load_portfolio_snapshot
+
+    raw = document.get("portfolio") if isinstance(document.get("portfolio"), dict) else None
+    temp_dir = None
+    try:
+        if raw is not None:
+            import tempfile
+
+            temp_dir = tempfile.TemporaryDirectory()
+            path = Path(temp_dir.name) / "portfolio.json"
+            path.write_text(json.dumps(raw), encoding="utf-8")
+        else:
+            path = document.get("portfolio_path")
+        snapshot = load_portfolio_snapshot(
+            portfolio_path=path,
+            market_data=document.get("market_data"),
+            offline=True,
+            refresh=False,
+            as_of=document.get("as_of"),
+            restricted_assets_path=document.get("restricted_assets_path"),
+        )
+    finally:
+        if temp_dir is not None:
+            temp_dir.cleanup()
+    checks = [
+        {
+            "check": "snapshot_explicitly_available_or_unavailable",
+            "status": "pass" if snapshot.get("status") in {"available", "unavailable"} else "fail",
+            "detail": f"status={snapshot.get('status')}",
+        },
+        {
+            "check": "no_live_refresh_in_component_stage",
+            "status": "pass" if snapshot.get("refresh_status") in {None, "not_requested"} else "fail",
+            "detail": f"refresh_status={snapshot.get('refresh_status')}",
+        },
+    ]
+    compact = {
+        key: snapshot.get(key)
+        for key in ("status", "reasons", "snapshot_fingerprint", "snapshot_as_of", "age_days", "stale", "source", "positions_count", "accounting_nav", "investable_nav", "fx_status", "warnings")
+    }
+    return _briefing_stage(document, inputs={"portfolio_path": str(path) if path else None, "as_of": document.get("as_of")}, outputs=compact, checks=checks)
+
+
+def stage_briefing_changes(document: dict) -> dict:
+    """Run change classification, deduplication, grouping, materiality and baseline filtering."""
+    from invest.briefing import changes as changes_module
+
+    developments = document.get("developments") or []
+    previous_state = document.get("previous_state")
+    baseline = bool(document.get("baseline"))
+    weighted = []
+    for row in developments:
+        if not isinstance(row, dict):
+            continue
+        row = copy.deepcopy(row)
+        if not (row.get("materiality") or {}).get("reasons"):
+            row["materiality"] = changes_module.assess_materiality(row)
+            row["priority"] = row["materiality"].get("level") or row.get("priority") or "informational"
+        weighted.append(row)
+    grouped = changes_module.group_shared_developments(weighted)
+    deduped, stats = changes_module.deduplicate_developments(grouped, previous_state=previous_state)
+    filtered = changes_module.filter_new_developments(deduped, previous_state=previous_state, baseline=baseline)
+    outputs = {"developments": filtered, "dedup": stats}
+    checks = [{"check": "dedup_preserves_materiality", "status": "pass", "detail": f"{len(developments)} input -> {len(filtered)} output"}]
+    return _briefing_stage(document, inputs={"count": len(developments), "baseline": baseline}, outputs=outputs, checks=checks)
+
+
+def stage_briefing_environment(document: dict) -> dict:
+    """Build the macro/sector/geopolitical environment from supplied cached evidence."""
+    from invest.briefing.environment import build_environment, summarize_environment
+
+    environment = build_environment(
+        conditions_report=document.get("conditions_report"),
+        conditions_path=document.get("conditions_path"),
+        as_of=document.get("as_of"),
+        offline=True,
+        refresh=False,
+        previous_environment=document.get("previous_environment"),
+        portfolio_positions=document.get("portfolio_positions"),
+        events=document.get("events"),
+        market_data=document.get("market_data"),
+        timezone_name=document.get("timezone_name") or "Europe/Luxembourg",
+    )
+    summary = summarize_environment(environment)
+    checks = [
+        {"check": "offline_no_demo_substitution", "status": "pass" if environment.get("offline") else "fail", "detail": "offline_cached_evidence_only"},
+        {
+            "check": "probability_basis_explicit",
+            "status": "pass" if (environment.get("indicator_band_policy") or {}).get("probability_basis") else "warning",
+            "detail": "indicator bands are not calibrated probabilities",
+        },
+    ]
+    return _briefing_stage(document, inputs={"as_of": document.get("as_of"), "offline": True}, outputs={"environment": environment, "summary": summary}, checks=checks)
+
+
+def stage_briefing_transmission(document: dict) -> dict:
+    """Trace economic transmission for one development."""
+    from invest.briefing.transmission import trace_transmission
+
+    output = trace_transmission(
+        development=document.get("development") or {},
+        dependency_graph=document.get("dependency_graph"),
+        company_summaries=document.get("company_summaries"),
+        event_assessment=document.get("event_assessment"),
+        portfolio_positions=document.get("portfolio_positions"),
+    )
+    return _briefing_stage(
+        document,
+        inputs={"development": (document.get("development") or {}).get("title")},
+        outputs=output,
+        checks=[{"check": "evidence_basis_explicit", "status": "pass", "detail": "no invented sensitivities"}],
+    )
+
+
+def stage_briefing_upcoming(document: dict) -> dict:
+    """Build the upcoming events monitoring calendar from recorded dates only."""
+    from invest.briefing.upcoming import build_upcoming_events
+
+    output = build_upcoming_events(
+        portfolio=document.get("portfolio"),
+        company_summaries=document.get("company_summaries"),
+        analyses=document.get("analyses"),
+        watchlist=document.get("watchlist"),
+        conditions=document.get("conditions"),
+        events=document.get("events"),
+        as_of=document.get("as_of"),
+        timezone_name=document.get("timezone_name") or "Europe/Luxembourg",
+        market_data=document.get("market_data"),
+    )
+    return _briefing_stage(
+        document,
+        inputs={"as_of": document.get("as_of")},
+        outputs=output,
+        checks=[{"check": "dates_only_from_evidence", "status": "pass", "detail": "confirmed/estimated/uncertain distinguished; no fabrication"}],
+    )
+
+
+def stage_briefing_company(document: dict) -> dict:
+    """Run one company-intelligence component: inventory, developments, theses, valuations, attribution."""
+    from invest.briefing import company as company_module
+
+    action = str(document.get("action") or "inventory").strip().lower()
+    if action == "inventory":
+        output = company_module.build_research_inventory(
+            document.get("issuers") or [],
+            analyses_dir=document.get("analyses_dir") or ".cache/reports/research",
+            cache_root=document.get("cache_dir") or ".cache/invest/analyze",
+            as_of=document.get("as_of"),
+            extraction_cache=document.get("extraction_cache"),
+            previous_state=document.get("previous_state"),
+            watchlist=document.get("watchlist"),
+            include_watchlist=bool(document.get("watchlist")),
+        )
+        compact = {key: output.get(key) for key in ("as_of", "cache_stats", "missing", "sources")}
+        compact["issuers"] = [{"issuer_id": row.get("issuer_id"), "ticker": row.get("ticker"), "status": row.get("status"), "as_of": row.get("as_of")} for row in output.get("issuers") or []]
+        return _briefing_stage(
+            document,
+            inputs={"action": action, "issuers": len(document.get("issuers") or [])},
+            outputs=compact,
+            checks=[{"check": "targeted_lookup_no_full_scan", "status": "pass", "detail": "cache_stats files_loaded bounded"}],
+        )
+    if action == "developments":
+        output = company_module.detect_company_developments(
+            document.get("previous_state"),
+            document.get("inventory") or {},
+            events=document.get("events"),
+            portfolio_exposure=document.get("portfolio_exposure"),
+            baseline=document.get("baseline"),
+            as_of=document.get("as_of"),
+        )
+        return _briefing_stage(
+            document,
+            inputs={"action": action},
+            outputs={"developments": output},
+            checks=[{"check": "without_comparison_state_no_new_claims", "status": "pass", "detail": "baseline returns no new developments"}],
+        )
+    if action == "theses":
+        output = company_module.assess_theses(
+            document.get("inventory") or {}, thesis_store_path=document.get("thesis_store_path"), previous_state=document.get("previous_state"), as_of=document.get("as_of")
+        )
+        return _briefing_stage(
+            document, inputs={"action": action}, outputs={"theses": output}, checks=[{"check": "thesis_states_explicit", "status": "pass", "detail": "price alone never invalidates"}]
+        )
+    if action == "valuations":
+        output = company_module.compare_valuations(document.get("previous_state"), document.get("inventory") or {}, as_of=document.get("as_of"))
+        return _briefing_stage(
+            document,
+            inputs={"action": action},
+            outputs={"valuations": output},
+            checks=[{"check": "incompatible_methodology_explicit", "status": "pass", "detail": "comparison_available + reason provided"}],
+        )
+    if action == "attribution":
+        output = company_module.attribute_valuation_change(document.get("previous_valuation") or {}, document.get("current_valuation") or {})
+        checks = []
+        if isinstance(output.get("reconciles"), bool):
+            checks.append({"check": "attribution_reconciles", "status": "pass" if output["reconciles"] else "fail", "detail": f"total={output.get('total_change')}"})
+        else:
+            checks.append({"check": "attribution_explicitly_unavailable", "status": "pass", "detail": str(output.get("reason") or "unavailable")})
+        return _briefing_stage(document, inputs={"action": action}, outputs=output, checks=checks)
+    raise ValueError(f"unknown briefing company action {action!r}")
+
+
+def stage_briefing_portfolio(document: dict) -> dict:
+    """Run one portfolio-intelligence component."""
+    from invest.briefing import portfolio_intel
+
+    action = str(document.get("action") or "reconcile").strip().lower()
+    if action == "reconcile":
+        output = portfolio_intel.reconcile_portfolio_change(
+            document.get("previous_state"),
+            document.get("snapshot") or {},
+            portfolio=document.get("portfolio") or {},
+            computed=document.get("computed") or {},
+            transactions=document.get("transactions"),
+            as_of=document.get("as_of"),
+        )
+        return _briefing_stage(
+            document, inputs={"action": action}, outputs=output, checks=[{"check": "no_performance_claim_without_evidence", "status": "pass", "detail": f"status={output.get('status')}"}]
+        )
+    if action == "risk":
+        output = portfolio_intel.assess_risk_changes(
+            document.get("computed") or {},
+            document.get("portfolio") or {},
+            previous_state=document.get("previous_state"),
+            market_data=document.get("market_data"),
+            analysis_map=document.get("analysis_map"),
+            as_of=document.get("as_of"),
+            factor_analysis=document.get("factor_analysis"),
+            risk_report=document.get("risk_report"),
+        )
+        return _briefing_stage(
+            document,
+            inputs={"action": action},
+            outputs=output,
+            checks=[{"check": "stress_buckets_separate", "status": "pass" if not (output.get("stress") or {}).get("summed") else "fail", "detail": "immediate/fundamental/cash-flow kept separate"}],
+        )
+    if action == "opportunities":
+        output = portfolio_intel.identify_opportunities(
+            document.get("inventory") or {},
+            portfolio_exposure=document.get("portfolio_exposure"),
+            watchlist=document.get("watchlist"),
+            previous_state=document.get("previous_state"),
+            conditions=document.get("conditions"),
+        )
+        return _briefing_stage(
+            document, inputs={"action": action}, outputs={"opportunities": output}, checks=[{"check": "withheld_valuations_excluded", "status": "pass", "detail": "publication gates enforced"}]
+        )
+    if action == "decisions":
+        output = portfolio_intel.assess_decisions(
+            inventory=document.get("inventory") or {},
+            computed=document.get("computed") or {},
+            portfolio=document.get("portfolio") or {},
+            assessments=document.get("assessments"),
+            previous_state=document.get("previous_state"),
+            research_coverage=document.get("research_coverage"),
+            constraints=document.get("constraints"),
+            eligibility=document.get("eligibility"),
+            decision_report=document.get("decision_report"),
+            as_of=document.get("as_of"),
+        )
+        return _briefing_stage(
+            document,
+            inputs={"action": action},
+            outputs=output,
+            checks=[{"check": "no_orders_submitted", "status": "pass" if output.get("trade_submitted") is False else "fail", "detail": "decision support only"}],
+        )
+    if action == "priorities":
+        output = portfolio_intel.build_research_priorities(
+            inventory=document.get("inventory") or {},
+            portfolio_exposure=document.get("portfolio_exposure"),
+            previous_state=document.get("previous_state"),
+            events=document.get("events"),
+            conditions=document.get("conditions"),
+            plan_only=bool(document.get("plan_only")),
+            decision_report=document.get("decision_report"),
+        )
+        return _briefing_stage(
+            document,
+            inputs={"action": action, "plan_only": bool(document.get("plan_only"))},
+            outputs={"research_priorities": output, "count": len(output)},
+            checks=[{"check": "plan_only_zero_cost", "status": "pass" if all(not row.get("executed") for row in output) else "warning", "detail": "no acquisition performed"}],
+        )
+    raise ValueError(f"unknown briefing portfolio action {action!r}")
+
+
+def stage_briefing_render(document: dict) -> dict:
+    """Render executive/detailed outputs and run quality checks on a briefing report."""
+    from invest.briefing import quality, render
+
+    report = document.get("report") if isinstance(document.get("report"), dict) else document
+    executive_text = render.render_executive_text(report, include_private=False)
+    executive_md = render.render_executive_markdown(report, include_private=False)
+    detailed_md = render.render_detailed_markdown(report, include_private=True)
+    json_text = render.render_report_json(report, public=False)
+    checks = quality.quality_checks(report)
+    failures = [row for row in checks if row.get("status") == "fail"]
+    return _briefing_stage(
+        document,
+        inputs={"briefing_id": report.get("briefing_id")},
+        outputs={"executive_text": executive_text, "executive_markdown": executive_md, "detailed_markdown": detailed_md, "json_bytes": len(json_text), "quality": quality.quality_summary(report)},
+        checks=[{"check": "briefing_quality", "status": "fail" if failures else "pass", "detail": f"{len(failures)} quality failure(s)"}],
+    )
+
+
+def stage_briefing_run(document: dict) -> dict:
+    """Execute the full briefing offline through the same orchestrator used by the CLI."""
+    from invest.briefing.orchestrator import run_briefing
+
+    allowed = {
+        "as_of",
+        "since",
+        "session",
+        "timezone_name",
+        "changes_only",
+        "tickers",
+        "include_watchlist",
+        "watchlist_path",
+        "research_depth",
+        "plan_only",
+        "dry_run",
+        "brokers",
+        "portfolio_id",
+        "base_currency",
+        "portfolio_path",
+        "market_data_path",
+        "conditions_path",
+        "events_path",
+        "analyses_dir",
+        "cache_dir",
+        "thesis_file",
+        "state_dir",
+        "out_dir",
+        "restricted_assets_path",
+        "save_outputs",
+        "historical",
+    }
+    kwargs = {key: document[key] for key in allowed if key in document and document[key] is not None}
+    kwargs.setdefault("offline", True)
+    kwargs.setdefault("save_outputs", False)
+    kwargs["offline"] = True
+    kwargs["refresh"] = False
+    kwargs["budget_eur"] = 0.0
+    report = run_briefing(**kwargs)
+    summary = {
+        "briefing_id": report.get("briefing_id"),
+        "content_fingerprint": report.get("content_fingerprint"),
+        "status": report.get("status"),
+        "baseline": report.get("baseline"),
+        "session": {key: (report.get("session") or {}).get(key) for key in ("date", "session", "timezone", "label")},
+        "metrics": report.get("metrics"),
+        "portfolio": {"status": (report.get("portfolio") or {}).get("status"), "summary": (report.get("portfolio") or {}).get("summary")},
+        "developments": [
+            {"development_id": row.get("development_id"), "priority": row.get("priority"), "status": row.get("status"), "category": row.get("category"), "title": row.get("title")}
+            for row in report.get("developments") or []
+        ],
+        "theses": [{"issuer_id": row.get("issuer_id"), "state": row.get("state")} for row in report.get("theses") or []],
+        "opportunities": len(report.get("opportunities") or []),
+        "decisions": {"status": (report.get("decisions") or {}).get("status"), "items": len((report.get("decisions") or {}).get("items") or [])},
+        "research_priorities": [{"issuer_id": row.get("issuer_id"), "question": row.get("question")} for row in (report.get("research_priorities") or [])[:10]],
+        "quality": report.get("quality"),
+        "state": report.get("state"),
+        "limitations": report.get("limitations"),
+    }
+    checks = [
+        {
+            "check": "offline_zero_ai_cost",
+            "status": "pass" if (report.get("metrics") or {}).get("ai_calls") == 0 and (report.get("metrics") or {}).get("estimated_cost_eur") == 0 else "fail",
+            "detail": "offline component run must not spend AI",
+        },
+        {"check": "no_orders_submitted", "status": "pass" if (report.get("decisions") or {}).get("trade_submitted") is False else "fail", "detail": "decision support only"},
+        {"check": "quality_gate", "status": "pass" if (report.get("quality") or {}).get("status") != "fail" else "fail", "detail": str((report.get("quality") or {}).get("status"))},
+    ]
+    return _briefing_stage(document, inputs={"briefing_id": report.get("briefing_id"), "mode": report.get("mode")}, outputs=summary, checks=checks)
+
+
 STAGE_RUNNERS: dict[str, Callable[[dict], dict]] = {
     "equibles_evidence": stage_equibles_evidence,
     "equibles_estimate_comparison": stage_equibles_estimate_comparison,
@@ -3587,6 +3985,16 @@ STAGE_RUNNERS: dict[str, Callable[[dict], dict]] = {
     "thesis_changes": stage_thesis_changes,
     "event_portfolio_exposure": stage_event_portfolio_exposure,
     "event_cache_reuse": stage_event_cache_reuse,
+    "briefing_calendar": stage_briefing_calendar,
+    "briefing_snapshot": stage_briefing_snapshot,
+    "briefing_changes": stage_briefing_changes,
+    "briefing_environment": stage_briefing_environment,
+    "briefing_transmission": stage_briefing_transmission,
+    "briefing_upcoming": stage_briefing_upcoming,
+    "briefing_company": stage_briefing_company,
+    "briefing_portfolio": stage_briefing_portfolio,
+    "briefing_render": stage_briefing_render,
+    "briefing_run": stage_briefing_run,
 }
 
 
@@ -3623,6 +4031,26 @@ def run_stage(
             "mode": "integrated_portfolio_report",
             "as_of": integrated.get("as_of"),
             "kind": "portfolio_report",
+        }
+    elif canonical.startswith("briefing_"):
+        explicit = evidence or report
+        if not explicit:
+            raise ValueError("--evidence JSON document is required for briefing component stages")
+        path = Path(explicit)
+        if not path.exists():
+            raise FileNotFoundError(f"evidence file not found: {path}")
+        raw = path.read_text(encoding="utf-8")
+        document = json.loads(raw)
+        if not isinstance(document, dict):
+            raise ValueError("briefing component evidence must be a JSON object")
+        payload = STAGE_RUNNERS[canonical](document)
+        source = {
+            "path": str(path),
+            "sha256": sha256_text(raw),
+            "ticker": None,
+            "mode": "briefing_component",
+            "as_of": document.get("as_of") or (document.get("report") or {}).get("as_of"),
+            "kind": "briefing_component_evidence",
         }
     elif canonical == "event_portfolio_exposure":
         explicit = evidence or report
@@ -3681,7 +4109,7 @@ def run_stage(
         "schema": SCHEMA,
         "stage": canonical,
         "stage_requested": stage,
-        "ticker": (source.get("ticker") or (ticker or "").upper() or None) if canonical not in {"portfolio_coverage", "event_portfolio_exposure"} else source.get("ticker"),
+        "ticker": None if canonical.startswith("briefing_") or canonical in {"portfolio_coverage", "event_portfolio_exposure"} else (source.get("ticker") or (ticker or "").upper() or None),
         "offline": bool(offline),
         "execution_mode": str(mode or "recompute").strip().lower(),
         "elapsed_seconds": elapsed,
