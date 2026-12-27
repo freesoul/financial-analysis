@@ -299,7 +299,10 @@ def _attach_report_compat(  # pylint: disable=too-many-branches,too-many-stateme
         concentration_warnings.append(f"Largest position weight {top_weight:.0%} exceeds the 10% single-name threshold")
     portfolio["concentration"] = {"threshold": 0.10, "top_weight": round(top_weight, 6), "warnings": concentration_warnings}
     reconciliation = changes_detail.get("reconciliation") if isinstance(changes_detail.get("reconciliation"), dict) else {}
-    portfolio["reconciliation"] = changes_detail.get("status") or reconciliation.get("status") or "unavailable"
+    reconciliation_status = changes_detail.get("status") or reconciliation.get("status") or "unavailable"
+    if changes_detail.get("downstream_restricted") and reconciliation_status == "reconciled":
+        reconciliation_status = "reconciled_with_restrictions"
+    portfolio["reconciliation"] = reconciliation_status
     portfolio["reconciliation_details"] = reconciliation
     report["portfolio"] = portfolio
 
