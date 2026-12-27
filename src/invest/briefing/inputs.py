@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from .. import progress
 from ..coercion import to_float
 from ..portfolio.selective_inputs import build_selective_invalidation_plan
 from . import changes as changes_module
@@ -35,6 +36,30 @@ DEFAULT_CACHE_DIR = ".cache/invest/analyze"
 MAX_AI_BUDGET_EUR = 1.0
 
 
+_STAGE_PROGRESS_LABELS = {
+    "watchlist": "loading watchlist",
+    "portfolio_snapshot": "loading portfolio snapshot",
+    "resolved_positions": "resolving positions and exposures",
+    "research_inventory": "reading cached company research",
+    "exposure_enrichment": "enriching exposures",
+    "environment": "macro, sector and event conditions",
+    "company_developments": "detecting company developments",
+    "environment_developments": "detecting environment changes",
+    "transmission": "economic transmission",
+    "theses": "thesis monitoring",
+    "valuation_attribution": "valuation comparison",
+    "portfolio_reconciliation": "portfolio reconciliation",
+    "risk": "portfolio risk",
+    "opportunities": "opportunity analysis",
+    "decisions": "decision support",
+    "research_priorities": "research priorities",
+    "upcoming_events": "upcoming events",
+    "prioritization": "prioritization and deduplication",
+    "quality": "quality and contradiction checks",
+    "write_outputs": "preparing and writing private reports",
+}
+
+
 class _StageTimer:
     """Small per-stage monotonic timer for the economic execution summary."""
 
@@ -43,8 +68,9 @@ class _StageTimer:
         self._starts: dict[str, float] = {}
 
     def start(self, name: str) -> None:
-        """Start timing a stage."""
+        """Start timing a stage and advance CLI progress when enabled."""
         self._starts[name] = time.perf_counter()
+        progress.step(_STAGE_PROGRESS_LABELS.get(name, name.replace("_", " ")))
 
     def stop(self, name: str) -> float:
         """Stop timing a stage and return elapsed seconds."""

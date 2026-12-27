@@ -10,6 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from .. import progress
 from ..ai.pricing import MODEL_PRICING, compute_cost_usd, known_model, usd_to_eur
 from ..ai.result_cache import AIConclusionCache
 from ..ai.usage_ledger import LedgerRecord, UsageLedger, utc_now_iso
@@ -516,6 +517,8 @@ class OpenAIClient:
                 )
                 self.calls.append(record)
                 self._record_ledger(record, purpose=role)
+                ticker_suffix = f" [{ticker}]" if ticker else ""
+                progress.info(f"AI cache hit: {role}{ticker_suffix} (0 tokens, EUR 0.00)")
                 return cached_payload
         if not self.api_key:
             raise AuthenticationError("OPENAI_API_KEY is not configured")
@@ -542,6 +545,8 @@ class OpenAIClient:
         cost_eur = 0.0
         response_meta: dict = {}
         self._acquire_budget(reserve)
+        ticker_suffix = f" [{ticker}]" if ticker else ""
+        progress.info(f"AI request: {role}{ticker_suffix} (model={self.model}, max_output_tokens={max_output_tokens}, budget_reserved=EUR {reserve:.4f})")
         try:
             response = self.http.post_json(
                 OPENAI_URL,
@@ -597,6 +602,8 @@ class OpenAIClient:
             parsed = json.loads(content)
             if not isinstance(parsed, dict):
                 raise ValidationError(f"AI response must be a JSON object, got {type(parsed).__name__}")
+            ticker_suffix = f" [{ticker}]" if ticker else ""
+            progress.info(f"AI response: {role}{ticker_suffix} ({latency_ms:.0f}ms, {input_tokens}+{output_tokens} tokens, estimated EUR {cost_eur:.4f}, source={cache_source})")
             if validate is not None:
                 validate(parsed)
             # Hermetic replay is read-only for the persistent result cache: never write/overwrite entries offline.

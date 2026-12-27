@@ -15,6 +15,7 @@ import urllib.request
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+from . import progress
 from .ai.cli import add_ai_parser, handle_ai
 from .analysis.orchestrator import analyze_ticker
 from .analysis.reporting import render_analysis_markdown, render_comparison_table, shared_factor_reuse_summary
@@ -851,9 +852,11 @@ def _handle_brokers(args) -> None:
 
 def _handle_company_case(args) -> None:
     """Build company intelligence report, optionally with controlled live AI."""
+    progress.step("loading company case inputs")
     ai_client = None
     if args.live_ai:
         ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), model=args.model, budget_eur=args.ai_budget_eur)
+    progress.step("building company intelligence report")
     report = build_company_case_report(
         company_ids=tuple(x.strip() for x in args.companies.split(",") if x.strip()),
         as_of=parse_statements_iso(args.as_of),
@@ -904,10 +907,12 @@ def _handle_drivers_case(args) -> None:
 
 def _handle_drivers_research(args) -> None:
     """Inspect real-world quantitative dependency research reports and scenarios."""
+    progress.step("loading dependency research inputs")
     ai_client = None
     if args.live_ai:
         ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), model=args.model, budget_eur=args.budget_eur)
     company_filter = [item.strip() for item in args.company.split(",") if item.strip()]
+    progress.step("building dependency research report")
     report = build_dependencies_research_report(
         as_of=DEFAULT_M5_1_AS_OF if args.as_of is None else parse_statements_iso(args.as_of),
         ai_client=ai_client,
@@ -1566,6 +1571,7 @@ def _handle_portfolio_refresh(args) -> None:
     sync_status = {}
     if not getattr(args, "skip_sync", False):
         for broker in brokers:
+            progress.step(f"syncing broker snapshot: {broker}")
             broker_args = argparse.Namespace(
                 brokers_command="sync",
                 broker=broker,
@@ -1584,6 +1590,7 @@ def _handle_portfolio_refresh(args) -> None:
                 sync_status[broker] = {"status": "error", "detail": str(exc)}
                 continue
             sync_status[broker] = {"status": payload.get("status"), "accepted": payload.get("accepted"), "duplicates": payload.get("duplicates")}
+    progress.step("consolidating broker accounts and computing portfolio")
     consolidated_path = _write_consolidated_temp(args)
     args.portfolio = str(consolidated_path)
     view_args = argparse.Namespace(**{**vars(args), "portfolio_command": "overview"})
@@ -1707,6 +1714,7 @@ def _handle_portfolio_redflags(args) -> None:  # pylint: disable=too-many-locals
         write_portfolio_xlsx,
     )
 
+    progress.step("loading portfolio and company research")
     portfolio = _portfolio_document_for_redflags(args)
     as_of_text = getattr(args, "as_of", None) or portfolio.get("as_of")
     cache_root = Path(args.cache_dir) if getattr(args, "cache_dir", None) else None
@@ -1714,6 +1722,7 @@ def _handle_portfolio_redflags(args) -> None:  # pylint: disable=too-many-locals
     budget = float(getattr(args, "budget_eur", 0.0) or 0.0) if getattr(args, "portfolio_ai", False) else 0.0
     if budget > 0:
         ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=budget, cache_dir=(cache_root or Path(".cache/invest/analyze")) / "_ai_cache")
+    progress.step("evaluating portfolio red flags, theses and guidance")
     report = build_portfolio_report(
         portfolio,
         analyses_dir=Path(args.analyses_dir),
@@ -1729,6 +1738,7 @@ def _handle_portfolio_redflags(args) -> None:  # pylint: disable=too-many-locals
     )
     report["command"] = args.portfolio_command
     out_dir = Path(getattr(args, "out_dir", ".cache/redflags/portfolio") or ".cache/redflags/portfolio")
+    progress.step("writing portfolio reports")
     paths = write_portfolio_reports(report, out_dir=out_dir)
     if getattr(args, "report", None):
         target = Path(args.report)
@@ -1770,6 +1780,7 @@ def _handle_portfolio_security(args) -> None:  # pylint: disable=too-many-locals
     )
 
     view = args.portfolio_command
+    progress.step(f"loading portfolio inputs for {view}")
     # Heavy market/company inputs are injected when a market-data file or analyses are supplied.
     market_data = load_market_data(args.market_data) if getattr(args, "market_data", None) else {}
     analysis = {}
@@ -1797,6 +1808,7 @@ def _handle_portfolio_security(args) -> None:  # pylint: disable=too-many-locals
         cache_root = Path(args.cache_dir) if getattr(args, "cache_dir", None) else Path(".cache/invest/analyze")
         ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=budget, cache_dir=cache_root / "_ai_cache")
     constraints = _security_constraints(args)
+    progress.step(f"running {view}: assessments, optimization and counterfactuals")
     report = build_decision_report(
         portfolio,
         computed,
@@ -1854,6 +1866,7 @@ def _handle_portfolio_analyze(args) -> None:  # pylint: disable=too-many-locals,
         write_integrated_reports,
     )
 
+    progress.step("loading portfolio inputs, market data and analyses")
     market_data = load_market_data(args.market_data) if getattr(args, "market_data", None) else {}
     analysis = {}
     analysis_paths = []
@@ -1867,6 +1880,7 @@ def _handle_portfolio_analyze(args) -> None:  # pylint: disable=too-many-locals,
         analysis = load_analysis_results(analysis_paths)
     portfolio, computed = _portfolio_inputs(args, market_data or None, analysis)
     portfolio_for_compute = portfolio
+    progress.step("computing economic factor exposures")
     as_of = getattr(args, "as_of", None) or (portfolio.get("as_of") if isinstance(portfolio, dict) else None) or (computed.get("as_of") if isinstance(computed, dict) else None)
     factor_analysis = None
     try:
@@ -1891,6 +1905,7 @@ def _handle_portfolio_analyze(args) -> None:  # pylint: disable=too-many-locals,
     research_budget = getattr(args, "research_budget_eur", None)
     if research_budget is None:
         research_budget = budget if budget > 0 and not offline else 0.0
+    progress.step("building integrated analysis")
     report = build_integrated_analysis(
         portfolio,
         computed,
@@ -1928,6 +1943,7 @@ def _handle_portfolio_analyze(args) -> None:  # pylint: disable=too-many-locals,
         stress_correlation=getattr(args, "stress_correlation", None),
         user_target=user_target,
     )
+    progress.step("writing private integrated reports")
     paths = write_integrated_reports(report, out_dir=out_dir, formats=("json", "md", "xlsx"))
     output_format = str(getattr(args, "portfolio_format", "text") or "text").casefold()
     if getattr(args, "report", None):
@@ -1993,6 +2009,7 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
     if command == "refresh":
         _handle_portfolio_refresh(args)
         return
+    progress.step(f"loading portfolio inputs for {command}")
     if getattr(args, "latest", False):
         consolidated_path = _write_consolidated_temp(args)
         args.portfolio = str(consolidated_path)
@@ -2073,6 +2090,7 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
     ):
         if getattr(args, attr, None) is not None:
             config[key] = getattr(args, attr)
+    progress.step("computing portfolio accounting and exposures")
     portfolio_for_compute = inject_market_fx(portfolio, market_data) if market_data else portfolio
     computed = compute_portfolio(
         portfolio_for_compute,
@@ -2110,6 +2128,7 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
         print(text)
         return
     if command in risk_commands:
+        progress.step(f"running {command} analysis")
         as_of_date = date.fromisoformat(computed.get("as_of")[:10]) if computed.get("as_of") else date.today()
         scenario_list = None
         if getattr(args, "scenario", None):
@@ -2371,36 +2390,40 @@ def _handle_analyze(args) -> None:
     refresh_tickers = {item.strip().upper() for item in (getattr(args, "refresh_tickers", None) or "").split(",") if item.strip()}
     if args.stability_runs > 1 and not stability_tickers:
         stability_tickers = tickers[:3]
+    progress.info(f"research depth={args.research_depth}, budget EUR {args.budget_eur:.2f}, offline={offline_requested}, tickers={len(tickers)}")
     results = []
     errors = []
-    for ticker in tickers:
+    for index, ticker in enumerate(tickers, start=1):
         # Selective refresh: acquire the ticker into a fresh scope (outside the persistent cache), then merge
         # the refreshed responses into the canonical ticker dir on success; other tickers' caches untouched.
         selective_refresh = ticker in refresh_tickers and not args.refresh
         ticker_cache = Path(tempfile.mkdtemp(prefix=f"invest_refresh_{ticker.lower()}_")) if selective_refresh else base_cache / ticker.lower()
-        try:
-            result = analyze_ticker(
-                ticker,
-                exchange=args.exchange,
-                as_of=as_of,
-                reporting_currency=args.reporting_currency,
-                research_depth=args.research_depth,
-                budget_eur=args.budget_eur,
-                refresh=False,
-                cache_dir=ticker_cache,
-                ai_client=ai_client,
-                stability_runs=args.stability_runs if ticker in stability_tickers else 0,
-                stability_budget_eur=args.stability_budget,
-            )
-            results.append(result)
-            if selective_refresh:
-                with contextlib.suppress(OSError):
-                    shutil.copytree(ticker_cache, base_cache / ticker.lower(), dirs_exist_ok=True)
-        except (ValidationError, ProviderError, EvidenceError, ValueError, KeyError, OSError) as exc:
-            errors.append({"ticker": ticker, "error": f"{type(exc).__name__}: {exc}"})
-        finally:
-            if selective_refresh:
-                shutil.rmtree(ticker_cache, ignore_errors=True)
+        with progress.task(f"{ticker} ({index}/{len(tickers)})", detail="selective refresh" if selective_refresh else None) as task:
+            try:
+                result = analyze_ticker(
+                    ticker,
+                    exchange=args.exchange,
+                    as_of=as_of,
+                    reporting_currency=args.reporting_currency,
+                    research_depth=args.research_depth,
+                    budget_eur=args.budget_eur,
+                    refresh=False,
+                    cache_dir=ticker_cache,
+                    ai_client=ai_client,
+                    stability_runs=args.stability_runs if ticker in stability_tickers else 0,
+                    stability_budget_eur=args.stability_budget,
+                )
+                results.append(result)
+                if selective_refresh:
+                    with contextlib.suppress(OSError):
+                        shutil.copytree(ticker_cache, base_cache / ticker.lower(), dirs_exist_ok=True)
+            except (ValidationError, ProviderError, EvidenceError, ValueError, KeyError, OSError) as exc:
+                task.fail(exc)
+                errors.append({"ticker": ticker, "error": f"{type(exc).__name__}: {exc}"})
+            finally:
+                if selective_refresh:
+                    shutil.rmtree(ticker_cache, ignore_errors=True)
+    progress.step("aggregating results, usage and report outputs")
     usage = ai_client.usage_summary()
     stability_calls = 0
     stability_cost_eur = 0.0
@@ -2453,6 +2476,7 @@ def _handle_analyze(args) -> None:
         "refresh_tickers": sorted(refresh_tickers),
         "research_depth": args.research_depth,
     }
+    progress.step("writing Markdown/JSON reports")
     if args.report:
         Path(args.report).parent.mkdir(parents=True, exist_ok=True)
         Path(args.report).write_text(render_analysis_markdown(results, errors) + "\n## Run errors\n" + (json.dumps(errors, indent=2) if errors else "None") + "\n", encoding="utf-8")
@@ -2474,6 +2498,7 @@ def _handle_valuation_stock(args) -> None:
     if not tickers:
         raise ValueError("--ticker must contain at least one ticker")
     as_of = None if args.as_of is None else parse_statements_iso(args.as_of)
+    progress.step(f"running stock valuation for {', '.join(tickers)}")
     report = run_stock_valuation_report(
         tickers,
         as_of=as_of,
@@ -2525,6 +2550,7 @@ def _handle_redflags(args) -> None:
     """Handle red-flags / management / guidance-history / capital-allocation commands (7.2E)."""
     from .redflags.service import render_markdown, render_text, run_red_flags  # pylint: disable=import-outside-toplevel
 
+    progress.step("loading company research and red-flag context")
     payload = _load_redflag_context(args)
     category = None
     if args.command == "management":
@@ -2533,7 +2559,9 @@ def _handle_redflags(args) -> None:
         category = "capital_allocation"
     elif args.command == "guidance-history":
         category = "guidance_and_promises"
+    progress.step(f"running {args.command} rules and ledger analysis")
     result = run_red_flags(payload, category_filter=category)
+    progress.step("rendering report output")
     if args.command == "guidance-history":
         text = json.dumps(result.get("ledger") or {"commitments": []}, indent=2) if args.output_format == "json" else _render_ledger_text(result.get("ledger"))
     elif args.output_format == "json":
@@ -2561,6 +2589,7 @@ def _handle_thesis(args) -> None:
     """Handle the thesis command: assess against a stored thesis or show its history (7.2E)."""
     from .redflags.thesis import assess_thesis, thesis_finding, thesis_history  # pylint: disable=import-outside-toplevel
 
+    progress.step("loading thesis store")
     store = Path(args.thesis_file or ".cache/redflags/thesis.json")
     if args.history:
         hist = thesis_history(store, args.ticker)
@@ -2571,6 +2600,7 @@ def _handle_thesis(args) -> None:
     if not hist:
         _emit(f"No thesis stored for {args.ticker}.\n", args.output)
         return
+    progress.step("assessing thesis evidence")
     original = hist[0]
     evidence = {}
     if getattr(args, "context", None):
@@ -2694,9 +2724,12 @@ def _handle_news(args) -> None:
     document = _load_event_document(args, ticker)
     context = company_context(document)
     context.setdefault("company_id", ticker)
+    progress.step("building news research agenda")
     agenda = build_research_agenda(context, depth=getattr(args, "depth", "standard"), max_questions=int(getattr(args, "max_questions", 8) or 8))
     queries = [question["query"] for question in agenda["questions"][:3]]
+    progress.step("acquiring live public news evidence" if getattr(args, "live", False) else "loading cached news evidence")
     bundle = _live_event_bundle(args, ticker, queries, cache, as_of) if getattr(args, "live", False) else _cached_event_bundle(args, ticker, cache)
+    progress.step("formatting news report")
     items = (bundle or {}).get("documents") or (bundle or {}).get("items") or []
     payload = {
         "schema": "m7_5_4b_news_command_v1",
@@ -2760,21 +2793,28 @@ def _handle_events(args) -> None:
     if getattr(args, "live", False):
         from .analysis.event_intelligence import build_research_agenda, company_context  # pylint: disable=import-outside-toplevel
 
+        progress.step("building event research agenda")
         agenda = build_research_agenda(company_context(document), depth=getattr(args, "depth", "standard"), max_questions=6)
+        progress.step("acquiring live public event evidence")
         _live_event_bundle(args, ticker, [q["query"] for q in agenda["questions"][:3]], cache, as_of)
+    progress.step("loading cached event evidence")
     bundle = _cached_event_bundle(args, ticker, cache) or {"as_of": as_of}
     stage_document = {**document, "event_bundle": bundle}
+    progress.step("extracting and deduplicating events")
     extraction = event_extraction_stage(stage_document)
     dedup = event_deduplication_stage(stage_document)
     events = dedup["outputs"]["events"]
     stage_document = {**stage_document, "event_bundle": {**bundle, "events": events}}
+    progress.step("verifying events, timelines and duration")
     verification = event_verification_stage(stage_document)
     timeline = event_timeline_stage(stage_document)
     duration = event_duration_stage(stage_document)
+    progress.step("assessing geopolitical exposure, transmission and thesis relevance")
     geography = geopolitical_exposure_stage(stage_document)
     relevance = news_relevance_stage(stage_document)
     transmission = economic_transmission_stage(stage_document)
     thesis = thesis_changes_stage(stage_document)
+    progress.step("rendering event report")
     payload = {
         "schema": "m7_5_4b_events_command_v1",
         "ticker": ticker,
@@ -2853,12 +2893,15 @@ def _load_portfolio_event_assessments(args) -> tuple[list[dict], dict]:
 def _handle_portfolio_event_command(args, command: str) -> None:
     from .analysis.event_portfolio import aggregate_portfolio_event_exposure, render_event_portfolio_briefing  # pylint: disable=import-outside-toplevel
 
+    progress.step("loading portfolio and event assessments")
     portfolio = _portfolio_document_for_redflags(args)
     assessments, metadata = _load_portfolio_event_assessments(args)
+    progress.step("aggregating portfolio event exposure and thesis changes")
     report = aggregate_portfolio_event_exposure(portfolio, assessments, events=metadata.get("events") if isinstance(metadata.get("events"), list) else None, include_private_amounts=False)
     report["input_metadata"] = {"assessments_file": metadata.get("source"), "assessments_count": len(assessments)}
     out_dir = Path(getattr(args, "out_dir", None) or (Path(_default_cache_dir()) / "events"))
     out_dir.mkdir(parents=True, exist_ok=True)
+    progress.step("rendering portfolio event briefing")
     briefing = render_event_portfolio_briefing(report)
     (out_dir / "portfolio_events_briefing.md").write_text(briefing, encoding="utf-8")
     payload = report
@@ -2994,11 +3037,26 @@ def _handle_briefing(args) -> None:
     _write_output(payload, args.output)
 
 
+def _command_label(args) -> str:
+    """Return a human-friendly command label for progress output."""
+    base = str(getattr(args, "command", "invest"))
+    if base == "portfolio":
+        return f"portfolio {getattr(args, 'portfolio_command', '') or 'command'}".strip()
+    if base == "brokers":
+        return f"brokers {getattr(args, 'brokers_command', '') or 'command'}".strip()
+    if base == "ai":
+        return f"ai {getattr(args, 'ai_command', '') or 'command'}".strip()
+    if base == "providers":
+        return f"providers {getattr(args, 'providers_command', '') or 'command'}".strip()
+    return base
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the command-line interface."""
     load_dotenv()
     parser = build_parser()
     args = parser.parse_args(argv)
+    progress.configure_from_env(sys.stderr)
     handlers = {
         "offline-case": lambda: _handle_offline_case(args),
         "coverage": lambda: _handle_coverage(args),
@@ -3028,7 +3086,8 @@ def main(argv: list[str] | None = None) -> int:
         "thesis": lambda: _handle_thesis(args),
     }
     try:
-        result = handlers[args.command]()
+        with progress.task(_command_label(args)):
+            result = handlers[args.command]()
         return 0 if result is None else int(result)
     except (InvestError, ValueError, OSError) as exc:
         sys.stderr.write(f"error: {exc}\n")

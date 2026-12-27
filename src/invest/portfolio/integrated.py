@@ -16,6 +16,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .. import progress
 from ..coercion import to_float
 from ..formatting import format_number, format_ratio_percent
 from ..markdown import markdown_table
@@ -729,6 +730,7 @@ def build_integrated_analysis(
     research_cap = float(research_budget_eur) if research_budget_eur is not None else (float(budget_eur or 0.0) if not offline and depth_mode != "cached_only" else 0.0)
 
     # 1. Research plan (always deterministic/estimate-only; no paid call is made here).
+    progress.step("portfolio analysis: building research plan")
     plan = build_research_plan(
         computed,
         base=computed,
@@ -758,6 +760,7 @@ def build_integrated_analysis(
             )
     # 2. Execute the plan (offline or live if permitted and budgeted). In plan/estimate-only mode the
     # research execution is forced cache-only so planning never incurs paid expenditure.
+    progress.step("portfolio analysis: executing research plan and selective acquisition")
     execution = execute_research_plan(
         plan,
         offline=True if estimate_only else bool(offline),
@@ -777,6 +780,7 @@ def build_integrated_analysis(
     remaining_budget = max(0.0, float(budget_eur or 0.0) - estimated_spend) if not offline else 0.0
 
     # Build a position-keyed analysis map for factors/stress without re-running acquisition.
+    progress.step("portfolio analysis: mapping analyses and factor exposures")
     analysis_map = _analysis_map_for_positions(computed, execution.get("analyses") or {}, analysis_results)
     if factor_analysis is None and market_data:
         try:
@@ -785,6 +789,7 @@ def build_integrated_analysis(
             factor_analysis = None
 
     # 3. Decision engine reuses the executed research outcomes (no duplicate acquisition/budget).
+    progress.step("portfolio analysis: decision engine (assessments, allocation, counterfactuals)")
     report = build_decision_report(
         portfolio,
         computed,
@@ -808,6 +813,7 @@ def build_integrated_analysis(
 
     # 4. Integrated economic exposure and shared-factor stress testing.
     stress_summary = {"status": "unavailable", "reason": "no market data supplied", "scenarios": {}, "shared_factor_scenarios": {}}
+    progress.step("portfolio analysis: integrated stress testing")
     if market_data:
         try:
             selected_scenarios = list(scenarios) if scenarios else list(DEFAULT_SCENARIOS)
@@ -826,6 +832,7 @@ def build_integrated_analysis(
     factor_summary = _summarize_factors(factor_analysis, nav=_num((report.get("summary") or {}).get("nav")))
 
     # 5. Structured sections (all derived from the same canonical report values).
+    progress.step("portfolio analysis: assembling integrated report sections")
     assessments = report.get("security_assessments") or []
     research = report.get("research") or {}
     construction = report.get("portfolio_construction") or {}

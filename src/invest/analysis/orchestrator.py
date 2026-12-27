@@ -17,6 +17,7 @@ from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
+from .. import progress
 from ..artifacts import iso_utc
 from ..cases.stock_valuation import GENERIC_SCENARIOS, _country_exposure, _fallback_assumptions
 from ..company.ai import OpenAIClient
@@ -1541,6 +1542,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=budget_eur, http=http, cache_dir=cache_root / "_ai_cache")
     ai_before = ai_client.usage_summary()
     interventions = []
+    progress.step("1/19 identity and market profile")
     # 1. Identity and market profile (price routed through every configured provider, never fatal).
     identity = resolve_unseen_company(http, ticker)
     company_id = ticker.lower()
@@ -1566,6 +1568,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
                 point_in_time_status = "quote_retrieved_after_requested_cutoff"
         except ValueError:
             point_in_time_status = "quote_timestamp_unparseable"
+    progress.step("2/19 financial statements, reconciliation and claims")
     # 2. Financial statements, intermediate results, reconciliation, FX/ADS and claim gaps.
     financial_package = acquire_financial_package(
         ticker=ticker,
@@ -1667,6 +1670,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             financial_package["company_inputs"].get("actuals") or {},
         )
         interventions.append(f"horizon_from_business_economics:{horizon}y (independent of research depth)")
+    progress.step("3/19 segments and geography")
     # 2b. Sourced segment revenue and geography from inline XBRL, before peers/classification so
     # economic peer discovery and classification consume real reported segment structure.
     _inline_segment_map = _inline_segment_financials(financial_package)
@@ -1699,6 +1703,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         ((float(_fp_actuals.get("operating_cash_flow")) - float(_fp_actuals.get("capex") or 0.0)) / _fp_revenue) if _fp_revenue and _fp_actuals.get("operating_cash_flow") is not None else None
     )
 
+    progress.step("4/19 peer discovery and beta estimation")
     # 3. Automatic peer discovery (independent of multiples).
     sec = SecEdgarClient(http)
     submissions, _ = sec.fetch_submissions(identity["cik"])
@@ -1754,6 +1759,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             metric_row["beta"] = peer_row["beta"]
             metric_row["beta_source"] = "Yahoo Finance monthly adjusted close vs SPY (5y)"
             metric_row["beta_detail"] = peer_row
+    progress.step("5/19 public evidence acquisition")
     # 4. Initial public evidence acquisition.
     acquisition = run_initial_acquisition(
         company_id=company_id,
@@ -1769,6 +1775,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     if _equibles_evidence_records:
         _existing_equibles_ids = {record.get("evidence_id") for record in acquisition.get("evidence") or []}
         acquisition.setdefault("evidence", []).extend(record for record in _equibles_evidence_records if record.get("evidence_id") not in _existing_equibles_ids)
+    progress.step("6/19 disclosed sensitivities and guidance evidence")
     # 4b. Directly disclosed quantitative sensitivities from the annual filing (generic extraction).
     disclosed_sensitivities = extract_disclosed_sensitivities(SecEdgarClient(http), financial_package["company_inputs"].get("annual_filing"))
     for idx, sensitivity in enumerate(disclosed_sensitivities.get("sensitivities") or []):
@@ -1847,6 +1854,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             if _guidance_added:
                 interventions.append(f"guidance_release_evidence:{_guidance_added}")
 
+    progress.step("7/19 recursive dependency research")
     # 5. Recursive dependency research (M5.1 planner + deterministic estimator + shared scenarios).
     dependencies = run_generic_dependency_research(
         company_id=company_id,
@@ -1864,6 +1872,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     )
     evidence = acquisition["evidence"]
     evidence_by_id = {record["evidence_id"]: record for record in evidence}
+    progress.step("8/19 company research and operating intelligence")
     # 6. Company research (business, management, guidance, red flags, news, geopolitical, sector).
     # Temporary profile for research/fallback (full profile built after we have fallback).
     company_for_profile = {
@@ -2060,6 +2069,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     _pre_bridge_actuals = dict(profile["actuals"])
     if not accounting_bridge.get("applies_to_forecast") and accounting_bridge.get("limitation"):
         interventions.append(f"accounting_bridge_limitation:{accounting_bridge['archetype']}")
+    progress.step("9/19 geopolitical, news and operating drivers")
     # 7b. R9 structured company-specific geopolitical exposure, news evidence assessment and
     # business-specific operating drivers. Deterministic, evidence-linked, refusal-honest.
     geopolitical_exposure = investigate_geopolitical_exposure(
@@ -2137,6 +2147,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "refusals": operating_drivers.get("refusals"),
         "limitations": operating_drivers.get("limitations"),
     }
+    progress.step("10/19 cost of capital")
     # 8. Cost of capital with peer beta inputs and domicile country exposure.
     domicile = _issuer_domicile_from_evidence(evidence)
     if domicile:
@@ -2193,6 +2204,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         interventions.append("cost_of_capital_refused: WACC/DCF requires a market capitalisation that depends on a listing price")
     else:
         interventions.append("cost_of_capital_refused: unresolved claims prevent a verified debt/equity-weighted WACC")
+    progress.step("11/19 forecasts, guidance and AI assumptions")
     # 9. Fallback forecast assumptions and AI forecast proposal.
     fallback_fixture = _fallback_assumptions(history_rows, financial_package["company_inputs"]["actuals"], horizon)
     fallback_fixture["archetype"] = archetype
@@ -2434,6 +2446,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
                 continue
             saved_terminal[row["metric"]] = {"value": value, "provenance": row.get("provenance"), "rationale": row.get("rationale"), "mechanism": row.get("mechanism")}
     assumptions_fixture = _terminal_fixture(fallback_fixture, saved_terminal)
+    progress.step("12/19 economic validation and adversarial review")
     # 10. Economic validation + adversarial review before acceptance.
     economic_validation = validate_economic_forecast(
         profile=profile,
@@ -2475,6 +2488,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     )
     ai_validation["economic_validation"] = economic_validation
     ai_validation["adversarial_review"] = adversarial
+    progress.step("13/19 independent valuation and scenarios")
     # 11. Independent valuation with dependency schedules, peer method, scenarios, reverse DCF, sensitivities.
     # Valuation is explicitly refused when a listing price is unavailable (it cannot be fabricated).
     valuation_reliability_refusal = None
@@ -2547,6 +2561,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         valuation["valuation_reliability"] = valuation_reliability
         isolated_factor_valuations = {}
         interventions.append(valuation_reliability_refusal)
+    progress.step("14/19 reliability, claim bounds and valuation freeze")
     # 12. Claim bounds, uncertainty and conditional/refusal handling.
     claims_bounds = _compute_claim_bounds(profile, peers, financial_package["company_inputs"].get("stale_metrics", {}), valuation)
     if adv_high := [c for c in adversarial.get("material_challenges", []) if str(c.get("severity", "")).lower() == "high"]:
@@ -2558,6 +2573,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     else:
         frozen = {"fingerprint": None, "refused": True, "refusal_reasons": [valuation_reliability_refusal]}
     frozen_at = iso_utc(datetime.now(UTC))
+    progress.step("15/19 external analyst cross-checks")
     # 14. External analyst cross-checks acquired only after freeze.
     external_raw = fetch_external_analyst_checks(
         http,
@@ -2593,6 +2609,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
                 for key, value in external_raw["equibles_estimates"].items()
                 if key in {"provider", "available", "stale", "limitations", "scope", "provenance", "annual_revenue", "annual_eps"}
             }
+    progress.step("16/19 forecast stability runs")
     # 15. Optional repeated AI forecast stability for this company (separate budget).
     stability = None
     if stability_runs and stability_runs > 1 and not claims_refusal:
@@ -2617,6 +2634,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             companies={company_id: stability_context}, runs_per_company=int(stability_runs), budget_eur=float(stability_budget_eur), horizon=horizon, cache_root=cache_root / "_stability"
         )
         stability = stability["companies"].get(company_id)
+    progress.step("17/19 confidence, attractiveness and red-flag integration")
     # 16. Confidence, uncertainty and attractiveness separation.
     confidence = None
     eligibility = None
@@ -2711,6 +2729,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
                 "generic_overlay_applied": generic_overlay,
                 "dependency_only": bool(schedule_source == "generic_m51_dependency_schedule" and not generic_overlay),
             }
+    progress.step("18/19 production event intelligence")
     # 16b. Production event intelligence: progressive cached standards/deep acquisition, substantive
     # evidence, relevance/materiality, duration, dependencies and engine valuation where scenarios
     # are supplied. Runs after valuation so it consumes the same frozen company context.
@@ -2757,6 +2776,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             "ai_eur": 0.0,
         }
     research["event_intelligence_summary"] = event_intelligence
+    progress.step("19/19 assemble research report")
     # 17. Assemble research report result.
     ai_after = ai_client.usage_summary()
     ai_usage = {

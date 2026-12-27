@@ -12,6 +12,7 @@ import stat
 import tempfile
 from pathlib import Path
 
+from .. import progress
 from ..portfolio.accounting import new_portfolio
 from .broker_report import build_diagnostics, build_history, build_identity_coverage, build_reconciliation, render_diagnostics_text, render_history_text, render_reconciliation_text
 from .capability_matrix import CAPABILITIES, broker_coverage
@@ -439,6 +440,8 @@ def _run_single_broker(args, broker: str, active_store, env_map) -> dict:
     """Run one broker's test/sync and return the safe payload dict."""
     previous = getattr(args, "broker", None)
     args.broker = broker
+    broker_command = "sync snapshot" if getattr(args, "brokers_command", "") == "sync" else getattr(args, "brokers_command", "test")
+    progress.step(f"broker {broker}: {broker_command}")
     try:
         if broker == "ibkr-flex":
             return _run_flex(args, active_store, env_map)
