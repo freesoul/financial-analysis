@@ -1367,6 +1367,15 @@ def _derive_tax_rate_anchors(ci: dict, recovery: dict) -> None:
                 if 0.0 <= rate <= 0.6:
                     target["cash_tax_rate"] = rate
                     target.setdefault("claim_statuses", {})["cash_tax_rate"] = f"derived_tax_rate_from_{source_name}"
+                    target["cash_tax_rate_basis"] = f"{source_name}_over_pretax_income"
+                    periods = (target.get("metric_periods") or {})
+                    target["cash_tax_rate_inputs"] = {
+                        "numerator_field": source_name,
+                        "numerator": source_value,
+                        "denominator_field": "pretax_income",
+                        "denominator": pretax,
+                        "period": periods.get("pretax_income") or periods.get(source_name) or "annual_unstated",
+                    }
                     derived.append(f"cash_tax_rate={source_name}/pretax_income")
                     break
         if derived:

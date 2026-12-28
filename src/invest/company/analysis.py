@@ -447,18 +447,32 @@ def _financial_metrics(facts: dict) -> dict:
     metrics = {}
     # Ratios that combine a numerator and denominator from different periods (e.g. TTM income with
     # annual cash flow) are not comparable and must not be published as if they were.
+    def _period_compatible(*keys: str) -> bool:
+        observed = {periods.get(key) for key in keys if periods.get(key)}
+        return len(observed) <= 1
+
     mixed_period = len({periods.get(k) for k in ("revenue", "net_income", "operating_cash_flow", "capex") if periods.get(k)}) > 1
     if revenue:
-        for key, value in (("net_margin", net_income), ("ocf_margin", ocf), ("capex_intensity", capex)):
-            if value is not None:
+        for key, value, numerator_key, extra_keys in (
+            ("operating_margin", facts.get("operating_income"), "operating_income", ()),
+            ("net_margin", net_income, "net_income", ()),
+            ("ocf_margin", ocf, "operating_cash_flow", ()),
+            ("capex_intensity", capex, "capex", ()),
+        ):
+            if value is None:
+                continue
+            if _period_compatible("revenue", numerator_key, *extra_keys):
                 metrics[key] = value / revenue
+            else:
+                metrics[key] = None
+                metrics[f"{key}_suppressed_reason"] = f"{numerator_key} and revenue use different periods"
         if ocf is not None and capex is not None:
             metrics["free_cash_flow"] = ocf - capex
-            if periods.get("operating_cash_flow") == periods.get("capex") or not (periods.get("operating_cash_flow") and periods.get("capex")):
+            if _period_compatible("revenue", "operating_cash_flow", "capex"):
                 metrics["fcf_margin"] = (ocf - capex) / revenue
             else:
                 metrics["fcf_margin"] = None
-                metrics["fcf_margin_suppressed_reason"] = "operating_cash_flow and capex use different periods"
+                metrics["fcf_margin_suppressed_reason"] = "operating_cash_flow, capex and revenue use different periods"
     if ocf is not None and net_income:
         ocf_period, ni_period = periods.get("operating_cash_flow"), periods.get("net_income")
         if not (ocf_period and ni_period) or ocf_period == ni_period:

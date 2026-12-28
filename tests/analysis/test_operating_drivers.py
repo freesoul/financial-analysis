@@ -13,6 +13,7 @@ import unittest
 from invest.analysis.operating_drivers import (
     RECONCILIATION_TOLERANCE,
     apply_driver_forecast,
+    build_business_driver_assessment,
     extract_operating_drivers,
     propose_driver_forecast,
 )
@@ -1406,6 +1407,398 @@ class DriverTrendForecastTests(unittest.TestCase):
         blocked = propose_driver_forecast(drivers=trend_drivers, history=self._history(), horizon=2, forward_guidance=guidance)
         self.assertFalse(blocked["available"])
         self.assertIn("guidance_basis_incomparable", {item["reason"] for item in blocked["refusals"]})
+
+
+# --- WP3: generic driver kinds and business-driver assessment -------------------------------
+
+
+def _extract_snippets(texts) -> dict:
+    return extract_operating_drivers(
+        classification={},
+        segment_financials={},
+        evidence=[_ev(f"W{i}", text) for i, text in enumerate(texts)],
+        as_of="2026-06-30",
+    )
+
+
+def _only_driver(extracted: dict, kind: str) -> dict:
+    matches = [driver for driver in extracted["drivers"] if driver["kind"] == kind]
+    assert len(matches) == 1, matches
+    return matches[0]
+
+
+class NewDriverKindExtractionTests(unittest.TestCase):
+    def test_gross_retention_and_renewal_rate_require_percent(self):
+        valid = {
+            "Gross retention was 92% for the fiscal year ended December 31, 2025.": ("gross_retention", 0.92),
+            "Dollar-based gross revenue retention was 91% for the fiscal year ended December 31, 2025.": ("gross_retention", 0.91),
+            "The renewal rate was 88% for the fiscal year ended December 31, 2025.": ("renewal_rate", 0.88),
+            "Subscription renewal rates were 86% for the fiscal year ended December 31, 2025.": ("renewal_rate", 0.86),
+            "Customers renewed at a rate of 87% for the fiscal year ended December 31, 2025.": ("renewal_rate", 0.87),
+        }
+        for text, (kind, expected) in valid.items():
+            with self.subTest(text=text):
+                driver = _only_driver(_extract_snippets([text]), kind)
+                self.assertEqual(driver["status"], "validated")
+                self.assertAlmostEqual(driver["value"], expected)
+                self.assertEqual(driver["unit"], "fraction")
+                self.assertEqual(driver["period_end"], "2025-12-31")
+
+        for text, kind in [
+            ("Gross retention was discussed for the fiscal year ended December 31, 2025.", "gross_retention"),
+            ("GRR improved in the fiscal year ended December 31, 2025.", "gross_retention"),
+            ("Gross retention was 92 for the fiscal year ended December 31, 2025.", "gross_retention"),
+            ("The renewal rate was discussed without figures for 2025.", "renewal_rate"),
+            ("Renewal rate 88 was mentioned for 2025.", "renewal_rate"),
+        ]:
+            with self.subTest(text=text):
+                extracted = _extract_snippets([text])
+                self.assertNotIn(kind, extracted["discovered_kinds"])
+                self.assertEqual([driver for driver in extracted["drivers"] if driver["kind"] == kind], [])
+
+        # Gross retention is a fraction bounded by 1, unlike net retention.
+        over = _extract_snippets(["Gross retention was 105% for the fiscal year ended December 31, 2025."])
+        driver = _only_driver(over, "gross_retention")
+        self.assertEqual(driver["status"], "refused")
+        self.assertIsNone(driver["value"])
+        self.assertTrue(any(item["reason"] == "fraction_out_of_range" for item in over["refusals"]))
+
+    def test_paid_seats_are_stock_counts_requiring_paid_context(self):
+        ending = _only_driver(
+            _extract_snippets(["Ending paid seats were 5.2 million as of December 31, 2025."]),
+            "paid_seats",
+        )
+        self.assertEqual(ending["status"], "validated")
+        self.assertEqual(ending["value"], 5.2e6)
+        self.assertEqual(ending["unit"], "paid_seats")
+        self.assertEqual(ending["basis"], "point_in_time")
+
+        count_first = _only_driver(
+            _extract_snippets(["The company had 5.2 million paid seats at the end of the fiscal year ended December 31, 2025."]),
+            "paid_seats",
+        )
+        self.assertEqual(count_first["value"], 5.2e6)
+        self.assertEqual(count_first["basis"], "point_in_time")
+
+        average = _only_driver(
+            _extract_snippets(["Average paid seats were 4.9 million for the fiscal year ended December 31, 2025."]),
+            "paid_seats",
+        )
+        self.assertEqual(average["value"], 4.9e6)
+        self.assertEqual(average["basis"], "average")
+
+        for text in [
+            "Paid seats grew during the fiscal year ended December 31, 2025.",
+            "The aircraft had 180 seats as of December 31, 2025.",
+            "Seats were 180 as of December 31, 2025.",
+        ]:
+            with self.subTest(text=text):
+                self.assertNotIn("paid_seats", _extract_snippets([text])["discovered_kinds"])
+
+    def test_customer_acquisition_cost_requires_currency(self):
+        for text in [
+            "Customer acquisition cost was $450 per customer for the fiscal year ended December 31, 2025.",
+            "Customer acquisition costs were $450 per customer for the fiscal year ended December 31, 2025.",
+            "CAC was $475 for the fiscal year ended December 31, 2025.",
+            "CAC per customer was $475 for the fiscal year ended December 31, 2025.",
+        ]:
+            with self.subTest(text=text):
+                driver = _only_driver(_extract_snippets([text]), "customer_acquisition_cost")
+                self.assertEqual(driver["status"], "validated")
+                self.assertEqual(driver["currency"], "USD")
+                self.assertEqual(driver["unit"], "currency/customer")
+                self.assertIn(driver["value"], {450.0, 475.0})
+
+        for text in [
+            "CAC fell during the fiscal year ended December 31, 2025.",
+            "Customer acquisition cost was 450 for the fiscal year ended December 31, 2025.",
+            "Customer acquisition cost improved for 2025.",
+        ]:
+            with self.subTest(text=text):
+                self.assertNotIn("customer_acquisition_cost", _extract_snippets([text])["discovered_kinds"])
+
+    def test_contract_duration_requires_years_and_contract_context(self):
+        valid = {
+            "The average contract duration was 3.5 years as of December 31, 2025.": 3.5,
+            "Contract durations averaged 3.5 years for the fiscal year ended December 31, 2025.": 3.5,
+            "Customers signed 4-year contracts during the fiscal year ended December 31, 2025.": 4.0,
+            "The weighted average contract term was 5 years as of December 31, 2025.": 5.0,
+        }
+        for text, expected in valid.items():
+            with self.subTest(text=text):
+                driver = _only_driver(_extract_snippets([text]), "contract_duration")
+                self.assertEqual(driver["status"], "validated")
+                self.assertEqual(driver["value"], expected)
+                self.assertEqual(driver["unit"], "years")
+
+        for text in [
+            "Contract duration improved during the fiscal year ended December 31, 2025.",
+            "The average contract duration was 3 as of December 31, 2025.",
+            "Terms lasted 3 years as of December 31, 2025.",
+        ]:
+            with self.subTest(text=text):
+                self.assertNotIn("contract_duration", _extract_snippets([text])["discovered_kinds"])
+        # A lease term is a distinct kind and is not relabelled as contract duration.
+        lease = _extract_snippets(["The weighted average lease term was 7.2 years as of December 31, 2025."])
+        self.assertNotIn("contract_duration", lease["discovered_kinds"])
+
+    def test_ai_revenue_and_share_are_level_and_fraction_kinds(self):
+        revenue = _only_driver(
+            _extract_snippets(["AI revenue was $2.1 billion for the fiscal year ended December 31, 2025."]),
+            "ai_revenue",
+        )
+        self.assertEqual(revenue["status"], "validated")
+        self.assertEqual(revenue["value"], 2.1e9)
+        self.assertEqual(revenue["currency"], "USD")
+        self.assertEqual(revenue["unit"], "currency")
+        self.assertEqual(revenue["category"], "financial_observation")
+        self.assertEqual(revenue["value_scale"], 1e9)
+        self.assertEqual(revenue["value_scale_source"], "explicit_word")
+        self.assertAlmostEqual(revenue["normalized_value"], 2100.0)
+
+        from_ai = _only_driver(
+            _extract_snippets(["Revenue from AI was $2.1 billion for the fiscal year ended December 31, 2025."]),
+            "ai_revenue",
+        )
+        self.assertEqual(from_ai["value"], 2.1e9)
+        # The AI revenue figure is not double-counted as plain revenue.
+        self.assertNotIn("revenue", _extract_snippets(["AI revenue was $2.1 billion for the fiscal year ended December 31, 2025."])["discovered_kinds"])
+
+        for text in [
+            "AI revenue share was 15% for the fiscal year ended December 31, 2025.",
+            "AI revenue represented 15% of total revenue for the fiscal year ended December 31, 2025.",
+            "Share of revenue from AI was 15% for the fiscal year ended December 31, 2025.",
+        ]:
+            with self.subTest(text=text):
+                share = _only_driver(_extract_snippets([text]), "ai_revenue_share")
+                self.assertEqual(share["status"], "validated")
+                self.assertAlmostEqual(share["value"], 0.15)
+                self.assertEqual(share["unit"], "fraction")
+
+        for text, kind in [
+            ("AI revenue grew strongly in 2025.", "ai_revenue"),
+            ("AI revenue was 2.1 billion for the fiscal year ended December 31, 2025.", "ai_revenue"),
+            ("AI revenue share rose in 2025.", "ai_revenue_share"),
+            ("AI revenue share was 15 for the fiscal year ended December 31, 2025.", "ai_revenue_share"),
+        ]:
+            with self.subTest(text=text):
+                self.assertNotIn(kind, _extract_snippets([text])["discovered_kinds"])
+
+
+class BusinessDriverAssessmentTests(unittest.TestCase):
+    def _assess(self, texts, **kwargs) -> dict:
+        return build_business_driver_assessment(_extract_snippets(texts), **kwargs)
+
+    def _row(self, assessment: dict, driver: str) -> dict:
+        return next(row for row in assessment["rows"] if row["driver"] == driver)
+
+    def test_evidence_based_rows_have_fixed_order_and_relevance_mapping(self):
+        assessment = self._assess(
+            [
+                "Ending paid subscribers were 40 million as of December 31, 2024.",
+                "Ending paid subscribers were 44 million as of December 31, 2025.",
+                "Gross retention was 90% for the fiscal year ended December 31, 2024.",
+                "Gross retention was 92% for the fiscal year ended December 31, 2025.",
+                "AI revenue was $1.0 billion for the fiscal year ended December 31, 2024.",
+                "AI revenue was $2.0 billion for the fiscal year ended December 31, 2025.",
+            ]
+        )
+
+        self.assertTrue(assessment["available"])
+        self.assertEqual(
+            [row["driver"] for row in assessment["rows"]],
+            ["customer_growth", "pricing", "retention", "ai_monetization", "ai_servicing_cost", "growth_efficiency"],
+        )
+        customers = self._row(assessment, "customer_growth")
+        self.assertEqual(customers["status"], "evidence_based")
+        self.assertEqual(customers["confidence"], "evidence_based")
+        self.assertEqual(customers["current_direction"], "improving")
+        self.assertEqual(customers["forecast_relevance"], "revenue_volume")
+        self.assertEqual(customers["linked_assumption"], "revenue_growth")
+        self.assertIn("2 observation(s)", customers["historical_evidence"])
+        self.assertIn("2024-12-31..2025-12-31", customers["historical_evidence"])
+        self.assertEqual(customers["evidence_ids"], ["W0", "W1"])
+        self.assertEqual(customers["mitigations"], [])
+
+        retention = self._row(assessment, "retention")
+        self.assertEqual((retention["status"], retention["current_direction"]), ("evidence_based", "improving"))
+        self.assertEqual(retention["forecast_relevance"], "recurring_revenue_durability")
+
+        ai = self._row(assessment, "ai_monetization")
+        self.assertEqual((ai["status"], ai["current_direction"]), ("evidence_based", "improving"))
+        self.assertEqual(ai["forecast_relevance"], "incremental_revenue")
+
+        pricing = self._row(assessment, "pricing")
+        self.assertEqual((pricing["status"], pricing["confidence"], pricing["current_direction"]), ("unknown", "explicit_unknown", "unknown"))
+        self.assertEqual(pricing["evidence_ids"], [])
+        self.assertTrue(pricing["mitigations"])
+        self.assertEqual(assessment["counts"]["evidence_based"], 3)
+        self.assertEqual(assessment["counts"]["unknown"], 3)
+        self.assertEqual(assessment["counts"]["improving"], 3)
+
+    def test_undisclosed_metrics_are_explicit_unknown_rows_not_zero_or_omitted(self):
+        assessment = build_business_driver_assessment({})
+
+        self.assertFalse(assessment["available"])
+        self.assertEqual(len(assessment["rows"]), 6)
+        for row in assessment["rows"]:
+            with self.subTest(driver=row["driver"]):
+                self.assertEqual(row["status"], "unknown")
+                self.assertEqual(row["confidence"], "explicit_unknown")
+                self.assertEqual(row["current_direction"], "unknown")
+                self.assertEqual(row["evidence_ids"], [])
+                self.assertIn("not zero", row["historical_evidence"])
+                self.assertTrue(row["mitigations"])
+        self.assertEqual(assessment["counts"]["unknown"], 6)
+        self.assertTrue(any("customer_growth" in item for item in assessment["limitations"]))
+        self.assertTrue(any("retention" in item for item in assessment["limitations"]))
+
+    def test_arr_rpo_and_deferred_revenue_are_proxy_limited_not_retention_proof(self):
+        assessment = self._assess(
+            [
+                "Annual recurring revenue (ARR) was $3.0 billion for the fiscal year ended December 31, 2024.",
+                "Annual recurring revenue (ARR) was $3.6 billion for the fiscal year ended December 31, 2025.",
+                "Remaining performance obligations (RPO) were $6.1 billion as of December 31, 2025.",
+            ]
+        )
+
+        retention = self._row(assessment, "retention")
+        self.assertEqual(retention["status"], "proxy_limited")
+        self.assertEqual(retention["confidence"], "explicit_unknown")
+        self.assertEqual(retention["current_direction"], "unknown")
+        self.assertEqual(retention["linked_assumption"], "revenue_growth")
+        self.assertIn("arr: 2 observation(s)", retention["historical_evidence"])
+        self.assertIn("not proof of retention", retention["historical_evidence"])
+        self.assertTrue(any("not proof of retention" in item for item in retention["mitigations"]))
+        self.assertTrue(any("not proof of retention" in item for item in assessment["limitations"]))
+        self.assertEqual(retention["evidence_ids"], ["W0", "W1", "W2"])
+        self.assertEqual(assessment["counts"]["proxy_limited"], 1)
+        self.assertTrue(assessment["available"])
+
+    def test_direction_never_mixes_accounting_bases_or_period_types(self):
+        mixed_basis = self._assess(
+            [
+                "GAAP gross retention was 90% for the fiscal year ended December 31, 2024.",
+                "Adjusted gross retention was 95% for the fiscal year ended December 31, 2025.",
+            ]
+        )
+        retention = self._row(mixed_basis, "retention")
+        self.assertEqual(retention["status"], "evidence_based")
+        self.assertEqual(retention["current_direction"], "unknown")
+        self.assertTrue(any("GAAP/non-GAAP" in item for item in mixed_basis["limitations"]))
+
+        mixed_periods = self._assess(
+            [
+                "Gross retention was 90% for the fiscal year ended December 31, 2024.",
+                "Gross retention was 95% in Q4 2025.",
+            ]
+        )
+        retention = self._row(mixed_periods, "retention")
+        self.assertEqual(retention["status"], "evidence_based")
+        self.assertEqual(retention["current_direction"], "unknown")
+
+        single = self._assess(["Ending paid subscribers were 44 million as of December 31, 2025."])
+        customers = self._row(single, "customer_growth")
+        self.assertEqual((customers["status"], customers["current_direction"]), ("evidence_based", "unknown"))
+
+        stable = self._assess(
+            [
+                "Ending paid subscribers were 44 million as of December 31, 2024.",
+                "Ending paid subscribers were 44 million as of December 31, 2025.",
+            ]
+        )
+        self.assertEqual(self._row(stable, "customer_growth")["current_direction"], "stable")
+
+    def test_cac_decline_and_arpu_increase_directions(self):
+        assessment = self._assess(
+            [
+                "Customer acquisition cost was $500 per customer for the fiscal year ended December 31, 2024.",
+                "Customer acquisition cost was $450 per customer for the fiscal year ended December 31, 2025.",
+                "Average revenue per user was $10.00 for the year ended December 31, 2024.",
+                "Average revenue per user was $11.00 for the year ended December 31, 2025.",
+            ]
+        )
+        efficiency = self._row(assessment, "growth_efficiency")
+        self.assertEqual((efficiency["status"], efficiency["current_direction"]), ("evidence_based", "improving"))
+        pricing = self._row(assessment, "pricing")
+        self.assertEqual((pricing["status"], pricing["current_direction"]), ("evidence_based", "improving"))
+        self.assertEqual(pricing["forecast_relevance"], "revenue_per_customer")
+
+    def test_paid_seats_and_contract_duration_map_to_growth_and_retention(self):
+        assessment = self._assess(
+            [
+                "Ending paid seats were 4.8 million as of December 31, 2024.",
+                "Ending paid seats were 5.2 million as of December 31, 2025.",
+                "The average contract duration was 3.0 years as of December 31, 2024.",
+                "The average contract duration was 3.5 years as of December 31, 2025.",
+            ]
+        )
+        customers = self._row(assessment, "customer_growth")
+        self.assertEqual((customers["status"], customers["current_direction"]), ("evidence_based", "improving"))
+        self.assertIn("paid_seats: 2 observation(s)", customers["historical_evidence"])
+        retention = self._row(assessment, "retention")
+        self.assertEqual((retention["status"], retention["current_direction"]), ("evidence_based", "improving"))
+        self.assertIn("contract_duration: 2 observation(s)", retention["historical_evidence"])
+
+    def test_ai_servicing_cost_unknown_with_ai_topic_and_evidence_based_with_cost_kind(self):
+        assessment = build_business_driver_assessment(
+            {},
+            evidence=[{"evidence_id": "AI1", "text": "Management discussed AI monetization and AI infrastructure servicing costs without figures."}],
+        )
+        servicing = self._row(assessment, "ai_servicing_cost")
+        self.assertEqual((servicing["status"], servicing["confidence"]), ("unknown", "explicit_unknown"))
+        self.assertEqual(servicing["forecast_relevance"], "gross_margin")
+        self.assertEqual(servicing["linked_assumption"], "ebit_margin")
+        self.assertIn("AI is referenced", servicing["historical_evidence"])
+        self.assertTrue(any("gross-margin" in item for item in servicing["mitigations"]))
+
+        def cloud_cost(value, period_end, evidence_id):
+            return {
+                "kind": "cloud_cost",
+                "value": value,
+                "unit": "currency",
+                "currency": "USD",
+                "basis": "year_over_year",
+                "period_end": period_end,
+                "period_type": "annual",
+                "currency_basis": "reported",
+                "accounting_basis": None,
+                "status": "validated",
+                "evidence_ids": [evidence_id],
+            }
+
+        manual = {"drivers": [cloud_cost(100e6, "2024-12-31", "C1"), cloud_cost(130e6, "2025-12-31", "C2")]}
+        priced = build_business_driver_assessment(manual)
+        servicing = self._row(priced, "ai_servicing_cost")
+        self.assertEqual((servicing["status"], servicing["current_direction"]), ("evidence_based", "deteriorating"))
+        self.assertIn("cloud_cost: 2 observation(s)", servicing["historical_evidence"])
+        self.assertEqual(servicing["evidence_ids"], ["C1", "C2"])
+
+    def test_assessment_is_deterministic_and_accepts_operating_history_series(self):
+        texts = [
+            "Ending paid subscribers were 40 million as of December 31, 2024.",
+            "Ending paid subscribers were 44 million as of December 31, 2025.",
+        ]
+        first = self._assess(texts)
+        second = self._assess(list(reversed(texts)))
+        self.assertEqual(first, second)
+        self.assertEqual(first, build_business_driver_assessment(_extract_snippets(texts)))
+
+        history = {
+            "series": [
+                {
+                    "canonical_metric": "subscribers",
+                    "observations": [
+                        {"value": 40e6, "period_end": "2024-12-31", "evidence_id": "H1"},
+                        {"value": 44e6, "period_end": "2025-12-31", "evidence_id": "H2"},
+                    ],
+                }
+            ]
+        }
+        from_history = build_business_driver_assessment({}, operating_history=history)
+        customers = self._row(from_history, "customer_growth")
+        self.assertEqual((customers["status"], customers["current_direction"]), ("evidence_based", "improving"))
+        self.assertEqual(customers["evidence_ids"], ["H1", "H2"])
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from datetime import UTC, datetime
 
 from ..artifacts import iso_utc
@@ -14,11 +15,27 @@ from .market_data import beta_from_daily_closes, fetch_daily_history, fetch_list
 
 
 def _sector_from_sic(sic: str, description: str) -> str:  # pylint: disable=too-many-return-statements
+    """Map SEC SIC code/description to the analysis sector taxonomy.
+
+    Uses the complete SIC code where a division (two digits) is too coarse (e.g. 7372
+    Prepackaged Software belongs to Technology, not the broad Business Services division).
+    """
     desc = str(description or "").lower()
-    digits = str(sic or "").strip()[:2]
-    if "pharmaceutical" in desc or "biological" in desc or (digits == "28" and "chemical" not in desc):
+    code = re.sub(r"\D", "", str(sic or ""))
+    division = code[:2]
+    if "pharmaceutical" in desc or "biological" in desc or (division == "28" and "chemical" not in desc):
         return "Healthcare"
-    if "semiconductor" in desc or digits in {"36", "7372"}:
+    if (
+        "semiconductor" in desc
+        or "software" in desc
+        or "computer" in desc
+        or "data processing" in desc
+        or "internet" in desc
+        or "technology" in desc
+        or "electronic" in desc
+        or code in {"7372", "7370", "7371", "7373", "7374", "7377", "7378", "7379"}
+        or division in {"36", "73"}
+    ):
         return "Technology"
     if "video" in desc or "motion picture" in desc or "broadcast" in desc or "communication" in desc:
         return "Communication Services"
@@ -27,7 +44,7 @@ def _sector_from_sic(sic: str, description: str) -> str:  # pylint: disable=too-
     if "bank" in desc or "insurance" in desc or "credit" in desc or "financial" in desc:
         return "Financial Services"
     if "special industry machinery" in desc or "industrial" in desc or "machinery" in desc:
-        return " industrials".strip().title()
+        return "Industrials"
     if "business services" in desc:
         return "Technology"
     return "Industrials"

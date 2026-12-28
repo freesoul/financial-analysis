@@ -75,6 +75,7 @@ Public API
 :func:`extract_operating_drivers`
 :func:`propose_driver_forecast`
 :func:`apply_driver_forecast`
+:func:`build_business_driver_assessment`
 """
 # ruff: noqa: E501
 
@@ -833,6 +834,573 @@ def apply_driver_forecast(*, assumptions: list[dict], driver_forecast: dict) -> 
     meta["reasons"] = reasons
     meta["refused"] = bool(reasons)
     return rows, meta
+
+
+# --- WP3 business-driver assessment ---------------------------------------------------------
+
+_ASSESSMENT_KNOWN_KINDS = frozenset(
+    {
+        "ai_revenue",
+        "ai_revenue_share",
+        "arm",
+        "arpu",
+        "arr",
+        "contract_duration",
+        "customer_acquisition_cost",
+        "customers",
+        "deferred_revenue",
+        "gross_retention",
+        "members",
+        "net_retention",
+        "paid_seats",
+        "price",
+        "price_growth",
+        "renewal_rate",
+        "rpo",
+        "sales_efficiency",
+        "subscribers",
+    }
+)
+_ASSESSMENT_HISTORY_ALIASES = {
+    "paid_subscriptions": "subscribers",
+    "paid_subscription": "subscribers",
+    "subscriptions": "subscribers",
+    "subscription_count": "subscribers",
+    "average_revenue_per_customer": "arpu",
+    "average_revenue_per_user": "arpu",
+    "avg_revenue_per_customer": "arpu",
+    "average_revenue_per_member": "arm",
+    "cac": "customer_acquisition_cost",
+    "gross_revenue_retention": "gross_retention",
+    "dollar_based_gross_retention": "gross_retention",
+    "grr": "gross_retention",
+    "net_revenue_retention": "net_retention",
+    "dollar_based_net_retention": "net_retention",
+    "nrr": "net_retention",
+    "artificial_intelligence_revenue": "ai_revenue",
+    "ai_related_revenue": "ai_revenue",
+    "paid_seat": "paid_seats",
+    "contract_term": "contract_duration",
+    "average_contract_duration": "contract_duration",
+}
+_ASSESSMENT_LOWER_IS_BETTER_KINDS = frozenset({"customer_acquisition_cost"})
+_AI_TOPIC_PATTERN = re.compile(r"\bai\b|artificial\s+intelligence|ai[_\s-]*(?:revenue|servicing|monetization|monetisation|infrastructure|compute)", _I)
+
+
+def build_business_driver_assessment(
+    operating_drivers,
+    *,
+    operating_history=None,
+    guidance=None,
+    competitive_intelligence=None,
+    evidence=None,
+    evidence_text=None,
+) -> dict:
+    """Build the WP3 business-driver assessment from validated operating-driver evidence.
+
+    ``operating_drivers`` is normally the output of :func:`extract_operating_drivers`
+    (a dict with ``drivers``), a plain list of driver dicts, or ``None``. Only
+    ``validated``/``partial`` observations with a numeric value are evidence; qualitative
+    and refused captures are counted in the row narrative but never treated as evidence.
+    ``operating_history`` may additionally supply observations as driver-shaped dicts, as
+    ``{"series": [...]}`` operating-history series (``canonical_metric`` + ``observations``),
+    or as period rows with a ``metrics`` mapping; unrecognized shapes contribute nothing.
+
+    The assessment always emits the six generic plan drivers in a fixed order —
+    ``customer_growth``, ``pricing``, ``retention``, ``ai_monetization``,
+    ``ai_servicing_cost`` and ``growth_efficiency``. A driver with no disclosed
+    observations is an ``unknown``/``explicit_unknown`` row with an explicit reason; a
+    missing metric is never imputed as zero and never omitted. Retention has direct kinds
+    (net/gross retention, renewal rate, contract duration) and proxy kinds (ARR, RPO,
+    deferred revenue): proxy-only evidence is ``proxy_limited`` and is explicitly not proof
+    of retention. AI servicing cost uses any supplied cloud/infrastructure servicing-cost
+    kind (a kind mentioning cloud/infrastructure/servicing/compute/hosting together with a
+    cost/expense/spend term); when AI is referenced in evidence, guidance or competitive
+    intelligence but no such cost series is disclosed, the servicing-cost row is an explicit
+    unknown. ``guidance`` and ``competitive_intelligence`` are consulted only for that AI
+    topic context — forward guidance or competitive commentary never substitutes for a
+    disclosed historical series. ``evidence``/``evidence_text`` (records, strings, or a
+    single string) likewise supply topic context only.
+
+    ``current_direction`` compares the latest observation with the prior observation of the
+    same kind in the same comparable group (segment, basis, period type, currency basis,
+    accounting basis, currency and unit); GAAP/non-GAAP bases, period types and segments are
+    never mixed, and fewer than two comparable periods yields ``unknown``. ``forecast_relevance``
+    is mirrored by ``linked_assumption`` (``revenue_growth`` or ``ebit_margin``).
+
+    Returns ``{"available", "rows", "limitations", "counts"}``; ``available`` is true when at
+    least one row is evidence-based or proxy-limited.
+    """
+    raw_drivers = _assessment_raw_drivers(operating_drivers)
+    excluded_by_kind: dict[str, int] = {}
+    usable: list[dict] = []
+    for driver in raw_drivers:
+        kind = _assessment_kind(driver.get("kind"))
+        if kind is None:
+            continue
+        status = str(driver.get("status") or "validated").strip().lower()
+        value = _num(driver.get("value"))
+        if status not in {"validated", "partial"} or value is None:
+            excluded_by_kind[kind] = excluded_by_kind.get(kind, 0) + 1
+            continue
+        observation = _assessment_make_observation(kind, driver, {}, source="drivers")
+        if observation is not None:
+            usable.append(observation)
+    history_observations = _assessment_history_observations(operating_history)
+    usable.extend(history_observations)
+    usable, conflict_limitations = _assessment_dedupe_observations(usable)
+
+    topic_text = "\n".join(
+        _assessment_collect_text(item)
+        for item in (evidence, evidence_text, guidance, competitive_intelligence)
+        if item is not None
+    )
+    ai_topic = bool(_AI_TOPIC_PATTERN.search(topic_text)) or any(obs["kind"] in {"ai_revenue", "ai_revenue_share"} for obs in usable)
+    servicing_kinds = sorted({obs["kind"] for obs in usable if _assessment_is_servicing_kind(obs["kind"])})
+
+    specs = (
+        ("customer_growth", ("customers", "subscribers", "members", "paid_seats"), (), "revenue_volume", "revenue_growth"),
+        ("pricing", ("price", "arpu", "arm", "price_growth"), (), "revenue_per_customer", "revenue_growth"),
+        ("retention", ("net_retention", "gross_retention", "renewal_rate", "contract_duration"), ("arr", "rpo", "deferred_revenue"), "recurring_revenue_durability", "revenue_growth"),
+        ("ai_monetization", ("ai_revenue", "ai_revenue_share"), (), "incremental_revenue", "revenue_growth"),
+        ("ai_servicing_cost", tuple(servicing_kinds), (), "gross_margin", "ebit_margin"),
+        ("growth_efficiency", ("customer_acquisition_cost", "sales_efficiency"), (), "growth_efficiency", "revenue_growth"),
+    )
+    unknown_reasons = {
+        "customer_growth": "No disclosed customer/subscriber/member/paid-seat observations were supplied; customer growth is undisclosed (not zero) and its direction is unknown.",
+        "pricing": "No disclosed price/ARPU/ARM/price-growth observations were supplied; pricing is undisclosed (not zero) and its direction is unknown.",
+        "retention": "No direct retention observations (net/gross retention, renewal rate or contract duration) and no ARR/RPO/deferred-revenue proxy observations were supplied; retention is undisclosed (not zero) and its direction is unknown.",
+        "ai_monetization": (
+            "AI is referenced in the supplied evidence, guidance or competitive intelligence but no AI revenue or AI revenue-share observations were supplied; AI monetization is undisclosed (not zero)."
+            if ai_topic
+            else "No AI revenue or AI revenue-share observations were supplied; AI monetization is undisclosed (not zero) and its direction is unknown."
+        ),
+        "ai_servicing_cost": (
+            "AI is referenced in the supplied evidence, guidance or competitive intelligence but no quantified cloud/infrastructure servicing-cost observations were supplied; AI servicing cost is undisclosed (not zero)."
+            if ai_topic
+            else "No cloud/infrastructure servicing-cost observations were supplied; AI servicing cost is undisclosed (not zero) and its direction is unknown."
+        ),
+        "growth_efficiency": "No customer-acquisition-cost or sales-efficiency observations were supplied; growth efficiency is undisclosed (not zero) and its direction is unknown.",
+    }
+    unknown_mitigations = {
+        "customer_growth": ["Seek disclosed paid customer/subscriber/member/seat counts; until disclosed, treat customer growth as unknown rather than assuming zero growth."],
+        "pricing": ["Seek disclosed price/ARPU/ARM evidence; until disclosed, treat revenue per customer as unknown rather than assuming flat pricing."],
+        "retention": ["Seek direct net/gross retention, renewal-rate or contract-duration disclosure; until disclosed, treat recurring-revenue durability as unknown."],
+        "ai_monetization": ["Seek disclosed AI revenue or AI revenue-share figures; until disclosed, treat incremental AI revenue as unknown rather than assuming zero."],
+        "ai_servicing_cost": ["Seek quantified AI/cloud servicing or infrastructure cost disclosure; until disclosed, treat gross-margin sensitivity to AI servicing cost as unknown rather than assuming zero or margin-neutral servicing."],
+        "growth_efficiency": ["Seek disclosed customer-acquisition-cost or sales-efficiency evidence; until disclosed, treat growth efficiency as unknown rather than assuming zero acquisition cost."],
+    }
+
+    rows: list[dict] = []
+    limitations: list[str] = list(conflict_limitations)
+    for driver_name, direct_kinds, proxy_kinds, forecast_relevance, linked_assumption in specs:
+        direct_obs = [obs for obs in usable if obs["kind"] in direct_kinds]
+        proxy_obs = [obs for obs in usable if obs["kind"] in proxy_kinds]
+        historical = _assessment_historical_text(
+            driver_name,
+            direct_kinds,
+            proxy_kinds,
+            direct_obs,
+            proxy_obs,
+            excluded_by_kind,
+            unknown_reasons[driver_name],
+        )
+        kind_directions: list[str] = []
+        for kind in direct_kinds:
+            kind_directions.extend(_assessment_kind_directions([obs for obs in direct_obs if obs["kind"] == kind]))
+        direction, direction_note = _assessment_aggregate_direction(kind_directions)
+        if direct_obs:
+            status = "evidence_based"
+            confidence = "evidence_based"
+            mitigations: list[str] = []
+        elif proxy_obs:
+            status = "proxy_limited"
+            confidence = "explicit_unknown"
+            direction = "unknown"
+            mitigations = [
+                "ARR/RPO/deferred revenue are not proof of retention; seek direct net/gross retention, renewal-rate or contract-duration disclosure before treating recurring-revenue durability as evidence-based.",
+                "Do not infer a retention direction from ARR/RPO or deferred-revenue levels.",
+            ]
+        else:
+            status = "unknown"
+            confidence = "explicit_unknown"
+            direction = "unknown"
+            mitigations = list(unknown_mitigations[driver_name])
+        if status != "evidence_based":
+            limitations.append(f"{driver_name}: {unknown_reasons[driver_name]}" if status == "unknown" else "retention: only proxy evidence (ARR/RPO/deferred revenue) is available; ARR/RPO are not proof of retention and retention direction is unknown")
+        elif direction == "unknown" and direction_note == "insufficient":
+            limitations.append(f"{driver_name}: current direction is unknown because fewer than two comparable observations share the same kind, segment, basis, period type, currency basis and accounting basis; GAAP/non-GAAP bases and period types are never mixed")
+        elif direction == "unknown" and direction_note == "conflicting":
+            limitations.append(f"{driver_name}: comparable series give conflicting directions {sorted(set(kind_directions))}; the aggregated direction is unknown rather than mixing kinds, segments or bases")
+        excluded_count = sum(excluded_by_kind.get(kind, 0) for kind in (*direct_kinds, *proxy_kinds))
+        if excluded_count:
+            limitations.append(f"{driver_name}: {excluded_count} qualitative/refused observation(s) were excluded from evidence-based assessment")
+        rows.append(
+            {
+                "driver": driver_name,
+                "historical_evidence": historical,
+                "current_direction": direction,
+                "forecast_relevance": forecast_relevance,
+                "confidence": confidence,
+                "status": status,
+                "evidence_ids": sorted({eid for obs in (*direct_obs, *proxy_obs) for eid in obs["evidence_ids"]}),
+                "mitigations": mitigations,
+                "linked_assumption": linked_assumption,
+            }
+        )
+    if guidance is not None or competitive_intelligence is not None:
+        limitations.append("guidance and competitive intelligence were consulted only for AI topic context; they do not substitute for disclosed historical operating-driver observations")
+    if operating_history is not None and operating_history and not history_observations:
+        limitations.append("operating_history was supplied but contained no recognized driver observations for the assessed kinds; no values were inferred from financial history alone")
+    counts = {
+        "rows": len(rows),
+        "evidence_based": sum(1 for row in rows if row["status"] == "evidence_based"),
+        "proxy_limited": sum(1 for row in rows if row["status"] == "proxy_limited"),
+        "unknown": sum(1 for row in rows if row["status"] == "unknown"),
+        "improving": sum(1 for row in rows if row["current_direction"] == "improving"),
+        "deteriorating": sum(1 for row in rows if row["current_direction"] == "deteriorating"),
+        "stable": sum(1 for row in rows if row["current_direction"] == "stable"),
+        "unknown_direction": sum(1 for row in rows if row["current_direction"] == "unknown"),
+    }
+    return {
+        "available": counts["evidence_based"] > 0 or counts["proxy_limited"] > 0,
+        "rows": rows,
+        "limitations": dedupe(limitations),
+        "counts": counts,
+    }
+
+
+def _assessment_raw_drivers(value) -> list[dict]:
+    if isinstance(value, dict):
+        drivers = value.get("drivers")
+        if isinstance(drivers, list):
+            return [driver for driver in drivers if isinstance(driver, dict)]
+        collected = [
+            {"kind": key, **item}
+            for key, item in sorted(value.items(), key=lambda pair: str(pair[0]))
+            if isinstance(item, dict) and ("value" in item or "kind" in item)
+        ]
+        return collected
+    if isinstance(value, (list, tuple)):
+        return [driver for driver in value if isinstance(driver, dict)]
+    return []
+
+
+def _assessment_kind(raw) -> str | None:
+    if raw is None:
+        return None
+    cleaned = re.sub(r"[\s\-]+", "_", str(raw).strip().lower()).strip("_")
+    if not cleaned:
+        return None
+    if cleaned in _ASSESSMENT_HISTORY_ALIASES:
+        return _ASSESSMENT_HISTORY_ALIASES[cleaned]
+    if cleaned in _ASSESSMENT_KNOWN_KINDS or _assessment_is_servicing_kind(cleaned):
+        return cleaned
+    return None
+
+
+def _assessment_is_servicing_kind(kind: str) -> bool:
+    lowered = str(kind).lower()
+    has_topic = any(token in lowered for token in ("cloud", "infrastructure", "servicing", "compute", "hosting"))
+    has_cost = any(token in lowered for token in ("cost", "expense", "spend", "spending"))
+    return has_topic and has_cost
+
+
+def _assessment_period_type(raw) -> str | None:
+    if raw is None:
+        return None
+    cleaned = re.sub(r"[\s\-]+", "_", str(raw).strip().lower()).strip("_")
+    aliases = {"quarter": "quarterly", "qtr": "quarterly", "full_year": "annual", "fy": "annual", "year": "annual"}
+    return aliases.get(cleaned, cleaned or None)
+
+
+def _assessment_accounting_basis(raw) -> str | None:
+    if raw is None:
+        return None
+    cleaned = re.sub(r"[\s\-]+", "_", str(raw).strip().lower()).strip("_")
+    if cleaned in {"non_gaap", "nongaap", "adjusted", "adj"}:
+        return "adjusted"
+    if cleaned in {"gaap", "us_gaap"}:
+        return "gaap"
+    return cleaned or None
+
+
+def _assessment_currency_basis(raw) -> str | None:
+    if raw is None:
+        return None
+    cleaned = re.sub(r"[\s\-]+", "_", str(raw).strip().lower()).strip("_")
+    if cleaned in {"constant_currency", "fx_neutral", "fxneutral", "constant_fx"}:
+        return "constant_currency"
+    return cleaned or None
+
+
+def _assessment_make_observation(kind: str, mapping: dict, fallback: dict, *, source: str, status_default: str = "validated") -> dict | None:
+    raw_value = mapping.get("value") if mapping.get("value") is not None else fallback.get("value")
+    value = _num(raw_value)
+    if value is None:
+        return None
+    period_end = str(mapping.get("period_end") or fallback.get("period_end") or "").strip()[:10]
+    evidence_ids: list[str] = []
+    for holder in (mapping, fallback):
+        raw_ids = holder.get("evidence_ids")
+        if isinstance(raw_ids, (list, tuple, set)):
+            evidence_ids.extend(str(item) for item in raw_ids if item)
+        single = holder.get("evidence_id")
+        if single:
+            evidence_ids.append(str(single))
+    segment = mapping.get("segment") or fallback.get("segment")
+    basis_raw = mapping.get("basis") or fallback.get("basis") or fallback.get("definition") or mapping.get("definition")
+    unit_raw = mapping.get("unit") or fallback.get("unit") or _DRIVER_UNITS.get(kind)
+    return {
+        "kind": kind,
+        "segment": str(segment).strip() if segment else None,
+        "basis": str(basis_raw).strip().lower() if basis_raw else "period",
+        "period_type": _assessment_period_type(mapping.get("period_type") or mapping.get("period_kind") or fallback.get("period_type") or fallback.get("period_kind")),
+        "period_end": period_end,
+        "value": float(value),
+        "unit": str(unit_raw).strip().lower() if unit_raw else None,
+        "currency": _normalise_currency(mapping.get("currency") or fallback.get("currency")),
+        "currency_basis": _assessment_currency_basis(mapping.get("currency_basis") or fallback.get("currency_basis")),
+        "accounting_basis": _assessment_accounting_basis(mapping.get("accounting_basis") or fallback.get("accounting_basis")),
+        "status": str(mapping.get("status") or fallback.get("status") or status_default).strip().lower(),
+        "evidence_ids": sorted(set(evidence_ids)),
+        "source": source,
+    }
+
+
+def _assessment_history_observations(history) -> list[dict]:
+    observations: list[dict] = []
+    if isinstance(history, dict):
+        series = history.get("series")
+        if isinstance(series, list):
+            for entry in series:
+                if not isinstance(entry, dict):
+                    continue
+                kind = _assessment_kind(entry.get("canonical_metric") or entry.get("metric") or entry.get("kind"))
+                if kind is None:
+                    continue
+                entry_observations = entry.get("observations")
+                if isinstance(entry_observations, list):
+                    for item in entry_observations:
+                        if isinstance(item, dict):
+                            obs = _assessment_make_observation(kind, item, entry, source="history")
+                            if obs is not None:
+                                observations.append(obs)
+                    continue
+                values = entry.get("values")
+                periods = entry.get("periods")
+                if isinstance(values, list) and isinstance(periods, list):
+                    for period, value in zip(periods, values, strict=False):
+                        obs = _assessment_make_observation(kind, {"period_end": period, "value": value}, entry, source="history")
+                        if obs is not None:
+                            observations.append(obs)
+            return observations
+        for key in ("drivers", "observations"):
+            nested = history.get(key)
+            if isinstance(nested, list):
+                observations.extend(_assessment_history_observations(nested))
+        if observations:
+            return observations
+        observations.extend(_assessment_history_row_observations(history))
+        return observations
+    if isinstance(history, (list, tuple)):
+        for item in history:
+            if not isinstance(item, dict):
+                continue
+            if isinstance(item.get("series"), list) or (item.get("kind") is None and "value" not in item and ("canonical_metric" in item or "observations" in item)):
+                observations.extend(_assessment_history_observations(item if isinstance(item.get("series"), list) else {"series": [item]}))
+                continue
+            kind = _assessment_kind(item.get("kind"))
+            if kind is not None and item.get("value") is not None:
+                obs = _assessment_make_observation(kind, item, {}, source="history")
+                if obs is not None:
+                    observations.append(obs)
+                continue
+            observations.extend(_assessment_history_row_observations(item))
+    return observations
+
+
+def _assessment_history_row_observations(row: dict) -> list[dict]:
+    observations: list[dict] = []
+    metrics = row.get("metrics") if isinstance(row.get("metrics"), dict) else None
+    items = list(metrics.items()) if metrics is not None else list(row.items())
+    meta_keys = {"period_end", "period_start", "period", "currency", "segment", "basis", "definition", "accounting_basis", "currency_basis", "evidence_id", "evidence_ids", "status", "unit", "period_type", "period_kind", "published_at", "available_at", "as_of", "metrics"}
+    for key, value in items:
+        if str(key).lower() in meta_keys:
+            continue
+        kind = _assessment_kind(key)
+        if kind is None:
+            continue
+        if isinstance(value, dict) and "value" in value:
+            merged = {**row, **value}
+            obs = _assessment_make_observation(kind, merged, {}, source="history")
+        elif isinstance(value, (int, float)) and not isinstance(value, bool):
+            obs = _assessment_make_observation(kind, {"value": value}, row, source="history")
+        else:
+            continue
+        if obs is not None:
+            observations.append(obs)
+    return observations
+
+
+def _assessment_collect_text(value) -> str:
+    parts: list[str] = []
+    if isinstance(value, str):
+        parts.append(value)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            if isinstance(key, str):
+                parts.append(key)
+            parts.append(_assessment_collect_text(item))
+    elif isinstance(value, (list, tuple, set)):
+        for item in value:
+            parts.append(_assessment_collect_text(item))
+    return " ".join(part for part in parts if part)
+
+
+def _assessment_comparable_key(observation: dict) -> tuple:
+    return (
+        observation["kind"],
+        (observation.get("segment") or "").strip().lower(),
+        (observation.get("basis") or "period").strip().lower(),
+        observation.get("period_type") or "",
+        observation.get("currency_basis") or "",
+        observation.get("accounting_basis") or "",
+        observation.get("currency") or "",
+        observation.get("unit") or _DRIVER_UNITS.get(observation["kind"], ""),
+    )
+
+
+def _assessment_is_fraction_observation(observation: dict) -> bool:
+    return observation.get("unit") in {"fraction", "ratio"} or observation["kind"] in _RATE_KINDS or observation["kind"] in _RATIO_KINDS
+
+
+def _assessment_values_close(left: float, right: float, observation: dict) -> bool:
+    if _assessment_is_fraction_observation(observation):
+        return abs(left - right) <= 0.005
+    denominator = max(abs(left), abs(right), 1e-12)
+    return abs(left - right) / denominator <= CONTRADICTION_TOLERANCE
+
+
+def _assessment_dedupe_observations(usable: list[dict]) -> tuple[list[dict], list[str]]:
+    grouped: dict[tuple, list[dict]] = {}
+    periodless: list[dict] = []
+    for observation in usable:
+        if observation.get("period_end"):
+            grouped.setdefault((*_assessment_comparable_key(observation), observation["period_end"]), []).append(observation)
+        else:
+            periodless.append(observation)
+    merged: list[dict] = []
+    limitations: list[str] = []
+    for key in sorted(grouped, key=lambda item: tuple(str(part) for part in item)):
+        group = grouped[key]
+        representative = min(group, key=lambda obs: (tuple(obs["evidence_ids"]), obs["source"]))
+        values = sorted({obs["value"] for obs in group})
+        conflicted = any(not _assessment_values_close(values[0], other, representative) for other in values[1:])
+        if conflicted:
+            limitations.append(
+                f"conflicting values for {representative['kind']} at {key[-1]} were excluded from the business-driver assessment; no value is selected (values: {', '.join(_format_value(value) for value in values)})"
+            )
+            continue
+        combined = dict(representative)
+        combined["evidence_ids"] = sorted({eid for obs in group for eid in obs["evidence_ids"]})
+        combined["status"] = "partial" if any(obs["status"] == "partial" for obs in group) else representative["status"]
+        merged.append(combined)
+    merged.extend(periodless)
+    merged.sort(key=lambda obs: (obs["kind"], obs.get("period_end") or "", tuple(obs["evidence_ids"])))
+    return merged, limitations
+
+
+def _assessment_valid_period(observation: dict) -> bool:
+    period = str(observation.get("period_end") or "")
+    if len(period) < 10:
+        return False
+    try:
+        date.fromisoformat(period[:10])
+    except ValueError:
+        return False
+    return True
+
+
+def _assessment_kind_directions(observations: list[dict]) -> list[str]:
+    grouped: dict[tuple, list[dict]] = {}
+    for observation in observations:
+        if _assessment_valid_period(observation):
+            grouped.setdefault(_assessment_comparable_key(observation), []).append(observation)
+    directions: list[str] = []
+    for key in sorted(grouped, key=lambda item: tuple(str(part) for part in item)):
+        by_period: dict[str, dict] = {}
+        for observation in grouped[key]:
+            by_period[observation["period_end"]] = observation
+        ordered = [by_period[period] for period in sorted(by_period)]
+        if len(ordered) < 2:
+            continue
+        latest, prior = ordered[-1], ordered[-2]
+        delta = float(latest["value"]) - float(prior["value"])
+        if _assessment_is_fraction_observation(latest):
+            material = abs(delta) >= 0.005
+        elif float(prior["value"]) != 0.0:
+            material = abs(delta) / abs(float(prior["value"])) >= 0.01
+        else:
+            material = delta != 0.0
+        if not material:
+            directions.append("stable")
+            continue
+        lower_is_better = latest["kind"] in _ASSESSMENT_LOWER_IS_BETTER_KINDS or _assessment_is_servicing_kind(latest["kind"])
+        improving = delta < 0 if lower_is_better else delta > 0
+        directions.append("improving" if improving else "deteriorating")
+    return directions
+
+
+def _assessment_aggregate_direction(kind_directions: list[str]) -> tuple[str, str]:
+    if not kind_directions:
+        return "unknown", "insufficient"
+    distinct = set(kind_directions)
+    if "improving" in distinct and "deteriorating" in distinct:
+        return "unknown", "conflicting"
+    if "improving" in distinct:
+        return "improving", "comparable"
+    if "deteriorating" in distinct:
+        return "deteriorating", "comparable"
+    return "stable", "comparable"
+
+
+def _assessment_historical_text(
+    driver_name: str,
+    direct_kinds: tuple[str, ...],
+    proxy_kinds: tuple[str, ...],
+    direct_obs: list[dict],
+    proxy_obs: list[dict],
+    excluded_by_kind: dict[str, int],
+    unknown_reason: str,
+) -> str:
+    parts: list[str] = []
+    for kind in (*direct_kinds, *proxy_kinds):
+        observations = sorted(
+            [obs for obs in (*direct_obs, *proxy_obs) if obs["kind"] == kind],
+            key=lambda obs: (obs.get("period_end") or "", tuple(obs["evidence_ids"])),
+        )
+        if observations:
+            periods = sorted(obs["period_end"] for obs in observations if obs.get("period_end"))
+            latest = observations[-1]
+            latest_period = latest.get("period_end") or "period not stated"
+            latest_value = _format_value(latest["value"])
+            unit = latest.get("unit") or _DRIVER_UNITS.get(kind) or ""
+            suffix = f" {unit}" if unit else ""
+            if periods:
+                parts.append(f"{kind}: {len(observations)} observation(s) {periods[0]}..{periods[-1]}, latest {latest_period} = {latest_value}{suffix}")
+            else:
+                parts.append(f"{kind}: {len(observations)} observation(s) (period_end not stated), latest = {latest_value}{suffix}")
+        elif excluded_by_kind.get(kind, 0):
+            parts.append(f"{kind}: {excluded_by_kind[kind]} qualitative/refused observation(s) excluded (no validated/partial evidence)")
+    if not parts:
+        return unknown_reason
+    text = "; ".join(parts)
+    if proxy_obs and not direct_obs:
+        text += "; ARR/RPO/deferred-revenue observations are proxies only and are not proof of retention"
+    if direct_obs or proxy_obs:
+        return text
+    return f"{text}; {unknown_reason}"
 
 
 # --- parsing --------------------------------------------------------------------------------
@@ -4570,6 +5138,7 @@ def _format_value(value) -> str:
 __all__ = [
     "OperatingDriver",
     "apply_driver_forecast",
+    "build_business_driver_assessment",
     "extract_operating_drivers",
     "propose_driver_forecast",
 ]

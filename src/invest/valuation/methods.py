@@ -531,6 +531,87 @@ def reconcile_overlay_against_schedule(overlay: dict, schedule: dict | None) -> 
     return reconciled, meta
 
 
+def _with_scenario_assumption_overrides(assumptions_rows: list[dict], scenario: dict, scenario_id: str, horizon: int) -> tuple[list[dict], list[dict]]:
+    """Apply explicit company-specific scenario assumption paths without altering base assumptions.
+
+    ``scenario["assumption_overrides"]`` maps a named assumption metric to either a full forecast
+    path or ``{"values": [...]}`` / ``{"shift": [...]}``. Missing/unusable overrides are ignored and
+    recorded as refusals rather than invented. The resulting rows carry scenario provenance, low
+    confidence, and the scenario's evidence ids so they are distinguishable from base or macro cases.
+    """
+    overrides = scenario.get("assumption_overrides") or {}
+    if not isinstance(overrides, dict) or not overrides:
+        return assumptions_rows, []
+    rows = copy.deepcopy(assumptions_rows)
+    by_metric = {row.get("metric"): row for row in rows if isinstance(row, dict)}
+    applied: list[dict] = []
+    description = str(scenario.get("description") or scenario.get("label") or scenario_id)
+    bounds = {
+        "revenue_growth": (-0.95, 1.0),
+        "ebit_margin": (0.001, 0.95),
+        "gross_margin": (0.001, 0.99),
+        "operating_margin": (0.001, 0.95),
+        "capex_pct_revenue": (0.0, 0.75),
+        "nwc_pct_incremental_revenue": (-0.5, 1.0),
+        "cash_tax_rate": (0.0, 0.6),
+        "dep_amort_pct_revenue": (0.0, 0.75),
+        "sbc_pct_revenue": (0.0, 0.5),
+        "share_dilution_pct": (-0.2, 0.25),
+    }
+    for metric, spec in overrides.items():
+        row = by_metric.get(metric)
+        if row is None:
+            continue
+        base_values = [float(v) for v in (row.get("values") or [])]
+        if not base_values:
+            continue
+        if isinstance(spec, dict):
+            if spec.get("values") is not None:
+                raw_values = [float(v) for v in spec.get("values") or []]
+                spec_basis = spec.get("basis")
+            elif spec.get("shift") is not None:
+                shifts = [float(v) for v in spec.get("shift") or []]
+                raw_values = [base_values[index] + (shifts[index] if index < len(shifts) else shifts[-1] if shifts else 0.0) for index in range(len(base_values))]
+                spec_basis = spec.get("basis")
+            else:
+                continue
+        elif isinstance(spec, (list, tuple)):
+            raw_values = [float(v) for v in spec]
+            spec_basis = None
+        else:
+            continue
+        if not raw_values:
+            continue
+        if len(raw_values) < horizon:
+            raw_values = list(raw_values) + [raw_values[-1]] * (horizon - len(raw_values))
+        raw_values = raw_values[:horizon]
+        if metric in bounds:
+            low, high = bounds[metric]
+            raw_values = [min(high, max(low, value)) for value in raw_values]
+        row["values"] = raw_values
+        row["provenance"] = "scenario_assumption"
+        row["rationale"] = f"{description} Explicit company-specific scenario path; not a probability-weighted forecast."
+        # Scenario assumptions are explicit stresses, not evidence-grounded base observations; keep
+        # their evidence provenance on the scenario record instead of injecting ids validation could
+        # reject or misread as management guidance.
+        row["evidence_ids"] = []
+        row["assumption_id"] = f"scenario_{scenario_id}_{metric}"
+        row["confidence"] = "low"
+        uncertainty = {"basis": "explicit company-specific scenario assumption"}
+        if spec_basis:
+            uncertainty["stress_assumption_basis"] = spec_basis
+        row["uncertainty"] = uncertainty
+        row["scenario"] = scenario_id
+        applied.append({
+            "metric": metric,
+            "scenario_id": scenario_id,
+            "base_values": base_values[:horizon],
+            "new_values": raw_values,
+            "basis": spec_basis or "explicit_path",
+        })
+    return rows, applied
+
+
 def _with_generic_overlay(assumptions_rows: list[dict], overlay: dict, scenario_id: str, description: str, horizon: int) -> tuple[list[dict], list[dict]]:
     """Apply an explicit generic macro overlay to forecast assumptions and return applied overrides."""
     if not overlay:

@@ -16,7 +16,7 @@ issuer-wide eligibility restriction.
 from __future__ import annotations
 
 from .context import CompanyContext
-from .coverage import assess_coverage, coverage_gaps
+from .coverage import assess_coverage, build_research_requests, coverage_gaps
 from .engine import evaluate_all, summarise
 from .integration import consequence_model, issuer_assessment, portfolio_red_flag_summary
 from .ledger import evaluate_commitments, ledger_findings
@@ -117,6 +117,7 @@ def run_red_flags(payload: dict, *, category_filter: str | None = None, external
 
     # Coverage is always over the full registry so a category filter cannot inflate it.
     coverage = assess_coverage(findings, ctx, registry)
+    research_requests = build_research_requests(coverage, ctx)
     issuer_wide = issuer_assessment(findings, covered=True, coverage=coverage)
     if external_gate and external_gate.get("purchase_eligibility"):
         issuer_wide = _apply_external_gate(issuer_wide, external_gate)
@@ -148,7 +149,8 @@ def run_red_flags(payload: dict, *, category_filter: str | None = None, external
         "view_consequence": view["consequence"] if view else None,
         "assessment": issuer_wide,
         "coverage": coverage,
-        "coverage_gaps": coverage_gaps(coverage),
+        "coverage_gaps": coverage_gaps(coverage, ctx=ctx),
+        "research_requests": research_requests,
         "view": view,
         "ledger": ledger,
         "thesis": thesis_assessment,
@@ -166,6 +168,30 @@ def _apply_external_gate(assessment: dict, external_gate: dict) -> dict:
     return assessment
 
 
+def _critical_coverage_summary(coverage: dict) -> str:
+    crit = (coverage or {}).get("critical_coverage") or {}
+    if not crit:
+        return ""
+    counts = crit.get("counts") or {}
+    assessed = int(counts.get("fully_assessed", 0)) + int(counts.get("partially_assessed", 0))
+    unassessed = crit.get("unassessed_rules") or crit.get("not_fully_assessed_rules") or []
+    return (
+        f"Critical-rule coverage: {crit.get('assessed_fraction')} "
+        f"({assessed}/{crit.get('applicable_rules', 0)} applicable critical rules assessed; "
+        f"not fully assessed: {', '.join(unassessed) or 'none'})"
+    )
+
+
+def _result_research_requests(result: dict) -> list:
+    # Prefer the explicit WP9 field; fall back to extended coverage-gap rows for results
+    # constructed before research_requests existed (gaps now carry the same fields).
+    return result.get("research_requests") or result.get("coverage_gaps") or []
+
+
+def _md_cell(value) -> str:
+    return str(value if value is not None else "").replace("|", "/").replace("\n", " ")
+
+
 def render_text(result: dict) -> str:
     lines = [f"Red flags — {result['issuer_id']} (as of {result.get('as_of')}, industry {result.get('industry')})"]
     s = result["summary"]
@@ -173,6 +199,9 @@ def render_text(result: dict) -> str:
     a = result["assessment"]
     cov = result.get("coverage") or {}
     lines.append(f"- Research coverage: {cov.get('overall')} ({cov.get('assessed_fraction')} of applicable rules)")
+    critical_line = _critical_coverage_summary(cov)
+    if critical_line:
+        lines.append(f"- {critical_line}")
     lines.append(f"- Purchase eligibility (issuer-wide): {a['purchase_eligibility']}" + (f" — {a.get('note')}" if a.get("note") else ""))
     if result.get("view"):
         v = result["view"]
@@ -191,6 +220,18 @@ def render_text(result: dict) -> str:
             )
             if f.recommended_investigation:
                 lines.append(f"      investigate: {'; '.join(f.recommended_investigation[:2])}")
+    requests = _result_research_requests(result)
+    if requests:
+        lines.append("\nResearch requests (top):")
+        for req in requests[:5]:
+            required = "; ".join(req.get("required_evidence") or []) or "see coverage gap"
+            lines.append(
+                f"  - [{req.get('materiality')}] {req.get('rule_id')} ({req.get('state')}; {req.get('diagnostic')}; "
+                f"source acquired: {req.get('source_acquired')}): {req.get('research_question')} "
+                f"Required evidence: {required}. Likely authoritative source: {req.get('likely_authoritative_source')}. Reason: {req.get('reason')}"
+            )
+    else:
+        lines.append("\nResearch requests: none (every applicable rule is fully assessed or not applicable).")
     return "\n".join(lines) + "\n"
 
 
@@ -208,12 +249,31 @@ def render_markdown(result: dict) -> str:
     cov = result.get("coverage") or {}
     lines.append(f"**{s['total']} findings** — {s['by_status']}; highest severity **{s['highest_severity']}**.")
     lines.append(f"Research coverage: **{cov.get('overall')}** ({cov.get('assessed_fraction')} of applicable rules).")
+    critical_line = _critical_coverage_summary(cov)
+    if critical_line:
+        lines.append(f"{_md_cell(critical_line)}.")
     lines.append(f"Purchase eligibility (issuer-wide): **{a['purchase_eligibility']}** — {a.get('note', '')}.")
     if result.get("view"):
         v = result["view"]
         lines.append(f"This is a *{v['label']}* view; issuer-wide eligibility is **{v['issuer_wide_purchase_eligibility']}** and is not changed by filtering.")
     lines.append("\n## Coverage by diagnostic category\n")
     lines.extend(_coverage_table(cov))
+    lines.append("\n## Critical coverage and research requests\n")
+    if critical_line:
+        lines.append(f"{_md_cell(critical_line)}.")
+    requests = _result_research_requests(result)
+    if requests:
+        lines.append("\nTop Research requests:\n")
+        for req in requests[:5]:
+            required = "; ".join(req.get("required_evidence") or []) or "see coverage gap"
+            lines.append(
+                f"- **[{_md_cell(req.get('materiality'))}] {_md_cell(req.get('rule_id'))}** ({_md_cell(req.get('state'))}; "
+                f"{_md_cell(req.get('diagnostic'))}; source acquired: {_md_cell(req.get('source_acquired'))}): "
+                f"{_md_cell(req.get('research_question'))} Required evidence: {_md_cell(required)}. "
+                f"Likely authoritative source: {_md_cell(req.get('likely_authoritative_source'))}. Reason: {_md_cell(req.get('reason'))}"
+            )
+    else:
+        lines.append("- No research requests: every applicable rule is fully assessed or not applicable.")
     lines.append("\n## Findings\n")
     lines.append("| Status | Rule | Severity | Confidence | Materiality | Claim | Lifecycle | Statement |")
     lines.append("|---|---|---|---|---|---|---|---|")
@@ -263,6 +323,9 @@ def run_portfolio_red_flags(holdings_payload: list[dict]) -> dict:
             }
         )
     summary = portfolio_red_flag_summary(holdings)
-    summary["per_issuer"] = {issuer: {"summary": r["summary"], "assessment": r["assessment"], "coverage": r["coverage"]} for issuer, r in per_issuer.items()}
+    summary["per_issuer"] = {
+        issuer: {"summary": r["summary"], "assessment": r["assessment"], "coverage": r["coverage"], "research_requests": r.get("research_requests") or []}
+        for issuer, r in per_issuer.items()
+    }
     summary["issuer_count"] = len(by_issuer)
     return summary

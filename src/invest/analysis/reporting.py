@@ -534,6 +534,27 @@ def _render_financial_position_section(lines, claims_bounds, fq, research, resul
         f"FCF margin {_pct((metrics.get('fcf_margin') or 0) * 100 if metrics.get('fcf_margin') is not None else None)}; "
         f"capex/revenue {_pct((metrics.get('capex_intensity') or 0) * 100 if metrics.get('capex_intensity') is not None else None)}; debt/assets {_pct((metrics.get('debt_to_assets') or 0) * 100 if metrics.get('debt_to_assets') is not None else None)}."
     )
+    _suppressed = [
+        f"{key.replace('_suppressed_reason', '')}: {value}"
+        for key, value in sorted(metrics.items())
+        if key.endswith("_suppressed_reason") and value
+    ]
+    if _suppressed:
+        lines.append("- Mixed-period ratios suppressed rather than published as comparable: " + "; ".join(_suppressed) + ".")
+    _actuals = _d(_d(result.get("profile")).get("actuals"))
+    _tax_basis = _actuals.get("cash_tax_rate_basis")
+    _tax_inputs = _d(_actuals.get("cash_tax_rate_inputs"))
+    _metric_periods = _d(fq.get("metric_periods"))
+    if _actuals.get("cash_tax_rate") is not None or _tax_basis or _tax_inputs:
+        lines.append(
+            f"- Cash tax rate basis: {_pct(_actuals.get('cash_tax_rate') * 100 if _actuals.get('cash_tax_rate') is not None else None)}"
+            f" ({_tax_basis or 'basis unstated'}); inputs {_readable_item(_tax_inputs) if _tax_inputs else 'n/a'}; "
+            f"metric periods {_dict_scalars_text({key: _metric_periods.get(key) for key in ('revenue', 'operating_income', 'net_income', 'operating_cash_flow', 'capex', 'pretax_income', 'income_tax_expense', 'cash_taxes_paid') if _metric_periods.get(key)}, limit=8)}."
+        )
+    _op_period = _metric_periods.get("operating_income")
+    _rev_period = _metric_periods.get("revenue")
+    if _op_period or _rev_period:
+        lines.append(f"- Operating-margin input periods: operating income {_op_period or 'unstated'}, revenue {_rev_period or 'unstated'}.")
     interim = fq.get("interim_reconciliation") or {}
     lines.append(
         f"- Interim/TTM reconciliation: available={interim.get('available')}, latest quarter={((interim.get('latest_quarter') or {}).get('date'))}, "
@@ -2086,6 +2107,157 @@ def _render_guidance_section(lines, guidance_block, top_guidance, track_record):
     return comparison_summary
 
 
+def _render_business_driver_assessment_section(lines, result):
+    """Report evidence-based vs explicitly unknown business drivers."""
+    lines.append("## Business-driver assessment")
+    assessment = _d(result.get("business_driver_assessment"))
+    rows = [row for row in _lst(assessment.get("rows")) if isinstance(row, dict)]
+    if not assessment or assessment.get("available") is False or not rows:
+        lines.append("- Business-driver assessment unavailable or no drivers recorded; undisclosed drivers are not treated as observed.")
+    else:
+        for row in rows:
+            lines.append(
+                f"- **{row.get('driver')}** — status {row.get('status') or 'unknown'}; direction {row.get('current_direction') or 'unknown'}; "
+                f"forecast relevance {row.get('forecast_relevance') or row.get('linked_assumption') or 'unstated'}; confidence {row.get('confidence') or 'unstated'}; "
+                f"historical evidence: {_truncate(row.get('historical_evidence') or 'not disclosed', 240)}"
+                + (f"; mitigations {_readable_list(row.get('mitigations'), limit=3)}" if row.get("mitigations") else "")
+                + f"; evidence: {_evidence_text(row.get('evidence_ids'))}."
+            )
+    if assessment.get("limitations"):
+        lines.append("- Driver-assessment limitations: " + _readable_list(assessment.get("limitations"), limit=4) + ".")
+    lines.append("")
+
+
+def _render_competitive_intelligence_section(lines, result):
+    """Report competitor/substitute discovery, moat quality and structural-disruption evidence."""
+    payload = _d(result.get("competitive_intelligence"))
+    lines.append("## Competitive landscape and structural disruption")
+    if not payload or payload.get("available") is False:
+        lines.append("- Competitive/disruption intelligence unavailable; competitor and substitution claims are not asserted.")
+        if payload.get("limitations"):
+            lines.append("- Limitations: " + _readable_list(payload.get("limitations"), limit=3) + ".")
+        lines.append("")
+        return
+    landscape = _d(payload.get("competitive_landscape"))
+    for key, label in (
+        ("direct_competitors", "Direct competitors"),
+        ("emerging_competitors", "Emerging competitors"),
+        ("substitutes", "Substitutes / alternative ways to solve the need"),
+        ("open_source_internal_alternatives", "Open-source or internal alternatives"),
+        ("economic_comparables", "Economic comparables (not necessarily direct competitors)"),
+    ):
+        rows = [row for row in _lst(landscape.get(key) or landscape.get("open_source_or_internal" if key == "open_source_internal_alternatives" else key)) if isinstance(row, dict)]
+        if rows:
+            bits = []
+            for row in rows[:8]:
+                bits.append(
+                    f"{row.get('name') or row.get('ticker') or 'unnamed'}"
+                    + (f" ({row.get('ticker')})" if row.get("ticker") else "")
+                    + f" [{row.get('verification_status') or row.get('source_type') or 'unverified'}; {_truncate(row.get('basis') or '', 120)}]"
+                )
+            lines.append(f"- {label}: " + "; ".join(bits) + ".")
+        else:
+            lines.append(f"- {label}: none evidenced in the supplied evidence register (not asserted absent).")
+    if landscape.get("gaps"):
+        lines.append("- Landscape gaps: " + _readable_list(landscape.get("gaps"), limit=5) + ".")
+    structure = _d(payload.get("market_structure"))
+    for row in [item for item in _lst(structure.get("findings")) if isinstance(item, dict)][:6]:
+        if row.get("status") != "evidenced":
+            continue
+        value_bits = []
+        if row.get("value") is not None:
+            value_bits.append(f"{_fmt(_num_or_none(row.get('value')), 2)} {row.get('currency') or ''} {row.get('scale') or ''}".strip())
+        if row.get("percent") is not None:
+            value_bits.append(_fmt(_num_or_none(row.get("percent")), 1) + "%")
+        lines.append(
+            f"- Market structure — {row.get('dimension') or row.get('topic') or 'finding'}"
+            + (f" ({', '.join(value_bits)})" if value_bits else "")
+            + f": {_truncate(row.get('excerpt') or row.get('statement') or row.get('note') or '', 220)}; evidence: {_evidence_text(row.get('evidence_ids'))}."
+        )
+    if structure.get("gaps"):
+        lines.append("- Market-structure gaps: " + _readable_list(structure.get("gaps"), limit=5) + ".")
+    moat = _d(payload.get("moat"))
+    advantages = [row for row in _lst(moat.get("advantages")) if isinstance(row, dict)]
+    if advantages:
+        evidenced = [row for row in advantages if row.get("status") == "evidenced"]
+        asserted = [row for row in advantages if row.get("status") != "evidenced"]
+        lines.append(
+            f"- Moat assessment: {moat.get('overall_status') or moat.get('assessment') or 'unassessed'}; evidenced advantages {len(evidenced)}, management/unverified assertions {len(asserted)}."
+            + (f" {_truncate(moat.get('overall_assessment'), 280)}" if moat.get("overall_assessment") else "")
+        )
+        for row in advantages[:8]:
+            lines.append(
+                f"  - {row.get('mechanism') or 'advantage'} [{row.get('status') or 'unverified'}]: {_truncate(row.get('description') or row.get('excerpt') or row.get('note') or row.get('statement') or '', 200)}; "
+                f"evidence {_evidence_text(row.get('evidence_ids'))}"
+                + (f"; counter-evidence {_evidence_text(row.get('counter_evidence_ids'))}" if row.get("counter_evidence_ids") else "")
+                + "."
+            )
+    else:
+        lines.append(
+            "- Moat advantages: none evidenced; management assertions are not treated as demonstrated advantages."
+            + (f" {_truncate(moat.get('overall_assessment'), 240)}" if moat.get("overall_assessment") else "")
+        )
+    deterioration = [row for row in _lst(moat.get("deterioration_indicators")) if isinstance(row, dict)]
+    if deterioration:
+        lines.append(
+            "- Deterioration indicators: "
+            + "; ".join(
+                f"{row.get('indicator') or 'indicator'} [{row.get('status') or 'insufficient_evidence'}]"
+                + (f" — {_truncate(row.get('excerpt'), 140)}" if row.get("excerpt") else "")
+                + f" ({_evidence_text(row.get('evidence_ids'))})"
+                for row in deterioration[:8]
+            )
+            + "."
+        )
+    disruptions = [row for row in _lst(payload.get("disruptions")) if isinstance(row, dict)]
+    if disruptions:
+        for topic in disruptions:
+            lines.append(f"- **Structural disruption: {topic.get('label') or topic.get('topic')}**")
+            dimensions = _d(topic.get("dimensions"))
+            for dim_name, dim in dimensions.items():
+                if not isinstance(dim, dict):
+                    continue
+                status_value = dim.get("status") or "insufficient_evidence"
+                notes = [str(note) for note in _lst(dim.get("notes")) if note]
+                text_value = dim.get("summary") or dim.get("note") or " | ".join(notes[:2])
+                lines.append(f"  - {dim_name.replace('_', ' ')}: {status_value}" + (f" — {_truncate(text_value, 180)}" if text_value else "") + f" (evidence {_evidence_text(dim.get('evidence_ids'))})")
+            measurable = [row for row in _lst(topic.get("measurable_revenue")) if isinstance(row, dict)]
+            if measurable:
+                for row in measurable[:4]:
+                    lines.append(
+                        f"  - Measurable disruption revenue: {_fmt(_num_or_none(row.get('value')), 2)} {row.get('currency') or ''} {row.get('scale') or ''} ({row.get('period') or 'period not stated'}); "
+                        f"definition/scope: {_truncate(row.get('definition_scope') or 'not disclosed', 160)}; incremental vs cannibalized: {row.get('incremental_vs_cannibalized') or 'not_disclosed'}; evidence {_evidence_text(_evidence_ids_from(row))}."
+                    )
+            else:
+                lines.append("  - Measurable disruption revenue: no quantified company disclosure extracted; qualitative/marketing statements are not treated as measured revenue.")
+            infra = _d(topic.get("infrastructure_costs") or topic.get("infrastructure_cost"))
+            if infra:
+                cost_bits = []
+                for cost in [item for item in _lst(infra.get("costs")) if isinstance(item, dict)][:3]:
+                    cost_bits.append(
+                        f"{cost.get('treatment') or 'unknown'}"
+                        + (f" {_fmt(_num_or_none(cost.get('value')), 2)} {cost.get('currency') or ''} {cost.get('scale') or ''}" if cost.get("value") is not None else "")
+                        + (f" ({cost.get('period')})" if cost.get("period") else "")
+                    )
+                lines.append(
+                    f"  - Infrastructure/disruption cost: treatment {infra.get('treatment') or 'unknown'}"
+                    + (f" ({'; '.join(cost_bits)})" if cost_bits else " — no quantified cost disclosure extracted")
+                    + f"; expensed disclosure {infra.get('expensed_disclosure') or 'unknown'}; capitalised disclosure {infra.get('capitalised_disclosure') or 'unknown'}; evidence {_evidence_text(infra.get('evidence_ids'))}."
+                )
+    else:
+        lines.append("- Structural-disruption topics: none evidenced in the supplied evidence register; no disruption revenue or cost is asserted.")
+    links = [row for row in _lst(payload.get("assumption_links")) if isinstance(row, dict)]
+    if links:
+        lines.append("- Competitive/disruption links to forecast assumptions:")
+        for row in links[:8]:
+            lines.append(
+                f"  - {row.get('assumption')}: direction {row.get('direction')} ({row.get('status') or 'unverified'}); mechanism {_truncate(row.get('mechanism') or '', 180)}; evidence {_evidence_text(row.get('evidence_ids'))}."
+            )
+    if payload.get("limitations"):
+        lines.append("- Competitive/disruption limitations: " + _readable_list(payload.get("limitations"), limit=4) + ".")
+    lines.append("")
+
+
 def _render_competitive_positioning_section(lines, peers, research, result, valuation):
     # Competitive positioning and peers
     lines.append("## Competitive positioning and Peer comparisons")
@@ -2671,6 +2843,78 @@ def _render_forecast_assumptions_section(lines, accounting_bridge, economic, hor
     return assumption_rows, assumptions_fixture, history_anchors
 
 
+def _is_rate_assumption(metric) -> bool:
+    name = str(metric or "")
+    return name.endswith(("_pct_revenue", "_growth", "_margin", "_rate", "_pct")) or name in {
+        "revenue_growth",
+        "ebit_margin",
+        "operating_margin",
+        "gross_margin",
+        "cash_tax_rate",
+        "share_dilution_pct",
+        "terminal_growth",
+        "terminal_roi",
+        "terminal_margin",
+    }
+
+
+def _render_market_counterthesis_section(lines, result):
+    """Report company-specific scenario assumptions and market break-even plausibility."""
+    lines.append("### Company-specific scenarios and market counter-thesis")
+    counter = _d(result.get("market_counterthesis"))
+    bundle = _d(result.get("company_scenarios"))
+    scenarios_payload = _d(bundle.get("scenarios"))
+    if scenarios_payload:
+        for sid, scenario in scenarios_payload.items():
+            if not isinstance(scenario, dict):
+                continue
+            lines.append(
+                f"- **{scenario.get('label') or sid}** [`{sid}`]: {_truncate(scenario.get('description') or '', 260)} "
+                f"Evidence basis: {_truncate(scenario.get('evidence_basis') or 'explicit stress assumptions', 240)}."
+            )
+            for metric, spec in _d(scenario.get("assumption_overrides")).items():
+                values = spec.get("values") if isinstance(spec, dict) else spec
+                lines.append(
+                    f"  - {metric}: {_path_text(values, rate=_is_rate_assumption(metric), limit=10)}"
+                    + (f"; basis {_truncate(spec.get('basis'), 180)}" if isinstance(spec, dict) and spec.get("basis") else "")
+                )
+            terminal = _d(scenario.get("terminal_assumption_overrides"))
+            if terminal:
+                lines.append(
+                    "  - Terminal assumptions: "
+                    + "; ".join(f"{key} {_frac_pct(value)}" for key, value in terminal.items() if value is not None)
+                    + "."
+                )
+            if scenario.get("supporting_evidence_ids"):
+                lines.append(f"  - Supporting evidence: {_evidence_text(scenario.get('supporting_evidence_ids'))}.")
+            if scenario.get("opposing_evidence_ids"):
+                lines.append(f"  - Opposing evidence: {_evidence_text(scenario.get('opposing_evidence_ids'))}.")
+            if scenario.get("stress_assumptions"):
+                lines.append("  - Stress assumptions: " + _readable_list(scenario.get("stress_assumptions"), limit=6) + ".")
+            if scenario.get("observable_indicators"):
+                lines.append("  - Observable indicators: " + _readable_list(scenario.get("observable_indicators"), limit=6) + ".")
+    else:
+        lines.append("- Company-specific adverse/favorable scenarios unavailable; the shared macro scenarios above are not company-level bear/bull cases.")
+    if counter.get("conclusion"):
+        lines.append(
+            f"- Market counter-thesis conclusion: **{counter.get('conclusion')}**. "
+            + (f"Evidence for: {_evidence_text(counter.get('evidence_for'))}; " if counter.get("evidence_for") else "")
+            + (f"evidence against: {_evidence_text(counter.get('evidence_against'))}." if counter.get("evidence_against") else "")
+        )
+        for key, row in sorted(_d(counter.get("break_even_assessment")).items()):
+            if not isinstance(row, dict):
+                continue
+            erange = _d(row.get("evidence_range"))
+            lines.append(
+                f"  - {key}: status {row.get('status') or 'unassessed'}; solved={row.get('solved')}; implied parameter {_value_text(row.get('implied_parameter'))}; "
+                f"implied path first value {_value_text(row.get('implied_first_year_growth') if row.get('implied_first_year_growth') is not None else row.get('implied_first_year_margin'))}; "
+                f"evidence range {_value_text(erange.get('low'))}-{_value_text(erange.get('high'))} ({_truncate(erange.get('basis') or '', 160)})."
+            )
+        if counter.get("unresolved_questions"):
+            lines.append("- Counter-thesis evidence still needed: " + _readable_list(counter.get("unresolved_questions"), limit=5) + ".")
+    lines.append("")
+
+
 def _render_scenario_sensitivity_section(lines, model, result, valuation, valuation_withheld):
     # Scenarios and sensitivity (dependency/overlay reconciliation in the audit lines)
     lines.append("## Scenario and sensitivity analysis")
@@ -2697,6 +2941,26 @@ def _render_scenario_sensitivity_section(lines, model, result, valuation, valuat
                 f"company-level bear/bull: {row.get('is_comprehensive_company_level_bear_bull')}; channels modeled {_readable_list(row.get('channels_modeled'), limit=5)}; omitted {_readable_list(row.get('channels_omitted'), limit=5)}; "
                 f"year1 revenue/EBIT {_fmt(_num_or_none(first.get('revenue')), 1)}/{_fmt(_num_or_none(first.get('ebit')), 1)}; final revenue/EBIT {_fmt(_num_or_none(last.get('revenue')), 1)}/{_fmt(_num_or_none(last.get('ebit')), 1)}."
             )
+            if row.get("is_company_specific"):
+                evidence_bag = _d(row.get("scenario_evidence"))
+                if evidence_bag:
+                    lines.append(
+                        f"  - Company-specific scenario evidence: supporting {_evidence_text(evidence_bag.get('supporting_evidence_ids'))}; "
+                        f"opposing {_evidence_text(evidence_bag.get('opposing_evidence_ids'))}; evidence basis {_truncate(evidence_bag.get('evidence_basis') or 'explicit stress assumptions', 200)}."
+                    )
+                for change in [item for item in _lst(row.get("assumption_changes")) if isinstance(item, dict)][:8]:
+                    metric = change.get("metric") or "metric"
+                    lines.append(
+                        f"  - Company-specific assumption change {metric}: {_path_text(change.get('base_values'), rate=_is_rate_assumption(metric), limit=10)} -> "
+                        f"{_path_text(change.get('new_values'), rate=_is_rate_assumption(metric), limit=10)}; basis {_truncate(change.get('basis') or 'explicit stress', 160)}."
+                    )
+                terminal = _d(row.get("terminal_assumptions"))
+                if terminal:
+                    lines.append(
+                        "  - Company-specific terminal assumptions: "
+                        + "; ".join(f"{key} {_frac_pct(value) if key != 'wacc' else _pct(value * 100 if value is not None else None)}" for key, value in terminal.items() if value is not None)
+                        + "."
+                    )
             audit = _d(scenario_audit.get(sid))
             if audit:
                 schedule_audit = _d(audit.get("dependency_schedule"))
@@ -3107,6 +3371,23 @@ def _render_redflags_section(lines, all_findings, economic, research, result):
             f"- 7.2E red-flag coverage: overall **{_cov.get('overall')}** (assessed {_frac_pct(_cov.get('assessed_fraction'))}; "
             f"{_cov.get('applicable_rules')} applicable rules; counts {_dict_scalars_text(_d(_cov.get('counts')), limit=6)})."
         )
+        _critical = _d(_cov.get("critical_coverage"))
+        if _critical:
+            lines.append(
+                f"- 7.2E critical-rule coverage: {_frac_pct(_critical.get('assessed_fraction'))} of {_critical.get('applicable_rules', _critical.get('total_applicable'))} applicable critical rules; "
+                f"unassessed/pending {_readable_list(_critical.get('unassessed_rules'), limit=8)}; counts {_dict_scalars_text(_d(_critical.get('counts')), limit=6)}."
+            )
+    _research_requests = [row for row in _lst((_d(result.get("red_flags"))).get("research_requests") or result.get("redflag_research_requests")) if isinstance(row, dict)]
+    if _research_requests:
+        lines.append("- Prioritized research requests for unassessed red-flag rules (missing evidence is not low risk):")
+        for req in _research_requests[:6]:
+            lines.append(
+                f"  - [{req.get('materiality')}] {req.get('rule_id')} ({req.get('state')}, {req.get('diagnostic')}): {_truncate(req.get('research_question') or '', 200)}; "
+                f"source acquired={req.get('source_acquired')}; likely source {_readable_list(req.get('likely_authoritative_source'), limit=2)}; "
+                f"reason {_truncate(req.get('reason') or '', 140)}."
+            )
+        if len(_research_requests) > 6:
+            lines.append(f"  - (+{len(_research_requests) - 6} more research requests in the result JSON.)")
     if isinstance(_by_cause, dict) and _by_cause:
         lines.append("- Authoritative 7.2E findings by cause (financial-data-quality, business-durability, management/governance, model-uncertainty), with severity/confidence/materiality:")
         for cause, row in _by_cause.items():
@@ -3349,10 +3630,16 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     status = result.get("analysis_status") or {}
     fresh = fq.get("financial_freshness") or {}
     coverage = (result.get("redflag_consequences") or {}).get("coverage") or {}
+    critical_coverage = coverage.get("critical_coverage") or {}
     lines.append(
         f"**Analysis status:** {status.get('label') or status.get('status') or 'unknown'} — {status.get('reason') or ''} | "
         f"**Financial freshness:** {fresh.get('status') or 'n/a'} (anchor {fresh.get('anchor_period_end') or 'n/a'}) | "
         f"**Red-flag coverage:** {_pct((coverage.get('assessed_fraction') or 0) * 100 if coverage.get('assessed_fraction') is not None else None)}"
+        + (
+            f" (critical rules {_frac_pct(critical_coverage.get('assessed_fraction'))}; unassessed critical {_readable_list(critical_coverage.get('unassessed_rules'), limit=4)})"
+            if critical_coverage
+            else ""
+        )
     )
     lines.append("")
     _render_executive_section(lines, identity, market, model, research, result, valuation)
@@ -3364,10 +3651,12 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     geo_payload = _render_geographic_exposure_section(lines, profile_payload, research, result)
     accounting_bridge, all_findings = _render_accounting_quality_section(lines, result)
     _render_operating_kpis_section(lines, profile_payload, research, result)
+    _render_business_driver_assessment_section(lines, result)
     guidance_block, top_guidance, track_record = _render_management_quality_section(lines, all_findings, research, result)
     comparison_summary = _render_guidance_section(lines, guidance_block, top_guidance, track_record)
     _render_what_changed_section(lines, result)
     baskets = _render_competitive_positioning_section(lines, peers, research, result, valuation)
+    _render_competitive_intelligence_section(lines, result)
     _render_sector_cycle_section(lines, research, result)
     _render_macro_dependencies_section(lines, geo_payload, research)
     _render_material_news_section(lines, research, result)
@@ -3376,6 +3665,7 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     cc = _render_cost_of_capital_section(lines, model, result)
     assumption_rows, assumptions_fixture, history_anchors = _render_forecast_assumptions_section(lines, accounting_bridge, economic, horizon, model, result, valuation)
     _render_scenario_sensitivity_section(lines, model, result, valuation, valuation_withheld)
+    _render_market_counterthesis_section(lines, result)
     valuation_withheld = _render_independent_valuation_section(lines, model, result, valuation, valuation_withheld)
     _render_reverse_valuation_section(lines, assumption_rows, assumptions_fixture, baskets, cc, external, frozen, history_anchors, horizon, model, result, valuation)
     _render_external_analyst_section(lines, external, external_diff, frozen, result, valuation_withheld)

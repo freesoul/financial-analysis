@@ -28,6 +28,7 @@ from .forecasting import build_fcff_forecast
 from .general import consolidated_fcff_dcf, multi_stage_fade_fcff, reverse_dcf_fcff
 from .methods import (
     _with_generic_overlay,
+    _with_scenario_assumption_overrides,
     assumption_map_first_tax,
     claims_with_modeled_dilution,
     consistency_checks_for_forecast,
@@ -297,10 +298,29 @@ def run_operating_valuation(  # pylint: disable=too-many-locals,too-many-stateme
     scenario_results = {}
     scenario_audit = {}
 
-    def _value_from(sc_rows, schedule, scenario_id):
+    def _value_from(
+        sc_rows,
+        schedule,
+        scenario_id,
+        *,
+        sc_terminal_growth=None,
+        sc_terminal_roi=None,
+        sc_terminal_margin=None,
+        sc_wacc=None,
+    ):
+        scenario_terminal_growth = terminal_growth if sc_terminal_growth is None else float(sc_terminal_growth)
+        scenario_terminal_roi = terminal_roi if sc_terminal_roi is None else float(sc_terminal_roi)
+        scenario_terminal_margin = terminal_margin_value if sc_terminal_margin is None else float(sc_terminal_margin)
+        scenario_wacc = cost_cap["wacc"] if sc_wacc is None else float(sc_wacc)
         fc = build_fcff_forecast(profile["actuals"], sc_rows, horizon=horizon, scenario=scenario_id, dependency_schedule=schedule, evidence_by_id=evidence_by_id)
-        override = normalized_terminal_fcff(fc["rows"], terminal_growth, terminal_margin=terminal_margin_value, terminal_roi=terminal_roi, tax_rate=assumption_map_first_tax(base_assumptions))
-        val = consolidated_fcff_dcf(fc, wacc=cost_cap["wacc"], terminal_growth=terminal_growth, claims=claims, currency=profile["valuation_currency"], terminal_fcff_override=override)
+        override = normalized_terminal_fcff(
+            fc["rows"],
+            scenario_terminal_growth,
+            terminal_margin=scenario_terminal_margin,
+            terminal_roi=scenario_terminal_roi,
+            tax_rate=assumption_map_first_tax(base_assumptions),
+        )
+        val = consolidated_fcff_dcf(fc, wacc=scenario_wacc, terminal_growth=scenario_terminal_growth, claims=claims, currency=profile["valuation_currency"], terminal_fcff_override=override)
         return fc, val
 
     _base_terminal = normalized_terminal_fcff(
@@ -316,19 +336,47 @@ def run_operating_valuation(  # pylint: disable=too-many-locals,too-many-stateme
             schedule = None
             generic_applied = False
             overlay = (scenario.get("generic_overlay") or {}) if scenario_id != "base" else {}
+            scenario_type_declared = str(scenario.get("scenario_type") or "").lower()
+            is_company_specific = scenario_id != "base" and (scenario_type_declared in {"company_specific", "company_scenario"} or bool(scenario.get("is_company_specific")))
+            terminal_override_input = scenario.get("terminal_assumption_overrides") or {}
+            scenario_terminal_growth = terminal_override_input.get("terminal_growth")
+            scenario_terminal_roi = terminal_override_input.get("terminal_roi")
+            scenario_terminal_margin = terminal_override_input.get("terminal_margin")
+            if scenario_terminal_growth is not None:
+                scenario_terminal_growth = max(0.0, float(scenario_terminal_growth))
+            if scenario_terminal_roi is not None:
+                scenario_terminal_roi = max(0.0, float(scenario_terminal_roi))
+            if scenario_terminal_margin is not None:
+                scenario_terminal_margin = min(0.95, max(0.001, float(scenario_terminal_margin)))
+            scenario_wacc = cost_cap["wacc"] + float(scenario.get("wacc_shift") or 0.0) if scenario_id != "base" else cost_cap["wacc"]
+            if scenario_terminal_growth is not None:
+                scenario_wacc = max(scenario_wacc, scenario_terminal_growth + 0.005)
             if scenario_id == "base":
                 sc_forecast = base_forecast
                 sc_val = base_method
             else:
-                if dependency_schedule_provider is not None:
+                if is_company_specific and not scenario.get("use_dependency_schedule"):
+                    schedule, schedule_audit = None, {"source": "company_specific_scenario_no_shared_macro_dependency_schedule"}
+                elif dependency_schedule_provider is not None:
                     schedule, schedule_audit = dependency_schedule_provider(cid, scenario_id, horizon)
                 else:
                     schedule, schedule_audit = None, {"source": "no_dependency_schedule_provider"}
                 sc_rows = copy.deepcopy(base_assumptions)
+                if scenario.get("assumption_overrides"):
+                    sc_rows, sc_overrides = _with_scenario_assumption_overrides(sc_rows, scenario, scenario_id, horizon)
                 if overlay:
-                    sc_rows, sc_overrides = _with_generic_overlay(sc_rows, overlay, scenario_id, scenario.get("description", ""), horizon)
+                    sc_rows, generic_overrides = _with_generic_overlay(sc_rows, overlay, scenario_id, scenario.get("description", ""), horizon)
+                    sc_overrides = [*sc_overrides, *generic_overrides]
                     generic_applied = True
-                scenario_audit[scenario_id] = {"dependency_schedule": schedule_audit, "generic_overlay_applied": generic_applied, "assumption_overrides": sc_overrides, "schedule": schedule}
+                scenario_audit[scenario_id] = {
+                    "dependency_schedule": schedule_audit,
+                    "generic_overlay_applied": generic_applied,
+                    "assumption_overrides": sc_overrides,
+                    "scenario_assumption_overrides": scenario.get("assumption_overrides") or {},
+                    "terminal_assumption_overrides": terminal_override_input,
+                    "wacc_used": scenario_wacc,
+                    "schedule": schedule,
+                }
                 if overlay:
                     # Mechanism-level reconciliation (review #1 follow-up). The generic overlay is a
                     # macro *assumption* (revenue-growth and margin shifts); the dependency schedule is
@@ -347,14 +395,48 @@ def run_operating_valuation(  # pylint: disable=too-many-locals,too-many-stateme
                     overlay_revenue_overlaps = recon_meta["overlay_revenue_overlap"]
                     overlay_margin_overlaps = recon_meta["overlay_margin_overlap"]
                     reconciled_rows = copy.deepcopy(base_assumptions)
+                    if scenario.get("assumption_overrides"):
+                        reconciled_rows, _scenario_base_overrides = _with_scenario_assumption_overrides(reconciled_rows, scenario, scenario_id, horizon)
                     if reconciled_overlay:
                         reconciled_rows, _recon_overrides = _with_generic_overlay(reconciled_rows, reconciled_overlay, scenario_id, scenario.get("description", ""), horizon)
                     # Decomposition: base, overlay-only, dependency-only, combined (naive), and the
                     # reconciled (mechanism-level) valuation actually used.
-                    _overlay_fc, overlay_val = _value_from(copy.deepcopy(sc_rows), None, scenario_id)
-                    _dep_fc, dep_val = _value_from(copy.deepcopy(base_assumptions), schedule, scenario_id)
-                    _combined_fc, combined_val = _value_from(sc_rows, schedule, scenario_id)
-                    reconciled_fc, reconciled_val = _value_from(copy.deepcopy(reconciled_rows), schedule, scenario_id)
+                    _overlay_fc, overlay_val = _value_from(
+                        copy.deepcopy(sc_rows),
+                        None,
+                        scenario_id,
+                        sc_terminal_growth=scenario_terminal_growth,
+                        sc_terminal_roi=scenario_terminal_roi,
+                        sc_terminal_margin=scenario_terminal_margin,
+                        sc_wacc=scenario_wacc,
+                    )
+                    _dep_fc, dep_val = _value_from(
+                        copy.deepcopy(base_assumptions),
+                        schedule,
+                        scenario_id,
+                        sc_terminal_growth=scenario_terminal_growth,
+                        sc_terminal_roi=scenario_terminal_roi,
+                        sc_terminal_margin=scenario_terminal_margin,
+                        sc_wacc=scenario_wacc,
+                    )
+                    _combined_fc, combined_val = _value_from(
+                        sc_rows,
+                        schedule,
+                        scenario_id,
+                        sc_terminal_growth=scenario_terminal_growth,
+                        sc_terminal_roi=scenario_terminal_roi,
+                        sc_terminal_margin=scenario_terminal_margin,
+                        sc_wacc=scenario_wacc,
+                    )
+                    reconciled_fc, reconciled_val = _value_from(
+                        copy.deepcopy(reconciled_rows),
+                        schedule,
+                        scenario_id,
+                        sc_terminal_growth=scenario_terminal_growth,
+                        sc_terminal_roi=scenario_terminal_roi,
+                        sc_terminal_margin=scenario_terminal_margin,
+                        sc_wacc=scenario_wacc,
+                    )
                     base_v = float(_base_value)
                     overlay_effect = float(overlay_val["outputs"]["value_per_share"]) - base_v
                     dep_effect = float(dep_val["outputs"]["value_per_share"]) - base_v
@@ -397,10 +479,36 @@ def run_operating_valuation(  # pylint: disable=too-many-locals,too-many-stateme
                         ),
                     }
                     scenario_audit[scenario_id]["reconciliation"] = reconciliation
+                elif (
+                    scenario.get("assumption_overrides")
+                    or scenario_terminal_growth is not None
+                    or scenario_terminal_roi is not None
+                    or scenario_terminal_margin is not None
+                    or scenario.get("wacc_shift")
+                ):
+                    sc_forecast, sc_val = _value_from(
+                        sc_rows,
+                        schedule,
+                        scenario_id,
+                        sc_terminal_growth=scenario_terminal_growth,
+                        sc_terminal_roi=scenario_terminal_roi,
+                        sc_terminal_margin=scenario_terminal_margin,
+                        sc_wacc=scenario_wacc,
+                    )
                 else:
-                    sc_forecast, sc_val = _value_from(copy.deepcopy(base_assumptions), schedule, scenario_id)
+                    sc_forecast, sc_val = _value_from(
+                        copy.deepcopy(base_assumptions),
+                        schedule,
+                        scenario_id,
+                        sc_terminal_growth=scenario_terminal_growth,
+                        sc_terminal_roi=scenario_terminal_roi,
+                        sc_terminal_margin=scenario_terminal_margin,
+                        sc_wacc=scenario_wacc,
+                    )
             if scenario_id == "base":
                 scenario_type = "base"
+            elif is_company_specific:
+                scenario_type = scenario.get("scenario_type") or "company_specific"
             elif generic_applied and schedule is not None:
                 scenario_type = "generic_macro_overlay+dependency_schedule"
             elif generic_applied:
@@ -409,29 +517,57 @@ def run_operating_valuation(  # pylint: disable=too-many-locals,too-many-stateme
                 scenario_type = "named_factor_shock"
             overlay_channels = [item.get("metric") for item in sc_overrides]
             schedule_channels = list((schedule or {}).get("applied_lines", []))
+            company_case = scenario_id == "base" or (is_company_specific and bool(scenario.get("comprehensive_adverse_base_favorable_case", True)))
             scenario_results[scenario_id] = {
                 "value_per_share": sc_val["outputs"]["value_per_share"],
                 "equity_value": sc_val["outputs"]["equity_value"],
                 "enterprise_value": sc_val["outputs"]["enterprise_value"],
                 "scenario_type": scenario_type,
+                "is_company_specific": is_company_specific,
                 "scenario_label": scenario.get("label") or scenario.get("description") or scenario_id,
                 "shared_scenario_id": scenario.get("shared_scenario_id") or scenario_id,
                 "factor_direction": scenario.get("factor_direction"),
                 "scenario_semantics": scenario.get("scenario_semantics") or ("base" if scenario_id == "base" else "factor_or_generic_scenario_not_company_level_bear_bull"),
-                "comprehensive_adverse_base_favorable_case": scenario_id == "base",
-                "channels_modeled": [] if scenario_id == "base" else [*overlay_channels, *schedule_channels],
+                "comprehensive_adverse_base_favorable_case": company_case,
+                "channels_modeled": [] if scenario_id == "base" else list(dict.fromkeys([*overlay_channels, *schedule_channels])),
                 "channels_omitted": []
                 if scenario_id == "base"
-                else ["demand/volume response beyond explicitly mapped factor", "competitive response", "management mitigation", "balance-sheet/financing feedback"],
+                else list(scenario.get("channels_omitted") or (
+                    ["balance-sheet/financing feedback", "management mitigation beyond explicit scenario assumptions"]
+                    if is_company_specific
+                    else ["demand/volume response beyond explicitly mapped factor", "competitive response", "management mitigation", "balance-sheet/financing feedback"]
+                )),
                 "interpretation_note": (
                     "Base case."
                     if scenario_id == "base"
                     else (
-                        "Shared macro / factor scenario reconciled across researched dependency transmission and labeled macro overlay; "
-                        "not a comprehensive integrated bear/bull path and may invert relative to base when the mapped factor is economically favorable."
+                        scenario.get("interpretation_note")
+                        or (
+                            "Company-specific joint scenario with explicit stress assumptions; evidence and opposing evidence are recorded."
+                            if is_company_specific
+                            else (
+                                "Shared macro / factor scenario reconciled across researched dependency transmission and labeled macro overlay; "
+                                "not a comprehensive integrated bear/bull path and may invert relative to base when the mapped factor is economically favorable."
+                            )
+                        )
                     )
                 ),
                 "channel_reconciliation": reconciliation,
+                "scenario_evidence": {
+                    "evidence_ids": list(scenario.get("evidence_ids") or []),
+                    "supporting_evidence_ids": list(scenario.get("supporting_evidence_ids") or scenario.get("evidence_ids") or []),
+                    "opposing_evidence_ids": list(scenario.get("opposing_evidence_ids") or []),
+                    "stress_assumptions": list(scenario.get("stress_assumptions") or []),
+                    "observable_indicators": list(scenario.get("observable_indicators") or []),
+                    "evidence_basis": scenario.get("evidence_basis"),
+                },
+                "assumption_changes": sc_overrides if scenario_id != "base" else [],
+                "terminal_assumptions": {
+                    "terminal_growth": terminal_growth if scenario_terminal_growth is None else scenario_terminal_growth,
+                    "terminal_roi": terminal_roi if scenario_terminal_roi is None else scenario_terminal_roi,
+                    "terminal_margin": terminal_margin_value if scenario_terminal_margin is None else scenario_terminal_margin,
+                    "wacc": cost_cap["wacc"] if scenario_id == "base" else scenario_wacc,
+                },
                 "financial_estimates": {
                     "revenue": {"year1": sc_forecast["rows"][0]["adjusted_revenue"], "year5": sc_forecast["rows"][-1]["adjusted_revenue"]},
                     "ebit": {"year1": sc_forecast["rows"][0]["ebit"], "year5": sc_forecast["rows"][-1]["ebit"]},

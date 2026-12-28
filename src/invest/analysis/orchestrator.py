@@ -87,6 +87,9 @@ def redflags_integration_summary(analysis: dict) -> dict:
         "purchase_eligibility": assessment.get("purchase_eligibility", "unassessed"),
         "severity_by_cause": {cause: row["max_severity"] for cause, row in (consequences.get("by_cause") or {}).items() if row.get("actionable_count")},
         "coverage_overall": (analysis.get("redflag_coverage") or {}).get("overall", "unassessed"),
+        "critical_coverage_fraction": ((analysis.get("redflag_coverage") or {}).get("critical_coverage") or {}).get("assessed_fraction"),
+        "critical_unassessed_rules": ((analysis.get("redflag_coverage") or {}).get("critical_coverage") or {}).get("unassessed_rules") or [],
+        "research_request_count": len(analysis.get("redflag_research_requests") or []),
         "manual_review": bool((analysis.get("eligibility") or {}).get("manual_review_required") or (consequences.get("purchase_eligibility") or {}).get("requires_manual_review")),
         "blocking_causes": list(consequences.get("critical_causes") or []),
     }
@@ -135,6 +138,7 @@ def _integrate_redflags(result: dict) -> None:
     consequences["forecast_and_scenario_references"] = references
     result["red_flags"] = advanced
     result["redflag_coverage"] = advanced["coverage"]
+    result["redflag_research_requests"] = advanced.get("research_requests") or []
     result["redflag_consequences"] = consequences
     for flag in (result.get("research") or {}).get("red_flags") or []:
         flag["superseded_by_advanced_model"] = True
@@ -2451,6 +2455,26 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         ai_validation["peer_forecast_challenge"] = peer_economic_intelligence.get("forecast_challenge")
     except Exception as exc:  # pylint: disable=broad-except
         peer_economic_intelligence = {"available": False, "error": f"{type(exc).__name__}: {exc}", "limitations": ["peer intelligence integration failed without altering the standalone analysis"]}
+    competitive_intelligence = {
+        "available": False,
+        "limitations": ["competitive intelligence analysis unavailable without altering the standalone analysis"],
+    }
+    try:
+        from .competitive_intelligence import build_competitive_intelligence  # pylint: disable=import-outside-toplevel
+
+        competitive_intelligence = build_competitive_intelligence(
+            evidence,
+            ticker=company_id,
+            name=profile.get("name"),
+            peers=peers,
+            peer_economic_intelligence=peer_economic_intelligence,
+            operating_drivers=operating_drivers,
+            research=research,
+            operating_history=operating_history,
+            as_of=iso_utc(as_of),
+        )
+    except Exception as exc:  # pylint: disable=broad-except
+        interventions.append(f"competitive_intelligence_unavailable:{type(exc).__name__}")
     # Terminal assumptions proposed by AI (optional; fallback used if absent/rejected).
     saved_terminal = {}
     for row in ai_validation.get("accepted", []):
@@ -2504,6 +2528,37 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     )
     ai_validation["economic_validation"] = economic_validation
     ai_validation["adversarial_review"] = adversarial
+    business_driver_assessment = {"available": False, "rows": [], "limitations": ["business-driver assessment unavailable"]}
+    try:
+        from .operating_drivers import build_business_driver_assessment  # pylint: disable=import-outside-toplevel
+
+        business_driver_assessment = build_business_driver_assessment(
+            operating_drivers,
+            operating_history=operating_history,
+            guidance=structured_guidance,
+            competitive_intelligence=competitive_intelligence,
+        )
+    except Exception as exc:  # pylint: disable=broad-except
+        interventions.append(f"business_driver_assessment_unavailable:{type(exc).__name__}")
+    company_scenario_bundle = {"available": False, "scenarios": {}, "limitations": ["company-specific scenarios unavailable"]}
+    try:
+        from .company_scenarios import build_company_scenarios  # pylint: disable=import-outside-toplevel
+
+        company_scenario_bundle = build_company_scenarios(
+            base_assumptions=final_base_assumptions,
+            assumptions_fixture=assumptions_fixture,
+            profile=profile,
+            history=history_rows,
+            guidance=structured_guidance,
+            economic_validation=economic_validation,
+            operating_drivers=operating_drivers,
+            business_driver_assessment=business_driver_assessment,
+            competitive_intelligence=competitive_intelligence,
+            operating_history=operating_history,
+        )
+    except Exception as exc:  # pylint: disable=broad-except
+        interventions.append(f"company_specific_scenarios_unavailable:{type(exc).__name__}")
+    valuation_scenarios = {**GENERIC_SCENARIOS, **company_scenario_bundle.get("scenarios", {})}
     progress.step("13/19 independent valuation and scenarios")
     # 11. Independent valuation with dependency schedules, peer method, scenarios, reverse DCF, sensitivities.
     # Valuation is explicitly refused when a listing price is unavailable (it cannot be fabricated).
@@ -2527,7 +2582,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             cost_cap,
             base_assumptions=final_base_assumptions,
             assumptions_fixture=assumptions_fixture,
-            valuation_assumptions_all={"scenarios": GENERIC_SCENARIOS},
+            valuation_assumptions_all={"scenarios": valuation_scenarios},
             evidence_by_id=evidence_by_id,
             peer_metrics=_peer_metrics_for_engine(peers),
             ai_validation=ai_validation,
@@ -2577,6 +2632,14 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         valuation["valuation_reliability"] = valuation_reliability
         isolated_factor_valuations = {}
         interventions.append(valuation_reliability_refusal)
+    market_counterthesis = {"available": False, "conclusion": "not_assessed"}
+    if price_available and not valuation.get("refused"):
+        try:
+            from .company_scenarios import assess_market_counterthesis  # pylint: disable=import-outside-toplevel
+
+            market_counterthesis = assess_market_counterthesis(valuation, company_scenario_bundle, cost_cap)
+        except Exception as exc:  # pylint: disable=broad-except
+            interventions.append(f"market_counterthesis_unavailable:{type(exc).__name__}")
     progress.step("14/19 reliability, claim bounds and valuation freeze")
     # 12. Claim bounds, uncertainty and conditional/refusal handling.
     claims_bounds = _compute_claim_bounds(profile, peers, financial_package["company_inputs"].get("stale_metrics", {}), valuation)
@@ -2639,7 +2702,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             "cost_cap": cost_cap,
             "fallback": {**fallback_fixture, "base_assumptions": fallback_base, "ai_validation": fallback_validation},
             "evidence": evidence,
-            "valuation_assumptions_all": {"scenarios": GENERIC_SCENARIOS},
+            "valuation_assumptions_all": {"scenarios": valuation_scenarios},
             "peer_metrics": _peer_metrics_for_engine(peers),
             "prompt_profile": prompt_profile,
             "history": history_rows,
@@ -2683,12 +2746,16 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             "shared_scenario_id": row.get("shared_scenario_id") or sid,
             "factor_direction": row.get("factor_direction"),
             "scenario_semantics": row.get("scenario_semantics"),
+            "is_company_specific": bool(row.get("is_company_specific")),
             "company_outcome_class": company_outcome,
             "company_outcome_label": ("Base case" if sid == "base" else f"{scenario_label}; company-level economic outcome: {company_outcome.replace('_', ' ')}"),
-            "is_comprehensive_company_level_bear_bull": sid == "base",
+            "is_comprehensive_company_level_bear_bull": bool(sid == "base" or (row.get("is_company_specific") and row.get("comprehensive_adverse_base_favorable_case"))),
             "comprehensive_adverse_base_favorable_case": row.get("comprehensive_adverse_base_favorable_case"),
             "channels_modeled": row.get("channels_modeled"),
             "channels_omitted": row.get("channels_omitted"),
+            "scenario_evidence": row.get("scenario_evidence"),
+            "assumption_changes": row.get("assumption_changes"),
+            "terminal_assumptions": row.get("terminal_assumptions"),
             "interpretation_note": row.get("interpretation_note"),
             "financial_estimates": row.get("financial_estimates"),
         }
@@ -2926,6 +2993,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "isolated_factor_valuations": isolated_factor_valuations,
         "peers": peers,
         "peer_economic_intelligence": peer_economic_intelligence,
+        "competitive_intelligence": competitive_intelligence,
         "peer_metrics_for_engine": _peer_metrics_for_engine(peers),
         "research": research,
         "research_loop": research_loop_artifact,
@@ -2933,6 +3001,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "news_evidence_assessment": news_assessment,
         "event_intelligence": event_intelligence,
         "operating_drivers": profile.get("operating_drivers"),
+        "business_driver_assessment": business_driver_assessment,
         "operating_history_summary": {
             "schema": operating_history.get("schema"),
             "available": operating_history.get("available"),
@@ -3019,16 +3088,21 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             "final_adoption_policy": final_adoption,
         },
         "valuation": valuation,
+        "company_scenarios": company_scenario_bundle,
+        "market_counterthesis": market_counterthesis,
         "valuation_model": {
             "methods": valuation.get("methods"),
             "method_combination": valuation.get("method_combination"),
             "scenarios": scenarios,
+            "company_scenarios": company_scenario_bundle.get("scenarios") or {},
             "scenario_semantics": {
                 "shared_macro_scenarios_are_factor_direction_not_company_level_bear_bull": True,
                 "company_outcomes_by_scenario": {sid: row.get("company_outcome_class") for sid, row in scenarios.items()},
+                "company_specific_scenario_ids": [sid for sid, row in scenarios.items() if row.get("is_company_specific")],
                 "isolated_factor_sensitivities_are_separate_from_full_company_scenarios": True,
                 "isolated_factor_valuations_artifact_field": "isolated_factor_valuations",
             },
+            "market_counterthesis": market_counterthesis,
             "sensitivities": valuation.get("sensitivity"),
             "driver_contributions": valuation.get("driver_contributions"),
             "terminal_value_dependence": valuation.get("terminal_value_dependence"),

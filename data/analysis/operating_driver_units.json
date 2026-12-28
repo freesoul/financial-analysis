@@ -70,7 +70,14 @@
     "tenant_concentration": "fraction",
     "weighted_average_lease_term": "years",
     "weighted_average_debt_maturity": "years",
-    "maintenance_capex": "currency"
+    "maintenance_capex": "currency",
+    "gross_retention": "fraction",
+    "renewal_rate": "fraction",
+    "paid_seats": "paid_seats",
+    "customer_acquisition_cost": "currency/customer",
+    "contract_duration": "years",
+    "ai_revenue": "currency",
+    "ai_revenue_share": "fraction"
   },
   "guidance_kpi_growth_aliases": {
     "subscriber": "subscribers_growth",
@@ -146,12 +153,14 @@
     "customers",
     "installed_base",
     "members",
+    "paid_seats",
     "restaurants",
     "stores",
     "subscribers"
   ],
   "monetary_kinds": [
     "affo",
+    "ai_revenue",
     "arm",
     "arpu",
     "arr",
@@ -162,6 +171,7 @@
     "content_amortization",
     "content_commitments",
     "content_spend",
+    "customer_acquisition_cost",
     "deferred_revenue",
     "deposits",
     "ffo",
@@ -186,6 +196,7 @@
   ],
   "level_monetary_kinds": [
     "affo",
+    "ai_revenue",
     "arr",
     "backlog",
     "capex",
@@ -210,12 +221,14 @@
     "subscription_revenue"
   ],
   "financial_observation_kinds": [
+    "ai_revenue",
     "revenue",
     "service_revenue",
     "streaming_revenue",
     "subscription_revenue"
   ],
   "rate_kinds": [
+    "ai_revenue_share",
     "capacity_utilization",
     "cet1_ratio",
     "customer_concentration",
@@ -223,12 +236,14 @@
     "fx",
     "fx_neutral_growth",
     "gross_margin",
+    "gross_retention",
     "load_factor",
     "loan_growth",
     "nim",
     "occupancy",
     "operating_margin",
     "price_growth",
+    "renewal_rate",
     "rent_escalator",
     "revenue_growth",
     "rote",
@@ -245,12 +260,15 @@
     "margin_change"
   ],
   "nonnegative_rate_kinds": [
+    "ai_revenue_share",
     "capacity_utilization",
     "cet1_ratio",
     "customer_concentration",
+    "gross_retention",
     "load_factor",
     "nim",
     "occupancy",
+    "renewal_rate",
     "same_store_sales",
     "take_rate",
     "tenant_concentration"
@@ -310,6 +328,9 @@
     ]
   ],
   "suppresses_kinds": {
+    "ai_revenue": [
+      "revenue"
+    ],
     "streaming_revenue": [
       "revenue"
     ],
@@ -350,7 +371,7 @@
     "revenue_unit",
     "total_revenue"
   ],
-  "searched_vocabulary": "revenue level (incl. streaming/subscription/service revenue), revenue/volume/price growth, FX-neutral growth, operating/gross margin and margin change, subscribers/members/customers, ARPU/ARM, units/volume, price/realized price, occupancy/load factor, store/restaurant count, comparable/same-store sales, ARR, RPO, deferred revenue, net retention, sales efficiency/magic number, content spend/additions/amortization/commitments, available seat miles, revenue passenger miles, passenger yield, RASM, CASM, fuel consumption/efficiency, fleet commitments/orders, labor cost, production volumes (boe/mboe/mbbl/mmcf per day), reserves, lifting costs, refining margins, capex, installed base, order intake/bookings, backlog, shipment volumes, customer concentration, capacity/utilization, NIM, loan growth/balances, deposits, credit-loss provisioning, CET1 ratio, tangible book value per share, ROTE, FFO, AFFO, same-property NOI, rent escalators, lease expiry/term, tenant concentration, debt maturity and maintenance capex",
+  "searched_vocabulary": "revenue level (incl. streaming/subscription/service revenue), revenue/volume/price growth, FX-neutral growth, operating/gross margin and margin change, subscribers/members/customers, ARPU/ARM, units/volume, price/realized price, occupancy/load factor, store/restaurant count, comparable/same-store sales, ARR, RPO, deferred revenue, net retention, sales efficiency/magic number, content spend/additions/amortization/commitments, available seat miles, revenue passenger miles, passenger yield, RASM, CASM, fuel consumption/efficiency, fleet commitments/orders, labor cost, production volumes (boe/mboe/mbbl/mmcf per day), reserves, lifting costs, refining margins, capex, installed base, order intake/bookings, backlog, shipment volumes, customer concentration, capacity/utilization, NIM, loan growth/balances, deposits, credit-loss provisioning, CET1 ratio, tangible book value per share, ROTE, FFO, AFFO, same-property NOI, rent escalators, lease expiry/term, tenant concentration, debt maturity and maintenance capex, gross retention, renewal rate, paid seats, customer acquisition cost, contract duration, AI revenue and AI revenue share",
   "blocking_guidance_refusals": [
     "ambiguous_forward_path",
     "forward_path_currency_mismatch",
@@ -648,6 +669,50 @@
       ]
     },
     {
+      "kind": "ai_revenue",
+      "patterns": [
+        "\\b(?:AI|artificial\\s+intelligence)\\s+revenues?\\s*{{paren_be}}{{money_a}}",
+        "\\b(?:AI|artificial\\s+intelligence)\\s+revenues?\\s*{{paren_be}}{{money_b}}",
+        "\\bAI[-\\s]related\\s+revenues?\\s*{{paren_be}}{{money_a}}",
+        "\\bAI[-\\s]related\\s+revenues?\\s*{{paren_be}}{{money_b}}",
+        "\\brevenues?\\s+from\\s+(?:AI|artificial\\s+intelligence)\\s*{{paren_be}}{{money_a}}",
+        "\\brevenues?\\s+from\\s+(?:AI|artificial\\s+intelligence)\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?(?:AI|artificial\\s+intelligence)\\s+revenues?\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?(?:AI|artificial\\s+intelligence)\\s+revenues?\\b"
+      ],
+      "context_terms": [
+        "ai revenue",
+        "ai revenues",
+        "artificial intelligence",
+        "ai-related",
+        "ai related",
+        "revenues from ai",
+        "revenue from ai"
+      ]
+    },
+    {
+      "kind": "ai_revenue_share",
+      "patterns": [
+        "\\b(?:AI|artificial\\s+intelligence)\\s+revenues?\\s+share\\s*{{paren_be}}{{pctval}}",
+        "\\b{{pctval}}\\s+(?:AI|artificial\\s+intelligence)\\s+revenues?\\s+share\\b",
+        "\\bAI\\s+share\\s+of\\s+(?:total\\s+|net\\s+)?revenues?\\s*{{paren_be}}{{pctval}}",
+        "\\bshare\\s+of\\s+(?:total\\s+|net\\s+)?revenues?\\s+from\\s+(?:AI|artificial\\s+intelligence)\\s*{{paren_be}}{{pctval}}",
+        "\\b(?:AI|artificial\\s+intelligence)\\s+revenues?\\s+(?:represented|accounted\\s+for)\\s+{{pctval}}\\s+of\\s+(?:total\\s+|net\\s+)?revenues?\\b"
+      ],
+      "context_terms": [
+        "ai revenue share",
+        "ai revenues share",
+        "ai revenue",
+        "ai revenues",
+        "share of revenue",
+        "share of revenues",
+        "ai share",
+        "artificial intelligence",
+        "represented",
+        "accounted for"
+      ]
+    },
+    {
       "kind": "content_spend",
       "patterns": [
         "\\b(?:cash\\s+)?content\\s+(?:spend|spending|outlays?|cash\\s+spend)\\s*{{paren_be}}{{money_a}}",
@@ -710,6 +775,18 @@
       ]
     },
     {
+      "kind": "paid_seats",
+      "patterns": [
+        "\\b(?:ending\\s+|average\\s+)?paid\\s+seats?\\s+(?:of|were|was|totaled|reached|stood\\s+at)\\s+{{number}}{{scale}}",
+        "\\b{{number}}{{scale}}\\s+paid\\s+seats?\\b",
+        "\\b(?:ending\\s+|average\\s+)?paid\\s+seat\\s+count\\s+(?:of|was|is|totaled|reached)?\\s*{{number}}{{scale}}"
+      ],
+      "context_terms": [
+        "paid seat",
+        "paid seats"
+      ]
+    },
+    {
       "kind": "deferred_revenue",
       "patterns": [
         "\\bdeferred\\s+revenues?\\s*{{paren_be}}{{money_a}}",
@@ -737,6 +814,33 @@
       ]
     },
     {
+      "kind": "gross_retention",
+      "patterns": [
+        "\\b(?:dollar[-\\s]?based\\s+)?gross\\s+(?:revenue\\s+)?retention(?:\\s+rate)?\\s*{{paren_be}}{{pctval}}",
+        "\\b{{pctval}}\\s+(?:dollar[-\\s]?based\\s+)?gross\\s+(?:revenue\\s+)?retention(?:\\s+rate)?\\b",
+        "\\bGRR\\s*{{paren_be}}{{pctval}}",
+        "\\b{{pctval}}\\s+GRR\\b"
+      ],
+      "context_terms": [
+        "gross retention",
+        "gross revenue retention",
+        "grr"
+      ]
+    },
+    {
+      "kind": "renewal_rate",
+      "patterns": [
+        "\\b(?:customer\\s+|subscription\\s+|contract\\s+)?renewal\\s+rate\\s*{{paren_be}}{{pctval}}",
+        "\\b{{pctval}}\\s+(?:customer\\s+|subscription\\s+|contract\\s+)?renewal\\s+rate\\b",
+        "\\brenewal\\s+rates\\s*{{paren_be}}{{pctval}}",
+        "\\b(?:customers?|subscribers?|contracts?)\\s+renewed\\s+at\\s+(?:a\\s+rate\\s+of\\s+)?{{pctval}}"
+      ],
+      "context_terms": [
+        "renewal",
+        "renewed"
+      ]
+    },
+    {
       "kind": "sales_efficiency",
       "patterns": [
         "\\bsales\\s+efficiency\\s*{{paren_be}}{{pctval}}",
@@ -749,6 +853,28 @@
         "sales efficiency",
         "magic number",
         "efficiency"
+      ]
+    },
+    {
+      "kind": "customer_acquisition_cost",
+      "patterns": [
+        "\\bcustomer\\s+acquisition\\s+costs?\\s*{{paren_be}}{{money_a}}",
+        "\\bcustomer\\s+acquisition\\s+costs?\\s*{{paren_be}}{{money_b}}",
+        "\\bacquisition\\s+costs?\\s+per\\s+customer\\s*{{paren_be}}{{money_a}}",
+        "\\bacquisition\\s+costs?\\s+per\\s+customer\\s*{{paren_be}}{{money_b}}",
+        "\\bCAC\\s+per\\s+customer\\s*{{paren_be}}{{money_a}}",
+        "\\bCAC\\s+per\\s+customer\\s*{{paren_be}}{{money_b}}",
+        "\\bCAC\\s*{{paren_be}}{{money_a}}",
+        "\\bCAC\\s*{{paren_be}}{{money_b}}",
+        "{{money_a}}\\s+(?:in\\s+|of\\s+)?customer\\s+acquisition\\s+cost\\b",
+        "{{money_b}}\\s+(?:in\\s+|of\\s+)?customer\\s+acquisition\\s+cost\\b",
+        "{{money_a}}\\s+(?:per\\s+customer\\s+)?CAC\\b",
+        "{{money_b}}\\s+(?:per\\s+customer\\s+)?CAC\\b"
+      ],
+      "context_terms": [
+        "customer acquisition cost",
+        "acquisition cost per customer",
+        "cac"
       ]
     },
     {
@@ -1186,6 +1312,19 @@
       ],
       "context_terms": [
         "lease term"
+      ]
+    },
+    {
+      "kind": "contract_duration",
+      "patterns": [
+        "\\bweighted[-\\s]average\\s+contract\\s+(?:durations?|terms?|lengths?)\\s*{{paren_be}}{{number}}\\s+years?\\b",
+        "\\b(?:average\\s+)?contract(?:ual)?\\s+(?:durations?|terms?|lengths?)\\s*{{paren_be}}{{number}}\\s+years?\\b",
+        "\\bcontracts?\\s+(?:have|with)\\s+(?:an?\\s+)?(?:average\\s+)?(?:durations?|terms?|lengths?)\\s+of\\s+{{number}}\\s+years?\\b",
+        "\\b{{number}}-year\\s+(?:customer\\s+|subscription\\s+)?contracts?\\b",
+        "\\b{{number}}\\s+years?\\s+(?:average\\s+)?contract\\s+(?:durations?|terms?|lengths?)\\b"
+      ],
+      "context_terms": [
+        "contract"
       ]
     },
     {

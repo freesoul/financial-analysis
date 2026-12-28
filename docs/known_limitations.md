@@ -55,6 +55,16 @@ regressions and acceptance evidence are preserved in Git history.
 - Adversarial validation benchmarks measure agreement with frozen materiality labels, not real-world
   predictive accuracy. Live adversarial falsification beyond the frozen/held-out benchmarks remains
   an open evaluation priority.
+- Competitive/moat and structural-disruption intelligence is deterministic extraction from the
+  supplied evidence register and peer data; it never invents competitor names, market shares or
+  disruption revenue/cost figures. Management/marketing assertions are separated from evidenced
+  operational facts, and undisclosed dimensions remain explicit gaps.
+- Company-specific adverse/favorable scenarios are deterministic joint stress cases, not
+  probability-weighted forecasts. Growth, margin, reinvestment and terminal assumptions are
+  challenged jointly, with parameters anchored to disclosed guidance/history where available and
+  labelled explicitly as stress assumptions otherwise. Market counter-thesis break-evens are
+  single-variable solutions compared against evidence-grounded ranges; no joint market-consistent
+  path is forced when no plausible combination exists.
 - The engine has no demonstrated predictive accuracy or excess-return claim. It is suitable for
   supervised research and analyst review, not unsupervised allocation or execution.
 

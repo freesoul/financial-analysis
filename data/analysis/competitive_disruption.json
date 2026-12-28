@@ -1,0 +1,288 @@
+{
+  "schema": "competitive_disruption_v1",
+  "dimensions": [
+    "adoption",
+    "monetization",
+    "cannibalization",
+    "infrastructure_cost",
+    "product_differentiation",
+    "competition",
+    "regulation",
+    "productivity"
+  ],
+  "generic_dimension_terms": {
+    "adoption": "adoption|adopted|adopting|rollout|roll-out|deployment|deployed|uptake|penetration|customers using|users of",
+    "monetization": "revenue|monetiz|pricing|subscription|paid offering|commerciali[sz]|seats",
+    "cannibalization": "cannibal|displac\\w* existing|replace existing|repac\\w* legacy|offset by decline|decline in legacy|shift away from",
+    "infrastructure_cost": "infrastructure cost|infrastructure spending|data cent\\w*|compute cost|capital expenditure|capex|hosting cost",
+    "product_differentiation": "differentiat|commodit|undifferentiated|feature parity|competitive advantage|unique features",
+    "competition": "competition|competitors|competitive pressure|new entrants|rival",
+    "regulation": "regulation|regulatory|export control|compliance|licence obligations|license obligations|data residency",
+    "productivity": "productivity|efficiency gains|efficiency improvement|automat\\w*|cost savings|time savings"
+  },
+  "topics": [
+    {
+      "id": "artificial_intelligence",
+      "label": "Artificial intelligence",
+      "aliases": [
+        "generative artificial intelligence",
+        "generative ai",
+        "artificial intelligence",
+        "large language models",
+        "large language model",
+        "machine learning",
+        "ai infrastructure",
+        "ai products",
+        "ai services",
+        "ai offerings",
+        "ai platform",
+        "ai-powered",
+        "ai powered",
+        "gen ai",
+        "llms",
+        "llm",
+        "ai"
+      ],
+      "dimension_terms": {
+        "adoption": "adoption|adopted|adopting|rollout|roll-out|deployment|deployed|customers using|enterprise adoption|generative ai adoption",
+        "monetization": "revenue|monetiz|pricing|subscription|seats|paid|commerciali[sz]",
+        "cannibalization": "cannibal|displac\\w* existing|replace existing|legacy revenue decline|offset by decline in|shift from legacy",
+        "infrastructure_cost": "infrastructure cost|infrastructure spending|data cent\\w*|compute cost|gpu|training cost|inference cost|capital expenditure|capex|accelerated compute",
+        "product_differentiation": "differentiat|commodit|undifferentiated|feature parity|proprietary model|unique model",
+        "competition": "competitors|competition|open[- ]source models|new entrants|rival|hyperscalers",
+        "regulation": "ai regulation|artificial intelligence act|export control|copyright|privacy law|regulatory|compliance obligations",
+        "productivity": "productivity|efficiency|automat\\w*|time savings|cost savings|headcount"
+      },
+      "infrastructure_terms": [
+        "infrastructure cost",
+        "infrastructure spending",
+        "data cent\\w*",
+        "compute cost",
+        "gpu",
+        "training cost",
+        "inference cost",
+        "capital expenditure",
+        "capex"
+      ],
+      "expensed_terms": [
+        "expensed",
+        "expensed as incurred",
+        "charged to expense",
+        "recognised as an expense",
+        "recognized as an expense",
+        "operating expense"
+      ],
+      "capitalised_terms": [
+        "capitalised",
+        "capitalized",
+        "capitalised as",
+        "capitalized as",
+        "recorded as property",
+        "construction in progress"
+      ]
+    },
+    {
+      "id": "cloud_computing",
+      "label": "Cloud computing",
+      "aliases": [
+        "cloud computing",
+        "cloud services",
+        "cloud infrastructure",
+        "cloud platform",
+        "cloud-based",
+        "cloud based",
+        "infrastructure as a service",
+        "platform as a service",
+        "software as a service",
+        "iaas",
+        "paas",
+        "saas",
+        "cloud"
+      ],
+      "dimension_terms": {
+        "adoption": "migrat\\w*|adopt\\w*|workloads moved|cloud adoption|deployment|rollout",
+        "monetization": "revenue|subscription|consumption|pricing|paid|commerciali[sz]",
+        "cannibalization": "cannibal|on-premise decline|on premise decline|legacy licence decline|legacy license decline|displac\\w* existing",
+        "infrastructure_cost": "data cent\\w*|infrastructure cost|infrastructure spending|capital expenditure|capex|server capacity|compute capacity",
+        "product_differentiation": "differentiat|commodit|undifferentiated|feature parity|proprietary platform",
+        "competition": "hyperscalers|cloud providers|competitors|competition|new entrants",
+        "regulation": "data residency|data sovereignty|regulatory|export control|compliance",
+        "productivity": "productivity|efficiency|automat\\w*|cost savings|operational efficiency"
+      },
+      "infrastructure_terms": [
+        "infrastructure cost",
+        "infrastructure spending",
+        "data cent\\w*",
+        "capital expenditure",
+        "capex",
+        "server capacity",
+        "compute capacity"
+      ],
+      "expensed_terms": [
+        "expensed",
+        "expensed as incurred",
+        "charged to expense",
+        "recognised as an expense",
+        "recognized as an expense",
+        "operating expense"
+      ],
+      "capitalised_terms": [
+        "capitalised",
+        "capitalized",
+        "capitalised as",
+        "capitalized as",
+        "recorded as property",
+        "construction in progress"
+      ]
+    },
+    {
+      "id": "open_source_software",
+      "label": "Open-source software",
+      "aliases": [
+        "open-source software",
+        "open source software",
+        "free and open source software",
+        "open-source alternatives",
+        "open source alternatives",
+        "open-source",
+        "open source",
+        "foss"
+      ],
+      "dimension_terms": {
+        "adoption": "adoption|adopted|adopting|deployment|deployed|organisations using|organizations using|customers using",
+        "monetization": "support subscription|commercial support|paid support|hosted service revenue|services revenue|monetiz|pricing",
+        "cannibalization": "cannibal|replacing paid|replace paid|displac\\w* paid|free alternatives|decline in licence|decline in license",
+        "infrastructure_cost": "hosting cost|infrastructure cost|support cost|maintenance cost|capital expenditure|capex",
+        "product_differentiation": "commodit|differentiat|undifferentiated|feature parity|fork|forked",
+        "competition": "competing projects|competitors|competition|free alternatives|upstream projects",
+        "regulation": "copyleft|licence obligations|license obligations|open-source licence|open source license|compliance",
+        "productivity": "productivity|efficiency|lower development cost|development efficiency|time savings"
+      },
+      "infrastructure_terms": [
+        "hosting cost",
+        "infrastructure cost",
+        "support cost",
+        "maintenance cost",
+        "capital expenditure",
+        "capex"
+      ],
+      "expensed_terms": [
+        "expensed",
+        "expensed as incurred",
+        "charged to expense",
+        "recognised as an expense",
+        "recognized as an expense",
+        "operating expense"
+      ],
+      "capitalised_terms": [
+        "capitalised",
+        "capitalized",
+        "capitalised as",
+        "capitalized as",
+        "recorded as property",
+        "construction in progress"
+      ]
+    },
+    {
+      "id": "automation",
+      "label": "Automation and robotics",
+      "aliases": [
+        "robotic process automation",
+        "automation and robotics",
+        "autonomous systems",
+        "robotics",
+        "automation"
+      ],
+      "dimension_terms": {
+        "adoption": "adoption|adopted|deploy\\w* robots|deployment|rollout|customers using automation",
+        "monetization": "revenue|service revenue|subscription|pricing|paid|commerciali[sz]",
+        "cannibalization": "cannibal|displac\\w* existing|replace existing|decline in legacy|labour displacement|labor displacement",
+        "infrastructure_cost": "capital expenditure|capex|robot cost|equipment cost|installation cost|infrastructure cost",
+        "product_differentiation": "differentiat|commodit|undifferentiated|feature parity|proprietary automation",
+        "competition": "competitors|competition|new entrants|rival",
+        "regulation": "safety regulation|regulatory|compliance|employment regulation",
+        "productivity": "productivity|efficiency|automat\\w*|headcount|labour savings|labor savings|cost savings"
+      },
+      "infrastructure_terms": [
+        "capital expenditure",
+        "capex",
+        "robot cost",
+        "equipment cost",
+        "installation cost",
+        "infrastructure cost"
+      ],
+      "expensed_terms": [
+        "expensed",
+        "expensed as incurred",
+        "charged to expense",
+        "recognised as an expense",
+        "recognized as an expense",
+        "operating expense"
+      ],
+      "capitalised_terms": [
+        "capitalised",
+        "capitalized",
+        "capitalised as",
+        "capitalized as",
+        "recorded as property",
+        "construction in progress"
+      ]
+    }
+  ],
+  "market_structure_terms": {
+    "addressable_market_size": "total addressable market|addressable market|market size|tam\\b|serviceable market|market opportunity|estimated market",
+    "market_growth": "market growth|market is expected to grow|market grew|market growth rate|addressable market growth|market.*cagr|expected to grow.*%|grow.*% annually",
+    "concentration": "market share|market concentration|\\bconcentrated\\b|\\bfragmented\\b|top \\d+|account for \\d+(\\.\\d+)?% of (the )?market|dominant suppliers|leading suppliers account",
+    "barriers_to_entry": "barriers to entry|barrier to entry|high barriers|regulatory approv\\w*|capital requirements.*barrier|network effects.*barrier|patents.*barrier"
+  },
+  "moat_mechanisms": {
+    "network_effects": "network effects?",
+    "switching_costs": "switching costs?",
+    "brand_and_pricing_power": "strong brand|brand strength|pricing power|brand loyalty|premium brand",
+    "scale_economies": "economies of scale|scale advantages?|lower unit costs? due to scale|cost advantage from scale",
+    "proprietary_technology_and_ip": "proprietary technology|proprietary platform|intellectual property|patent portfolio|patents protect|trade secrets?|\\bpatents?\\b",
+    "data_advantages": "proprietary data|unique data|data advantage|proprietary dataset",
+    "distribution_and_installed_base": "distribution network|installed base|distribution advantage|channel advantage",
+    "recurring_contracts_and_lock_in": "long-term contracts|multi-year contracts|contractual lock-in|recurring revenue.*lock|long term customer contracts"
+  },
+  "deterioration_terms": {
+    "retention_churn_decline": {
+      "terms": "retention|churn|renewal rate|net retention|gross retention",
+      "decline_terms": "declin\\w*|fell|fall\\w*|deteriorat\\w*|drop\\w*|lower than|contracted|weakening|rose|increased|rising|higher churn"
+    },
+    "pricing_pressure": {
+      "terms": "pricing pressure|price pressure|price reductions?|discounting|lower prices|price competition",
+      "decline_terms": "intensifi\\w*|increas\\w*|rose|rising|fell|declin\\w*|evidence of|faced|experiencing"
+    },
+    "commoditization": {
+      "terms": "commoditi[sz]|commoditization|commoditisation|undifferentiated|feature parity|becoming a commodity",
+      "decline_terms": "increas\\w*|progress\\w*|becoming|rapidly|evidence of|faced|experiencing"
+    },
+    "competitor_growth": {
+      "terms": "competitor.*grew|competitors.*grew|competitor revenue growth|rival.*grew|gained market share|market share gains",
+      "decline_terms": "grew|growth|gain\\w*|increased|rose|expanding"
+    },
+    "margin_compression": {
+      "terms": "margin compression|margin.*compressed|margin contraction|compressed margins|gross margin.*declin\\w*|operating margin.*declin\\w*",
+      "decline_terms": "compress\\w*|contract\\w*|declin\\w*|fell|narrow\\w*|pressure"
+    },
+    "rising_acquisition_retention_costs": {
+      "terms": "customer acquisition cost|acquisition costs?|cost to acquire customers?|retention costs?|sales and marketing cost per customer|cac\\b",
+      "decline_terms": "increas\\w*|rising|rose|higher|growth in"
+    }
+  },
+  "generic_risk_terms": [
+    "risk factors",
+    "could adversely",
+    "may adversely",
+    "can adversely",
+    "might adversely",
+    "could materially",
+    "may materially",
+    "no assurance",
+    "if we are unable",
+    "failure to",
+    "could result in",
+    "may result in"
+  ]
+}

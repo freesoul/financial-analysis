@@ -622,6 +622,14 @@ def _apply_fmp_fallbacks(actuals: dict, balance: dict | None, cashflow: dict | N
             tax_rate = _ratio(income_annual.get("income_tax_expense"), income_annual.get("pretax_income"))
             if tax_rate is not None and 0 <= tax_rate <= 0.6:
                 actuals["cash_tax_rate"] = tax_rate
+                actuals["cash_tax_rate_basis"] = "income_tax_expense_over_pretax_income_proxy"
+                actuals["cash_tax_rate_inputs"] = {
+                    "numerator_field": "income_tax_expense",
+                    "numerator": income_annual.get("income_tax_expense"),
+                    "denominator_field": "pretax_income",
+                    "denominator": income_annual.get("pretax_income"),
+                    "period": "annual",
+                }
                 log.append({"field": "cash_tax_rate", "value_m": tax_rate, "source": "FMP income statement tax/pretax", "status": "derived_fmp_alternative"})
     if (actuals.get("diluted_shares") is None or actuals.get("shares_outstanding") is None) and market.get("market_cap") and market.get("price"):
         implied = float(market["market_cap"]) / 1_000_000.0 / float(market["price"])
@@ -1926,6 +1934,14 @@ def _foreign_20f_annual_fallback(sec: SecEdgarClient, cik: str, annual: dict) ->
             if not 0.0 <= tax_rate <= 0.45:
                 tax_rate = 0.17
             extracted["cash_tax_rate"] = tax_rate
+            extracted["cash_tax_rate_basis"] = "income_tax_expense_over_pretax_income_proxy"
+            extracted["cash_tax_rate_inputs"] = {
+                "numerator_field": "income_tax_expense",
+                "numerator": extracted.get("income_tax_expense"),
+                "denominator_field": "pretax_income",
+                "denominator": extracted.get("pretax_income"),
+                "period": "annual",
+            }
         extracted["reporting_standard"] = "IFRS"
         return {
             "available": True,
@@ -2176,9 +2192,12 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
             if ttm.get("net_income_m") is not None:
                 actuals["net_income"] = ttm["net_income_m"]
                 metric_periods["net_income"] = "ttm"
-            if ttm.get("pretax_income_m") and ttm.get("income_tax_expense_m") is not None:
-                actuals["cash_tax_rate"] = ttm["income_tax_expense_m"] / ttm["pretax_income_m"]
-                metric_periods["cash_tax_rate"] = "ttm"
+            # Keep tax anchors on the same TTM period when the bridge supplies them; otherwise
+            # they remain annual and metric_periods records the mismatch explicitly.
+            for metric_key, ttm_key in (("pretax_income", "pretax_income_m"), ("income_tax_expense", "income_tax_expense_m"), ("cash_taxes_paid", "cash_taxes_paid_m")):
+                if ttm.get(ttm_key) is not None:
+                    actuals[metric_key] = ttm[ttm_key]
+                    metric_periods[metric_key] = "ttm"
             # Recurring cash-flow flows bridged to TTM where 10-Q YTD data were available; otherwise
             # they remain annual and are explicitly recorded so mixed-period ratios can be refused.
             for metric_key, ttm_key in (("operating_cash_flow", "operating_cash_flow_m"), ("depreciation_amortization", "depreciation_amortization_m"), ("sbc", "sbc_m")):
@@ -2187,9 +2206,35 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
                     metric_periods[metric_key] = "ttm"
                 else:
                     metric_periods[metric_key] = "annual"
-            if ttm.get("cash_taxes_paid_m") is not None:
-                actuals["cash_taxes_paid"] = ttm["cash_taxes_paid_m"]
-                metric_periods["cash_taxes_paid"] = "ttm"
+            pretax_value = actuals.get("pretax_income")
+            if isinstance(pretax_value, (int, float)) and float(pretax_value) != 0 and metric_periods.get("pretax_income") == "ttm":
+                tax_source = None
+                tax_inputs = None
+                if isinstance(actuals.get("cash_taxes_paid"), (int, float)) and metric_periods.get("cash_taxes_paid") == "ttm":
+                    tax_source = "cash_taxes_paid_over_pretax_income"
+                    tax_inputs = {
+                        "numerator_field": "cash_taxes_paid",
+                        "numerator": actuals["cash_taxes_paid"],
+                        "denominator_field": "pretax_income",
+                        "denominator": pretax_value,
+                        "period": "ttm",
+                    }
+                elif isinstance(actuals.get("income_tax_expense"), (int, float)) and metric_periods.get("income_tax_expense") == "ttm":
+                    tax_source = "income_tax_expense_over_pretax_income_proxy"
+                    tax_inputs = {
+                        "numerator_field": "income_tax_expense",
+                        "numerator": actuals["income_tax_expense"],
+                        "denominator_field": "pretax_income",
+                        "denominator": pretax_value,
+                        "period": "ttm",
+                    }
+                if tax_inputs is not None:
+                    candidate_rate = abs(float(tax_inputs["numerator"])) / abs(float(tax_inputs["denominator"]))
+                    if 0.0 <= candidate_rate <= 0.6:
+                        actuals["cash_tax_rate"] = candidate_rate
+                        actuals["cash_tax_rate_basis"] = tax_source
+                        actuals["cash_tax_rate_inputs"] = tax_inputs
+                        metric_periods["cash_tax_rate"] = "ttm"
             source_label = str(interim.get("source") or "")
             if "6-K" in source_label:
                 anchor_basis = "ttm_income_from_6k_exhibit"
