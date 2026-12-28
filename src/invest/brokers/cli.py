@@ -23,7 +23,7 @@ from .http import BrokerHttpClient
 from .ibkr_flex import IbkrFlexClient
 from .ibkr_flex_connector import IbkrFlexConnector
 from .ibkr_gateway import IbkrGatewayClient
-from .ibkr_gateway_launcher import GatewayLauncherError, gateway_listening, open_browser, prepare_session
+from .ibkr_gateway_launcher import GatewayLauncherError, ensure_gateway_running, open_browser, prepare_session
 from .storage import PrivateBrokerStore
 from .sync import sync_acquisition
 
@@ -90,7 +90,7 @@ def add_brokers_parser(subparsers) -> argparse.ArgumentParser:
             command.add_argument("--portfolio-id", default=DEFAULT_PORTFOLIO_ID, help="Portfolio name resolved into the default file name (default: default)")
             command.add_argument("--base-currency", default="EUR", help="Base currency for a new portfolio")
             command.add_argument("--dry-run", action="store_true", help="Preview without writing portfolio or evidence")
-    gateway = brokers_sub.add_parser("gateway", help="Check the local Gateway and open a same-machine login browser")
+    gateway = brokers_sub.add_parser("gateway", help="Start the configured local Gateway (IBKR_GATEWAY_DIR) and open a same-machine login browser")
     gateway.add_argument("--profile", default=None)
     gateway.add_argument("--format", choices=("text", "json"), default="text", dest="output_format")
     gateway.add_argument("--output", default=None)
@@ -137,9 +137,12 @@ Read-only scope
 Client Portal Gateway (recommended; explicit opt-in required):
   IBKR_GATEWAY_ENABLED=true
   IBKR_GATEWAY_URL=https://localhost:5000/v1/api
-  IBKR_GATEWAY_CA_BUNDLE=<path to the CA you trust for the localhost cert>
-  Certificate-chain verification is mandatory. Import a trusted localhost cert
-  into root/vertx.jks. Keep the Gateway running and re-authenticate once per UTC day.
+  IBKR_GATEWAY_CA_BUNDLE=<optional path to a trusted CA for the localhost cert>
+  IBKR_GATEWAY_DIR=<optional extracted clientportal.gw directory override>
+  Certificate-chain verification is mandatory. Requires Java with keytool.
+  `invest brokers gateway` and `login` automatically download and extract IBKR's
+  clientportal.gw, generate a trusted localhost certificate, and start it on first
+  use (or use IBKR_GATEWAY_DIR when set). Re-authenticate once per UTC day.
   Reads: accounts, meta, summary, ledger, positions, pending orders.
 
 Optional Flex Web Service (advanced; only if you want unattended end-of-day
@@ -365,13 +368,17 @@ def _run_gateway_command(args, *, env_map=None):
     """Start the local Gateway, open a same-machine login browser and cache the session."""
     config = _gateway_config(args, env_map)
     try:
-        if gateway_listening(config["gateway_url"]):
-            opened = open_browser("https://localhost:5000/sso/Login?forwardTo=22")
-            lines = [f"Gateway listening at {config['gateway_url'].removesuffix('/v1/api')}", opened["message"], "Then run: invest brokers test ibkr"]
-            if args.output_format == "json":
-                return _render({"status": "listening", "read_only": True, "browser_opened": opened["opened"], "browser_reused": opened["reused"]}, "json")
-            return "\n".join(lines) + "\n"
-        raise GatewayLauncherError("Local Gateway is not listening; start clientportal.gw with bin/run.sh root/conf.yaml first")
+        gateway = ensure_gateway_running(config)
+        opened = open_browser("https://localhost:5000/sso/Login?forwardTo=22")
+        lines = [
+            f"Gateway listening at {config['gateway_url'].removesuffix('/v1/api')}",
+            "Started the configured clientportal.gw." if gateway["started"] else "Gateway was already running.",
+            opened["message"],
+            "Then run: invest brokers test ibkr",
+        ]
+        if args.output_format == "json":
+            return _render({"status": "listening", "read_only": True, "gateway_started": gateway["started"], "browser_opened": opened["opened"], "browser_reused": opened["reused"]}, "json")
+        return "\n".join(lines) + "\n"
     except GatewayLauncherError as exc:
         raise BrokerConfigurationError(str(exc)) from None
 
@@ -381,14 +388,9 @@ def _run_login_command(args, *, env_map=None):
     config = _gateway_config(args, env_map)
     active_store = PrivateBrokerStore()
     try:
-        if gateway_listening(config["gateway_url"]):
-            opened = open_browser("https://localhost:5000/sso/Login?forwardTo=22")
-        else:
-            opened = {"opened": False, "reused": False, "message": "Gateway is not listening"}
         state = prepare_session(config, active_store, wait_seconds=float(args.wait))
     except GatewayLauncherError as exc:
         raise BrokerConfigurationError(str(exc)) from None
-    state["browser_opened"] = opened["opened"]
     return _render(state, args.output_format)
 
 

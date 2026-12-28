@@ -142,6 +142,40 @@ class BudgetLedgerTests(unittest.TestCase):
             pass
         self.assertEqual(self.clock.value, 86400)
 
+    def test_normal_request_does_not_persist_a_zero_cooldown(self):
+        """A no-cooldown request must not make the next boot sleep a full day."""
+        with self.lease():
+            pass
+        ledger = next((self.root / "budgets").glob("*.json"))
+        state = json.loads(ledger.read_text(encoding="utf-8"))
+        self.assertEqual(state["cooldown_until"], 0.0)
+        # Legacy ledgers stored cooldown_until == last event even with no cooldown.
+        state["boot"] = "old-boot"
+        state["cooldown_until"] = state["events"][-1]
+        ledger.write_text(json.dumps(state), encoding="utf-8")
+        self.clock.value = 10
+        with self.store.budget_lease("ibkr_flex", "synthetic-token", clock=self.clock.now, sleep=self.clock.sleep, boot_id="next-boot"):
+            pass
+        self.assertEqual(self.clock.value, 60.0)
+
+    def test_budget_locks_are_isolated_per_provider_credential(self):
+        """One provider waiting on its ledger must not block another broker."""
+        with self.lease("ibkr_flex", "synthetic-token"):
+            pass
+        with self.lease("etoro", "synthetic-user-key"):
+            pass
+        locks = sorted((self.root / "budgets").glob("*.lock"))
+        self.assertEqual(len(locks), 2)
+
+    def test_gateway_boot_change_waits_only_short_boot_window(self):
+        """The local Gateway uses short cooldowns and must not sleep a day after reboot."""
+        with self.lease("ibkr_gateway", "local-gateway") as lease:
+            lease.set_cooldown(5)
+        self.clock.value = 10
+        with self.store.budget_lease("ibkr_gateway", "local-gateway", clock=self.clock.now, sleep=self.clock.sleep, boot_id="next-boot"):
+            pass
+        self.assertEqual(self.clock.value, 60.0)
+
     def test_budget_symlinks_are_rejected(self):
         """Neither lock nor ledger may redirect outside the private store."""
         with self.lease():
@@ -155,8 +189,10 @@ class BudgetLedgerTests(unittest.TestCase):
         with self.assertRaises(OSError), self.lease():
             pass
         self.assertEqual(target.read_text(encoding="utf-8"), "untouched")
-        (budgets / "lock").unlink()
-        (budgets / "lock").symlink_to(target)
+        ledger.unlink()
+        lock = ledger.with_suffix(".lock")
+        lock.unlink()
+        lock.symlink_to(target)
         with self.assertRaises(OSError), self.lease():
             pass
         self.assertEqual(target.read_text(encoding="utf-8"), "untouched")

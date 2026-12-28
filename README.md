@@ -115,7 +115,12 @@ news/events and cached company analyses. To refresh the whole evidence chain and
 automatically analyse the holdings that deserve attention, run this pipeline in order:
 
 ```bash
-# 0. IBKR Gateway only: authenticate once per UTC day before syncing
+# 0. IBKR Gateway only: authenticate once per UTC day before syncing.
+#    Requires IBKR_GATEWAY_ENABLED=true in local `.env` and Java installed.
+#    `invest brokers gateway` automatically downloads/extracts IBKR clientportal.gw,
+#    provisions a trusted localhost certificate and starts it on first use.
+#    Optional overrides: IBKR_GATEWAY_DIR, IBKR_GATEWAY_CA_BUNDLE.
+uv run invest brokers gateway
 uv run invest brokers login ibkr
 
 # 1. Broker metadata, live macro/sector conditions and the prioritised briefing

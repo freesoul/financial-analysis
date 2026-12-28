@@ -247,16 +247,17 @@ class PrivateBrokerStore:
         digest = hashlib.sha256((provider + "\0" + credential).encode()).hexdigest()
         components = ("budgets",)
         name = f"{digest}.json"
+        lock_name = f"{digest}.lock"
         with self._directory(components, create=True) as directory:
             self._verify_directory(components, directory)
-            lock_fd = os.open("lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, SECURE_FILE_MODE, dir_fd=directory)
+            lock_fd = os.open(lock_name, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, SECURE_FILE_MODE, dir_fd=directory)
             try:
                 info = os.fstat(lock_fd)
                 if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != SECURE_FILE_MODE or info.st_nlink != 1:
                     raise PermissionError("broker budget lock is not private")
                 fcntl.flock(lock_fd, fcntl.LOCK_EX)
                 self._verify_directory(components, directory)
-                current = os.stat("lock", dir_fd=directory, follow_symlinks=False)
+                current = os.stat(lock_name, dir_fd=directory, follow_symlinks=False)
                 if (current.st_dev, current.st_ino) != (info.st_dev, info.st_ino):
                     raise PermissionError("broker budget lock was replaced")
                 state = self._read_json(components, name)
@@ -424,9 +425,18 @@ class BudgetLease:
         if state["boot"] != self._boot_id:
             # A request on the previous boot might have happened immediately
             # before reboot. Wait until at least 60 seconds of this boot elapsed.
-            # A persisted cooldown can be as long as one day; its remaining
+            # A real persisted cooldown can be as long as one day; its remaining
             # duration is unknowable when the monotonic clock has restarted.
-            self._wait_until(86400.0 if state["cooldown_until"] else 60.0)
+            # Older ledgers recorded cooldown_until at the last event even when
+            # no cooldown was requested, so only a cooldown after the last event
+            # represents a real embargo.
+            last_event = state["events"][-1] if state["events"] else 0.0
+            has_real_cooldown = state["cooldown_until"] > last_event
+            # The local Gateway only uses short self-cooldowns (seconds), so a
+            # full-day wait after an ordinary reboot is disproportionate; a
+            # 60-second boot window still covers its rate-limit interval.
+            wait_seconds = 60.0 if self._provider == "ibkr_gateway" or not has_real_cooldown else 86400.0
+            self._wait_until(wait_seconds)
             state.update({"boot": self._boot_id, "events": [], "cooldown_until": 0.0, "inflight": False})
         elif state["inflight"] or (state["events"] and state["events"][-1] > now):
             # A dead holder or clock regression makes its send time unknown.
@@ -456,6 +466,7 @@ class BudgetLease:
             raise ValueError("broker budget clock moved backwards")
         state["events"] = [event for event in state["events"] if event > now - 60.0]
         state["events"].append(now)
-        state["cooldown_until"] = max(state["cooldown_until"], now + self._cooldown)
+        if self._cooldown > 0:
+            state["cooldown_until"] = max(state["cooldown_until"], now + self._cooldown)
         state["inflight"] = False
         self._save()

@@ -21,6 +21,7 @@ IBKR_ENV_VARS = {
     "gateway_enabled": "IBKR_GATEWAY_ENABLED",
     "gateway_url": "IBKR_GATEWAY_URL",
     "gateway_ca_bundle": "IBKR_GATEWAY_CA_BUNDLE",
+    "gateway_dir": "IBKR_GATEWAY_DIR",
 }
 ETORO_ENV_VARS = {
     "api_key": "ETORO_API_KEY",
@@ -163,12 +164,20 @@ def _gateway_url(value: str | None) -> str:
     return url
 
 
-def _gateway_ca_bundle(value: str | None) -> str | None:
+def _local_path(value: str | None, label: str) -> str | None:
     if value is None or value == "":
         return None
     if "\x00" in value or any(ord(char) < 32 for char in value):
-        raise BrokerConfigurationError("gateway CA bundle path is invalid")
+        raise BrokerConfigurationError(f"{label} path is invalid")
     return value
+
+
+def _gateway_ca_bundle(value: str | None) -> str | None:
+    return _local_path(value, "gateway CA bundle")
+
+
+def _gateway_dir(value: str | None) -> str | None:
+    return _local_path(value, "gateway directory")
 
 
 def load_ibkr_config(profile: str | None = None, env_map: dict[str, str] | None = None) -> dict:
@@ -187,6 +196,7 @@ def load_ibkr_config(profile: str | None = None, env_map: dict[str, str] | None 
         "gateway_enabled": enabled == "true",
         "gateway_url": _gateway_url(fields["gateway_url"].value),
         "gateway_ca_bundle": _gateway_ca_bundle(fields["gateway_ca_bundle"].value),
+        "gateway_dir": _gateway_dir(fields["gateway_dir"].value),
         "token_expiration": _expiration_diagnostic(fields["token_expires"].value, fields["token_created_at"].value, label="IBKR token"),
     }
 
@@ -242,6 +252,7 @@ def configuration_status(profile: str | None = None, env_map: dict[str, str] | N
                 "requires_explicit_opt_in": True,
                 "read_only": True,
                 "ca_bundle_configured": bool(ibkr["gateway_ca_bundle"]),
+                "gateway_dir_configured": bool(ibkr["gateway_dir"]),
                 "brokerage_session_read_opt_in": False,
             },
             "fields": flex.redacted_status()["fields"],

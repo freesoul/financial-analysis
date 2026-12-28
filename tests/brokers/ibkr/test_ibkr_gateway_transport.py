@@ -98,6 +98,22 @@ class GatewayTransportTests(unittest.TestCase):
             self.assertNotIn("U123456", repr(result) + repr(store.keys))
             self.assertIn(5.0, store.cooldowns)
 
+    def test_session_state_skips_accounts_until_session_is_established(self):
+        routes = {("POST", "/v1/api/tickle"): response({"session": "synthetic-secret", "iserver": {"authStatus": {"authenticated": False, "established": False, "connected": False}}})}
+        client, store, transport = make_client(routes)
+        state = client.session_state()
+        self.assertFalse(state["authenticated"])
+        self.assertEqual(state["account_count"], 0)
+        self.assertEqual([call[1].rsplit("/v1/api", 1)[-1] for call in transport.calls], ["/tickle"])
+        self.assertEqual(store.keys, [("ibkr_gateway", "local-gateway")])
+
+        routes[("POST", "/v1/api/tickle")] = response({"session": "synthetic-secret", "iserver": {"authStatus": {"authenticated": True, "established": True, "connected": True}}})
+        routes[("GET", "/v1/api/portfolio/accounts")] = response([{"accountId": "U123456"}])
+        client, _, transport = make_client(routes)
+        state = client.session_state()
+        self.assertTrue(state["authenticated"])
+        self.assertEqual(state["account_count"], 1)
+
     def test_expired_session_message_is_redacted(self):
         routes = {
             ("POST", "/v1/api/tickle"): response({"session": "synthetic-secret"}),

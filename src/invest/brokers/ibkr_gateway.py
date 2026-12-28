@@ -290,22 +290,30 @@ class IbkrGatewayClient:
         payload, headers, _ = self._request("POST", "/v1/api/tickle", authenticated=False)
         self._token = _session_token(payload, headers)
         auth = {}
+        explicit_auth = False
         if isinstance(payload, dict) and isinstance(payload.get("iserver"), dict):
-            auth = payload["iserver"].get("authStatus") if isinstance(payload["iserver"].get("authStatus"), dict) else {}
+            status = payload["iserver"].get("authStatus")
+            if isinstance(status, dict):
+                auth = status
+                explicit_auth = True
         else:
             for key in ("authenticated", "established", "connected", "competing"):
                 if isinstance(payload, dict) and key in payload:
                     auth[key] = payload.get(key)
-        # Account discovery is the only authenticated read needed; do not echo it.
-        account_count = len(self._accounts())
-        return {
+        state = {
             "session": bool(self._token),
             "authenticated": auth.get("authenticated") is True,
             "established": auth.get("established") is True,
             "connected": auth.get("connected") is True,
             "competing": auth.get("competing") is True,
-            "account_count": account_count,
+            "account_count": 0,
         }
+        # Account discovery is the only authenticated read needed; during
+        # interactive login polling, skip it until the session is established so
+        # each poll spends one tickle request instead of exhausting the budget.
+        if not explicit_auth or (state["authenticated"] and state["established"]):
+            state["account_count"] = len(self._accounts())
+        return state
 
     def test_connection(self):
         """Test only tickle and account discovery; report counts, never IDs."""
