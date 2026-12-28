@@ -28,6 +28,7 @@ from .decision_engine import build_decision_report
 from .factors import economic_factor_exposure_analysis
 from .integrated_html import render_integrated_html
 from .research_orchestration import build_research_plan, execute_research_plan
+from .sector_reporting import build_sector_analysis, render_sector_analysis
 from .selective_inputs import build_selective_invalidation_plan
 from .stress import default_stress_scenarios, stress_test
 
@@ -950,6 +951,7 @@ def build_integrated_analysis(
         "root_cause_count": len([row for row in (research.get("missing_coverage_root_causes") or []) if isinstance(row, dict) and row.get("issuers")]),
     }
     risk_decision_audit = _build_risk_decision_audit(report, assessments, construction, counterfactuals, optimizer, computed)
+    sector_analysis = build_sector_analysis(computed=computed, decision_report=report, analysis_map=analysis_map)
     report["integrated"] = {
         "schema": INTEGRATED_SCHEMA,
         "status": report["status"],
@@ -1002,6 +1004,7 @@ def build_integrated_analysis(
         "strategic_groups": {
             "strategic": strategic_summary,
             "concentration": construction.get("concentration"),
+            "sector_analysis": sector_analysis,
             "asset_class_targets": construction.get("asset_class_targets"),
         },
         "fundamental_scenarios": {
@@ -1299,6 +1302,7 @@ def _render_strategic_groups_section(lines, integrated):
     # 9 Strategic groups
     lines += ["", "## 9. Industry and strategic groups", ""]
     groups = integrated.get("strategic_groups") or {}
+    render_sector_analysis(lines, groups.get("sector_analysis"))
     lines += _table(
         ["Item", "Value"],
         [
