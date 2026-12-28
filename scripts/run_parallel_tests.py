@@ -47,6 +47,7 @@ def _env(worker_tmp: str) -> dict:
     env["PYTHONDONTWRITEBYTECODE"] = "1"  # no __pycache__ write races across workers
     env["TMPDIR"] = worker_tmp
     env["INVEST_CACHE_DIR"] = str(Path(worker_tmp) / "cache")  # isolate the shared cache dir
+    env["INVEST_REPORT_DIR"] = str(Path(worker_tmp) / "reports")  # isolate persisted CLI report outputs
     return env
 
 

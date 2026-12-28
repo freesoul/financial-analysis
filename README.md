@@ -91,8 +91,8 @@ The project has three layers, and each should be used on a different cadence:
 
 The briefing is a monitoring and coordination layer. It reads the research and
 portfolio evidence produced by the other layers; it does **not** automatically re-run
-full company analysis. Use the cadence below so the briefing has fresh evidence to work
-with.
+full company analysis. Use the full refresh pipeline below when you want to update the
+whole evidence chain, or the cadence below for routine use.
 
 
 ### What `invest briefing --refresh` does and does not refresh
@@ -106,6 +106,60 @@ with.
 | Red flags, guidance ledger, thesis evidence | **No** — reuses cached/stored evidence | `invest red-flags/thesis/guidance-history TICKER` or portfolio red-flags/thesis-changes/guidance-history commands |
 | Market price/FX history file | **No** — reuses recorded market data | Existing portfolio/risk analysis acquisition paths (`--market-data` can supply a refreshed file) |
 | Risk, valuation comparison, opportunities, decisions | Recomputed from available inputs | Periodic `invest portfolio analyze`, `risk-report`, `decision-report`, `rebalance --what-if` |
+
+### Full refresh pipeline: brokers, macro, news and priority research
+
+No single command refreshes everything. `invest briefing --refresh` is the economical
+default: it syncs brokers and refreshes macro/sector conditions, but it reuses cached
+news/events and cached company analyses. To refresh the whole evidence chain and
+automatically analyse the holdings that deserve attention, run this pipeline in order:
+
+```bash
+# 0. IBKR Gateway only: authenticate once per UTC day before syncing
+uv run invest brokers login ibkr
+
+# 1. Broker metadata, live macro/sector conditions and the prioritised briefing
+#    (bounded read-only broker sync; failure preserves the last valid snapshot)
+uv run invest briefing --refresh --session morning
+# Optional standalone broker accounting check:
+uv run invest portfolio refresh
+uv run invest portfolio validate --latest
+
+# 2. Refresh news/events for the portfolio/watchlist tickers that need it.
+#    There is no portfolio-wide live news refresh command: run per ticker.
+uv run invest news TICKER --live --depth quick --format markdown \
+  --output .cache/reports/research/TICKER_news.md
+uv run invest events TICKER --live --depth standard --format markdown \
+  --output .cache/reports/research/TICKER_events.md
+
+# 3. Preview and execute priority-ranked company research automatically.
+#    --refresh-missing refreshes stale/missing research only; use --refresh-all
+#    for every holding or --refresh-tickers A,B,C for explicit names.
+uv run invest portfolio analyze --latest --offline --plan-only --format json
+uv run invest portfolio analyze --latest --allow-network --refresh-missing \
+  --research-depth standard --budget 0 --format markdown \
+  --report .cache/reports/portfolio/analysis.md
+
+# 4. Replay the briefing against the refreshed research
+uv run invest briefing --offline --changes-only
+```
+
+Pipeline notes:
+
+- `portfolio analyze` defaults to offline; `--allow-network` permits provider
+  acquisition. `--budget 0` disables paid AI; add `--ai --budget N` only when you
+  explicitly authorize AI spend.
+- `--research-depth standard` or `deep` enables bounded live news/event acquisition
+  inside the analysis pipeline; `quick` reuses cached events only.
+- `portfolio analyze` ranks the research plan by NAV weight, concentration, staleness,
+  missing evidence and cost. The briefing's research priorities also incorporate risk,
+  red flags and events; pass those tickers explicitly with `--refresh-tickers A,B,C`
+  when you want its ranking followed.
+- `briefing --refresh` already performs the bounded broker sync; run
+  `portfolio refresh` and `validate` explicitly when you want the standalone
+  accounting view and reconciliation checks.
+- `news`/`events --live` write to the shared event cache
+  (`.cache/invest/events`), which company analysis can reuse.
 
 ### Initial setup (one time, 30–60 minutes)
 
@@ -366,15 +420,21 @@ uv run invest ai estimate NFLX --research-depth deep
 The following example permits up to **€1 of additional AI usage** with a configured API key. Data providers have separate quotas and entitlements. Use `--offline` to prevent network access when replaying a populated cache.
 
 ```bash
-mkdir -p .cache/reports/research
-uv run invest analyze NFLX \
-  --research-depth deep \
-  --budget 1 \
-  --report .cache/reports/research/NFLX.md \
-  --output .cache/reports/research/NFLX.json
+uv run invest analyze NFLX --research-depth deep --budget 1
 ```
 
-Open the Markdown report for the investment case, counterarguments and limitations. Use the JSON to inspect evidence IDs, forecast paths, source dates, calculations and publication decisions. Check run errors and coverage first. A provider failure can leave a comparison with no completed company rows.
+By default `analyze` writes the report in three formats under `.cache/reports/research/`
+(`<ticker>.md`, `<ticker>.html` and `<ticker>.json`) and prints clickable `file://` links
+to each generated file instead of dumping the full report to the terminal. Open the HTML
+or Markdown file for the investment case, counterarguments and limitations. Use the JSON
+to inspect evidence IDs, forecast paths, source dates, calculations and publication
+decisions. Check run errors and coverage first: a provider failure can leave a comparison
+with no completed company rows.
+
+Override individual destinations with `--report PATH` (Markdown), `--html PATH` (HTML)
+and `--output PATH` (JSON), or set the default directory with `--report-dir DIR`
+(or `INVEST_REPORT_DIR`). `--format json` still prints the structured JSON to stdout for
+machine consumers while also writing the files.
 
 Pass several tickers to compare businesses. Choose `quick`, `standard` or `deep` to control research effort. The business and valuation method determine the forecast horizon.
 

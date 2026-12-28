@@ -76,8 +76,14 @@ external requests or negative-cache poisoning.
 - Output can be written with `--out-json`; keep generated output under `.cache/` or print the
   compact summary.
 - Frozen-report helpers: `scripts/dev.py report`, `revalue`, `redflags`, `offline-replay`,
-  `timings`, `ai-cache-check`, `capture-prompts` and `eval-role`. `recompute_valuation` and
-  `regenerate_report` avoid re-acquiring data or paying for AI.
+  `timings`, `ai-cache-check`, `capture-prompts` and `eval-role`. `recompute_valuation`,
+  `regenerate_report` and `regenerate_html` avoid re-acquiring data or paying for AI.
+  `scripts/dev.py report <frozen-report.json> --out report.md --html-out report.html` regenerates
+  both the Markdown report and the standalone interactive HTML research report offline. The HTML
+  renderer (`invest.reporting.research_html.render_analysis_html`) reads structured results
+  directly; `render_markdown_html` remains the fallback for arbitrary Markdown and failure status
+  pages. See `docs/research_report_html.md` for the report structure, interactions and acceptance
+  criteria.
 - Offline AI substitutes (`invest/dev/ai_substitutes.py`): `ScriptedAI` for ok/malformed/refusal/
   timeout/quota/auth and `StrictReplayAI` for exact recorded request replay (fails on unexpected
   prompts). Fixture injection tests downstream logic only; it is not evidence that a prompt change
