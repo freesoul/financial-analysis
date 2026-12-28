@@ -18,6 +18,11 @@ METRIC_TAGS = {
     metric: [(taxonomy, tag) for taxonomy, tag in candidates]
     for metric, candidates in _METRIC_TAG_DATA["metric_tags"].items()
 }
+CONTEXT_METRIC_TAGS = {
+    metric: [(taxonomy, tag) for taxonomy, tag in candidates]
+    for metric, candidates in (_METRIC_TAG_DATA.get("context_metric_tags") or {}).items()
+}
+REQUIRED_METRIC_GROUPS = tuple(tuple(group) for group in (_METRIC_TAG_DATA.get("required_metric_groups") or []))
 CAPEX_COMPONENTS = ("capex", "capex_intangible")
 INSTANT_METRICS = set(_METRIC_TAG_DATA["instant_metrics"])
 COVER_METRICS = {"shares_outstanding"}
@@ -250,6 +255,80 @@ def select_valuation_metrics(
     return metrics, stale
 
 
+def select_context_metrics(
+    facts: dict,
+    *,
+    annual_report_date: date,
+    as_of: datetime,
+    forms: tuple[str, ...] = ("10-K", "20-F", "40-F"),
+    reporting_currency: str = "USD",
+) -> tuple[dict, dict]:
+    """Select supplemental balance-sheet/income context facts for red-flag and ratio analysis.
+
+    These are kept separate from valuation metric completeness: absence of an inventory or
+    content-asset line does not reduce data-quality confidence, while presence enables
+    evidence-based diagnostics (goodwill concentration, working capital, gross margin, Altman /
+    Beneish / Piotroski inputs).
+    """
+    local_unit = reporting_currency.upper()
+    metrics: dict = {}
+    stale: dict = {}
+    for metric, candidates in CONTEXT_METRIC_TAGS.items():
+        kind = _metric_kind(metric)
+        unit = "shares" if metric in SHARE_COUNT_METRICS else local_unit
+        selected = _select_metric(
+            facts,
+            candidates,
+            forms=forms,
+            as_of=as_of,
+            local_unit=unit,
+            kind=kind,
+            report_date=annual_report_date,
+        )
+        if selected is not None:
+            metrics[metric] = selected
+        else:
+            old = _latest_stale_candidate(
+                facts,
+                candidates,
+                forms=forms,
+                as_of=as_of,
+                local_unit=unit,
+                kind=kind,
+                report_date=annual_report_date,
+            )
+            if old is not None:
+                stale[metric] = old
+    return metrics, stale
+
+
+def classify_metric_completeness(missing_metrics, stale_metrics) -> dict:
+    """Split missing/stale valuation metrics into required core groups vs optional fields.
+
+    Required groups describe inputs the valuation/forecast model actually needs (with alternatives
+    such as diluted shares vs shares outstanding). Optional metrics cover archetype- or
+    standard-specific fields (content assets, finance/IFRS leases, inventory, periodic interest
+    splits); their absence is reported but should not dominate data-quality confidence.
+    """
+    missing_set = {str(item) for item in (missing_metrics or [])}
+    required_members = {metric for group in REQUIRED_METRIC_GROUPS for metric in group}
+    missing_required_groups = ["/".join(group) for group in REQUIRED_METRIC_GROUPS if all(metric in missing_set for metric in group)]
+    missing_optional = sorted(metric for metric in missing_set if metric not in required_members)
+    stale_set = set((stale_metrics or {}).keys()) if isinstance(stale_metrics, dict) else {str(item) for item in (stale_metrics or [])}
+    stale_required = sorted(metric for metric in stale_set if metric in required_members)
+    stale_optional = sorted(metric for metric in stale_set if metric not in required_members)
+    return {
+        "missing_required_metrics": missing_required_groups,
+        "missing_optional_metrics": missing_optional,
+        "missing_required_metric_count": len(missing_required_groups),
+        "missing_optional_metric_count": len(missing_optional),
+        "stale_required_metrics": stale_required,
+        "stale_optional_metrics": stale_optional,
+        "stale_required_metric_count": len(stale_required),
+        "stale_optional_metric_count": len(stale_optional),
+    }
+
+
 def infer_reporting_currency(facts: dict) -> str | None:
     """Infer reporting currency from recent annual revenue/assets units in companyfacts."""
     preferred_tags = [
@@ -386,6 +465,25 @@ def build_actuals_from_metrics(metrics: dict) -> dict:
     if "shares_outstanding" in metrics:
         actuals["shares_outstanding"] = metrics["shares_outstanding"]["value_m"]
     actuals.pop("short_term_debt", None)
+    # Keep useful D&A components available to evidence-based diagnostics and economic validation
+    # (they remain excluded from double-counted total D&A above).
+    for component_key in ("amortization_intangible", "depreciation_ppe", "depreciation_rou"):
+        component = metrics.get(component_key)
+        if component is not None and component.get("value_m") is not None:
+            actuals[component_key] = component["value_m"]
+    # Supplemental accounting-identity derivations from context facts (only when components exist).
+    if actuals.get("goodwill_and_intangibles") is None and actuals.get("goodwill") is not None and actuals.get("intangible_assets_net") is not None:
+        actuals["goodwill_and_intangibles"] = float(actuals["goodwill"]) + float(actuals["intangible_assets_net"])
+        derived_metrics["goodwill_and_intangibles"] = "goodwill + intangible_assets_net"
+    if actuals.get("working_capital") is None and actuals.get("current_assets") is not None and actuals.get("current_liabilities") is not None:
+        actuals["working_capital"] = float(actuals["current_assets"]) - float(actuals["current_liabilities"])
+        derived_metrics["working_capital"] = "current_assets - current_liabilities"
+    if actuals.get("cogs") is None and actuals.get("gross_profit") is not None and actuals.get("revenue") is not None:
+        actuals["cogs"] = float(actuals["revenue"]) - float(actuals["gross_profit"])
+        derived_metrics["cogs"] = "revenue - gross_profit"
+    if actuals.get("sga") is None and actuals.get("selling_marketing") is not None and actuals.get("general_administrative") is not None:
+        actuals["sga"] = float(actuals["selling_marketing"]) + float(actuals["general_administrative"])
+        derived_metrics["sga"] = "selling_marketing + general_administrative"
     total_tag = metrics.get("total_debt", {}).get("metric", "")
     debt_and_leases = metrics.get("debt_and_capital_leases")
     finance_lease = actuals.get("finance_lease_liabilities")
@@ -530,7 +628,17 @@ def extract_sec_company_inputs(
         forms=forms,
         reporting_currency=reporting_currency,
     )
-    actuals = build_actuals_from_metrics(metrics)
+    context_metrics, context_stale = select_context_metrics(
+        facts,
+        annual_report_date=report_date,
+        as_of=as_of,
+        forms=forms,
+        reporting_currency=reporting_currency,
+    )
+    merged_metrics = {**metrics, **context_metrics}
+    actuals = build_actuals_from_metrics(merged_metrics)
+    missing_valuation = sorted(set(METRIC_TAGS) - set(metrics))
+    completeness = classify_metric_completeness(missing_valuation, stale)
     return {
         "company_id": company_id,
         "ticker": ticker,
@@ -540,8 +648,10 @@ def extract_sec_company_inputs(
         "unit": f"{reporting_currency}_m",
         "annual_filing": annual.to_dict(),
         "actuals": actuals,
-        "facts": metrics,
-        "missing_metrics": sorted(set(METRIC_TAGS) - set(metrics)),
+        "facts": merged_metrics,
+        "missing_metrics": missing_valuation,
+        **completeness,
+        "context_stale_metrics": context_stale,
         "stale_metrics": stale,
         "source_urls": {
             "companyfacts": sanitize_url(facts_response.url),
@@ -604,21 +714,51 @@ def extract_annual_history(
     reporting_currency: str = "USD",
     max_years: int = 5,
 ) -> list[dict]:
-    """Extract up to five annual observations per metric from companyfacts for deterministic fallbacks."""
+    """Extract up to five statement-based annual observations per metric from companyfacts.
+
+    Filing cover pages carry share counts dated weeks after the fiscal year-end. Those cover
+    records must not create sparse pseudo-periods that displace fiscal years; share counts are
+    attached to the nearest preceding statement period instead. Periods without any core
+    statement fact (revenue or total assets) are ignored.
+    """
     local_unit = reporting_currency.upper()
     by_period: dict[str, dict] = {}
-    for metric, candidates in METRIC_TAGS.items():
-        if metric in {
-            "operating_lease_current",
-            "operating_lease_noncurrent",
-            "finance_lease_current",
-            "finance_lease_noncurrent",
-            "lease_current",
-            "lease_noncurrent",
-            "interest_expense_long_term",
-            "interest_expense_short_term",
-            "debt_and_capital_leases",
-        }:
+    cover_only_metrics = {
+        "shares_outstanding",
+        "preferred_stock_shares_authorized",
+        "preferred_stock_shares_issued",
+        "preferred_stock_shares_outstanding",
+    }
+    skipped_metrics = {
+        "operating_lease_current",
+        "operating_lease_noncurrent",
+        "finance_lease_current",
+        "finance_lease_noncurrent",
+        "lease_current",
+        "lease_noncurrent",
+        "interest_expense_long_term",
+        "interest_expense_short_term",
+        "debt_and_capital_leases",
+    }
+    all_tags = {**METRIC_TAGS, **CONTEXT_METRIC_TAGS}
+    cover_records: dict[str, list[dict]] = {}
+    for metric, candidates in all_tags.items():
+        if metric in skipped_metrics:
+            continue
+        if metric in cover_only_metrics:
+            for candidate_index, (taxonomy, tag) in enumerate(candidates):
+                for record in _raw_fact_records(facts, taxonomy, tag, "shares"):
+                    eligible, _fresh = _eligible_record(record, forms=forms, as_of_date=as_of.date(), kind="instant", report_date=None)
+                    if not eligible:
+                        continue
+                    try:
+                        end = str(record["end"])
+                        filed = str(record["filed"])
+                    except KeyError:
+                        continue
+                    cover_records.setdefault(metric, []).append(
+                        {"end": end, "filed": filed, "tag": f"{taxonomy}:{tag}", "priority": -candidate_index, "record": record}
+                    )
             continue
         kind = _metric_kind(metric)
         unit = "shares" if metric in SHARE_COUNT_METRICS else local_unit
@@ -642,7 +782,41 @@ def extract_annual_history(
                         "filed": filed,
                         "_key": key,
                     }
-    periods = sorted(by_period, reverse=True)[:max_years]
+    # Keep statement periods only: cover-page rows and sparse stray facts never become fiscal years.
+    statement_periods = [
+        period_end
+        for period_end, row in by_period.items()
+        if row["metrics"].get("revenue") is not None or row["metrics"].get("total_assets") is not None or len(row["metrics"]) >= 3
+    ]
+    periods = sorted(statement_periods, reverse=True)[:max_years]
+    # Attach cover-page share counts to the nearest preceding fiscal period (up to 120 days after).
+    if periods:
+        from datetime import date as _date
+        selected_dates = sorted((_date.fromisoformat(period), period) for period in periods)
+        for metric, records in cover_records.items():
+            best_by_period: dict[str, dict] = {}
+            for record in records:
+                try:
+                    record_date = _date.fromisoformat(record["end"])
+                except ValueError:
+                    continue
+                candidates = [(period_date, period) for period_date, period in selected_dates if period_date <= record_date and (record_date - period_date).days <= 120]
+                if not candidates:
+                    continue
+                _period_date, period = candidates[-1]
+                key = (record["filed"], record["priority"])
+                existing = best_by_period.get(period)
+                if existing is None or key > existing[0]:
+                    best_by_period[period] = (key, record)
+            for period, (_key, record) in best_by_period.items():
+                row = by_period[period]
+                record_obj = record["record"]
+                row["metrics"][metric] = {
+                    "value": _to_millions(record_obj, local_unit, "instant"),
+                    "tag": record["tag"],
+                    "filed": record["filed"],
+                    "_key": (_key[0], _key[1]),
+                }
     history = []
     for period_end in sorted(periods):
         row = by_period[period_end]

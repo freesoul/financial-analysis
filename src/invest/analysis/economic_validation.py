@@ -27,6 +27,8 @@ def _history_anchors(history: list[dict], actuals: dict) -> dict:
     margins = []
     capex_ratios = []
     da_ratios = []
+    maintenance_da_ratios = []
+    rd_ratios = []
     roics = []
     for row in rows:
         m = row.get("metrics") or {}
@@ -35,7 +37,13 @@ def _history_anchors(history: list[dict], actuals: dict) -> dict:
         if m.get("revenue") and m.get("capex") is not None:
             capex_ratios.append(float(m["capex"]) / float(m["revenue"]))
         if m.get("revenue") and m.get("depreciation_amortization") is not None:
-            da_ratios.append(float(m["depreciation_amortization"]) / float(m["revenue"]))
+            da = float(m["depreciation_amortization"])
+            da_ratios.append(da / float(m["revenue"]))
+            amort = float(m.get("amortization_intangible") or 0.0)
+            if m.get("amortization_intangible") is not None and da >= amort >= 0:
+                maintenance_da_ratios.append((da - amort) / float(m["revenue"]))
+        if m.get("revenue") and m.get("rd_expense") is not None:
+            rd_ratios.append(float(m["rd_expense"]) / float(m["revenue"]))
     revenue = to_float(actuals.get("revenue"), 0.0)
     operating = to_float(actuals.get("operating_income"), 0.0)
     tax = to_float(actuals.get("cash_tax_rate"), 0.21)
@@ -58,6 +66,8 @@ def _history_anchors(history: list[dict], actuals: dict) -> dict:
         "operating_margin_latest": (operating / revenue) if revenue else None,
         "capex_pct_revenue_median": median(capex_ratios),
         "da_pct_revenue_median": median(da_ratios),
+        "da_ex_acq_intangibles_pct_revenue_median": median(maintenance_da_ratios),
+        "rd_pct_revenue_median": median(rd_ratios),
         "nwc_pct_revenue_median": median(nwc_ratios),
         "current_roic": roic,
         "roic_median": median(roics),
@@ -80,6 +90,35 @@ def _mechanism_ok(row: dict) -> bool:
     return len(rationale) >= 25 and len(mechanism) >= 25
 
 
+def _peer_medians(peers: dict) -> dict:
+    """Prefer operating medians from direct/verified operating peers when available.
+
+    Broad discovered-peer lists may mix unrelated business models; the peer module already
+    separates direct operating competitors from economic analogues. Using the direct basket for
+    operating departure checks (and falling back to all included peers only when <3 direct peers
+    exist) avoids false departures driven by heterogeneous comparables. Valuation multiples are not
+    affected by this selection.
+    """
+    keys = ("revenue_cagr", "operating_margin", "capex_pct_revenue", "ev_ebitda")
+    competitive = peers.get("competitive_analysis") or {}
+    direct_tickers = [str(t) for t in (competitive.get("direct_operating_competitors") or []) if t]
+    direct_medians = competitive.get("operating_medians_direct") or {}
+    if len(dict.fromkeys(direct_tickers)) >= 3 and any(direct_medians.get(key) is not None for key in keys):
+        return {key: direct_medians.get(key) for key in keys}
+    basket = (peers.get("baskets") or {}).get("direct_operating_competitors") or {}
+    members = [str(t) for t in (basket.get("included") or basket.get("members") or []) if t]
+    basket_median = basket.get("median") or {}
+    if len(dict.fromkeys(members)) >= 3 and any(basket_median.get(key) is not None for key in keys):
+        return {key: basket_median.get(key) for key in keys}
+    peer_rows = [peer for peer in (peers.get("peer_metrics") or {}).values() if peer.get("included")]
+    return {
+        "revenue_cagr": median([p.get("revenue_cagr") for p in peer_rows]),
+        "operating_margin": median([p.get("operating_margin") for p in peer_rows]),
+        "capex_pct_revenue": median([p.get("capex_pct_revenue") for p in peer_rows]),
+        "ev_ebitda": median([p.get("ev_ebitda") for p in peer_rows]),
+    }
+
+
 def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-statements,too-many-locals,unused-argument
     *,
     profile: dict,
@@ -95,13 +134,7 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
     """Challenge forecast assumptions against history, peers, guidance/capacity evidence and dependencies."""
     anchors = _history_anchors(history, profile.get("actuals", {}))
     assumption_map = {row["metric"]: row for row in assumptions}
-    peer_rows = [peer for peer in (peers.get("peer_metrics") or {}).values() if peer.get("included")]
-    peer_med = {
-        "revenue_cagr": median([p.get("revenue_cagr") for p in peer_rows]),
-        "operating_margin": median([p.get("operating_margin") for p in peer_rows]),
-        "capex_pct_revenue": median([p.get("capex_pct_revenue") for p in peer_rows]),
-        "ev_ebitda": median([p.get("ev_ebitda") for p in peer_rows]),
-    }
+    peer_med = _peer_medians(peers)
     guidance_evidence = _evidence_text(evidence, ("guidance", "outlook", "expects", "target", "full year", "backlog"))
     capacity_evidence = _evidence_text(evidence, ("capacity", "utilization", "market share", "backlog", "customers", "production", "shipment", "subscribers", "paid members", "volume"))
     pricing_evidence = _evidence_text(evidence, ("price", "pricing", "yield", "take rate", "asp", "average selling"))
@@ -139,7 +172,18 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
             if hist is not None and abs(mean_capex - hist) > 0.10:
                 material_reasons.append(f"capex_{mean_capex:.1%}_vs_historical_{hist:.1%}")
             da = anchors.get("da_pct_revenue_median")
-            if da is not None and mean_capex < da * 0.5 and (assumption_map.get("revenue_growth", {}).get("values", [0])[0] or 0) > 0.05:
+            maintenance_da = anchors.get("da_ex_acq_intangibles_pct_revenue_median")
+            rd_intensity = anchors.get("rd_pct_revenue_median") or 0.0
+            # Compare tangible capex with depreciation after stripping acquisition-related intangible
+            # amortisation when disclosed; expensed R&D is genuine reinvestment for asset-light firms
+            # and is already reflected in EBIT margin, so it prevents a false under-reinvestment flag.
+            da_floor = maintenance_da if maintenance_da is not None and da is not None and maintenance_da < da else da
+            if (
+                da_floor is not None
+                and mean_capex < da_floor * 0.5
+                and (mean_capex + rd_intensity) < da_floor * 0.5
+                and (assumption_map.get("revenue_growth", {}).get("values", [0])[0] or 0) > 0.05
+            ):
                 material_reasons.append("capex_below_half_of_da_while_growing")
         elif metric == "cash_tax_rate":
             if values and (min(values) < 0.05 or max(values) > 0.40):
@@ -268,7 +312,8 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
             avg_da_intensity = sum(da_intensity_values) / len(da_intensity_values) if da_intensity_values else 0.0
             consistency_status = "pass"
             consistency_note = None
-            if avg_growth > 0.08 and avg_capex_intensity + 0.01 < avg_da_intensity * 0.6:
+            rd_intensity_actual = float(anchors.get("rd_pct_revenue_median") or 0.0)
+            if avg_growth > 0.08 and avg_capex_intensity + 0.01 < avg_da_intensity * 0.6 and rd_intensity_actual < 0.05:
                 consistency_status = "reinvestment_below_depreciation_while_growing"
                 consistency_note = (
                     f"forecast growth {avg_growth:.1%} with capex {avg_capex_intensity:.1%} of revenue below 60% of "

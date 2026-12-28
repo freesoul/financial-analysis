@@ -18,7 +18,7 @@ from ..data.market_reference import MarketReference
 from ..data.providers import FmpClient
 from ..data.sec import SecCompanySnapshot, SecEdgarClient
 from ..errors import ProviderError, ValidationError
-from ..valuation.data import METRIC_TAGS, _raw_fact_records, _to_millions, extract_annual_history, extract_sec_company_inputs, infer_reporting_currency
+from ..valuation.data import METRIC_TAGS, _raw_fact_records, _to_millions, classify_metric_completeness, extract_annual_history, extract_sec_company_inputs, infer_reporting_currency
 from .fiscal_calendar import dedupe_fiscal_calendars, extract_fiscal_calendars, history_calendar_metadata
 from .inline_xbrl import INLINE_XBRL_ACCOUNTING_KEYS as _INLINE_XBRL_ACCOUNTING_KEYS
 from .inline_xbrl import extract_inline_xbrl_facts, summarize_inline_xbrl_facts
@@ -2458,6 +2458,7 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
                 "requires_review": earnings_release_preliminary.get("requires_review"),
             }
     actuals["_accounting_da_period"] = metric_periods.get("depreciation_amortization", "annual")
+    metric_completeness = classify_metric_completeness(inputs.get("missing_metrics", []), inputs.get("stale_metrics", {}))
     data_quality = {
         "annual_filing": inputs["annual_filing"],
         "annual_report_date": annual_report_date,
@@ -2471,6 +2472,14 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
         "metric_periods": interim.get("metric_periods", {}),
         "missing_metric_count": len(inputs.get("missing_metrics", [])),
         "stale_metric_count": len(inputs.get("stale_metrics", {})),
+        "missing_required_metric_count": metric_completeness["missing_required_metric_count"],
+        "missing_optional_metric_count": metric_completeness["missing_optional_metric_count"],
+        "missing_required_metrics": metric_completeness["missing_required_metrics"],
+        "missing_optional_metrics": metric_completeness["missing_optional_metrics"],
+        "stale_required_metric_count": metric_completeness["stale_required_metric_count"],
+        "stale_optional_metric_count": metric_completeness["stale_optional_metric_count"],
+        "stale_required_metrics": metric_completeness["stale_required_metrics"],
+        "stale_optional_metrics": metric_completeness["stale_optional_metrics"],
         "foreign_20f_text_fallback": annual_text_fallback,
         "alternative_sources": {
             "fmp_available": {

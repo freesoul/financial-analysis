@@ -372,8 +372,28 @@ def _confidence_and_uncertainty(  # pylint: disable=too-many-branches,too-many-s
     fq = financial_package.get("financial_data_quality") or {}
     data_score = 100.0
     data_issues = []
-    data_score -= 4.0 * min(5, fq.get("missing_metric_count", 0))
-    data_score -= 4.0 * min(4, fq.get("stale_metric_count", 0))
+    # Data-quality confidence reflects core valuation inputs. Archetype/standard-specific optional
+    # fields (content assets, IFRS/ finance leases, inventory, periodic interest splits) are still
+    # reported separately but cannot dominate confidence when not required by the model.
+    missing_required = fq.get("missing_required_metric_count")
+    missing_optional = fq.get("missing_optional_metric_count")
+    stale_required = fq.get("stale_required_metric_count")
+    stale_optional = fq.get("stale_optional_metric_count")
+    if missing_required is None:
+        missing_required = fq.get("missing_metric_count", 0)
+    if missing_optional is None:
+        missing_optional = max(0, int(fq.get("missing_metric_count", 0)) - int(missing_required))
+    if stale_required is None:
+        stale_required = fq.get("stale_metric_count", 0)
+    if stale_optional is None:
+        stale_optional = 0
+    data_score -= 5.0 * min(5, int(missing_required))
+    data_score -= min(2.0, 0.25 * int(missing_optional))
+    data_score -= 4.0 * min(4, int(stale_required))
+    if missing_required:
+        data_issues.append(f"{missing_required} required valuation metric groups unavailable")
+    if stale_required:
+        data_issues.append(f"{stale_required} stale required metrics")
     if (fq.get("annual_reconciliation") or {}).get("warnings"):
         data_score -= 8.0
         data_issues.append("annual/SEC-FMP reconciliation warnings")

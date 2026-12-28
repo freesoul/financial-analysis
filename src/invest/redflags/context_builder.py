@@ -81,6 +81,12 @@ _SOURCE_TO_CANONICAL: dict[str, str] = {
     "goodwill": "goodwill",
     "goodwill_and_intangibles": "goodwill_and_intangibles",
     "acquisitions": "acquisitions",
+    "intangible_assets_net": "intangible_assets_net",
+    "gross_profit": "gross_profit",
+    "selling_marketing": "selling_marketing",
+    "general_administrative": "general_administrative",
+    "rpo": "rpo",
+    "deferred_revenue": "deferred_revenue",
 }
 
 # Convenience aliases documented in ``extra.aliases``. They share the source evidence id.
@@ -120,6 +126,7 @@ _DERIVED_SERIES = (
     "interest_coverage",
     "roic",
     "revenue_growth",
+    "rpo_growth",
     "sbc_intensity",
 )
 
@@ -334,12 +341,24 @@ def _normalise_financials(inputs: dict, annual: dict) -> dict:
     prior_candidates = [period for period in statement_periods if period < current]
     prior = prior_candidates[-1] if prior_candidates else None
 
-    # Accounting identities that are safe to derive from reported facts.
+    # Accounting identities and alias mappings that are safe to derive from reported facts.
     for values in period_values.values():
         if values.get("working_capital") is None and values.get("current_assets") is not None and values.get("current_liabilities") is not None:
             values["working_capital"] = values["current_assets"] - values["current_liabilities"]
         if values.get("total_liabilities") is None and values.get("total_assets") is not None and values.get("stockholder_equity") is not None:
             values["total_liabilities"] = values["total_assets"] - values["stockholder_equity"]
+        if values.get("goodwill_and_intangibles") is None and values.get("goodwill") is not None and values.get("intangible_assets_net") is not None:
+            values["goodwill_and_intangibles"] = values["goodwill"] + values["intangible_assets_net"]
+        if values.get("cogs") is None and values.get("gross_profit") is not None and values.get("revenue") is not None:
+            values["cogs"] = values["revenue"] - values["gross_profit"]
+        if values.get("sga") is None and values.get("selling_marketing") is not None and values.get("general_administrative") is not None:
+            values["sga"] = values["selling_marketing"] + values["general_administrative"]
+        if values.get("ebit") is None and values.get("operating_income") is not None:
+            values["ebit"] = values["operating_income"]
+        if values.get("equity") is None and values.get("stockholder_equity") is not None:
+            values["equity"] = values["stockholder_equity"]
+        if values.get("depreciation") is None and values.get("depreciation_amortization") is not None:
+            values["depreciation"] = values["depreciation_amortization"]
 
     facts = dict(period_values[current])
     # Cover-page share counts are dated after the balance-sheet date but describe the same filing.
@@ -465,6 +484,9 @@ def _period_metrics(values: dict, prior_values: dict | None, *, tax_fallback: fl
         out["sbc_intensity"] = sbc / revenue
     if prior_values and prior_values.get("revenue") and revenue:
         out["revenue_growth"] = revenue / prior_values["revenue"] - 1.0
+    rpo = values.get("rpo")
+    if prior_values and prior_values.get("rpo") and rpo is not None:
+        out["rpo_growth"] = rpo / prior_values["rpo"] - 1.0
     return out
 
 
@@ -1127,6 +1149,8 @@ def _business_scopes(industry: str | None, metrics: dict, facts: dict, prior_fac
         software = {}
         if m.get("revenue_growth") is not None:
             software["revenue_growth"] = m["revenue_growth"]
+        if m.get("rpo_growth") is not None:
+            software["rpo_growth"] = m["rpo_growth"]
         if software:
             scopes["software"] = software
     if tag == "luxury":

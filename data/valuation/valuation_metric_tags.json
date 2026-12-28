@@ -867,7 +867,41 @@
       ]
     ]
   },
+  "context_metric_tags": {
+    "goodwill": [["us-gaap", "Goodwill"], ["ifrs-full", "Goodwill"]],
+    "intangible_assets_net": [["us-gaap", "FiniteLivedIntangibleAssetsNet"], ["us-gaap", "IntangibleAssetsNetExcludingGoodwill"], ["us-gaap", "OtherIntangibleAssetsNet"]],
+    "retained_earnings": [["us-gaap", "RetainedEarningsAccumulatedDeficit"], ["ifrs-full", "RetainedEarnings"]],
+    "current_assets": [["us-gaap", "AssetsCurrent"], ["ifrs-full", "CurrentAssets"]],
+    "current_liabilities": [["us-gaap", "LiabilitiesCurrent"], ["ifrs-full", "CurrentLiabilities"]],
+    "cogs": [["us-gaap", "CostOfRevenue"], ["us-gaap", "CostOfGoodsAndServicesSold"], ["us-gaap", "CostOfGoodsSold"], ["ifrs-full", "CostOfSales"]],
+    "gross_profit": [["us-gaap", "GrossProfit"], ["ifrs-full", "GrossProfit"]],
+    "ppe": [["us-gaap", "PropertyPlantAndEquipmentNet"], ["ifrs-full", "PropertyPlantAndEquipment"]],
+    "long_term_debt": [["us-gaap", "LongTermDebtNoncurrent"], ["us-gaap", "LongtermBorrowings"], ["ifrs-full", "NoncurrentBorrowings"], ["us-gaap", "LongTermDebt"]],
+    "sga": [["us-gaap", "SellingGeneralAndAdministrativeExpense"]],
+    "selling_marketing": [["us-gaap", "SellingAndMarketingExpense"]],
+    "general_administrative": [["us-gaap", "GeneralAndAdministrativeExpense"]]
+  },
+  "required_metric_groups": [
+    ["revenue"],
+    ["net_income"],
+    ["operating_income", "pretax_income"],
+    ["operating_cash_flow"],
+    ["capex"],
+    ["cash_and_equivalents"],
+    ["total_debt"],
+    ["stockholders_equity"],
+    ["total_assets"],
+    ["diluted_shares", "shares_outstanding"],
+    ["income_tax_expense", "cash_taxes_paid"]
+  ],
   "instant_metrics": [
+    "long_term_debt",
+    "ppe",
+    "current_liabilities",
+    "current_assets",
+    "retained_earnings",
+    "intangible_assets_net",
+    "goodwill",
     "cash_and_equivalents",
     "content_assets_noncurrent",
     "content_liabilities_current",
