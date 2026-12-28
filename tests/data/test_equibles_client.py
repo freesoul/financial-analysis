@@ -359,13 +359,13 @@ class CacheAndQuotaTests(unittest.TestCase):
             second.consume("equibles", policy, FIXED_NOW + timedelta(days=1))
             self.assertEqual(second.snapshot()["equibles"]["day_count"], 1)
 
-    def test_configurable_daily_budget_defaults_to_80_and_reserves_20(self):
+    def test_configurable_daily_budget_defaults_to_8000_and_reserves_2000(self):
         with patch.dict(os.environ, {"INVEST_EQUIBLES_DAILY_BUDGET": ""}, clear=False):
-            self.assertEqual(get_policy("equibles").daily_quota, 80)
+            self.assertEqual(get_policy("equibles").daily_quota, 8000)
         with patch.dict(os.environ, {"INVEST_EQUIBLES_DAILY_BUDGET": "40"}, clear=False):
             self.assertEqual(get_policy("equibles").daily_quota, 40)
-        with patch.dict(os.environ, {"INVEST_EQUIBLES_DAILY_BUDGET": "999"}, clear=False):
-            self.assertEqual(get_policy("equibles").daily_quota, 100)
+        with patch.dict(os.environ, {"INVEST_EQUIBLES_DAILY_BUDGET": "99999"}, clear=False):
+            self.assertEqual(get_policy("equibles").daily_quota, 10000)
 
     def test_parallel_thread_quota_reservations_are_atomic(self):
         import threading

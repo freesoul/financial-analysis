@@ -57,7 +57,7 @@ Equibles isolated stages:
   no leaked consensus fields.
 
 Equibles configuration: `EQUIBLES_API_KEY` (`.env`, never committed), `EQUIBLES_ENABLED` (default
-true), `INVEST_EQUIBLES_DAILY_BUDGET` (default 80/day; provider free tier 100/day shared with MCP),
+true), `INVEST_EQUIBLES_DAILY_BUDGET` (default 8,000/day; provider Free tier 100/day and Plus 10,000/day shared with MCP),
 optional `INVEST_EQUIBLES_QUOTA_PATH` (default `$INVEST_CACHE_DIR/http/quotas.json`, shared across
 per-ticker analyze caches) and optional `INVEST_EQUIBLES_ENRICHMENTS` (comma-separated capability
 override for controlled experiments). Offline replay serves recorded Equibles responses from the

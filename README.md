@@ -522,13 +522,13 @@ invest briefing --format json                # full structured report (local/pri
 | FRED, ALFRED, ECB and EIA | Economic observations, historical vintages where available, foreign exchange and energy data |
 | OpenFIGI, GLEIF and market-data providers | Issuer and listing resolution, quotes, history and cross-checks |
 | Official releases and news feeds | Event verification and discovery leads, with different evidence requirements |
-| Equibles REST API (optional, Free tier) | Structured financial-fact enrichment, segment/geography and KPI observations, guidance/transcript evidence, dividends/buybacks/splits, insider and risk disclosures, and post-freeze analyst-estimate comparison |
+| [Equibles REST API](https://equibles.com) (optional; Free or Plus tier) | Structured financial-fact enrichment, segment/geography and KPI observations, guidance/transcript evidence, dividends/buybacks/splits, insider and risk disclosures, and post-freeze analyst-estimate comparison |
 
 International coverage varies by issuer. Some report locations require manual verification. Historical analysis is limited by the publication dates and vintages available for each input. See [data sources and entitlements](docs/data_sources.md).
 
 AI can propose research questions, interpret excerpts and challenge forecasts. Deterministic code checks citations, validates numerical inputs and performs the financial calculations. A supported citation still leaves room for a mistaken economic interpretation.
 
-- Configure only the providers you need. `OPENAI_API_KEY` enables paid AI research. `EQUIBLES_API_KEY` enables optional Equibles enrichment (Free tier: 100 requests/day shared with MCP; automated local budget default 80/day via `INVEST_EQUIBLES_DAILY_BUDGET`). Inspect usage with `uv run invest ai usage --period month --by role` and `uv run invest providers status`.
+- Configure only the providers you need. `OPENAI_API_KEY` enables paid AI research. `EQUIBLES_API_KEY` enables optional Equibles enrichment (Free tier: 100 requests/day shared with MCP; Plus: 10,000 requests/day; automated local budget default 8,000/day via `INVEST_EQUIBLES_DAILY_BUDGET`). Inspect usage with `uv run invest ai usage --period month --by role` and `uv run invest providers status`.
 - Ordinary analysis reuses a persistent cache. `--no-ai-cache` bypasses AI result reuse while preserving source evidence. `--refresh` can incur fresh provider and AI costs.
 - Keep credentials, broker exports, account identifiers, caches and private reports out of Git. Review exports before sharing them.
 - Use `--as-of` for a dated analysis. Use `--offline` for network isolation. A cached response still needs a valid publication date for historical use.

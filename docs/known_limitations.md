@@ -84,8 +84,9 @@ regressions and acceptance evidence are preserved in Git history.
 - Provider entitlements/free tiers have rate limits, missing fields and occasional outages; EIA/GDELT
   may require credentials or back off. ESEF/UK structured coverage is incomplete. Paid tiers are not
   assumed to solve coverage gaps.
-- Equibles Free is a scarce shared allowance (100 requests/day including MCP, reset 00:00 UTC; local
-  automated budget defaults to 80). Live verification was quota-limited: listings/identity search,
+- Equibles Free is a scarce shared allowance (100 requests/day including MCP, reset 00:00 UTC;
+  Plus is 10,000/day; local automated budget defaults to 8,000/day, reserving ~2,000 for
+  interactive use). Live verification was quota-limited: listings/identity search,
   financial statements by period, insider ownership, executive compensation, shareholder votes,
   ATM programs, non-GAAP bridge, valuation multiples and prices/screening were documented but not
   all exercised live; `XETR:RHM` profile resolved while its financial facts returned 404 and

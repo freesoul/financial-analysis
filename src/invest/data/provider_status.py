@@ -169,7 +169,7 @@ PROVIDERS = [
         True,
         True,
         "live",
-        "Equibles Free REST API: 100 requests/day shared with MCP; automated budget default 80/day (INVEST_EQUIBLES_DAILY_BUDGET)",
+        "Equibles REST API: Free 100 requests/day, Plus 10,000 requests/day shared with MCP; automated budget default 8,000/day (INVEST_EQUIBLES_DAILY_BUDGET)",
     ),
     ProviderDefinition(
         "openai",

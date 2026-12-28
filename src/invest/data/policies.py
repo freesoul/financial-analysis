@@ -306,7 +306,7 @@ DEFAULT_PROVIDER_POLICIES = {
         display_name="Equibles",
         min_interval_seconds=0.25,
         requests_per_minute=60,
-        daily_quota=80,
+        daily_quota=8000,
         monthly_quota=None,
         max_concurrency=1,
         max_retries=0,
@@ -320,9 +320,10 @@ DEFAULT_PROVIDER_POLICIES = {
         circuit_failure_threshold=3,
         circuit_cooldown_seconds=300.0,
         usage_policy=(
-            "Equibles REST API free tier: 100 requests/day shared with MCP, resets 00:00 UTC. "
-            "Default automated budget is 80/day to reserve ~20 interactive requests; override with "
-            "INVEST_EQUIBLES_DAILY_BUDGET. Credentials are sent only in the Authorization Bearer header "
+            "Equibles REST API: Free tier 100 requests/day and Plus 10,000 requests/day, shared with MCP, "
+            "resets 00:00 UTC. Default automated budget is 8,000/day to reserve ~2,000 interactive "
+            "requests; override with INVEST_EQUIBLES_DAILY_BUDGET (clamped to 0-10000). Credentials are "
+            "sent only in the Authorization Bearer header "
             "and must never be logged, cached in URLs or emitted. Personal/private research and sending "
             "data to an AI assistant for the user's own analysis are permitted; display or redistribution "
             "requires Equibles Pro/written permission. Persist raw responses only in gitignored caches."
@@ -340,7 +341,7 @@ def _env_daily_budget(default: int) -> int:
         value = int(raw)
     except ValueError:
         return default
-    return max(0, min(100, value))
+    return max(0, min(10000, value))
 
 
 PROVIDER_HOSTS = {

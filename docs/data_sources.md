@@ -52,15 +52,16 @@ account identifiers or private portfolio reports.
   ai-cache-check`, `scripts/dev.py timings`.
 
 
-## Equibles REST API (Free tier)
+## Equibles REST API (Free and Plus tiers)
 
 Base URL `https://api.equibles.com/v1`; authentication is `Authorization: Bearer <EQUIBLES_API_KEY>`.
 The key is read through the existing `.env` loading path (`EQUIBLES_API_KEY`; placeholder in
 `.env.example`) and is sent only in the request header; it is never written to URLs, cache metadata,
 exceptions, diagnostics, evidence or reports. The Equibles Free tier advertises 100 REST requests
-per day shared with MCP usage, resetting at 00:00 UTC. Automated project activity defaults to a
-local budget of **80 requests/day** (`INVEST_EQUIBLES_DAILY_BUDGET`, clamped to 0–100), preserving
-roughly 20 requests for interactive use. Provider `X-RateLimit-Remaining`/`X-RateLimit-Limit`/
+per day shared with MCP usage, and Plus advertises 10,000 requests/day, both resetting at 00:00 UTC.
+Automated project activity defaults to a local budget of **8,000 requests/day**
+(`INVEST_EQUIBLES_DAILY_BUDGET`, clamped to 0–10000), preserving roughly 2,000 requests for
+interactive use. Provider `X-RateLimit-Remaining`/`X-RateLimit-Limit`/
 `X-RateLimit-Reset` headers are persisted with the cross-process quota ledger and enforced before
 the next request. The Equibles ledger defaults to `$INVEST_CACHE_DIR/http/quotas.json` (or
 `.cache/invest/http/quotas.json`) so per-ticker analyze cache directories, CLI commands and parallel
