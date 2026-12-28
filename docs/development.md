@@ -47,14 +47,19 @@ Useful stages include `financials`, `debt`, `cash_flow`, `financial_reconciliati
 
 Equibles isolated stages:
 
-- `equibles_evidence` (alias `equibles`): inspects a frozen report's Equibles facts merge, provider
+- `equibles_evidence` (alias `equibles`): inspects a frozen report's Equibles facts merge,
+  period-statement gap fills/conflicts, non-GAAP reconciliations and recurring labels, provider
   calls/cache hits, accepted/rejected/conflicting observations, segment reconciliation, KPI
   observations consumed by operating history, Equibles guidance commitments, distribution and
-  expected-return yield consumption of Equibles dividend history, governance/disclosure
-  evidence and credential redaction. It performs no network calls.
+  expected-return yield consumption of Equibles dividend history, governance/disclosure evidence,
+  debt/ATM/per-share economics, change-summary items, post-freeze multiples context and credential
+  redaction. It performs no network calls.
 - `equibles_estimate_comparison` (alias `estimate_comparison`): recomputes the post-freeze
-  independent-forecast vs Equibles consensus comparison and verifies the forecast payload contains
-  no leaked consensus fields.
+  independent-forecast vs Equibles consensus comparison (revenue and compatible EPS), verifies the
+  forecast payload contains no leaked consensus fields, and reports stale/limitation controls.
+- Focused Equibles tests: `tests.data.test_equibles_client`,
+  `tests.analysis.test_equibles_integration`, `tests.analysis.test_equibles_plus` and
+  `tests.analysis.test_equibles_reporting` (offline/unit; no live provider or AI calls).
 
 Equibles configuration: `EQUIBLES_API_KEY` (`.env`, never committed), `EQUIBLES_ENABLED` (default
 true), `INVEST_EQUIBLES_DAILY_BUDGET` (default 8,000/day; provider Free tier 100/day and Plus 10,000/day shared with MCP),

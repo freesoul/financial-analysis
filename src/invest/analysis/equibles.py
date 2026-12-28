@@ -23,6 +23,21 @@ from ..config import env
 from ..data.http import OfflineTransport
 from ..errors import AuthenticationError, MissingDataError, ProviderError, QuotaExhaustedError, TransientProviderError
 from ..resources import data_json
+from .equibles_research import (  # noqa: F401  (re-exported provider research normalizations)
+    augment_capital_allocation_with_equibles,
+    build_change_summary,
+    build_earnings_brief_evidence,
+    build_guidance_scorecard,
+    extend_debt_profile,
+    merge_equibles_statement,
+    normalise_atm_programs,
+    normalise_executive_compensation,
+    normalise_insider_ownership,
+    normalise_ir_news,
+    normalise_non_gaap_bridge,
+    normalise_shareholder_votes,
+    statement_gap_metrics,
+)
 from .support import values_close
 
 _FACT_TOLERANCE_ABS_M = 0.5
@@ -1021,6 +1036,7 @@ def build_equibles_guidance_evidence(
     cutoff = _as_of_date(as_of)
     rows = [row for row in (payload.get("data") or []) if isinstance(row, dict)]
     evidence = []
+    scorecard_entries: list[dict] = []
     emitted: set[str] = set()
     for row in rows:
         filed = _clean_date(row.get("filedDate"))
@@ -1058,10 +1074,24 @@ def build_equibles_guidance_evidence(
             "basis": basis_raw or None,
             "period": period,
             "period_end": row.get("periodEnded"),
+            "actual": row.get("actual"),
+            "actual_verdict": row.get("actualVerdict"),
+            "actual_is_derived": row.get("actualIsDerived"),
+            "prior_actual": row.get("priorActual"),
+            "change_vs_prior": row.get("changeVsPrior"),
         }
+        guidance_evidence_id = _evidence_id("guidance", ticker, filed.isoformat(), statement, row.get("metric"), row.get("basis"))
+        scorecard_entries.append(
+            {
+                **metric_summary,
+                "filed_date": filed.isoformat(),
+                "quote": quote,
+                "evidence_id": guidance_evidence_id,
+            }
+        )
         evidence.append(
             {
-                "evidence_id": _evidence_id("guidance", ticker, filed.isoformat(), statement, row.get("metric"), row.get("basis")),
+                "evidence_id": guidance_evidence_id,
                 "kind": "earnings_release_excerpt",
                 "company_id": company_id,
                 "ticker": ticker,
@@ -1083,7 +1113,18 @@ def build_equibles_guidance_evidence(
                     "filed_date": str(row.get("filedDate") or ""),
                     "period": period,
                     "basis": basis_raw or None,
+                    "actual": row.get("actual"),
+                    "actual_verdict": row.get("actualVerdict"),
+                    "actual_is_derived": row.get("actualIsDerived"),
+                    "prior_actual": row.get("priorActual"),
+                    "change_vs_prior": row.get("changeVsPrior"),
                 },
+                "actual": row.get("actual"),
+                "actual_verdict": row.get("actualVerdict"),
+                "actual_is_derived": row.get("actualIsDerived"),
+                "prior_actual": row.get("priorActual"),
+                "period_ended": row.get("periodEnded"),
+                "change_vs_prior": row.get("changeVsPrior"),
             }
         )
     return {
@@ -1096,6 +1137,7 @@ def build_equibles_guidance_evidence(
             "rows_considered": len(rows),
             "evidence_records": len(evidence),
             "coverage": payload.get("coverage"),
+            "scorecard": build_guidance_scorecard(scorecard_entries),
             "limitations": [] if evidence else ["no eligible structured guidance rows before cutoff"],
         },
     }
@@ -1260,6 +1302,10 @@ def build_transcript_evidence(
         "fiscal_year": fiscal_year,
         "fiscal_quarter": fiscal_quarter,
         "turn_count": transcript_payload.get("totalTurnCount") or transcript_payload.get("turnCount"),
+        "total_turn_count": transcript_payload.get("totalTurnCount") or transcript_payload.get("turnCount") or len(transcript_payload.get("data") or []),
+        "turns_fetched": len(transcript_payload.get("data") or []),
+        "pages_fetched": transcript_payload.get("pagesFetched") or 1,
+        "has_more": bool(transcript_payload.get("hasMore")),
         "excerpt_count": len(evidence),
         "corrections": len(transcript_payload.get("corrections") or []),
         "management_testimony": True,
@@ -1602,6 +1648,9 @@ def normalise_analyst_estimates(payload: dict, provenance: dict, *, as_of: datet
                 "basis_withheld": row.get("basisWithheld"),
                 "provider": row.get("provider"),
                 "captured_at": row.get("capturedAt"),
+                "verified_at": row.get("verifiedAt"),
+                "publication_label": row.get("publicationLabel"),
+                "snapshot_id": row.get("snapshotId") or payload.get("snapshotId"),
                 "captured_date": captured.isoformat() if captured else None,
                 "year_ago": _estimate_float(row.get("yearAgo")),
                 "year_ago_kind": row.get("yearAgoKind"),
@@ -1619,6 +1668,44 @@ def normalise_analyst_estimates(payload: dict, provenance: dict, *, as_of: datet
         capture = str(item.get("captured_date") or "")
         if key not in latest_capture or capture > latest_capture[key]:
             latest_capture[key] = capture
+    # Previous-capture revision differences from superseded editions in the
+    # same payload (latest edition stays authoritative for consensus values).
+    edition_averages: dict[tuple, dict[str, dict]] = {}
+    for item in parsed:
+        if item["statistic"].lower() != "average":
+            continue
+        edition_key = (item["metric"], item["period"], item["basis"], json.dumps(item["dimensions"], sort_keys=True) if item["dimensions"] is not None else "")
+        edition_averages.setdefault(edition_key, {})[str(item.get("captured_date") or "")] = item
+    previous_by_key: dict[tuple, dict] = {}
+    capture_revisions: list[dict] = []
+    for edition_key, editions in edition_averages.items():
+        edition_dates = sorted(editions)
+        if len(edition_dates) < 2:
+            continue
+        previous_item = editions[edition_dates[-2]]
+        latest_item = editions[edition_dates[-1]]
+        previous_average = previous_item.get("value")
+        revision_difference = round(float(latest_item["value"]) - float(previous_average), 6) if previous_average is not None else None
+        revision_percent = round(revision_difference / abs(float(previous_average)), 6) if revision_difference is not None and float(previous_average) != 0 else None
+        previous_by_key[edition_key] = {
+            "previous_average": previous_average,
+            "previous_captured_at": previous_item.get("captured_at"),
+            "revision_difference": revision_difference,
+            "revision_percent": revision_percent,
+        }
+        capture_revisions.append(
+            {
+                "metric": edition_key[0],
+                "period": edition_key[1],
+                "basis": edition_key[2],
+                "previous_captured_at": previous_item.get("captured_at"),
+                "current_captured_at": latest_item.get("captured_at"),
+                "previous_average": previous_average,
+                "current_average": latest_item.get("value"),
+                "revision_difference": revision_difference,
+                "revision_percent": revision_percent,
+            }
+        )
     grouped: dict[tuple, list[dict]] = {}
     for item in parsed:
         key = (item["metric"], item["period"], item["basis"], json.dumps(item["dimensions"], sort_keys=True) if item["dimensions"] is not None else "")
@@ -1658,6 +1745,14 @@ def normalise_analyst_estimates(payload: dict, provenance: dict, *, as_of: datet
                 "basis_withheld": average_item.get("basis_withheld"),
                 "provider": average_item.get("provider"),
                 "captured_at": average_item.get("captured_at"),
+                "verified_at": average_item.get("verified_at") or payload.get("verifiedAt"),
+                "publication_label": average_item.get("publication_label") or payload.get("publicationLabel"),
+                "snapshot_id": average_item.get("snapshot_id") or payload.get("snapshotId"),
+                "revision_note": average_item.get("revision_note"),
+                "previous_average": (previous_by_key.get(_key) or {}).get("previous_average"),
+                "previous_captured_at": (previous_by_key.get(_key) or {}).get("previous_captured_at"),
+                "revision_difference": (previous_by_key.get(_key) or {}).get("revision_difference"),
+                "revision_percent": (previous_by_key.get(_key) or {}).get("revision_percent"),
                 "dimensions": average_item.get("dimensions"),
                 "estimate_ticker": average_item.get("estimate_ticker"),
                 "statistics_in_edition": sorted({item["statistic"] for item in items if item["statistic"]}),
@@ -1679,12 +1774,30 @@ def normalise_analyst_estimates(payload: dict, provenance: dict, *, as_of: datet
     basis_conflicts = sorted({str(row.get("basis_withheld")) for row in consensus_rows if row.get("basis_withheld")})
     if basis_conflicts:
         limitations.append(f"EPS basis withheld/conflicted for some rows: {', '.join(basis_conflicts)}")
+    snapshots_compact = [
+        {"id": snap.get("id"), "captured_at": snap.get("capturedAt"), "verified_at": snap.get("verifiedAt"), "publication_label": snap.get("publicationLabel")}
+        for snap in (payload.get("snapshots") or [])
+        if isinstance(snap, dict)
+    ]
+    previous_capture = None
+    if len(snapshots_compact) >= 2:
+        previous_capture = snapshots_compact[1]
+    elif capture_revisions:
+        previous_capture = {"captured_at": capture_revisions[0].get("previous_captured_at")}
     return {
         "provider": "Equibles",
         "endpoint": "/stocks/{ticker}/analyst-estimates",
         "provenance": provenance,
         "as_of": cutoff.isoformat(),
         "exported_at": None,
+        "captured_at": payload.get("capturedAt"),
+        "newest_captured_at": payload.get("newestCapturedAt"),
+        "verified_at": payload.get("verifiedAt"),
+        "publication_label": payload.get("publicationLabel"),
+        "snapshot_id": payload.get("snapshotId"),
+        "snapshots": snapshots_compact,
+        "previous_capture": previous_capture,
+        "capture_revisions": capture_revisions,
         "row_count": len(parsed),
         "consensus_row_count": len(consensus_rows),
         "rows": consensus_rows,
@@ -1715,12 +1828,24 @@ def build_external_analyst_checks_from_estimates(estimates: dict, *, ticker: str
                 "basis": row.get("basis"),
                 "growth_percent": row.get("growth_percent"),
                 "captured_at": row.get("captured_at"),
+                "verified_at": row.get("verified_at"),
+                "publication_label": row.get("publication_label"),
+                "snapshot_id": row.get("snapshot_id"),
+                "revision_note": row.get("revision_note"),
+                "previous_average": row.get("previous_average"),
+                "revision_difference": row.get("revision_difference"),
             }
         )
     return {
         "provider": "Equibles",
         "available": bool(rows),
         "ticker": ticker,
+        "captured_at": estimates.get("captured_at"),
+        "verified_at": estimates.get("verified_at"),
+        "publication_label": estimates.get("publication_label"),
+        "snapshot_id": estimates.get("snapshot_id"),
+        "previous_capture": estimates.get("previous_capture"),
+        "capture_revisions": estimates.get("capture_revisions") or [],
         "estimates": rows,
         "annual_revenue": estimates.get("annual_revenue") or [],
         "annual_eps": estimates.get("annual_eps") or [],
@@ -1737,14 +1862,37 @@ def compare_forward_consensus(
     as_of: datetime | date | str | None,
     valuation_currency: str | None = None,
 ) -> dict:
-    """Compare the frozen independent revenue-growth forecast to Equibles consensus (post-freeze)."""
+    """Compare the frozen independent forecast to Equibles consensus (post-freeze).
+
+    Revenue-growth comparisons keep their original shape and gain consensus
+    range/analyst-count/age/revision metadata. Annual EPS comparisons are
+    produced only when the independent forecast actually carries an EPS path
+    or explicit forecast EPS; basis/currency/staleness incompatibilities are
+    reported as limitations with ``difference=None`` instead of implying a
+    comparable number. The independent forecast is only read, never mutated.
+    """
     cutoff = _as_of_date(as_of)
     forecast = independent_forecast if isinstance(independent_forecast, dict) else {}
+    limitations: list[str] = []
+
+    def _age_days(row: dict) -> int | None:
+        captured = _clean_date(row.get("captured_at"))
+        return (cutoff - captured).days if captured else None
+
+    def _currency_rows_ok(row: dict) -> bool:
+        if not valuation_currency:
+            return True
+        unit_currency = _currency_from_unit(str(row.get("unit") or row.get("unit_raw") or ""))
+        return unit_currency is None or unit_currency == str(valuation_currency).upper()
+
     growth_series = forecast.get("revenue_growth") if isinstance(forecast.get("revenue_growth"), list) else []
-    growth_series = [value for value in growth_series if isinstance(value, (int, float))]
+    growth_series = [value for value in growth_series if isinstance(value, (int, float)) and not isinstance(value, bool)]
     annual = (estimates or {}).get("annual_revenue") or []
     comparisons = []
     for index, row in enumerate(annual[: max(0, len(growth_series))]):
+        if not _currency_rows_ok(row):
+            limitations.append(f"revenue consensus for {row.get('period')} is denominated in a currency incompatible with valuation currency {valuation_currency}; comparison withheld")
+            continue
         forecast_growth = float(growth_series[index])
         consensus_growth = row.get("growth_percent")
         try:
@@ -1753,6 +1901,9 @@ def compare_forward_consensus(
             consensus_growth_value = None
         if consensus_growth_value is None:
             continue
+        age_days = _age_days(row)
+        if age_days is not None and age_days > 45:
+            limitations.append(f"revenue consensus for {row.get('period')} is stale (captured {age_days} days before cutoff)")
         comparisons.append(
             {
                 "horizon_year": index + 1,
@@ -1762,19 +1913,106 @@ def compare_forward_consensus(
                 "equibles_consensus_revenue_growth": round(consensus_growth_value, 6),
                 "difference": round(forecast_growth - consensus_growth_value, 6),
                 "consensus_revenue_average": row.get("average"),
+                "consensus_range": {"low": row.get("low"), "high": row.get("high")},
                 "analyst_count": row.get("analyst_count"),
+                "captured_at": row.get("captured_at"),
+                "age_days": age_days,
+                "revision_note": row.get("revision_note"),
                 "unit": row.get("unit"),
                 "basis": row.get("basis"),
                 "interpretation": ("independently derived forecast differs from external consensus; retained for challenge, not overwritten"),
             }
         )
+
+    # Annual EPS comparisons only from an explicit forecast EPS path/value.
+    eps_series: list[float] = []
+    eps_basis_label = None
+    for eps_key in ("eps_diluted", "diluted_eps", "eps_path", "eps", "forecast_eps"):
+        eps_value = forecast.get(eps_key)
+        if isinstance(eps_value, list):
+            eps_series = [float(v) for v in eps_value if isinstance(v, (int, float)) and not isinstance(v, bool)]
+            eps_basis_label = forecast.get("eps_basis") or forecast.get("accounting_basis")
+            break
+        if isinstance(eps_value, dict):
+            nested = eps_value.get("values") or eps_value.get("path") or []
+            if isinstance(nested, list):
+                eps_series = [float(v) for v in nested if isinstance(v, (int, float)) and not isinstance(v, bool)]
+            eps_basis_label = eps_value.get("basis") or eps_value.get("accounting_basis") or forecast.get("eps_basis")
+            if eps_series:
+                break
+        if isinstance(eps_value, (int, float)) and not isinstance(eps_value, bool):
+            eps_series = [float(eps_value)]
+            eps_basis_label = forecast.get("eps_basis") or forecast.get("accounting_basis")
+            break
+    annual_eps_rows = (estimates or {}).get("annual_eps") or []
+    eps_comparisons: list[dict] = []
+    for index, row in enumerate(annual_eps_rows[: max(0, len(eps_series))]):
+        consensus_basis = row.get("basis")
+        basis_withheld = bool(row.get("basis_withheld"))
+        basis_key = re.sub(r"[^a-z]", "", str(consensus_basis or "").lower())
+        forecast_basis_key = re.sub(r"[^a-z]", "", str(eps_basis_label or "").lower())
+        age_days = _age_days(row)
+        row_limitations: list[str] = []
+        difference = None
+        if not _currency_rows_ok(row):
+            row_limitations.append(
+                f"EPS consensus for {row.get('period')} currency is incompatible with valuation currency {valuation_currency}; difference not computed"
+            )
+            comparability = "incompatible_currency"
+        elif basis_withheld or not consensus_basis:
+            row_limitations.append(f"EPS consensus basis for {row.get('period')} is withheld/unspecified; difference not computed and no basis is implied")
+            comparability = "basis_withheld"
+        elif forecast_basis_key and basis_key and (("non" in basis_key) != ("non" in forecast_basis_key)):
+            row_limitations.append(
+                f"EPS basis mismatch for {row.get('period')}: consensus basis {consensus_basis!r} vs forecast EPS basis {eps_basis_label!r}; difference not computed"
+            )
+            comparability = "incompatible_basis"
+        else:
+            if not forecast_basis_key:
+                row_limitations.append(
+                    f"forecast EPS basis is not stated for {row.get('period')}; consensus basis is shown as reported ({consensus_basis}) and comparability is labelled accordingly"
+                )
+            difference = round(float(eps_series[index]) - float(row["average"]), 6) if row.get("average") is not None else None
+            comparability = "compared_with_stated_bases"
+        if age_days is not None and age_days > 45:
+            row_limitations.append(f"EPS consensus for {row.get('period')} is stale (captured {age_days} days before cutoff)")
+        limitations.extend(row_limitations)
+        eps_comparisons.append(
+            {
+                "horizon_year": index + 1,
+                "period": row.get("period"),
+                "period_end": row.get("period_end"),
+                "independent_forecast_eps": round(float(eps_series[index]), 6),
+                "forecast_eps_basis": eps_basis_label or "not_stated_by_forecast",
+                "equibles_consensus_eps_average": row.get("average"),
+                "consensus_eps_basis": consensus_basis or "withheld",
+                "consensus_range": {"low": row.get("low"), "high": row.get("high")},
+                "analyst_count": row.get("analyst_count"),
+                "captured_at": row.get("captured_at"),
+                "age_days": age_days,
+                "revision_note": row.get("revision_note"),
+                "difference": difference,
+                "comparability": comparability,
+                "limitations": row_limitations,
+                "unit": row.get("unit"),
+                "interpretation": "post-freeze comparison only; the independent forecast EPS is retained unchanged",
+            }
+        )
+    if not comparisons and not eps_comparisons:
+        limitations.append("no comparable annual revenue-growth forecast and consensus period matched")
+    deduped_limitations: list[str] = []
+    for item in limitations:
+        if item not in deduped_limitations:
+            deduped_limitations.append(item)
     return {
-        "available": bool(comparisons),
+        "available": bool(comparisons or eps_comparisons),
         "basis": "frozen_independent_forecast_vs_post_freeze_equibles_consensus",
         "as_of": cutoff.isoformat(),
         "valuation_currency": valuation_currency,
         "comparisons": comparisons,
-        "limitations": [] if comparisons else ["no comparable annual revenue-growth forecast and consensus period matched"],
+        "revenue_comparisons": comparisons,
+        "eps_comparisons": eps_comparisons,
+        "limitations": deduped_limitations,
     }
 
 
@@ -2311,6 +2549,17 @@ def _equibles_plan(depth: str) -> list[str]:
         return [item.strip() for item in override.split(",") if item.strip()]
     if depth == "quick":
         return ["revenue_breakdown", "kpis", "guidance", "dividends", "splits", "transcript"]
+    # Equibles Plus additions run at standard/deep only; quick stays lean.
+    # financial_statements is conditional on canonical gaps (see acquisition).
+    plus_standard = [
+        "financial_statements",
+        "non_gaap_bridge",
+        "atm_programs",
+        "insider_ownership",
+        "executive_compensation",
+        "shareholder_votes",
+        "ir_news",
+    ]
     if depth == "deep":
         return [
             "revenue_breakdown",
@@ -2319,6 +2568,7 @@ def _equibles_plan(depth: str) -> list[str]:
             "dividends",
             "splits",
             "buyback_programs",
+            *plus_standard,
             "insider_transactions",
             "transcript",
             "risk",
@@ -2332,6 +2582,7 @@ def _equibles_plan(depth: str) -> list[str]:
         "dividends",
         "splits",
         "buyback_programs",
+        *plus_standard,
         "insider_transactions",
         "transcript",
         "customer_concentration",
@@ -2515,19 +2766,75 @@ def acquire_equibles_evidence(
             except Exception as exc:  # pylint: disable=broad-except
                 _handle_error("kpis", exc)
 
+    # --- Period statements: fetch only statements with canonical gaps ---
+    if "financial_statements" in plan:
+        gaps = statement_gap_metrics(package)
+        statements_summary: dict[str, Any] = {"statements": {}, "limitations": []}
+        fetched_statements: list[str] = []
+        statement_evidence_count = 0
+        for stmt in ("balance", "income", "cashflow"):
+            if not gaps.get(stmt):
+                continue
+            response = _call(f"financial_statement_{stmt}", lambda stmt=stmt: client.financial_statement(ticker, stmt, as_of=cutoff_dt))
+            if response is None:
+                continue
+            try:
+                payload = response.json()
+                provenance = response_provenance(response)
+                merged = merge_equibles_statement(package, payload, provenance, statement=stmt, as_of=cutoff_dt)
+                statements_summary["statements"][stmt] = merged
+                statements_summary["limitations"].extend(merged.get("limitations") or [])
+                all_evidence.extend(merged.get("evidence_records") or [])
+                statement_evidence_count += len(merged.get("evidence_records") or [])
+                fetched_statements.append(stmt)
+            except Exception as exc:  # pylint: disable=broad-except
+                _handle_error(f"financial_statement_{stmt}", exc)
+        equibles_doc["financial_statements"] = statements_summary
+        if fetched_statements:
+            _record(
+                "financial_statements",
+                "available",
+                summary={
+                    "statements_fetched": fetched_statements,
+                    "gaps": {stmt: gaps[stmt] for stmt in fetched_statements},
+                    "accepted_actuals": {stmt: statements_summary["statements"][stmt].get("accepted_actuals") for stmt in fetched_statements},
+                },
+                evidence_records=statement_evidence_count,
+            )
+        elif any(gaps.get(stmt) for stmt in ("balance", "income", "cashflow")):
+            _record("financial_statements", "empty", reason="statement fetches unavailable or empty")
+        else:
+            _record("financial_statements", "skipped", reason="no_canonical_gaps")
+
     # --- Structured guidance -> existing promise-ledger evidence parser ---
     if "guidance" in plan:
-        response = _call("guidance", lambda: client.guidance(ticker, max_releases=3))
+        response = _call("guidance", lambda: client.guidance(ticker, max_releases=8, limit=200))
         if response is not None:
             try:
                 payload = response.json()
                 provenance = response_provenance(response)
                 built = build_equibles_guidance_evidence(payload, provenance, company_id=company_id, ticker=ticker, as_of=cutoff_dt)
                 all_evidence.extend(built["evidence"])
-                equibles_doc["guidance"] = built["summary"]
+                # equibles.guidance is the summary itself (existing shape); the
+                # nested copy keeps guidance.summary.scorecard addressable too.
+                equibles_doc["guidance"] = {**built["summary"], "summary": dict(built["summary"])}
                 _record("guidance", "available", summary=built["summary"], evidence_records=len(built["evidence"]))
             except Exception as exc:  # pylint: disable=broad-except
                 _handle_error("guidance", exc)
+
+    # --- Non-GAAP bridge reconciliations ---
+    if "non_gaap_bridge" in plan:
+        response = _call("non_gaap_bridge", lambda: client.non_gaap_bridge(ticker, limit=12))
+        if response is not None:
+            try:
+                payload = response.json()
+                provenance = response_provenance(response)
+                normalised = normalise_non_gaap_bridge(payload, provenance, company_id=company_id, ticker=ticker, as_of=cutoff_dt)
+                all_evidence.extend(normalised["evidence"])
+                equibles_doc["non_gaap"] = {"summary": normalised["summary"], "rows": normalised["rows"], "provenance": provenance}
+                _record("non_gaap_bridge", "available", summary=normalised["summary"], evidence_records=len(normalised["evidence"]))
+            except Exception as exc:  # pylint: disable=broad-except
+                _handle_error("non_gaap_bridge", exc)
 
     # --- Dividends and splits: shareholder returns / distribution methodology inputs ---
     if "dividends" in plan:
@@ -2579,6 +2886,20 @@ def acquire_equibles_evidence(
             except Exception as exc:  # pylint: disable=broad-except
                 _handle_error("buyback_programs", exc)
 
+    # --- ATM programs: authorization vs executed issuance ---
+    if "atm_programs" in plan:
+        response = _call("atm_programs", lambda: client.atm_programs(ticker))
+        if response is not None:
+            try:
+                payload = response.json()
+                provenance = response_provenance(response)
+                atm = normalise_atm_programs(payload, provenance, company_id=company_id, ticker=ticker, as_of=cutoff_dt)
+                all_evidence.extend(atm["evidence"])
+                equibles_doc.setdefault("shareholder_returns", {})["atm_programs"] = {"programs": atm["programs"], "summary": atm["summary"], "provenance": provenance}
+                _record("atm_programs", "available", summary=atm["summary"], evidence_records=len(atm["evidence"]))
+            except Exception as exc:  # pylint: disable=broad-except
+                _handle_error("atm_programs", exc)
+
     # --- Governance: insider transactions feed the existing governance/red-flag scope ---
     if "insider_transactions" in plan:
         start = cutoff - timedelta(days=180)
@@ -2589,10 +2910,48 @@ def acquire_equibles_evidence(
                 provenance = response_provenance(response)
                 insiders = normalise_insider_transactions(payload, as_of=cutoff_dt)
                 insiders["provenance"] = provenance
-                equibles_doc["governance"] = {"insider_transactions": insiders}
+                equibles_doc.setdefault("governance", {})["insider_transactions"] = insiders
                 _record("insider_transactions", "available", summary={"transactions": len(insiders["insider_transactions"]), "coverage": insiders["coverage"]})
             except Exception as exc:  # pylint: disable=broad-except
                 _handle_error("insider_transactions", exc)
+
+    # --- Governance supplements (separate from insider-transaction redflags path) ---
+    if "insider_ownership" in plan:
+        response = _call("insider_ownership", lambda: client.insider_ownership(ticker))
+        if response is not None:
+            try:
+                payload = response.json()
+                provenance = response_provenance(response)
+                ownership = normalise_insider_ownership(payload, provenance, company_id=company_id, ticker=ticker, as_of=cutoff_dt)
+                all_evidence.extend(ownership["evidence"])
+                equibles_doc.setdefault("governance", {})["insider_ownership"] = {"rows": ownership["rows"], "summary": ownership["summary"], "provenance": provenance}
+                _record("insider_ownership", "available", summary=ownership["summary"], evidence_records=len(ownership["evidence"]))
+            except Exception as exc:  # pylint: disable=broad-except
+                _handle_error("insider_ownership", exc)
+    if "executive_compensation" in plan:
+        response = _call("executive_compensation", lambda: client.executive_compensation(ticker))
+        if response is not None:
+            try:
+                payload = response.json()
+                provenance = response_provenance(response)
+                compensation = normalise_executive_compensation(payload, provenance, company_id=company_id, ticker=ticker, as_of=cutoff_dt)
+                all_evidence.extend(compensation["evidence"])
+                equibles_doc.setdefault("governance", {})["executive_compensation"] = {"years": compensation["years"], "summary": compensation["summary"], "provenance": provenance}
+                _record("executive_compensation", "available", summary=compensation["summary"], evidence_records=len(compensation["evidence"]))
+            except Exception as exc:  # pylint: disable=broad-except
+                _handle_error("executive_compensation", exc)
+    if "shareholder_votes" in plan:
+        response = _call("shareholder_votes", lambda: client.shareholder_votes(ticker, limit=5))
+        if response is not None:
+            try:
+                payload = response.json()
+                provenance = response_provenance(response)
+                votes = normalise_shareholder_votes(payload, provenance, company_id=company_id, ticker=ticker, as_of=cutoff_dt)
+                all_evidence.extend(votes["evidence"])
+                equibles_doc.setdefault("governance", {})["shareholder_votes"] = {"meetings": votes["meetings"], "summary": votes["summary"], "provenance": provenance}
+                _record("shareholder_votes", "available", summary=votes["summary"], evidence_records=len(votes["evidence"]))
+            except Exception as exc:  # pylint: disable=broad-except
+                _handle_error("shareholder_votes", exc)
 
     # --- Transcripts: investor-events selection + bounded speaker turns ---
     if "transcript" in plan:
@@ -2618,6 +2977,30 @@ def acquire_equibles_evidence(
                     if transcript_response is not None:
                         payload = transcript_response.json()
                         provenance = response_provenance(transcript_response)
+                        # Bounded pagination: follow hasMore with offset pages
+                        # while the page cap and remaining budget allow.
+                        combined_turns = list(payload.get("data") or [])
+                        pages_fetched = 1
+                        max_turn_pages = 3
+                        last_payload = payload
+                        while last_payload.get("hasMore") and pages_fetched < max_turn_pages:
+                            next_offset = pages_fetched * 200
+                            next_response = _call(
+                                "transcript",
+                                lambda next_offset=next_offset: client.earnings_call_transcript(
+                                    ticker,
+                                    int(event.get("fiscalYear")),
+                                    int(event.get("fiscalQuarter")),
+                                    limit=200,
+                                    offset=next_offset,
+                                ),
+                            )
+                            if next_response is None:
+                                break
+                            last_payload = next_response.json()
+                            combined_turns.extend(last_payload.get("data") or [])
+                            pages_fetched += 1
+                        payload = {**payload, "data": combined_turns, "hasMore": bool(last_payload.get("hasMore")), "pagesFetched": pages_fetched}
                         built = build_transcript_evidence(
                             payload,
                             event,
@@ -2628,8 +3011,15 @@ def acquire_equibles_evidence(
                         )
                         all_evidence.extend(built["evidence"])
                         built["summary"]["events_provenance"] = events_provenance
+                        built["summary"]["pages_fetched"] = pages_fetched
+                        built["summary"]["turns_fetched"] = len(combined_turns)
+                        if last_payload.get("totalTurnCount") is not None:
+                            built["summary"]["total_turn_count"] = last_payload.get("totalTurnCount")
                         if payload.get("hasMore"):
-                            built["summary"]["limitations"].append("transcript has more than 200 turns; only first page selected")
+                            built["summary"]["limitations"].append(
+                                f"transcript truncated after {pages_fetched} page(s) ({len(combined_turns)} turns fetched); "
+                                "provider reports hasMore=true, so later turns were not acquired within the page/budget bound"
+                            )
                         equibles_doc["transcript"] = built["summary"]
                         equibles_doc.setdefault("transcript", {})["excerpts"] = [
                             {
@@ -2678,8 +3068,10 @@ def acquire_equibles_evidence(
                 provenance = response_provenance(response)
                 debt = extract_debt_profile_summary(payload, as_of=cutoff_dt)
                 debt["provenance"] = provenance
-                equibles_doc["debt_profile"] = debt
-                _record("debt_profile", "available", summary=debt)
+                extended = extend_debt_profile(debt, payload, provenance, company_id=company_id, ticker=ticker, as_of=cutoff_dt)
+                all_evidence.extend(extended["evidence"])
+                equibles_doc["debt_profile"] = extended["summary"]
+                _record("debt_profile", "available", summary=extended["summary"], evidence_records=len(extended["evidence"]))
             except Exception as exc:  # pylint: disable=broad-except
                 _handle_error("debt_profile", exc)
 
@@ -2698,9 +3090,31 @@ def acquire_equibles_evidence(
                         continue
                     briefs.append({key: row.get(key) for key in ("fiscalYear", "fiscalQuarter", "callDate", "tldr", "transcriptOnly")})
                 equibles_doc["earnings_briefs"] = {"briefs": briefs, "provenance": provenance}
-                _record("earnings_briefs", "available", summary={"briefs": len(briefs)})
+                brief_evidence = build_earnings_brief_evidence(briefs, provenance, company_id=company_id, ticker=ticker, as_of=cutoff_dt)
+                all_evidence.extend(brief_evidence)
+                _record("earnings_briefs", "available", summary={"briefs": len(briefs)}, evidence_records=len(brief_evidence))
             except Exception as exc:  # pylint: disable=broad-except
                 _handle_error("earnings_briefs", exc)
+
+    # --- Issuer IR news headlines (discovery evidence) ---
+    if "ir_news" in plan:
+        response = _call("ir_news", lambda: client.ir_news(ticker, limit=10))
+        if response is not None:
+            try:
+                payload = response.json()
+                provenance = response_provenance(response)
+                news = normalise_ir_news(payload, provenance, company_id=company_id, ticker=ticker, as_of=cutoff_dt)
+                all_evidence.extend(news["evidence"])
+                equibles_doc["ir_news"] = {"items": news["items"], "summary": news["summary"], "provenance": provenance}
+                _record("ir_news", "available", summary=news["summary"], evidence_records=len(news["evidence"]))
+            except Exception as exc:  # pylint: disable=broad-except
+                _handle_error("ir_news", exc)
+
+    # Deterministic what-changed summary over everything acquired above.
+    try:
+        equibles_doc["change_summary"] = build_change_summary(equibles_doc, cutoff_dt)
+    except Exception as exc:  # pylint: disable=broad-except
+        summary["limitations"].append(f"change_summary: {type(exc).__name__}: {str(exc)[:180]}")
 
     metrics_after = _provider_metrics(http)
     deltas = _provider_metric_deltas(http, metrics_before, metrics_after)
@@ -2740,8 +3154,29 @@ def _normalise_company_key(value: Any) -> str:
     return re.sub(r"[^a-z0-9]", "", str(value or "").casefold())
 
 
-def lookup_equibles_listing(query: str, *, http: Any, client: Any = None) -> dict | None:
-    """Resolve a ticker/name/ISIN query to a single Equibles listing (no fuzzy collision guessing)."""
+def lookup_equibles_listing(
+    query: str,
+    *,
+    http: Any,
+    client: Any = None,
+    exchange: str | None = None,
+    market: str | None = None,
+    currency: str | None = None,
+    prefer_local_ordinary: bool = True,
+) -> dict | None:
+    """Resolve a ticker/name/ISIN query to a single Equibles listing (no fuzzy collision guessing).
+
+    ``EXCHANGE:TICKER`` queries parse to an exact exchange-qualified ticker.
+    For ISIN queries the candidate whose listing market matches the ISIN
+    country prefix (FR -> XPAR/FR, IT -> MTAA/IT, DE -> XETR/DE) is preferred
+    over a US/OTC depositary listing of the same issuer; explicit
+    exchange/market/currency arguments constrain the pool before ranking.
+    Selection is deterministic: provider ``primary`` is only a late tie-break
+    and ticker lexicographic order is never used. When distinct issuers or
+    equally plausible instruments remain, ``None`` is returned rather than
+    guessed. Successful results carry compact ``candidates`` and a
+    ``selection_basis`` alongside the existing fields.
+    """
     from ..data.equibles import EquiblesClient  # pylint: disable=import-outside-toplevel
 
     client = client or EquiblesClient(http)
@@ -2754,55 +3189,161 @@ def lookup_equibles_listing(query: str, *, http: Any, client: Any = None) -> dic
     remaining = client.remaining_budget()
     if not offline and remaining is not None and remaining <= 0:
         return None
+    upper_query = text_query.upper()
+    is_isin_query = bool(re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}\d", upper_query) or re.fullmatch(r"[A-Z]{2}[A-Z0-9]{10}", upper_query))
+    isin_country = upper_query[:2] if is_isin_query else None
+    exchange_ticker_match = re.fullmatch(r"([A-Za-z0-9]{1,12}):([A-Za-z0-9][A-Za-z0-9.\-/]*)", text_query)
+    parsed_exchange = exchange_ticker_match.group(1).upper() if exchange_ticker_match else None
+    parsed_ticker = exchange_ticker_match.group(2).upper() if exchange_ticker_match else None
+    explicit_exchange = (str(exchange).strip().upper() if exchange else None) or parsed_exchange
     try:
-        if re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}\d", text_query.upper()) or re.fullmatch(r"[A-Z]{2}[A-Z0-9]{10}", text_query.upper()):
-            response = client.listings(isin=text_query.upper(), limit=10)
-        else:
-            response = client.listings(query=text_query, limit=10)
+        response = client.listings(isin=upper_query, limit=20) if is_isin_query else client.listings(query=text_query, limit=20)
         payload = response.json()
+        rows_probe = [row for row in (payload.get("data") or []) if isinstance(row, dict) and row.get("ticker")]
+        if parsed_exchange and parsed_ticker and not any(str(row.get("ticker") or "").upper() == upper_query for row in rows_probe):
+            # The provider search may not match a qualified ticker verbatim;
+            # retry with the bare symbol and filter client-side below.
+            try:
+                retry_response = client.listings(query=parsed_ticker, limit=20)
+                retry_payload = retry_response.json()
+                retry_rows = [row for row in (retry_payload.get("data") or []) if isinstance(row, dict) and row.get("ticker")]
+                if retry_rows:
+                    response = retry_response
+                    payload = retry_payload
+            except Exception:  # pylint: disable=broad-except
+                pass
     except Exception:  # pylint: disable=broad-except
         return None
     rows = [row for row in payload.get("data") or [] if isinstance(row, dict) and row.get("ticker")]
     if not rows:
         return None
-    target = text_query.upper()
+    target = upper_query
     target_key = _normalise_company_key(text_query)
-    exact = [
-        row
-        for row in rows
-        if str(row.get("ticker") or "").upper() == target
-        or str(row.get("ticker") or "").upper().rsplit(":", maxsplit=1)[-1] == target
-        or _normalise_company_key(row.get("companyName")) == target_key
-        or str(row.get("isin") or "").upper() == target
-    ]
-    if exact:
-        distinct = {(_normalise_company_key(row.get("companyName")), str(row.get("cik") or ""), str(row.get("lei") or "")) for row in exact}
-        if len(distinct) > 1:
+
+    def _row_exchange(row: dict) -> str | None:
+        declared = str(row.get("exchange") or "").strip().upper()
+        if declared:
+            return declared
+        ticker_text = str(row.get("ticker") or "")
+        return ticker_text.split(":", 1)[0].upper() if ":" in ticker_text else None
+
+    def _compact(row: dict) -> dict:
+        return {
+            "ticker": str(row.get("ticker") or "").strip(),
+            "market": row.get("market"),
+            "currency": row.get("currency"),
+            "isin": row.get("isin"),
+            "security_type": row.get("securityType"),
+            "primary": row.get("primary"),
+        }
+
+    candidates: list[dict] = []
+    seen_compact: set[tuple] = set()
+    for row in rows:
+        compact = _compact(row)
+        dedupe_key = (compact["ticker"].upper(), str(compact["market"] or ""), str(compact["currency"] or ""), str(compact["isin"] or ""), str(compact["security_type"] or ""), str(compact["primary"]))
+        if dedupe_key not in seen_compact:
+            seen_compact.add(dedupe_key)
+            candidates.append(compact)
+
+    # Pool narrowing: ISIN identity, exact exchange:ticker, then exact matches.
+    if is_isin_query:
+        pool = [row for row in rows if str(row.get("isin") or "").upper() == target]
+        if not pool:
             return None
-        chosen = max(
-            exact,
-            key=lambda row: (
-                1 if row.get("primary") is True else 0,
-                1 if str(row.get("securityType") or "") == "OrdinaryShare" else 0,
-                1 if ":" in str(row.get("ticker") or "") else 0,
-                str(row.get("ticker") or ""),
-            ),
-        )
+    elif parsed_exchange and parsed_ticker:
+        pool = [row for row in rows if str(row.get("ticker") or "").upper() == target]
+        if not pool:
+            pool = [
+                row
+                for row in rows
+                if str(row.get("ticker") or "").upper().rsplit(":", maxsplit=1)[-1] == parsed_ticker and _row_exchange(row) == parsed_exchange
+            ]
+        if not pool:
+            return None
     else:
-        distinct = {(_normalise_company_key(row.get("companyName")), str(row.get("cik") or ""), str(row.get("lei") or "")) for row in rows}
-        if len(distinct) != 1 and not (len(rows) > 0 and all(_normalise_company_key(row.get("companyName")) == _normalise_company_key(rows[0].get("companyName")) for row in rows)):
+        exact = [
+            row
+            for row in rows
+            if str(row.get("ticker") or "").upper() == target
+            or str(row.get("ticker") or "").upper().rsplit(":", maxsplit=1)[-1] == target
+            or _normalise_company_key(row.get("companyName")) == target_key
+            or str(row.get("isin") or "").upper() == target
+        ]
+        pool = exact or list(rows)
+
+    # Explicit constraints narrow the pool; an empty result is unresolved,
+    # never a silent fall-back to an unconstrained listing.
+    constraints_applied: list[str] = []
+    if explicit_exchange and (exchange or parsed_exchange):
+        filtered = [row for row in pool if _row_exchange(row) == explicit_exchange]
+        if exchange:
+            constraints_applied.append(f"explicit_exchange:{explicit_exchange}")
+        if filtered:
+            pool = filtered
+        elif exchange:
             return None
-        if len({_normalise_company_key(row.get("companyName")) for row in rows}) != 1:
+    if market:
+        wanted_market = str(market).strip().upper()
+        filtered = [row for row in pool if str(row.get("market") or "").upper() == wanted_market]
+        constraints_applied.append(f"explicit_market:{wanted_market}")
+        if not filtered:
             return None
-        chosen = max(
-            rows,
-            key=lambda row: (
-                1 if row.get("primary") is True else 0,
-                1 if str(row.get("securityType") or "") == "OrdinaryShare" else 0,
-                1 if ":" in str(row.get("ticker") or "") else 0,
-                str(row.get("ticker") or ""),
-            ),
+        pool = filtered
+    if currency:
+        wanted_currency = str(currency).strip().upper()
+        filtered = [row for row in pool if str(row.get("currency") or "").upper() == wanted_currency]
+        constraints_applied.append(f"explicit_currency:{wanted_currency}")
+        if not filtered:
+            return None
+        pool = filtered
+
+    # Distinct issuers in the narrowed pool are never resolved by guessing.
+    distinct_issuers = {(_normalise_company_key(row.get("companyName")), str(row.get("cik") or ""), str(row.get("lei") or "")) for row in pool}
+    if len(distinct_issuers) != 1:
+        return None
+    if len({_normalise_company_key(row.get("companyName")) for row in pool}) != 1:
+        return None
+
+    def _rank(row: dict) -> tuple[int, int, int, int, int]:
+        ticker_text = str(row.get("ticker") or "")
+        exact_exchange_match = 1 if parsed_exchange and ticker_text.upper() == target else 0
+        isin_country_match = 1 if (is_isin_query and prefer_local_ordinary and str(row.get("market") or "").upper() == isin_country) else 0
+        ordinary = 1 if (prefer_local_ordinary and str(row.get("securityType") or "") == "OrdinaryShare") else 0
+        exchange_listed = 1 if (prefer_local_ordinary and ":" in ticker_text) else 0
+        # Provider primary is deliberately the last, weakest component.
+        return (
+            exact_exchange_match,
+            isin_country_match,
+            ordinary,
+            exchange_listed,
+            1 if row.get("primary") is True else 0,
         )
+
+    ranked = sorted(pool, key=_rank, reverse=True)
+    best_rank = _rank(ranked[0])
+    tied = [row for row in ranked if _rank(row) == best_rank]
+    # Identical-ticker duplicates collapse to one instrument; distinct tickers
+    # sharing the top rank are equally plausible and must not be guessed.
+    distinct_tied_tickers = {str(row.get("ticker") or "").upper() for row in tied}
+    if len(distinct_tied_tickers) > 1:
+        return None
+    chosen = ranked[0]
+    rank_labels = ("exact_exchange_ticker", "isin_country_market_match", "ordinary_share_preferred", "exchange_listed_preferred", "provider_primary_tiebreak")
+    basis_parts: list[str] = list(constraints_applied)
+    if is_isin_query and prefer_local_ordinary and str(chosen.get("market") or "").upper() == isin_country:
+        basis_parts.append(f"isin_country_market_match:{isin_country}")
+    if len(ranked) > 1:
+        runner_rank = _rank(ranked[1])
+        for index, (winner_value, runner_value) in enumerate(zip(best_rank, runner_rank, strict=False)):
+            if winner_value != runner_value:
+                basis_parts.append(rank_labels[index] if index < len(rank_labels) else "deterministic_rank")
+                break
+    if parsed_exchange and str(chosen.get("ticker") or "").upper() == target and not exchange:
+        basis_parts.append(f"exact_exchange_ticker:{target}")
+    if not basis_parts:
+        basis_parts.append("unique_exact_listing_match")
+    selection_basis = ";".join(dict.fromkeys(basis_parts))
     ticker = str(chosen.get("ticker") or "").strip()
     exchange = ticker.split(":", 1)[0] if ":" in ticker else None
     return {
@@ -2817,6 +3358,8 @@ def lookup_equibles_listing(query: str, *, http: Any, client: Any = None) -> dic
         "lei": chosen.get("lei"),
         "security_type": chosen.get("securityType"),
         "primary": chosen.get("primary"),
+        "candidates": candidates,
+        "selection_basis": selection_basis,
         "provenance": response_provenance(response),
     }
 

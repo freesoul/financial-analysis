@@ -70,6 +70,13 @@ _ISSUER_OWNED_KINDS = frozenset(
         "segment_revenue_observation",
         "equibles_operating_kpi",
         "shareholder_distribution_observation",
+        "equibles_statement_observation",
+        "equibles_non_gaap_reconciliation",
+        "equibles_debt_observation",
+        "equibles_atm_program",
+        "equibles_governance_observation",
+        "provider_ir_news",
+        "provider_earnings_brief",
     }
 )
 # Global company_id is used for shared/macro evidence.

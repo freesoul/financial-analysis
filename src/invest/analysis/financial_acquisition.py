@@ -223,14 +223,21 @@ def _lookup_sec_registry(query: str, http: CachedHttpClient | None) -> dict | No
     return None
 
 
-def _resolve_equibles_identity(query: str, http: CachedHttpClient | None) -> dict | None:
+def _resolve_equibles_identity(
+    query: str,
+    http: CachedHttpClient | None,
+    *,
+    exchange: str | None = None,
+    market: str | None = None,
+    currency: str | None = None,
+) -> dict | None:
     """Resolve an otherwise unknown issuer through Equibles listing search without fuzzy guessing."""
     if http is None or not _text(query):
         return None
     try:
         from .equibles import lookup_equibles_listing  # pylint: disable=import-outside-toplevel
 
-        listing = lookup_equibles_listing(query, http=http)
+        listing = lookup_equibles_listing(query, http=http, exchange=exchange, market=market, currency=currency)
     except Exception:  # pylint: disable=broad-exception-caught
         listing = None
     if not listing or not listing.get("ticker"):
@@ -260,6 +267,9 @@ def _resolve_equibles_identity(query: str, http: CachedHttpClient | None) -> dic
         "security_type": security_type or None,
         "instrument_kind": instrument_kind,
         "primary_listing": listing.get("primary"),
+        "listing_candidates": listing.get("candidates"),
+        "listing_selection_basis": listing.get("selection_basis"),
+        "selection_basis": listing.get("selection_basis"),
         "equibles_ticker": ticker,
         "basis": "equibles_listings_search",
         "listing_provenance": listing.get("provenance"),
@@ -314,7 +324,13 @@ def resolve_financial_identity(
                         "reason": None,
                     }
                 else:
-                    identity = _resolve_equibles_identity(text_query, http)
+                    identity = _resolve_equibles_identity(
+                        text_query,
+                        http,
+                        exchange=_text(raw.get("exchange")) or None,
+                        market=_text(raw.get("market")) or None,
+                        currency=_text(raw.get("currency")) or _text(raw.get("reporting_currency")) or None,
+                    )
                     if identity is None:
                         identity = {
                             "status": "unresolved_identity",

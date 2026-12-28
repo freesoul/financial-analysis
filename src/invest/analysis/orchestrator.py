@@ -1598,25 +1598,9 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             f"corroborated={len(_eq_merge.get('corroborated_actuals') or [])},"
             f"conflicts={len(_eq_merge.get('conflicting_actuals') or [])}"
         )
-    # Production integration: newly acquired packages receive the same shared recovery,
-    # non-circular reconciliation, capital-claim assessment and completeness preparation as
-    # cached portfolio research (no duplicate developer-only implementation).
-    _store = getattr(http, "store", None)
-    _cache_root = getattr(_store, "directory", None) or Path(".cache/invest/analyze")
-    _prepared_document, _evidence_assessment = prepare_financial_package_evidence(
-        {
-            "identity": {**identity, "ticker": ticker, "exchange": exchange or market.get("exchange"), "reporting_currency": reporting_currency},
-            "as_of": as_of.isoformat() if hasattr(as_of, "isoformat") else str(as_of),
-            "financial_package": financial_package,
-        },
-        package=financial_package,
-        cache_root=_cache_root,
-        as_of=as_of,
-    )
-    financial_package = _prepared_document["financial_package"]
-    financial_package["financial_evidence_assessment"] = _evidence_assessment
-    # Equibles evidence acquisition uses the shared HTTP cache/quota and runs before segment/peer/
-    # classification consumption so reconciled segments and KPI observations reach production models.
+    # Equibles evidence acquisition uses the shared HTTP cache/quota and runs before financial
+    # claim assessment and segment/peer/classification consumption, so period-statement gap
+    # fills, reconciled segments and KPI observations reach production models.
     equibles_document = {
         "identity": {**identity, "ticker": ticker, "exchange": exchange or market.get("exchange"), "reporting_currency": financial_package.get("reporting_currency")},
         "as_of": as_of.isoformat() if hasattr(as_of, "isoformat") else str(as_of),
@@ -1633,6 +1617,24 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     _equibles_evidence_records = list(equibles_evidence_result.get("evidence") or [])
     if _equibles_evidence_records:
         interventions.append(f"equibles_evidence_records:{len(_equibles_evidence_records)}")
+    # Production integration: newly acquired packages receive the same shared recovery,
+    # non-circular reconciliation, capital-claim assessment and completeness preparation as
+    # cached portfolio research (no duplicate developer-only implementation). This runs after
+    # Equibles facts/statement gap fills so claims reflect the reconciled evidence pool.
+    _store = getattr(http, "store", None)
+    _cache_root = getattr(_store, "directory", None) or Path(".cache/invest/analyze")
+    _prepared_document, _evidence_assessment = prepare_financial_package_evidence(
+        {
+            "identity": {**identity, "ticker": ticker, "exchange": exchange or market.get("exchange"), "reporting_currency": reporting_currency},
+            "as_of": as_of.isoformat() if hasattr(as_of, "isoformat") else str(as_of),
+            "financial_package": financial_package,
+        },
+        package=financial_package,
+        cache_root=_cache_root,
+        as_of=as_of,
+    )
+    financial_package = _prepared_document["financial_package"]
+    financial_package["financial_evidence_assessment"] = _evidence_assessment
     fq = financial_package["financial_data_quality"]
     reporting_currency_fp = str(financial_package.get("reporting_currency") or "").upper()
     price_currency_fp = str(market.get("price_currency") or "").upper()
@@ -2120,6 +2122,20 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         structured_guidance=None,
         include_capital=True,
     )
+    # Equibles per-share economics augmentation (factual only; never alters
+    # forecasts, expected returns or valuation). Assigned back onto
+    # operating_intelligence so the final result carries the same value.
+    try:
+        from .equibles_research import augment_capital_allocation_with_equibles  # pylint: disable=import-outside-toplevel
+
+        operating_intelligence["capital_allocation"] = augment_capital_allocation_with_equibles(
+            operating_intelligence.get("capital_allocation"),
+            equibles_document.get("equibles") or {},
+            financial_package,
+        )
+        interventions.append("equibles_capital_allocation_augmented")
+    except Exception as exc:  # pylint: disable=broad-except
+        interventions.append(f"equibles_capital_augmentation_unavailable:{type(exc).__name__}")
     independent_operating_forecast = operating_intelligence.get("independent_forecast") or {}
     operating_history = operating_intelligence.get("operating_history") or {}
     cached_driver_evidence = acquire_cached_operating_evidence(
@@ -2609,6 +2625,10 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
                 for key, value in external_raw["equibles_estimates"].items()
                 if key in {"provider", "available", "stale", "limitations", "scope", "provenance", "annual_revenue", "annual_eps"}
             }
+        # Post-freeze multiples context only: present in the external
+        # raw/comparison surface, never in forecast or frozen valuation.
+        if external_raw.get("equibles_valuation_multiples"):
+            external_comparison["equibles_valuation_multiples"] = external_raw["equibles_valuation_multiples"]
     progress.step("16/19 forecast stability runs")
     # 15. Optional repeated AI forecast stability for this company (separate budget).
     stability = None

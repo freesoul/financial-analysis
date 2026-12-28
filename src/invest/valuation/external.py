@@ -7,17 +7,213 @@ from __future__ import annotations
 
 import json
 import urllib.parse
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import Any
 
 from ..data.http import CachedHttpClient, OfflineTransport, sanitize_url
 from ..errors import ProviderError
 from .decision import freeze_valuation, verify_frozen_valuation
 
+
+def _clean_date(value) -> object:
+    from datetime import date as _date
+
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, _date):
+        return value
+    if not value:
+        return None
+    text = str(value).strip()
+    try:
+        return _date.fromisoformat(text[:10])
+    except ValueError:
+        return None
+
+
+def _as_of_date(as_of) -> object:
+    parsed = _clean_date(as_of)
+    if parsed is not None:
+        return parsed
+    return datetime.now(UTC).date()
+
+
+def _num(value) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    try:
+        return float(str(value).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return None
+
+
 FMP_TARGET_URL = "https://financialmodelingprep.com/stable/price-target-consensus"
 FMP_GRADES_URL = "https://financialmodelingprep.com/stable/grades-consensus"
 FMP_ESTIMATES_URL = "https://financialmodelingprep.com/stable/analyst-estimates"
 FINNHUB_RECOMMENDATION_URL = "https://finnhub.io/api/v1/stock/recommendation"
+
+
+def normalise_equibles_valuation_multiples(
+    payload: dict | None,
+    provenance: dict | None = None,
+    *,
+    ticker: str,
+    as_of: datetime | date | str | None = None,
+) -> dict:
+    """Normalize provider valuation multiples for post-freeze comparison only.
+
+    ``None`` values and unknown claim statuses are preserved exactly: a missing
+    multiple or a preferred-stock/minority-interest status of "None" is never
+    converted to zero. Enterprise-value definition and claim statuses travel
+    with the numbers so a consumer can see what the EV figure does and does
+    not include. This structure must never enter the independent forecast or
+    the frozen valuation.
+    """
+    cutoff = _as_of_date(as_of)
+    prov = provenance if isinstance(provenance, dict) else {}
+    body = payload if isinstance(payload, dict) else {}
+
+    def _v(*names: str) -> Any:
+        for name in names:
+            if isinstance(body, dict) and body.get(name) is not None:
+                return body.get(name)
+        return None
+
+    def _n(*names: str) -> float | None:
+        return _num(_v(*names))
+
+    claims_raw = body.get("enterpriseValueClaims") if isinstance(body.get("enterpriseValueClaims"), dict) else {}
+    enterprise_value_claims = {
+        "balance_sheet_date": claims_raw.get("balanceSheetDate"),
+        "preferred_stock": claims_raw.get("preferredStock"),
+        "preferred_stock_status": claims_raw.get("preferredStockStatus"),
+        "minority_interest": claims_raw.get("minorityInterest"),
+        "minority_interest_status": claims_raw.get("minorityInterestStatus"),
+    }
+    multiples = {
+        "ev_to_revenue": _n("evToRevenue"),
+        "ev_to_ebit": _n("evToEbit"),
+        "ev_to_ebitda": _n("evToEbitda"),
+        "ev_to_adjusted_ebitda": _n("evToAdjustedEbitda"),
+        "pe_ratio": _n("peRatio"),
+        "price_to_sales": _n("priceToSales"),
+        "price_to_book": _n("priceToBook"),
+        "price_to_ffo": _n("priceToFfo"),
+        "price_to_affo": _n("priceToAffo"),
+        "forward_pe": _n("forwardPe"),
+        "estimated_ntm_pe": _n("estimatedNtmPe"),
+    }
+    ttm = {
+        "revenue": _n("ttmRevenue"),
+        "ebit": _n("ttmEbit"),
+        "ebitda": _n("ttmEbitda"),
+        "eps_diluted": _n("ttmEpsDiluted"),
+        "common_shareholder_income": _n("ttmCommonShareholderIncome"),
+        "revenue_window_end": _v("ttmRevenueWindowEnd"),
+        "ebit_window_end": _v("ttmEbitWindowEnd"),
+        "ebitda_window_end": _v("ttmEbitdaWindowEnd"),
+        "eps_window_end": _v("ttmEpsWindowEnd"),
+        "common_shareholder_income_window_end": _v("ttmCommonShareholderIncomeWindowEnd"),
+    }
+    limitations: list[str] = []
+    missing_multiples = [name for name, value in multiples.items() if value is None]
+    if missing_multiples:
+        limitations.append(
+            "multiples unavailable (provider None preserved, not zero): " + ", ".join(missing_multiples)
+        )
+    window_ends = {str(v)[:10] for v in (ttm["revenue_window_end"], ttm["ebit_window_end"], ttm["ebitda_window_end"], ttm["eps_window_end"]) if v}
+    if len(window_ends) > 1:
+        limitations.append("TTM component window ends differ across revenue/EBIT/EBITDA/EPS; multiples mix bases and dates")
+    for label, raw_date in (
+        ("market cap close date", _v("marketCapCloseDate")),
+        ("enterprise-value balance-sheet date", _v("enterpriseValueBalanceSheetDate")),
+        ("TTM revenue window end", ttm["revenue_window_end"]),
+    ):
+        parsed = _clean_date(raw_date)
+        if parsed and (cutoff - parsed).days > 270:
+            limitations.append(f"{label} {parsed.isoformat()} is more than 270 days before the cutoff; multiples may be stale")
+    for claim, status in (
+        ("preferred stock", enterprise_value_claims["preferred_stock_status"]),
+        ("minority interest", enterprise_value_claims["minority_interest_status"]),
+    ):
+        status_text = str(status or "").strip().lower()
+        if status_text in {"none", "unknown", "not_disclosed", "unavailable", ""}:
+            limitations.append(
+                f"enterprise-value {claim} claim status is {status!r} (preserved as unknown, not zero); the provider EV definition governs whether it is included"
+            )
+    ev_definition = _v("enterpriseValueDefinition")
+    if not ev_definition:
+        limitations.append("provider enterprise-value definition not disclosed; EV composition is unknown")
+    available = bool(body) and any(value is not None for value in multiples.values())
+    if not body:
+        limitations.append("no Equibles valuation-multiples payload was acquired")
+    return {
+        "available": available,
+        "provider": "Equibles",
+        "endpoint": "/stocks/{ticker}/valuation-multiples",
+        "ticker": ticker,
+        "as_of": cutoff.isoformat(),
+        "cutoff": cutoff.isoformat(),
+        "industry": _v("industry"),
+        "market_cap": _n("marketCap"),
+        "market_cap_close_date": _v("marketCapCloseDate"),
+        "enterprise_value": _n("enterpriseValue"),
+        "enterprise_value_definition": ev_definition,
+        "enterprise_value_claims": enterprise_value_claims,
+        "enterprise_value_balance_sheet_date": _v("enterpriseValueBalanceSheetDate"),
+        "ttm": ttm,
+        "multiples": multiples,
+        "forward": {
+            "pe": _n("forwardPe"),
+            "eps": _n("forwardEps"),
+            "eps_currency": _v("forwardEpsCurrency"),
+            "eps_fiscal_year_end": _v("forwardEpsFiscalYearEnd"),
+            "analyst_count": _v("forwardEpsAnalystCount"),
+            "captured_at": _v("forwardEpsCapturedAt"),
+        },
+        "estimated_ntm": {
+            "pe": _n("estimatedNtmPe"),
+            "eps": _n("estimatedNtmEps"),
+            "basis": _v("estimatedNtmEpsBasis"),
+            "currency": _v("estimatedNtmEpsCurrency"),
+            "symbol": _v("estimatedNtmSymbol"),
+            "captured_at": _v("estimatedNtmEpsCapturedAt"),
+            "confirmed_at": _v("estimatedNtmEpsConfirmedAt"),
+            "pe_as_of": _v("estimatedNtmPeAsOf"),
+            "price_date": _v("estimatedNtmPriceDate"),
+            "note": _v("estimatedNtmPeNote"),
+        },
+        "book_value": _n("bookValue"),
+        "book_value_date": _v("bookValueDate"),
+        "book_value_line": _v("bookValueLine"),
+        "pe_basis": _v("peBasis"),
+        "ffo": {"per_share": _n("ffoPerShare"), "basis": _v("ffoBasis"), "label": _v("ffoLabel")},
+        "affo": {"per_share": _n("affoPerShare"), "basis": _v("affoBasis"), "label": _v("affoLabel")},
+        "adjusted_ebitda": {
+            "value": _n("adjustedEbitda"),
+            "basis": _v("adjustedEbitdaBasis"),
+            "period_end": _v("adjustedEbitdaPeriodEnd"),
+            "label": _v("adjustedEbitdaLabel"),
+        },
+        "data_dates": {
+            "market_cap_close_date": _v("marketCapCloseDate"),
+            "enterprise_value_balance_sheet_date": _v("enterpriseValueBalanceSheetDate"),
+            "ttm_revenue_window_end": ttm["revenue_window_end"],
+            "ttm_ebit_window_end": ttm["ebit_window_end"],
+            "ttm_ebitda_window_end": ttm["ebitda_window_end"],
+            "ttm_eps_window_end": ttm["eps_window_end"],
+            "book_value_date": _v("bookValueDate"),
+            "forward_eps_fiscal_year_end": _v("forwardEpsFiscalYearEnd"),
+            "estimated_ntm_pe_as_of": _v("estimatedNtmPeAsOf"),
+        },
+        "industry_context": body.get("industryContext"),
+        "provenance": prov,
+        "limitations": limitations,
+        "scope": "post_freeze_comparison_only; never an input to the independent forecast or frozen valuation",
+    }
 
 
 def fetch_external_analyst_checks(  # pylint: disable=too-many-branches,too-many-statements
@@ -40,6 +236,7 @@ def fetch_external_analyst_checks(  # pylint: disable=too-many-branches,too-many
         "finnhub_recommendations": None,
         "analyst_estimates": None,
         "equibles_estimates": None,
+        "equibles_valuation_multiples": None,
         "warnings": warnings,
         "sources": sources,
     }
@@ -171,6 +368,30 @@ def fetch_external_analyst_checks(  # pylint: disable=too-many-branches,too-many
                 warnings.append("Equibles analyst estimates returned no eligible forward rows")
     except Exception as exc:  # pylint: disable=broad-except
         warnings.append(f"Equibles analyst estimates unavailable: {type(exc).__name__}: {str(exc)[:200]}")
+    # Equibles valuation multiples: post-freeze comparison context only. This
+    # fetch deliberately lives here (never in acquisition or forecast paths)
+    # and obeys the same configured/budget/offline guards as the estimates.
+    try:
+        from ..analysis.equibles import response_provenance  # pylint: disable=import-outside-toplevel
+        from ..data.equibles import EquiblesClient  # pylint: disable=import-outside-toplevel
+
+        multiples_client = equibles_client or EquiblesClient(http)
+        offline_transport = isinstance(getattr(http, "transport", None), OfflineTransport)
+        multiples_remaining = multiples_client.remaining_budget() if multiples_client.configured and not offline_transport else None
+        if not multiples_client.configured:
+            warnings.append("Equibles valuation multiples unavailable: API key not configured")
+        elif multiples_remaining is not None and multiples_remaining <= 0:
+            warnings.append("Equibles valuation multiples skipped: local daily budget exhausted")
+        else:
+            multiples_response = multiples_client.valuation_multiples(ticker)
+            result["equibles_valuation_multiples"] = normalise_equibles_valuation_multiples(
+                multiples_response.json(),
+                response_provenance(multiples_response),
+                ticker=ticker,
+                as_of=as_of,
+            )
+    except Exception as exc:  # pylint: disable=broad-except
+        warnings.append(f"Equibles valuation multiples unavailable: {type(exc).__name__}: {str(exc)[:200]}")
     return result
 
 

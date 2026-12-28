@@ -86,32 +86,37 @@ regressions and acceptance evidence are preserved in Git history.
   assumed to solve coverage gaps.
 - Equibles Free is a scarce shared allowance (100 requests/day including MCP, reset 00:00 UTC;
   Plus is 10,000/day; local automated budget defaults to 8,000/day, reserving ~2,000 for
-  interactive use). Live verification was quota-limited: listings/identity search,
-  financial statements by period, insider ownership, executive compensation, shareholder votes,
-  ATM programs, non-GAAP bridge, valuation multiples and prices/screening were documented but not
-  all exercised live; `XETR:RHM` profile resolved while its financial facts returned 404 and
-  `ADS:HERMES` was not a valid ticker format, so Hermès/Leonardo ordinary-share routing was deferred.
-- Equibles financial facts are filing-derived, not independent corroboration of SEC/ESEF facts; they
-  can contain stale concept aliases (rejected for current actuals), provider share-count scale
-  inconsistencies (inferred only when corroborated by an existing canonical observation, otherwise
-  rejected), and disagreements with existing packages (recorded as conflicts; existing values are
-  not silently overwritten or averaged). Equibles does not supply preferred stock, minority
-  interest or non-operating-investment facts in its financial-facts payload, so those claims can
-  remain unresolved. When a recorded package's top-level reporting currency, company-input currency
-  and unit disagree (for example TSM: TWD vs USD), currency/currency-per-share provider facts are
-  rejected with `currency_context_inconsistent` instead of risking mixed-currency history; only
-  currency-free share facts remain eligible.
+  interactive use). Plus follow-up probes verified listings/identity selection, period statements,
+  ATM programs, non-GAAP bridge, insider ownership, executive compensation, shareholder votes,
+  IR news and valuation multiples; prices, intraday/options, screening and ETF/fund routes remain
+  documented but unintegrated. Coverage is still incomplete: `XETR:RHM` profile resolved while its
+  financial facts returned 404, RACE returned only five balance-sheet lines, and provider EV claim
+  status `None` is preserved as unknown rather than zero.
+- Equibles financial facts and period statements are filing-derived, not independent corroboration
+  of SEC/ESEF facts. They can contain stale concept aliases (rejected for current actuals), provider
+  share-count scale inconsistencies (inferred only when corroborated), mixed currency contexts
+  (monetary facts rejected rather than risking TSM-style TWD/USD mixing), and disagreements with
+  existing packages. Statement fills occur only for missing canonical metrics; income/cashflow fills
+  require verifiably annual periods, lease duplicate-row sums are explicitly disclosed as a possible
+  overstatement, and existing authoritative values are never silently overwritten or averaged.
+  Absence of a preferred/minority-interest line is not verified zero; only an explicit reported zero
+  (such as MCD's preferred-stock disclosure) produces `verified_zero`.
 - Equibles dividends do not label special dividends; only regular monthly/quarterly/semiannual
   cadences feed the existing distribution DPS/yield path (annual cadence only as a fallback when no
   annual DPS basis exists), filing-derived interim/anchor values win on overlap, and observed history
   is never extrapolated as a future commitment. Provider absence in the requested window is not
-  verified non-payer evidence. Analyst-estimate pages are fetched only post-freeze; full forward consensus
-  comparison was validated with synthetic/unit fixtures and a limited live sample because the
-  shared allowance was exhausted before a full annual-page fetch. Transcript excerpts are management
-  testimony and are bounded to targeted excerpts, not full-call analysis or sentiment scoring.
+  verified non-payer evidence. Analyst-estimate pages and valuation multiples are fetched only
+  post-freeze; revenue/EPS comparisons are withheld on basis, currency, period or staleness
+  mismatch, and per-row estimate revisions appear only when previous-capture evidence exists.
+  Transcript pagination is bounded to three pages over the first 200-turn page and remains
+  management testimony, not verified fact. Non-GAAP adjustment labels recurring across periods are
+  highlighted without equating adjusted earnings with cash economics; debt/ATM/governance data is
+  material only where the underlying filing coverage is disclosed, and authorizations or partial
+  instrument schedules are never treated as executed capital allocation or absence of risk.
 - Non-SEC primary listings resolved through Equibles can produce canonical financial packages via
-  `acquire_financials`/peer research, but full `invest analyze` remains SEC-filing-centric for
-  non-SEC ordinary shares (identity/submissions and filing evidence still depend on SEC/ESEF routes).
+  `acquire_financials`/peer research (Hermès FR ISIN resolves to `XPAR:RMS`, Leonardo IT ISIN to
+  `MTAA:LDO`), but full `invest analyze` remains SEC/ESEF-filing-centric for ordinary shares; clearly
+  labelled partial research is retained where filing evidence is unavailable.
 - Offline testing cannot prove live provider or live AI quality; those require controlled live
   acceptance with explicit cost and scope.
 

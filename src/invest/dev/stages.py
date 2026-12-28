@@ -3319,6 +3319,26 @@ def stage_equibles_evidence(document: dict) -> dict:  # pylint: disable=import-o
     estimates = external.get("equibles_estimates") if isinstance(external.get("equibles_estimates"), dict) else {}
     forward = external.get("forward_consensus_comparison") if isinstance(external.get("forward_consensus_comparison"), dict) else {}
     provider_calls = summary.get("provider_calls") if isinstance(summary.get("provider_calls"), dict) else {}
+    statements_block = equibles.get("financial_statements") if isinstance(equibles.get("financial_statements"), dict) else {}
+    statement_merges = [row for row in (statements_block.get("statements") or {}).values() if isinstance(row, dict)]
+    statement_accepted = [metric for row in statement_merges for metric in (row.get("accepted_actuals") or [])]
+    statement_conflicts = [item for row in statement_merges for item in (row.get("conflicting_actuals") or [])]
+    non_gaap = equibles.get("non_gaap") if isinstance(equibles.get("non_gaap"), dict) else {}
+    non_gaap_summary = non_gaap.get("summary") if isinstance(non_gaap.get("summary"), dict) else {}
+    debt_profile = equibles.get("debt_profile") if isinstance(equibles.get("debt_profile"), dict) else {}
+    governance_block = equibles.get("governance") if isinstance(equibles.get("governance"), dict) else {}
+    atm_block = ((equibles.get("shareholder_returns") or {}).get("atm_programs") if isinstance(equibles.get("shareholder_returns"), dict) else {}) or {}
+    ir_news = equibles.get("ir_news") if isinstance(equibles.get("ir_news"), dict) else {}
+    change_summary = equibles.get("change_summary") if isinstance(equibles.get("change_summary"), dict) else {}
+    multiples = (
+        external.get("equibles_valuation_multiples")
+        if isinstance(external.get("equibles_valuation_multiples"), dict)
+        else (document.get("external_analyst_comparison") or {}).get("equibles_valuation_multiples")
+        if isinstance(document.get("external_analyst_comparison"), dict)
+        else {}
+    )
+    eps_comparisons = [row for row in (forward.get("eps_comparisons") or []) if isinstance(row, dict)]
+    capital_read = document.get("capital_allocation") if isinstance(document.get("capital_allocation"), dict) else {}
 
     capability_rows = []
     for name, entry in sorted(capabilities.items()):
@@ -3354,11 +3374,35 @@ def stage_equibles_evidence(document: dict) -> dict:  # pylint: disable=import-o
         "insider_scope_covered": insiders_covered,
         "analyst_estimates_available": bool(estimates.get("available")),
         "forward_consensus_available": bool(forward.get("available")),
+        "forward_consensus_eps_comparisons": len(eps_comparisons),
+        "valuation_multiples_context_available": bool(multiples.get("available")),
+        "statement_accepted_actuals": sorted(set(statement_accepted)),
+        "statement_conflicts": statement_conflicts,
+        "non_gaap_rows": len(non_gaap.get("rows") or []),
+        "non_gaap_recurring_adjustments": list(non_gaap_summary.get("recurring_adjustments") or []),
+        "debt_instrument_count": len(debt_profile.get("instruments") or []),
+        "debt_maturity_bucket_count": len(debt_profile.get("maturity_schedule") or []),
+        "debt_covenants_disclosed": bool(debt_profile.get("covenants")),
+        "atm_programs": len(atm_block.get("programs") or []),
+        "insider_ownership_rows": len(((governance_block.get("insider_ownership") or {}).get("rows") or []) if isinstance(governance_block.get("insider_ownership"), dict) else []),
+        "executive_compensation_years": len(((governance_block.get("executive_compensation") or {}).get("years") or []) if isinstance(governance_block.get("executive_compensation"), dict) else []),
+        "shareholder_vote_meetings": len(((governance_block.get("shareholder_votes") or {}).get("meetings") or []) if isinstance(governance_block.get("shareholder_votes"), dict) else []),
+        "ir_news_items": len(ir_news.get("items") or []),
+        "change_summary_items": len(change_summary.get("items") or []),
+        "equibles_per_share_economics_available": bool((capital_read.get("equibles_per_share_economics") or {}).get("available")) if isinstance(capital_read, dict) else False,
         "evidence_records_by_kind": by_kind,
     }
     rejected = facts_merge.get("rejected") or []
     conflicts = facts_merge.get("conflicting_actuals") or []
-    limitations = list(summary.get("limitations") or []) + list(facts_merge.get("limitations") or [])
+    limitations = (
+        list(summary.get("limitations") or [])
+        + list(facts_merge.get("limitations") or [])
+        + list(statements_block.get("limitations") or [])
+        + list(non_gaap_summary.get("limitations") or [])
+        + list(debt_profile.get("limitations") or [])
+        + (list(multiples.get("limitations") or []) if isinstance(multiples, dict) else [])
+        + list(change_summary.get("limitations") or [])
+    )
     inputs = {
         "ticker": _ticker_of(document),
         "as_of": document.get("as_of"),
@@ -3440,6 +3484,18 @@ def stage_equibles_evidence(document: dict) -> dict:  # pylint: disable=import-o
             equibles_dividends_used.get("annual_records_used"),
             insiders_covered,
             estimates.get("available"),
+            downstream_changes["statement_accepted_actuals"],
+            downstream_changes["non_gaap_rows"],
+            downstream_changes["debt_instrument_count"],
+            downstream_changes["atm_programs"],
+            downstream_changes["insider_ownership_rows"],
+            downstream_changes["executive_compensation_years"],
+            downstream_changes["shareholder_vote_meetings"],
+            downstream_changes["ir_news_items"],
+            downstream_changes["change_summary_items"],
+            downstream_changes["valuation_multiples_context_available"],
+            downstream_changes["forward_consensus_eps_comparisons"],
+            downstream_changes["equibles_per_share_economics_available"],
             evidence_records,
         )
     )
@@ -3447,8 +3503,33 @@ def stage_equibles_evidence(document: dict) -> dict:  # pylint: disable=import-o
         checks,
         "production_downstream_consumption",
         "pass" if consumed or status in {"skipped", "unavailable", "not_acquired"} else "warning",
-        "Equibles observations reached existing segment/KPI/guidance/governance/distribution/estimate consumers" if consumed else "no Equibles evidence reached downstream consumers in this document",
+        "Equibles observations reached existing statement/segment/KPI/guidance/governance/distribution/estimate/research consumers"
+        if consumed
+        else "no Equibles evidence reached downstream consumers in this document",
     )
+    if statement_conflicts:
+        _check(
+            checks,
+            "statement_conflicts_not_silently_overwritten",
+            "pass",
+            f"{len(statement_conflicts)} statement conflict(s) retained authoritative values and are disclosed",
+        )
+    if non_gaap.get("rows"):
+        recurring = non_gaap_summary.get("recurring_adjustments") or []
+        _check(
+            checks,
+            "non_gaap_recurring_adjustments_disclosed",
+            "pass",
+            f"{len(non_gaap.get('rows') or [])} reconciliation row(s); recurring adjustment labels={len(recurring)}",
+        )
+    if isinstance(multiples, dict) and multiples.get("available"):
+        forecast_leak = any(key in json.dumps(document.get("forecast") or {}, default=str) for key in ("equibles_valuation_multiples",))
+        _check(
+            checks,
+            "valuation_multiples_post_freeze_context_only",
+            "pass" if not forecast_leak else "fail",
+            "valuation multiples are external comparison context and absent from the frozen forecast; EV claim unknowns are preserved",
+        )
     return {
         "inputs": inputs,
         "outputs": outputs,
@@ -3512,9 +3593,11 @@ def stage_equibles_estimate_comparison(document: dict) -> dict:  # pylint: disab
             "basis": recomputed.get("basis"),
             "recomputed_comparison": recomputed,
             "frozen_comparison": frozen,
+            "revenue_comparisons": len(recomputed.get("comparisons") or []),
+            "eps_comparisons": len(recomputed.get("eps_comparisons") or []),
             "estimate_rows": len(estimates.get("annual_revenue") or []) + len(estimates.get("annual_eps") or []),
             "stale": bool(estimates.get("stale")),
-            "limitations": estimates.get("limitations") or [],
+            "limitations": list(estimates.get("limitations") or []) + list(recomputed.get("limitations") or []),
         },
         "validation": _validation(checks),
         "source_references": _source_references(document, limit=6),

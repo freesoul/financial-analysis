@@ -222,6 +222,188 @@ def _first_present(payloads, *keys):
     return None
 
 
+# --- Equibles report helpers (tolerant of the acquisition contract shapes) -------------------
+
+
+def _equibles(result) -> dict:
+    return _d(_d(result).get("equibles")) if isinstance(result, dict) else {}
+
+
+def _payload_rows(payload, *preferred) -> list:
+    """Dict rows from a list payload or the first recognised list field of a dict payload."""
+    if isinstance(payload, (list, tuple)):
+        return [row for row in payload if isinstance(row, dict)]
+    if not isinstance(payload, dict):
+        return []
+    keys = [*list(preferred), "rows", "items", "data", "records", "observations", "events", "programs", "briefs", "entries", "results"]
+    seen = set()
+    for key in keys:
+        if key in seen:
+            continue
+        seen.add(key)
+        value = payload.get(key)
+        if isinstance(value, (list, tuple)):
+            return [row for row in value if isinstance(row, dict)]
+    return []
+
+
+def _payload_summary(payload) -> dict:
+    return _d(_d(payload).get("summary"))
+
+
+def _num_text(value) -> str:
+    number = _num_or_none(value)
+    if number is None:
+        return "n/a"
+    return _fmt(number, 1) if abs(number) >= 100 else _fmt(number, 2)
+
+
+def _count_text(value) -> str:
+    number = _num_or_none(value)
+    if number is None:
+        return "n/a"
+    return _fmt(number, 0) if float(number).is_integer() else _fmt(number, 1) if abs(number) >= 100 else _fmt(number, 2)
+
+
+def _ratio_text(value) -> str:
+    number = _num_or_none(value)
+    return "n/a" if number is None else f"{_fmt(number, 2)}x"
+
+
+def _safe_url(value, limit=260) -> str:
+    """URL for display with any query/fragment (possible credentials) stripped."""
+    text = " ".join(str(value or "").split())
+    if not text:
+        return "n/a"
+    text = text.split("?", 1)[0].split("#", 1)[0]
+    return _truncate(text, limit)
+
+
+def _line_text(value, limit=220) -> str:
+    if value is None or value == "":
+        return "n/a"
+    if isinstance(value, bool):
+        return str(value)
+    text = _truncate(_readable_item(value), limit) if isinstance(value, (dict, list, tuple)) else _truncate(value, limit)
+    return text.replace("|", "/")
+
+
+def _evidence_ids_from(payload, *extra_keys) -> list:
+    if not isinstance(payload, dict):
+        if isinstance(payload, (list, tuple)):
+            return [str(item) for item in payload if item]
+        return [str(payload)] if payload else []
+    keys = (
+        "evidence_ids",
+        "source_evidence_ids",
+        "evidence_id",
+        "document_ids",
+        "document_id",
+        "source_document_ids",
+        "filing_ids",
+        "newest_proxy_document_id",
+        *extra_keys,
+    )
+    found: list[str] = []
+    for key in keys:
+        value = payload.get(key)
+        candidates = value if isinstance(value, (list, tuple)) else [value] if value is not None else []
+        for item in candidates:
+            text = str(item).strip()
+            if text and text not in found:
+                found.append(text)
+    return found
+
+
+def _amount_payload_text(value) -> str:
+    """Amount that may be a scalar or a small {amount, currency, period} dict; never a repr."""
+    if isinstance(value, dict):
+        amount = _first_present([value], "amount", "value", "total", "amount_m", "value_m")
+        if amount is not None:
+            bits = [_num_text(amount)]
+            currency = _first_present([value], "currency", "unit", "units")
+            if currency:
+                bits.append(str(currency))
+            period = _first_present([value], "period", "period_end", "as_of", "date")
+            if period:
+                bits.append(f"({period})")
+            return " ".join(bits)
+        return _truncate(_readable_item(value), 200)
+    if isinstance(value, (list, tuple)):
+        return _truncate(_readable_list(value, limit=4), 220)
+    return _num_text(value)
+
+
+def _change_value_text(value) -> str:
+    """Previous/current value: range dicts, amount dicts and scalars, without raw reprs."""
+    if value is None or value == "":
+        return "n/a"
+    if isinstance(value, dict):
+        low = _first_present([value], "low", "low_value", "min")
+        high = _first_present([value], "high", "high_value", "max")
+        if low is not None or high is not None:
+            bits = [f"{_num_text(low)}-{_num_text(high)}"]
+            midpoint = _first_present([value], "midpoint", "mid")
+            if midpoint is not None:
+                bits.append(f"midpoint {_num_text(midpoint)}")
+            unit = _first_present([value], "unit", "currency")
+            if unit:
+                bits.append(str(unit))
+            period = _first_present([value], "period", "period_end")
+            if period:
+                bits.append(f"({period})")
+            return " ".join(bits)
+        if _first_present([value], "amount", "value", "total") is not None:
+            return _amount_payload_text(value)
+        return _truncate(_readable_item(value), 220)
+    if isinstance(value, (list, tuple)):
+        return _truncate(_readable_list(value, limit=4), 220)
+    if _num_or_none(value) is not None:
+        return _num_text(value)
+    return _line_text(value, 220)
+
+
+def _distinct_values(rows, *keys, limit=8) -> list:
+    seen: list[str] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        value = _first_present([row], *keys)
+        if value is None or value == "":
+            continue
+        text = _line_text(value, 120)
+        if text not in seen:
+            seen.append(text)
+    return seen[:limit]
+
+
+def _limitations_lines(lines, payloads, label="Limitations", limit=3):
+    texts: list[str] = []
+    for payload in payloads:
+        if not isinstance(payload, dict):
+            continue
+        raw = payload.get("limitations")
+        if raw is None:
+            raw = payload.get("limitation")
+        candidates = raw if isinstance(raw, (list, tuple)) else [raw] if raw is not None else []
+        for item in candidates:
+            text = _line_text(item, 200)
+            if text and text != "n/a" and text not in texts:
+                texts.append(text)
+    if texts:
+        lines.append(f"- {label}: " + _readable_list(texts, limit=limit).rstrip(".") + ".")
+    return texts
+
+
+def _is_withheld_row(row) -> bool:
+    if not isinstance(row, dict):
+        return False
+    if row.get("comparable") is False or row.get("withheld") is True or row.get("basis_withheld"):
+        return True
+    status = str(row.get("status") or "").lower()
+    return status in {"withheld", "incomparable", "not_comparable"}
+
+
 def _redflag_findings(result: dict) -> list:
     sources = [
         _d(_d(result.get("red_flags")).get("findings")),
@@ -569,6 +751,976 @@ def _render_geographic_exposure_section(lines, profile_payload, research, result
     return geo_payload
 
 
+def _render_what_changed_section(lines, result):
+    # What changed since last quarter (supplied previous -> current only; causes are never inferred here)
+    lines.append("## What changed since last quarter")
+    change = _d(_equibles(result).get("change_summary"))
+    items = _payload_rows(change, "items", "changes")
+    if not items:
+        lines.append(
+            "- Change summary unavailable — no previous-versus-current comparison was supplied in the result, "
+            "so this section does not assert that the position is unchanged."
+        )
+        _limitations_lines(lines, [change], label="Change-summary limitations", limit=3)
+        lines.append("")
+        return
+    if change.get("available") is False:
+        lines.append("- Change summary is marked unavailable in the result; the supplied items below are shown without adding any inference.")
+    else:
+        lines.append(
+            f"- {len(items)} change item(s) supplied. Explanations/model implications and next observable tests are reproduced only where supplied in the item."
+        )
+    groups: dict[str, list] = {}
+    for item in items:
+        kind = str(_first_present([item], "kind", "type", "change_kind", "category") or "change")
+        groups.setdefault(kind, []).append(item)
+    shown = 0
+    cap = 8
+    for kind, group in groups.items():
+        if shown >= cap:
+            break
+        lines.append(f"- **{kind}** ({len(group)} item(s)):")
+        for item in group:
+            if shown >= cap:
+                break
+            shown += 1
+            label = _first_present([item], "metric", "title", "name", "label", "item", "subject") or kind
+            is_guidance = "guidance" in kind.lower()
+            is_commentary = "commentar" in kind.lower() or "transcript" in kind.lower() or "call" in kind.lower()
+            is_ir = "ir_news" in kind.lower() or "ir news" in kind.lower() or "news" in kind.lower()
+            previous = _first_present(
+                [item, _d(item.get("guidance"))],
+                "previous",
+                "previous_value",
+                "prior",
+                "before",
+                "original",
+                "original_guidance",
+                "previous_guidance",
+            )
+            current = _first_present(
+                [item, _d(item.get("guidance"))],
+                "current",
+                "current_value",
+                "revised",
+                "revised_guidance",
+                "current_guidance",
+                "new",
+                "new_value",
+            )
+            bits: list[str] = []
+            if is_commentary:
+                quote = _first_present([item], "quote", "excerpt", "text", "statement", "commentary")
+                if quote:
+                    bits.append(f"quote: {_line_text(quote, 220)}")
+                speaker = _first_present([item], "speaker", "speaker_name", "name")
+                role = _first_present([item], "speaker_role", "role")
+                if speaker:
+                    bits.append(f"speaker {_line_text(speaker, 120)}" + (f" ({_line_text(role, 80)})" if role and str(role) != str(speaker) else ""))
+                call_date = _first_present([item], "call_date", "date", "callDate")
+                if call_date:
+                    bits.append(f"call date {_line_text(call_date, 60)}")
+                period = _first_present([item], "period", "fiscal_period", "quarter", "fiscal_quarter")
+                if period:
+                    bits.append(f"period {_line_text(period, 80)}")
+                section_value = item.get("section")
+                if section_value:
+                    bits.append(f"section {_line_text(section_value, 80)}")
+            if is_ir:
+                title = _first_present([item], "title", "headline", "name")
+                if title and str(title) != str(label):
+                    bits.append(f"title {_line_text(title, 180)}")
+                date_value = _first_present([item], "date", "published_at", "published_date")
+                if date_value:
+                    bits.append(f"date {_line_text(date_value, 60)}")
+                url = _first_present([item], "url", "link", "source_url")
+                if url:
+                    bits.append(f"link {_safe_url(url)}")
+                ir_summary = _first_present([item], "summary", "excerpt", "description")
+                if ir_summary:
+                    bits.append(f"summary {_line_text(ir_summary, 220)}")
+            if is_guidance:
+                for key, field_label in (
+                    ("change_direction", "direction"),
+                    ("direction", "direction"),
+                    ("withdrawn", "withdrawn"),
+                    ("withdrawal", "withdrawal"),
+                    ("actual", "actual"),
+                    ("actual_period", "actual period"),
+                    ("actual_verdict", "actual verdict"),
+                    ("verdict", "verdict"),
+                    ("outcome", "outcome"),
+                    ("basis", "basis"),
+                    ("accounting_basis", "basis"),
+                    ("status", "status"),
+                ):
+                    if item.get(key) is not None and key != "direction":
+                        bits.append(f"{field_label} {_line_text(item.get(key), 160)}")
+                    elif key == "direction" and item.get("change_direction") is None and item.get("direction") is not None:
+                        bits.append(f"direction {_line_text(item.get(key), 160)}")
+                for key, field_label in (("low_change", "low change"), ("high_change", "high change")):
+                    if item.get(key) is not None:
+                        bits.append(f"{field_label} {_num_text(item.get(key))}")
+                previous_dict, current_dict = _d(previous), _d(current)
+                if previous_dict.get("filed_date"):
+                    bits.append(f"original filed {_line_text(previous_dict.get('filed_date'), 60)}")
+                if current_dict.get("filed_date"):
+                    bits.append(f"current filed {_line_text(current_dict.get('filed_date'), 60)}")
+                verdict_text = str(item.get("actual_verdict") or item.get("verdict") or "")
+                if "withdraw" in verdict_text.lower():
+                    bits.append("withdrawal recorded in verdict")
+                change_number = _num_or_none(item.get("change"))
+                if item.get("change_direction") is None and item.get("direction") is None and change_number is not None:
+                    derived_direction = "lowered" if change_number < 0 else "raised" if change_number > 0 else "unchanged"
+                    bits.append(f"direction {derived_direction} on supplied midpoints (change {_num_text(change_number)})")
+            for key, field_label in (("previous_period", "previous period"), ("current_period", "current period")):
+                if item.get(key):
+                    bits.append(f"{field_label} {_line_text(item.get(key), 60)}")
+            if item.get("change") is not None and not is_guidance:
+                bits.append(f"change {_num_text(item.get('change'))}")
+            if item.get("change_percent") is not None:
+                bits.append(f"change percent {_growth_text(item.get('change_percent'))}")
+            if item.get("unit") and not is_guidance:
+                bits.append(f"unit {_line_text(item.get('unit'), 60)}")
+            if item.get("accounting_basis"):
+                bits.append(f"accounting basis {_line_text(item.get('accounting_basis'), 80)}")
+            explanation = _first_present(
+                [item],
+                "explanation",
+                "interpretation",
+                "model_implication",
+                "implication",
+                "reason",
+                "detail",
+                "description",
+            )
+            if not explanation and not is_ir:
+                explanation = item.get("summary")
+            next_test = _first_present(
+                [item],
+                "next_test",
+                "next_observable_test",
+                "next_evidence",
+                "monitoring_test",
+                "next_check",
+                "next_check_trigger",
+            )
+            if explanation:
+                bits.append(f"explanation/model implication (as supplied): {_line_text(explanation, 260)}")
+            if next_test:
+                bits.append(f"next observable test (as supplied): {_line_text(next_test, 220)}")
+            evidence_ids = _evidence_ids_from(item)
+            source = _first_present([item], "source_url", "url", "link", "source")
+            source_text = ""
+            if source and not is_ir:
+                source_text = f" {_safe_url(source) if isinstance(source, str) and source.startswith('http') else _line_text(source, 120)}"
+            main = f"  - **{_line_text(label, 160)}**: previous {_change_value_text(previous)} -> current {_change_value_text(current)}"
+            if bits:
+                main += "; " + "; ".join(bits)
+            main += f"; evidence: {_evidence_text(evidence_ids)}{source_text}."
+            lines.append(main)
+    if len(items) > shown:
+        lines.append(f"- (+{len(items) - shown} more change item(s) supplied, not shown.)")
+    _limitations_lines(lines, [change], label="Change-summary limitations", limit=3)
+    lines.append("")
+
+
+def _adjustments_text(row, summary) -> str:
+    raw = _first_present([row, summary], "adjustments", "adjustment_items") if isinstance(row, dict) else None
+    if isinstance(raw, (list, tuple)) and raw:
+        parts = []
+        for entry in raw[:5]:
+            if isinstance(entry, dict):
+                label = _first_present([entry], "label", "name", "type", "metric") or "adjustment"
+                amount = _first_present([entry], "amount", "value", "total")
+                parts.append(f"{_line_text(label, 80)} {_num_text(amount)}" if amount is not None else _line_text(label, 80))
+            else:
+                parts.append(_line_text(entry, 120))
+        suffix = f" (+{len(raw) - 5} more)" if len(raw) > 5 else ""
+        return "; ".join(parts) + suffix
+    total = _first_present([row], "adjustment_total", "total_adjustments", "adjustments_total", "total_adjustment")
+    if total is not None:
+        return _num_text(total)
+    if isinstance(raw, dict) and raw:
+        return _truncate(_dict_scalars_text(raw, limit=5), 200)
+    return "unknown (no supplied adjustment breakdown)"
+
+
+def _render_equibles_non_gaap_lines(lines, result):
+    eq = _equibles(result)
+    non_gaap = _d(eq.get("non_gaap") or eq.get("non-gaap"))
+    summary = _payload_summary(non_gaap)
+    rows = _payload_rows(non_gaap, "rows", "reconciliations", "bridges", "periods")
+    if not non_gaap or (not rows and not summary):
+        lines.append("- Equibles non-GAAP reconciliation: unavailable in the result (no supplied reconciliation rows or summary); no adjusted figure is asserted.")
+        _limitations_lines(lines, [non_gaap, summary], label="Non-GAAP limitations", limit=3)
+        return
+    lines.append("- Equibles non-GAAP reconciliation (issuer-defined adjustments; adjusted is not GAAP cash economics):")
+    periods = summary.get("observed_periods") or summary.get("periods") or _distinct_values(rows, "period", "period_end", "period_ended", "fiscal_period", "fiscal_year")
+    filings = summary.get("filing_dates") or summary.get("filings") or _distinct_values(rows, "filing_date", "filed", "filed_date", "document_date")
+    metrics = summary.get("metrics") or _distinct_values(rows, "non_gaap_metric", "metric", "measure", "line_item", "gaap_metric")
+    bits = []
+    if periods:
+        bits.append(f"observed periods {_readable_list(periods, limit=6)}")
+    if filings:
+        bits.append(f"filings/dates {_readable_list(filings, limit=6)}")
+    if metrics:
+        bits.append(f"metrics {_readable_list(metrics, limit=6)}")
+    if bits:
+        lines.append("  - " + "; ".join(bits) + ".")
+    total_adjustments = _first_present(
+        [summary, non_gaap], "total_adjustments", "total_adjustment", "adjustments_total", "aggregate_adjustments"
+    )
+    if total_adjustments is None and rows:
+        row_totals = [_num_or_none(_first_present([row], "adjustment_total", "total_adjustments", "adjustments_total")) for row in rows]
+        present = [value for value in row_totals if value is not None]
+        if present and len(present) == len(rows):
+            total_adjustments = sum(present)
+            total_note = " (sum of supplied row adjustment totals)"
+        else:
+            total_note = ""
+    else:
+        total_note = ""
+    lines.append(f"  - Total adjustments: {_amount_payload_text(total_adjustments) if total_adjustments is not None else 'unknown'}{total_note}.")
+    recurring_supplied = _first_present([summary, non_gaap], "recurring_adjustments", "recurring_labels", "recurring_adjustment_labels")
+    recurring_text = ""
+    if isinstance(recurring_supplied, (list, tuple)) and recurring_supplied:
+        rendered = []
+        for entry in recurring_supplied[:6]:
+            if isinstance(entry, dict):
+                label = _first_present([entry], "label", "name", "type") or "adjustment"
+                count = _first_present([entry], "period_count", "count", "periods")
+                rendered.append(f"{_line_text(label, 100)}" + (f" ({_line_text(count, 80)})" if count is not None else ""))
+            else:
+                rendered.append(_line_text(entry, 120))
+        recurring_text = "; ".join(rendered)
+    elif rows:
+        counts: dict[str, int] = {}
+        for row in rows:
+            labels_seen = set()
+            for entry in _lst(row.get("adjustments")):
+                if isinstance(entry, dict):
+                    label = _first_present([entry], "label", "name", "type")
+                    if label:
+                        labels_seen.add(str(label))
+                elif entry:
+                    labels_seen.add(str(entry))
+            for label in labels_seen:
+                counts[label] = counts.get(label, 0) + 1
+        recurring = [f"{label} (in {count} supplied period(s))" for label, count in counts.items() if count > 1]
+        recurring_text = "; ".join(recurring[:6])
+    lines.append(
+        "  - Recurring adjustment labels flagged across periods: " + (recurring_text or "unknown (none flagged in the supplied summary/rows)") + "."
+    )
+    arithmetic_status = _first_present(
+        [summary, non_gaap], "arithmetic_reconciliation_status", "reconciliation_status", "arithmetic_status", "reconciled", "status"
+    )
+    if arithmetic_status is None:
+        check_statuses = {
+            _line_text(check.get("status"), 80)
+            for check in _lst(summary.get("reconciliation_checks"))
+            if isinstance(check, dict) and check.get("status")
+        }
+        if len(check_statuses) == 1:
+            arithmetic_status = "; ".join(sorted(check_statuses))
+    if arithmetic_status is None and rows:
+        statuses = {
+            _line_text(
+                _first_present([row], "reconciliation_status", "arithmetic_status", "status", "reconciled")
+                or _d(row.get("reconciliation")).get("status"),
+                80,
+            )
+            for row in rows
+        }
+        statuses.discard("n/a")
+        arithmetic_status = "; ".join(sorted(statuses)[:3]) if len(statuses) == 1 else None
+    lines.append(
+        "  - Arithmetic reconciliation status (as supplied): " + (_line_text(arithmetic_status, 160) if arithmetic_status is not None else "unknown") + "."
+    )
+    for row in rows[:6]:
+        period = _first_present([row], "period", "period_end", "period_ended", "fiscal_period") or "period unknown"
+        metric = _first_present([row], "non_gaap_metric", "metric", "measure", "line_item")
+        gaap_value = _first_present([row], "gaap_value", "gaap", "reported_value", "gaap_amount", "reported")
+        non_gaap_value = _first_present([row], "non_gaap_value", "adjusted_value", "non_gaap", "adjusted", "non_gaap_amount")
+        unit = _first_present([row], "unit", "currency") or ""
+        status_text = _first_present([row], "reconciliation_status", "arithmetic_status", "status", "reconciled") or _d(
+            row.get("reconciliation")
+        ).get("status")
+        quote = _first_present([row], "source_quote", "quote", "excerpt")
+        context_bits = []
+        if row.get("basis"):
+            context_bits.append(f"basis {_line_text(row.get('basis'), 80)}")
+        if row.get("form"):
+            context_bits.append(f"form {_line_text(row.get('form'), 60)}")
+        lines.append(
+            f"  - {_line_text(metric, 100) if metric else _line_text(period, 100)} ({_line_text(period, 80)}): "
+            f"GAAP {_num_text(gaap_value)} vs non-GAAP {_num_text(non_gaap_value)} {unit}".strip()
+            + f"; adjustments: {_adjustments_text(row, summary)}; reconciliation {_line_text(status_text, 100) if status_text is not None else 'unknown'}"
+            + (f"; {'; '.join(context_bits)}" if context_bits else "")
+            + (f"; quote: {_line_text(quote, 180)}" if quote else "")
+            + f"; evidence/document: {_evidence_text(_evidence_ids_from(row))}."
+        )
+    if len(rows) > 6:
+        lines.append(f"  - (+{len(rows) - 6} more non-GAAP reconciliation row(s) supplied, not shown.)")
+    elif not rows:
+        lines.append("  - Rows: none supplied in the result (unknown, not zero adjustments).")
+        if summary:
+            lines.append("  - Summary as supplied: " + _truncate(_dict_scalars_text(summary, limit=6), 300) + ".")
+    all_ids: list[str] = []
+    for row in rows:
+        for evidence_id in _evidence_ids_from(row):
+            if evidence_id not in all_ids:
+                all_ids.append(evidence_id)
+    provenance = _d(non_gaap.get("provenance"))
+    provenance_url = _first_present([provenance, non_gaap], "source_url", "url")
+    source_line_bits = []
+    if all_ids:
+        source_line_bits.append(f"evidence/document IDs {_evidence_text(all_ids, limit=8)}")
+    if provenance_url:
+        source_line_bits.append(f"source {_safe_url(provenance_url)}")
+    if source_line_bits:
+        lines.append("  - Sources: " + "; ".join(source_line_bits) + ".")
+    lines.append("  - Adjusted (non-GAAP) is not GAAP and is not GAAP cash economics; supplied adjustments remain issuer-defined even where arithmetic reconciles.")
+    _limitations_lines(lines, [non_gaap, summary], label="Non-GAAP limitations", limit=3)
+
+
+def _governance_evidence_line(lines, payloads_with_rows):
+    ids: list[str] = []
+    urls: list[str] = []
+    for payload, rows in payloads_with_rows:
+        candidates = list(rows)
+        if isinstance(payload, dict):
+            candidates.append(payload)
+            candidates.append(_payload_summary(payload))
+            candidates.append(_d(payload.get("provenance")))
+            for evidence_row in _lst(payload.get("evidence")):
+                if isinstance(evidence_row, dict):
+                    candidates.append(evidence_row)
+        for candidate in candidates:
+            if isinstance(candidate, dict):
+                for evidence_id in _evidence_ids_from(candidate):
+                    if evidence_id not in ids:
+                        ids.append(evidence_id)
+                url = _first_present([candidate], "source_url", "url", "filing_url", "link")
+                if url and _safe_url(url) not in urls:
+                    urls.append(_safe_url(url))
+    bits = []
+    if ids:
+        bits.append(f"evidence IDs {_evidence_text(ids, limit=8)}")
+    if urls:
+        bits.append("links " + "; ".join(urls[:4]))
+    if bits:
+        lines.append("- Equibles governance evidence: " + "; ".join(bits) + ".")
+
+
+def _render_equibles_governance_lines(lines, result):
+    gov = _d(_equibles(result).get("governance"))
+    if not gov:
+        lines.append("- Equibles executive compensation: unavailable/unknown in the result.")
+        lines.append("- Equibles insider ownership: unavailable/unknown in the result.")
+        lines.append("- Equibles shareholder votes: unavailable/unknown in the result.")
+        return
+    evidence_sources = []
+
+    comp = _d(gov.get("executive_compensation"))
+    comp_summary = _payload_summary(comp)
+    comp_rows = _payload_rows(comp, "rows", "years", "observations", "compensation", "executives")
+    evidence_sources.append((comp, comp_rows))
+    if not comp or (comp.get("available") is False and not comp_rows and not comp_summary):
+        lines.append("- Equibles executive compensation: unavailable/unknown in the result (no supplied years or totals).")
+    else:
+        years = comp_summary.get("years") or comp_summary.get("observed_years") or _distinct_values(
+            comp_rows, "year", "fiscal_year", "period", "period_end", limit=10
+        )
+        total = _first_present([comp_summary, comp], "total", "total_compensation", "total_amount", "aggregate_total")
+        summary_by_year = [row for row in _lst(comp_summary.get("summary_by_year")) if isinstance(row, dict)]
+        newest_by_year = summary_by_year[0] if summary_by_year else {}
+        newest_year_summary = _d(comp_summary.get("newest_year_summary"))
+        mix = None
+        mix_raw = _first_present([comp_summary, comp], "award_mix", "component_mix", "components", "mix")
+        if isinstance(mix_raw, dict) and mix_raw:
+            mix = "; ".join(f"{key} {_amount_payload_text(value)}" for key, value in list(mix_raw.items())[:6])
+        elif newest_by_year.get("stock_awards_sum") is not None or newest_by_year.get("option_awards_sum") is not None:
+            mix_bits = []
+            for key, field_label in (("stock_awards_sum", "stock_awards"), ("option_awards_sum", "option_awards")):
+                if newest_by_year.get(key) is not None:
+                    mix_bits.append(f"{field_label} {_num_text(newest_by_year.get(key))}")
+            mix = "; ".join(mix_bits) if mix_bits else None
+        elif newest_year_summary.get("executives"):
+            first_exec = _lst(newest_year_summary.get("executives"))[0] if _lst(newest_year_summary.get("executives")) else {}
+            if isinstance(first_exec, dict):
+                mix_bits = []
+                for key in ("salary", "bonus", "stock_awards", "option_awards", "non_equity_incentive", "other_compensation", "award_share_of_total"):
+                    if first_exec.get(key) is not None:
+                        mix_bits.append(f"{key} {_num_text(first_exec.get(key))}")
+                mix = "; ".join(mix_bits) if mix_bits else None
+        elif comp_rows:
+            latest = comp_rows[0]
+            mix_bits = []
+            for key in ("salary", "bonus", "stock_awards", "share_awards", "stock", "options", "option_awards", "non_equity_incentive", "other"):
+                if latest.get(key) is not None:
+                    mix_bits.append(f"{key} {_num_text(latest.get(key))}")
+            mix = "; ".join(mix_bits) if mix_bits else None
+        if total is not None:
+            total_text = _amount_payload_text(total)
+        elif newest_by_year.get("reported_total_sum") is not None:
+            total_text = (
+                f"{_num_text(newest_by_year.get('reported_total_sum'))} reported total sum for "
+                f"{_line_text(newest_by_year.get('fiscal_year'), 40)} (newest year, as supplied)"
+            )
+        else:
+            total_text = "unknown (no aggregate total supplied)"
+        lines.append(
+            f"- Equibles executive compensation: years {_readable_list(years, limit=10) if years else 'unknown'}; total {total_text}; "
+            f"award mix {mix or 'unknown'}."
+        )
+        if newest_by_year.get("chief_executive_total") is not None:
+            lines.append(
+                f"  - Newest-year chief executive (as supplied): {_line_text(newest_by_year.get('chief_executive_name'), 120) or 'name unknown'} "
+                f"total {_num_text(newest_by_year.get('chief_executive_total'))}."
+            )
+        if comp_summary.get("newest_proxy_document_id"):
+            lines.append(
+                f"  - Newest proxy document (as supplied): {_line_text(comp_summary.get('newest_proxy_document_id'), 160)}"
+                + (f" (on file: {_line_text(comp_summary.get('newest_proxy_on_file'), 80)})" if comp_summary.get("newest_proxy_on_file") is not None else "")
+                + "."
+            )
+        has_nested_executives = any(isinstance(row.get("executives"), (list, tuple)) for row in comp_rows)
+        if has_nested_executives:
+            for row in comp_rows[:3]:
+                year = _first_present([row], "year", "fiscal_year", "period") or "year unknown"
+                executives = [person for person in _lst(row.get("executives")) if isinstance(person, dict)]
+                year_summary = next((item for item in summary_by_year if str(item.get("fiscal_year")) == str(year)), {})
+                lines.append(
+                    f"  - {_line_text(year, 60)}: {len(executives)} executive(s) supplied"
+                    + (f"; reported total sum {_num_text(year_summary.get('reported_total_sum'))}" if year_summary.get("reported_total_sum") is not None else "")
+                    + "."
+                )
+                for person in executives[:3]:
+                    person_bits = []
+                    for key in ("salary", "bonus", "stock_awards", "option_awards", "non_equity_incentive", "other_compensation"):
+                        if person.get(key) is not None:
+                            person_bits.append(f"{key} {_num_text(person.get(key))}")
+                    person_total = _first_present([person], "total_compensation", "total", "total_pay")
+                    lines.append(
+                        f"    - {_line_text(_first_present([person], 'name', 'executive'), 120) or 'executive'}"
+                        + (f" ({_line_text(person.get('role'), 100)})" if person.get("role") else "")
+                        + f": total {_num_text(person_total) if person_total is not None else 'unknown'}"
+                        + (f"; {'; '.join(person_bits)}" if person_bits else "")
+                        + f"; evidence: {_evidence_text(_evidence_ids_from(person))}."
+                    )
+                if len(executives) > 3:
+                    lines.append(f"    - (+{len(executives) - 3} more executive(s) supplied for this year, not shown.)")
+            if len(comp_rows) > 3:
+                lines.append(f"  - (+{len(comp_rows) - 3} more compensation year(s) supplied, not shown.)")
+        else:
+            for row in comp_rows[:4]:
+                year = _first_present([row], "year", "fiscal_year", "period") or "year unknown"
+                person = _first_present([row], "name", "executive", "role", "title")
+                row_total = _first_present([row], "total_compensation", "total", "total_pay", "amount")
+                component_bits = []
+                for key in ("salary", "bonus", "stock_awards", "share_awards", "options", "option_awards", "non_equity_incentive", "other", "other_compensation"):
+                    if row.get(key) is not None:
+                        component_bits.append(f"{key} {_num_text(row.get(key))}")
+                lines.append(
+                    f"  - {_line_text(year, 60)}"
+                    + (f" {_line_text(person, 120)}" if person else "")
+                    + f": total {_num_text(row_total) if row_total is not None else 'unknown'}"
+                    + (f"; {'; '.join(component_bits)}" if component_bits else "")
+                    + f"; evidence: {_evidence_text(_evidence_ids_from(row))}."
+                )
+            if len(comp_rows) > 4:
+                lines.append(f"  - (+{len(comp_rows) - 4} more compensation row(s) supplied, not shown.)")
+    _limitations_lines(lines, [comp, comp_summary], label="Executive-compensation limitations", limit=2)
+
+    own = _d(gov.get("insider_ownership"))
+    own_summary = _payload_summary(own)
+    own_rows = _payload_rows(own, "rows", "holders", "owners", "ownership", "observations")
+    evidence_sources.append((own, own_rows))
+    if not own or (own.get("available") is False and not own_rows and not own_summary):
+        lines.append("- Equibles insider ownership: unavailable/unknown in the result.")
+    else:
+        count = _first_present(
+            [own_summary, own], "count", "holder_count", "record_count", "number_of_holders", "holders", "row_count"
+        )
+        if count is None and own_rows:
+            count = len(own_rows)
+        total_shares = _first_present(
+            [own_summary, own],
+            "total_shares",
+            "total_reported_shares",
+            "aggregate_reported_shares",
+            "shares_total",
+            "total_shares_reported",
+            "shares",
+        )
+        total_note = ""
+        if total_shares is None and own_rows:
+            share_values = [_num_or_none(_first_present([row], "shares", "shares_owned", "shares_reported", "reported_shares")) for row in own_rows]
+            if share_values and all(value is not None for value in share_values):
+                total_shares = sum(share_values)
+                total_note = " (sum of supplied row shares)"
+        as_of_text = _first_present([own_summary, own], "as_of", "date", "period_end")
+        lines.append(
+            f"- Equibles insider ownership: count/holders {_count_text(count) if count is not None else 'unknown'}; "
+            f"total reported shares {_count_text(total_shares) if total_shares is not None else 'unknown'}{total_note}"
+            + (f"; as of {_line_text(as_of_text, 60)}" if as_of_text else "")
+            + "."
+        )
+        largest_holding = _d(own_summary.get("largest_reported_holding"))
+        if largest_holding:
+            lines.append(
+                "  - Largest reported holding (as supplied): "
+                f"{_line_text(_first_present([largest_holding], 'insider_name', 'name', 'insider'), 120) or 'holder unknown'}"
+                + (f" ({_line_text(largest_holding.get('role'), 100)})" if largest_holding.get("role") else "")
+                + f" with {_count_text(_first_present([largest_holding], 'shares_owned', 'shares'))} shares."
+            )
+        latest_txn = _first_present([own_summary, own], "latest_transaction", "latest_transactions")
+        if latest_txn is None:
+            txn_payload = _d(gov.get("insider_transactions"))
+            latest_txn = _first_present([_payload_summary(txn_payload), txn_payload], "latest_transaction", "latest_transactions")
+        if latest_txn is None and own_rows:
+            dated_rows = [row for row in own_rows if row.get("last_transaction_date")]
+            if dated_rows:
+                latest_row = max(dated_rows, key=lambda row: str(row.get("last_transaction_date")))
+                latest_txn = {
+                    "date": latest_row.get("last_transaction_date"),
+                    "type": latest_row.get("last_transaction_type"),
+                    "insider": _first_present([latest_row], "insider_name", "insider", "name"),
+                    "role": latest_row.get("role"),
+                    "shares": _first_present([latest_row], "shares_owned", "shares"),
+                }
+        if isinstance(latest_txn, (list, tuple)):
+            latest_txn = latest_txn[0] if latest_txn else None
+        if isinstance(latest_txn, dict) and latest_txn:
+            txn_bits = []
+            for key in ("date", "transaction_date", "type", "transaction_type", "insider", "name", "role", "shares", "price", "value"):
+                if latest_txn.get(key) is not None:
+                    txn_bits.append(f"{key} {_line_text(latest_txn.get(key), 100)}")
+            if txn_bits:
+                lines.append("  - Latest transaction context (as supplied): " + "; ".join(txn_bits) + ".")
+    _limitations_lines(lines, [own, own_summary], label="Insider-ownership limitations", limit=2)
+
+    txn_payload = _d(gov.get("insider_transactions"))
+    txn_rows = _payload_rows(txn_payload, "insider_transactions", "transactions", "rows")
+    evidence_sources.append((txn_payload, txn_rows[:1]))
+
+    votes = _d(gov.get("shareholder_votes"))
+    votes_summary = _payload_summary(votes)
+    meetings = _payload_rows(votes, "meetings", "rows", "results", "votes")
+    evidence_sources.append((votes, meetings))
+    if not votes or (votes.get("available") is False and not meetings and not votes_summary):
+        lines.append("- Equibles shareholder votes: unavailable/unknown in the result.")
+    else:
+        withheld_total = _first_present(
+            [votes_summary, votes], "withheld_total", "withheld", "total_withheld", "withheld_votes"
+        )
+        summary_bits = []
+        for key in ("meeting_count", "meetings", "proposal_count", "proposals", "passed", "failed"):
+            if votes_summary.get(key) is not None:
+                summary_bits.append(f"{key} {_line_text(votes_summary.get(key), 60)}")
+        lines.append(
+            "- Equibles shareholder votes: "
+            + ("; ".join(summary_bits) if summary_bits else "summary counts unknown")
+            + f"; withheld (as supplied) {_line_text(withheld_total, 80) if withheld_total is not None else 'unknown'}."
+        )
+        shown_meetings = 0
+        vote_count_keys = (
+            "votes_for",
+            "votes_against",
+            "votes_abstain",
+            "votes_withheld",
+            "broker_non_votes",
+            "for",
+            "against",
+            "abstain",
+            "withheld",
+            "for_votes",
+            "against_votes",
+            "withheld_votes",
+        )
+        for meeting in meetings[:3]:
+            proposals = [row for row in _lst(meeting.get("proposals")) if isinstance(row, dict)] if isinstance(meeting.get("proposals"), (list, tuple)) else []
+            if not proposals:
+                for filing in _lst(meeting.get("filings")):
+                    if not isinstance(filing, dict):
+                        continue
+                    for proposal in _lst(filing.get("proposals")):
+                        if isinstance(proposal, dict):
+                            enriched = dict(proposal)
+                            if filing.get("document_id") and not enriched.get("document_id"):
+                                enriched["document_id"] = filing.get("document_id")
+                            if filing.get("filing_url") and not enriched.get("filing_url"):
+                                enriched["filing_url"] = filing.get("filing_url")
+                            proposals.append(enriched)
+            meeting_label = _first_present([meeting], "meeting_date", "date", "meeting", "name") or "meeting"
+            if proposals:
+                shown_meetings += 1
+                meeting_counts = []
+                for key in ("passed_count", "failed_count", "proposal_count"):
+                    if meeting.get(key) is not None:
+                        meeting_counts.append(f"{key} {_line_text(meeting.get(key), 40)}")
+                lines.append(
+                    f"  - Meeting {_line_text(meeting_label, 100)}"
+                    + (f" ({'; '.join(meeting_counts)})" if meeting_counts else "")
+                    + ":"
+                )
+                for proposal in proposals[:6]:
+                    title = _first_present([proposal], "title", "proposal", "name", "description") or "proposal"
+                    outcome = _first_present([proposal], "outcome", "status", "result")
+                    nominee = proposal.get("nominee_name")
+                    count_bits = []
+                    for key in vote_count_keys:
+                        if proposal.get(key) is not None:
+                            count_bits.append(f"{key} {_line_text(proposal.get(key), 60)}")
+                    lines.append(
+                        f"    - {_line_text(title, 180)}"
+                        + (f" ({_line_text(nominee, 100)})" if nominee else "")
+                        + f": outcome {_line_text(outcome, 80) if outcome else 'unknown'}"
+                        + (f"; {'; '.join(count_bits)}" if count_bits else "; vote counts unknown")
+                        + f"; evidence: {_evidence_text(_evidence_ids_from(proposal))}."
+                    )
+                if len(proposals) > 6:
+                    lines.append(f"    - (+{len(proposals) - 6} more proposal(s) supplied, not shown.)")
+        if not shown_meetings and meetings:
+            for row in meetings[:6]:
+                title = _first_present([row], "title", "proposal", "name", "description") or "proposal"
+                outcome = _first_present([row], "outcome", "status", "result")
+                count_bits = []
+                for key in (*vote_count_keys, "meeting_date", "date"):
+                    if row.get(key) is not None:
+                        count_bits.append(f"{key} {_line_text(row.get(key), 60)}")
+                lines.append(
+                    f"  - {_line_text(title, 180)}: outcome {_line_text(outcome, 80) if outcome else 'unknown'}"
+                    + (f"; {'; '.join(count_bits)}" if count_bits else "; vote counts unknown")
+                    + f"; evidence: {_evidence_text(_evidence_ids_from(row))}."
+                )
+            if len(meetings) > 6:
+                lines.append(f"  - (+{len(meetings) - 6} more vote row(s) supplied, not shown.)")
+        elif not meetings:
+            lines.append("  - Meetings/proposals: none supplied (unknown, not zero dissent).")
+    _limitations_lines(lines, [votes, votes_summary], label="Shareholder-vote limitations", limit=2)
+    lines.append("- The compensation, ownership and vote records above are factual supplied records; they do not by themselves support a misconduct inference.")
+    _governance_evidence_line(lines, evidence_sources)
+
+
+def _render_debt_financing_per_share_section(lines, result):
+    # Debt, financing and per-share economics (reporting only; no forecast/valuation effect)
+    lines.append("## Debt, financing and per-share economics")
+    eq = _equibles(result)
+    debt = _d(eq.get("debt_profile"))
+    if debt:
+        coverage = _d(debt.get("coverage"))
+        extended_coverage = _d(debt.get("coverage_extended") or debt.get("extended_coverage"))
+        coverage_bits = []
+        for source, keys in (
+            (debt, ("as_of", "provider", "instrument_count", "active_instrument_count", "covenant_disclosure_count", "currencies")),
+            (coverage, ("examined_through", "latest_processed_filing_date", "unprocessed_filing_count", "unresolved_observation_count", "read_limit_reached", "statement")),
+            (extended_coverage, tuple(extended_coverage.keys())),
+        ):
+            for key in keys:
+                if source.get(key) is not None:
+                    coverage_bits.append(f"{key} {_line_text(source.get(key), 140)}")
+        lines.append("- Equibles debt profile" + (": " + "; ".join(coverage_bits[:10]) + "." if coverage_bits else " coverage as supplied in the profile."))
+        lines.append("- Debt coverage caution: partial or unprocessed coverage is not evidence of no debt, no maturities or no covenants.")
+        balances = _payload_rows(debt, "reported_balances", "balances", "reportedBalances")
+        if balances:
+            for row in balances[:6]:
+                label = _first_present([row], "label", "concept", "name", "metric") or "balance"
+                amount = _first_present([row], "amount", "value", "balance")
+                currency = _first_present([row], "currency", "unit") or ""
+                as_of_value = _first_present([row], "as_of", "asOfDate", "date")
+                lines.append(
+                    f"  - {_line_text(label, 120)}: {_num_text(amount)} {currency}".strip()
+                    + (f"; as of {_line_text(as_of_value, 60)}" if as_of_value else "")
+                    + f"; evidence: {_evidence_text(_evidence_ids_from(row))}."
+                )
+            if len(balances) > 6:
+                lines.append(f"  - (+{len(balances) - 6} more reported debt balance(s) supplied, not shown.)")
+        maturity_raw = debt.get("maturity_schedule")
+        maturity_rows: list[dict] = []
+        if isinstance(maturity_raw, dict):
+            maturity_rows = _payload_rows(maturity_raw, "rows", "schedule", "maturities")
+            if not maturity_rows:
+                maturity_rows = [{"period": key, "amount": value} for key, value in sorted(maturity_raw.items(), key=lambda kv: str(kv[0])) if not isinstance(value, (dict, list))]
+        elif isinstance(maturity_raw, (list, tuple)):
+            maturity_rows = [row for row in maturity_raw if isinstance(row, dict)]
+        if maturity_rows:
+            lines.append("- Maturity schedule (as supplied):")
+            for row in maturity_rows[:8]:
+                period = _first_present([row], "period", "year", "date", "maturity_date", "period_end") or "period unknown"
+                amount = _first_present([row], "principal_total", "amount", "principal_due", "principal", "value", "due")
+                currency = _first_present([row], "currency", "unit") or ""
+                maturity_bits = []
+                if row.get("carrying_total") is not None:
+                    maturity_bits.append(f"carrying total {_num_text(row.get('carrying_total'))}")
+                if row.get("instrument_count") is not None:
+                    maturity_bits.append(f"instruments {_count_text(row.get('instrument_count'))}")
+                if isinstance(row.get("references"), (list, tuple)) and row.get("references"):
+                    maturity_bits.append("references " + _readable_list(row.get("references"), limit=3))
+                lines.append(
+                    f"  - {_line_text(period, 80)}: {_num_text(amount)} {currency}".strip()
+                    + (f"; {'; '.join(maturity_bits)}" if maturity_bits else "")
+                    + "."
+                )
+            if len(maturity_rows) > 8:
+                lines.append(f"  - (+{len(maturity_rows) - 8} more maturity row(s) supplied, not shown.)")
+        else:
+            lines.append("- Maturity schedule: unavailable/not supplied (unknown, not zero maturities).")
+        instruments = _payload_rows(debt, "instruments")
+        covenant_raw = debt.get("covenants")
+        covenant_rows: list[dict] = []
+        covenant_summary = {}
+        if isinstance(covenant_raw, dict):
+            covenant_rows = _payload_rows(covenant_raw, "rows", "covenants", "items")
+            covenant_summary = _payload_summary(covenant_raw)
+            if not covenant_rows and covenant_raw.get("available") is not None:
+                covenant_summary = covenant_raw
+        elif isinstance(covenant_raw, (list, tuple)):
+            covenant_rows = [row for row in covenant_raw if isinstance(row, dict)]
+        instrument_covenants: list[tuple[dict, object]] = []
+        for instrument in instruments:
+            for entry in _lst(instrument.get("covenants")):
+                instrument_covenants.append((instrument, entry))
+        if covenant_rows:
+            lines.append("- Covenants (as supplied):")
+            for row in covenant_rows[:6]:
+                name = _first_present([row], "name", "type", "covenant", "label") or "covenant"
+                bits = []
+                for key in ("threshold", "level", "requirement", "status", "headroom", "compliance", "test_date", "as_of"):
+                    if row.get(key) is not None:
+                        bits.append(f"{key} {_line_text(row.get(key), 100)}")
+                lines.append(f"  - {_line_text(name, 140)}" + (f": {'; '.join(bits)}" if bits else ": terms unknown") + f"; evidence: {_evidence_text(_evidence_ids_from(row))}.")
+            if len(covenant_rows) > 6:
+                lines.append(f"  - (+{len(covenant_rows) - 6} more covenant row(s) supplied, not shown.)")
+        elif instrument_covenants:
+            disclosure_count = _first_present([debt], "covenant_disclosure_count")
+            lines.append(
+                "- Covenants disclosed per instrument (as supplied"
+                + (f"; instruments with covenant disclosures: {_count_text(disclosure_count)}" if disclosure_count is not None else "")
+                + "; headroom is not inferred):"
+            )
+            for instrument, entry in instrument_covenants[:6]:
+                owner_label = _first_present([instrument], "reference", "instrument_type", "type") or "instrument"
+                entry_text = _truncate(_dict_scalars_text(entry, limit=4), 220) if isinstance(entry, dict) else _line_text(entry, 220)
+                lines.append(f"  - {_line_text(owner_label, 100)}: {entry_text}; evidence: {_evidence_text(_evidence_ids_from(instrument))}.")
+            if len(instrument_covenants) > 6:
+                lines.append(f"  - (+{len(instrument_covenants) - 6} more per-instrument covenant disclosure(s) supplied, not shown.)")
+        elif covenant_summary:
+            lines.append("- Covenants summary (as supplied): " + _truncate(_dict_scalars_text(covenant_summary, limit=6), 260) + ".")
+        else:
+            lines.append("- Covenants: unavailable/not supplied — silence is not evidence that no covenants exist or that headroom is comfortable.")
+        instruments = _payload_rows(debt, "instruments")
+        if instruments:
+            lines.append(f"- Debt instruments supplied: {len(instruments)} (extended instrument coverage as supplied per row).")
+            for row in instruments[:6]:
+                inst_type = _first_present([row], "instrument_type", "type", "instrument", "label") or "instrument"
+                bits = []
+                for key in ("status", "maturity_date", "outstanding_principal", "carrying_amount", "commitment", "availability", "currency", "legal_issuer", "reference", "covenant_count", "history_count"):
+                    if row.get(key) is not None:
+                        value = row.get(key)
+                        bits.append(f"{key} {_num_text(value) if _num_or_none(value) is not None else _line_text(value, 100)}")
+                if row.get("terms"):
+                    bits.append(f"terms {_line_text(row.get('terms'), 140)}")
+                extra_keys = [key for key in row if key not in {"instrument_type", "type", "instrument", "label", "status", "maturity_date", "outstanding_principal", "carrying_amount", "commitment", "availability", "currency", "legal_issuer", "reference", "evidence_ids", "evidence_id", "covenants", "covenant_count", "terms", "history_count", "history_summary"} and not isinstance(row.get(key), (dict, list))]
+                for key in extra_keys[:3]:
+                    bits.append(f"{key} {_line_text(row.get(key), 100)}")
+                lines.append(f"  - {_line_text(inst_type, 120)}: {'; '.join(bits) if bits else 'terms unknown'}; evidence: {_evidence_text(_evidence_ids_from(row))}.")
+            if len(instruments) > 6:
+                lines.append(f"  - (+{len(instruments) - 6} more debt instrument(s) supplied, not shown.)")
+        else:
+            lines.append("- Debt instruments: none supplied in the debt profile (unknown, not proof that no instruments exist).")
+        _limitations_lines(lines, [debt, coverage], label="Debt-profile limitations", limit=3)
+    else:
+        lines.append("- Equibles debt profile: unavailable in the result (unknown, not zero debt, maturities or covenants).")
+
+    shares = _d(eq.get("shareholder_returns"))
+    buybacks = _d(shares.get("buybacks"))
+    if buybacks:
+        authorized = _first_present([buybacks], "authorized_amount", "authorization_amount", "authorized")
+        remaining = _first_present([buybacks], "remaining_authorized_amount", "remaining_amount", "remaining_authorization")
+        unit = _first_present([buybacks], "authorized_unit", "currency", "unit") or ""
+        lines.append(
+            f"- Buyback authorization (capacity, not execution): authorized {_num_text(authorized) if authorized is not None else 'unknown'} {unit}".strip()
+            + f"; remaining authorized {_num_text(remaining) if remaining is not None else 'unknown'} {unit}".strip()
+            + "."
+        )
+        ytd = _d(buybacks.get("year_to_date") or buybacks.get("yearToDate"))
+        if ytd:
+            executed_dollars = _first_present([ytd], "dollars_repurchased", "amount", "executed_amount")
+            executed_shares = _first_present([ytd], "shares_repurchased", "shares")
+            if executed_dollars is not None or executed_shares is not None:
+                lines.append(
+                    f"  - Executed repurchases year-to-date (as supplied): dollars {_num_text(executed_dollars) if executed_dollars is not None else 'unknown'}; "
+                    f"shares {_count_text(executed_shares) if executed_shares is not None else 'unknown'}."
+                )
+        programs = _payload_rows(buybacks, "programs")
+        for row in programs[:4]:
+            announced = _first_present([row], "announced_date", "announcedDate", "date")
+            auth_amount = _first_present([row], "authorized_amount", "authorizedAmount", "amount")
+            rem_amount = _first_present([row], "remaining_amount", "remainingAmount", "remaining")
+            auth_shares = _first_present([row], "authorized_shares", "authorizedShares")
+            rem_shares = _first_present([row], "remaining_shares", "remainingShares")
+            lines.append(
+                f"  - Buyback program announced {_line_text(announced, 60) if announced else 'date unknown'}: authorized {_num_text(auth_amount) if auth_amount is not None else 'unknown'}"
+                + (f"; authorized shares {_count_text(auth_shares)}" if auth_shares is not None else "")
+                + f"; remaining {_num_text(rem_amount) if rem_amount is not None else 'unknown'}"
+                + (f"; remaining shares {_count_text(rem_shares)}" if rem_shares is not None else "")
+                + "."
+            )
+        if len(programs) > 4:
+            lines.append(f"  - (+{len(programs) - 4} more buyback program(s) supplied, not shown.)")
+        lines.append("- Authorizations are not executed repurchases; executed amounts are shown only where separately supplied above.")
+        _limitations_lines(lines, [buybacks], label="Buyback limitations", limit=2)
+    else:
+        lines.append("- Buyback authorizations/execution: unavailable/unknown in the result (authorization is not treated as execution).")
+
+    atm = shares.get("atm_programs")
+    atm_payload = _d(atm) if isinstance(atm, dict) else {}
+    atm_rows = _payload_rows(atm, "programs", "rows")
+    atm_summary = _payload_summary(atm_payload)
+    if isinstance(atm, (list, tuple)):
+        atm_rows = [row for row in atm if isinstance(row, dict)]
+    if atm_rows or atm_summary or atm_payload.get("available") is True:
+        if atm_summary:
+            lines.append("- ATM programs summary (as supplied): " + _truncate(_dict_scalars_text(atm_summary, limit=8), 300) + ".")
+            for label, key in (
+                ("sold amount total by currency", "sold_amount_total_by_currency"),
+                ("remaining amount total by currency", "remaining_amount_total_by_currency"),
+            ):
+                by_currency = atm_summary.get(key)
+                if isinstance(by_currency, dict) and by_currency:
+                    lines.append(
+                        f"  - ATM {label} (as supplied): "
+                        + "; ".join(f"{_line_text(currency, 40)} {_num_text(amount)}" for currency, amount in list(by_currency.items())[:4])
+                        + "."
+                    )
+        for row in atm_rows[:4]:
+            announced = _first_present([row], "announced_date", "announcedDate", "start_date", "date")
+            authorized_amount = _first_present(
+                [row], "capacity_amount", "authorized_amount", "authorizedAmount", "authorization_amount", "amount_authorized", "capacity"
+            )
+            authorized_shares = _first_present([row], "capacity_shares", "authorized_shares", "authorizedShares", "shares_authorized")
+            sold_amount = _first_present([row], "sold_amount", "amount_sold", "issued_amount", "shares_issued", "shares_sold")
+            sold_shares = _first_present([row], "sold_shares", "shares_sold_count", "sold_share_count")
+            proceeds = _first_present([row], "gross_proceeds", "proceeds")
+            remaining_amount = _first_present([row], "remaining_amount", "remainingAmount", "remaining_authorized_amount")
+            remaining_shares = _first_present([row], "remaining_shares", "remainingShares")
+            sold_as_of = _first_present([row], "sold_as_of", "soldSharesAsOf")
+            remaining_as_of = _first_present([row], "remaining_as_of", "remainingSharesAsOf")
+            lines.append(
+                f"  - ATM program announced {_line_text(announced, 60) if announced else 'date unknown'}: authorized {_num_text(authorized_amount) if authorized_amount is not None else 'unknown'}"
+                + (f"; authorized shares {_count_text(authorized_shares)}" if authorized_shares is not None else "")
+                + f"; sold/issued {_num_text(sold_amount) if sold_amount is not None else 'unknown'}"
+                + (f"; shares sold {_count_text(sold_shares)}" if sold_shares is not None else "")
+                + (f"; gross proceeds {_num_text(proceeds)}" if proceeds is not None else "")
+                + f"; remaining {_num_text(remaining_amount) if remaining_amount is not None else 'unknown'}"
+                + (f"; remaining shares {_count_text(remaining_shares)}" if remaining_shares is not None else "")
+                + (f"; sold as of {_line_text(sold_as_of, 60)}" if sold_as_of else "")
+                + (f"; remaining as of {_line_text(remaining_as_of, 60)}" if remaining_as_of else "")
+                + "."
+            )
+        if len(atm_rows) > 4:
+            lines.append(f"  - (+{len(atm_rows) - 4} more ATM program(s) supplied, not shown.)")
+        lines.append("- ATM authorization is capacity, not shares actually sold; sold/issued amounts above are shown only where supplied.")
+        _limitations_lines(lines, [atm_payload, atm_summary], label="ATM limitations", limit=2)
+    else:
+        lines.append("- ATM programs: unavailable/unknown in the result (no authorization is treated as issuance).")
+
+    dividends = shares.get("dividends")
+    splits = shares.get("splits")
+    if isinstance(dividends, (dict, list)) or isinstance(splits, (dict, list)):
+        div_rows = _payload_rows(dividends) if isinstance(dividends, (dict, list)) else []
+        div_summary = _payload_summary(dividends) if isinstance(dividends, dict) else {}
+        div_count = _first_present([div_summary, _d(dividends)], "trailing_12m_count", "count", "record_count") if isinstance(dividends, dict) else None
+        if div_count is None and div_rows:
+            div_count = len(div_rows)
+        split_rows = _payload_rows(splits) if isinstance(splits, (dict, list)) else []
+        split_count = len(split_rows) if split_rows else (_d(splits).get("count") if isinstance(splits, dict) else None)
+        lines.append(
+            f"- Dividends/splits context: dividends {_count_text(div_count) if div_count is not None else 'unknown'} supplied observation(s); "
+            f"splits {_count_text(split_count) if split_count is not None else 'unknown'} supplied event(s)."
+        )
+
+    capital = _d(result.get("capital_allocation")) if isinstance(result, dict) else {}
+    per_share = _d(capital.get("equibles_per_share_economics"))
+    if not per_share:
+        lines.append("- Equibles per-share economics: unavailable/unknown in the result (buybacks, SBC and ATM effects are not asserted as zero).")
+        _limitations_lines(lines, [capital], label="Per-share economics limitations", limit=2)
+    elif per_share.get("available") is False:
+        lines.append("- Equibles per-share economics: unavailable in the result as supplied; no buyback/SBC/ATM amount is asserted.")
+        _limitations_lines(lines, [per_share], label="Per-share economics limitations", limit=3)
+    else:
+        buybacks_value = _first_present([per_share], "buybacks", "buybacks_total", "executed_buybacks")
+        sbc_value = _first_present([per_share], "sbc", "sbc_total")
+        lines.append(
+            "- Equibles per-share economics: "
+            f"buybacks {_amount_payload_text(buybacks_value) if buybacks_value is not None else 'unknown'}; "
+            f"SBC {_amount_payload_text(sbc_value) if sbc_value is not None else 'unknown'}; "
+            f"buybacks minus SBC {_amount_payload_text(per_share.get('buybacks_minus_sbc')) if per_share.get('buybacks_minus_sbc') is not None else 'unknown'}; "
+            f"buybacks/SBC {_amount_payload_text(per_share.get('buybacks_over_sbc')) if _num_or_none(per_share.get('buybacks_over_sbc')) is None and isinstance(per_share.get('buybacks_over_sbc'), dict) else _ratio_text(per_share.get('buybacks_over_sbc'))}."
+        )
+        atm_value = per_share.get("atm") if per_share.get("atm") is not None else per_share.get("atm_programs")
+        if isinstance(atm_value, dict) and ("sold_amounts_disclosed" in atm_value or "capacity_amounts" in atm_value):
+            atm_bits = []
+            if atm_value.get("program_count") is not None:
+                atm_bits.append(f"programs {_count_text(atm_value.get('program_count'))}")
+            for key, field_label in (
+                ("sold_amounts_disclosed", "sold amounts disclosed"),
+                ("sold_shares_disclosed", "sold shares disclosed"),
+                ("remaining_amounts", "remaining amounts"),
+                ("remaining_shares", "remaining shares"),
+                ("capacity_amounts", "capacity amounts"),
+                ("capacity_shares", "capacity shares"),
+            ):
+                values = [value for value in _lst(atm_value.get(key)) if value is not None]
+                if values:
+                    atm_bits.append(f"{field_label} {_readable_list(values, limit=4)}")
+            if atm_bits:
+                lines.append("  - ATM in per-share economics (as supplied): " + "; ".join(atm_bits) + ".")
+        elif atm_value is not None:
+            lines.append(f"  - ATM in per-share economics (as supplied): {_amount_payload_text(atm_value)}.")
+        evolution = _d(per_share.get("share_evolution"))
+        if evolution:
+            first_shares = _first_present([evolution], "first_shares", "shares_first", "initial_shares")
+            last_shares = _first_present([evolution], "last_shares", "shares_last", "final_shares")
+            first_period = _first_present([evolution], "first_period", "start_period")
+            last_period = _first_present([evolution], "last_period", "end_period")
+            verdict = "whether the share count fell is unknown from the supplied evolution"
+            first_num, last_num = _num_or_none(first_shares), _num_or_none(last_shares)
+            if first_num is not None and last_num is not None:
+                verdict = "share count fell" if last_num < first_num else "share count did not fall (it rose)" if last_num > first_num else "share count was unchanged on supplied endpoints"
+            else:
+                reduction = _num_or_none(_first_present([evolution], "net_reduction_pct"))
+                change_pct = _num_or_none(_first_present([evolution], "net_change_pct"))
+                if reduction is not None and reduction != 0:
+                    verdict = "share count fell" if reduction > 0 else "share count did not fall (it rose)"
+                elif change_pct is not None and change_pct != 0:
+                    verdict = "share count fell" if change_pct < 0 else "share count did not fall (it rose)"
+            lines.append(
+                f"  - Share evolution: {_line_text(first_period, 60) if first_period else 'first period unknown'} {_count_text(first_shares)} -> "
+                f"{_line_text(last_period, 60) if last_period else 'last period unknown'} {_count_text(last_shares)}; "
+                f"net change {_frac_pct(evolution.get('net_change_pct')) if _num_or_none(evolution.get('net_change_pct')) is not None else 'unknown'}; "
+                f"net reduction {_frac_pct(evolution.get('net_reduction_pct')) if _num_or_none(evolution.get('net_reduction_pct')) is not None else 'unknown'}; "
+                f"basis {_line_text(evolution.get('basis'), 160) if evolution.get('basis') else 'unknown'}; conclusion: {verdict}."
+            )
+        else:
+            lines.append("  - Share evolution: unavailable/unknown in the per-share economics (whether the share count fell cannot be told from buybacks alone).")
+        assessment = per_share.get("per_share_assessment")
+        if assessment is not None:
+            lines.append(f"  - Per-share assessment (as supplied): {_line_text(assessment, 280)}.")
+        observations = [row for row in _lst(per_share.get("observations")) if isinstance(row, (dict, str))]
+        for row in observations[:4]:
+            text = _first_present([row], "statement", "text", "observation") if isinstance(row, dict) else row
+            if text:
+                lines.append(f"  - Observation (as supplied): {_line_text(text, 240)}.")
+        if len(observations) > 4:
+            lines.append(f"  - (+{len(observations) - 4} more per-share observation(s) supplied, not shown.)")
+        _limitations_lines(lines, [per_share], label="Per-share economics limitations", limit=3)
+    lines.append("- This section is reporting context only and does not alter the forecast or valuation above/below.")
+    lines.append("")
+
+
 def _render_accounting_quality_section(lines, result):
     # Accounting quality
     lines.append("## Accounting quality")
@@ -656,6 +1808,7 @@ def _render_accounting_quality_section(lines, result):
             lines.append(
                 "- Limitation: none recorded beyond the disposition above; 'no adjustment required' is distinguished from 'unavailable' by the limitation field (present = unavailable/refused, absent with a general/zero-investment bridge = no adjustment required)."
             )
+    _render_equibles_non_gaap_lines(lines, result)
     if accounting_findings:
         lines.append("- Accounting-related red-flag findings:")
         lines.extend(_finding_line(f) for f in accounting_findings)
@@ -835,6 +1988,7 @@ def _render_management_quality_section(lines, all_findings, research, result):
     lines.extend(_ai_claims(research, "financials_management_guidance", 5))
     if not _ai_claims(research, "financials_management_guidance", 1):
         lines.append(f"- AI management assessment unavailable or failed grounding validation; management/governance evidence excerpts acquired: {mgmt.get('guidance_evidence_count', 0)}.")
+    _render_equibles_governance_lines(lines, result)
     if governance_findings:
         lines.append("- Governance/management red-flag findings:")
         lines.extend(_finding_line(f) for f in governance_findings)
@@ -1145,6 +2299,30 @@ def _render_material_news_section(lines, research, result):
             lines.append("- News limitations: " + _readable_list(news_payload.get("limitations"), limit=2) + ".")
     else:
         lines.append("- News evidence assessment unavailable in the result; no material news event is asserted and headlines (if any) would be leads only.")
+    ir_news_payload = _d(_equibles(result).get("ir_news"))
+    if ir_news_payload or "ir_news" in _equibles(result):
+        ir_items = _payload_rows(ir_news_payload, "items", "rows", "news", "articles")
+        ir_summary = _payload_summary(ir_news_payload)
+        lines.append("- Equibles IR news (issuer/press context only; may duplicate other evidence and is not independent corroboration):")
+        if ir_summary:
+            lines.append("  - Summary as supplied: " + _truncate(_dict_scalars_text(ir_summary, limit=6), 260) + ".")
+        for row in ir_items[:4]:
+            title = _first_present([row], "title", "headline", "name") or "IR item"
+            date_value = _first_present([row], "date", "published_at", "published_date", "datetime")
+            url = _first_present([row], "url", "link", "source_url")
+            summary_text = _first_present([row], "summary", "excerpt", "description", "text")
+            lines.append(
+                f"  - {_line_text(title, 180)}"
+                + (f" ({_line_text(date_value, 60)})" if date_value else "")
+                + (f" {_safe_url(url)}" if url else "")
+                + (f": {_line_text(summary_text, 200)}" if summary_text else "")
+                + f"; evidence: {_evidence_text(_evidence_ids_from(row))}."
+            )
+        if len(ir_items) > 4:
+            lines.append(f"  - (+{len(ir_items) - 4} more IR news item(s) supplied, not shown.)")
+        if not ir_items:
+            lines.append("  - IR items: none supplied (unknown, not evidence that no IR news exists).")
+        _limitations_lines(lines, [ir_news_payload, ir_summary], label="IR news limitations", limit=2)
 
 
 def _render_event_intelligence_section(lines, research, result, valuation):
@@ -1668,6 +2846,202 @@ def _render_reverse_valuation_section(lines, assumption_rows, assumptions_fixtur
     lines.append("")
 
 
+def _growth_text(value) -> str:
+    number = _num_or_none(value)
+    if number is None:
+        return "n/a"
+    return _frac_pct(number) if abs(number) <= 1.5 else _pct(number)
+
+
+def _render_equibles_forward_lines(lines, external, result, valuation_withheld):
+    comparison = _d(external.get("comparison")) if isinstance(external, dict) else {}
+    forward = _d(comparison.get("forward_consensus_comparison")) or _d(external.get("forward_consensus_comparison")) if isinstance(external, dict) else {}
+    raw_external = _d(external.get("raw")) if isinstance(external, dict) else {}
+    estimates = _d(raw_external.get("equibles_estimates"))
+    if forward:
+        meta_sources = [forward, _d(forward.get("consensus_metadata")), _d(forward.get("metadata"))]
+        captured = _first_present(meta_sources, "captured_at", "captured_date", "consensus_captured_at", "consensus_as_of", "captured", "as_of")
+        age_value = _first_present(meta_sources, "age_days", "consensus_age_days", "age", "stale_age_days")
+        if isinstance(age_value, dict):
+            age_value = _first_present([age_value], "days", "age_days", "value")
+        revision_note = _first_present(meta_sources, "revision_note", "revision", "consensus_revision_note")
+        top_analyst_count = _first_present(meta_sources, "analyst_count", "number_of_analysts")
+        top_currency = _first_present(meta_sources, "valuation_currency", "currency", "unit") or _d(result.get("profile")).get("valuation_currency")
+        if valuation_withheld:
+            lines.append(
+                "- Forward revenue/EPS consensus comparison withheld: the internal valuation is diagnostic only, "
+                "so no independent-versus-consensus comparison is shown; any external context below is post-freeze context only, not an internal comparison."
+            )
+        else:
+            revenue_rows = _payload_rows(forward, "comparisons", "revenue_comparisons")
+            eps_raw = forward.get("eps_comparisons")
+            eps_rows = _payload_rows(eps_raw, "rows", "comparisons") if isinstance(eps_raw, (dict, list)) else []
+            if not eps_rows and isinstance(eps_raw, (list, tuple)):
+                eps_rows = [row for row in eps_raw if isinstance(row, dict)]
+            lines.append("- Forward consensus comparison (post-freeze cross-check only; the internal forecast was frozen before external retrieval):")
+            meta_bits = []
+            if captured is not None:
+                meta_bits.append(f"captured/as of {_line_text(captured, 80)}")
+            if age_value is not None:
+                meta_bits.append(f"age {_line_text(age_value, 60)}")
+            if revision_note:
+                meta_bits.append(f"revision {_line_text(revision_note, 160)}")
+            if top_analyst_count is not None:
+                meta_bits.append(f"analyst count {_count_text(top_analyst_count)}")
+            if top_currency:
+                meta_bits.append(f"currency/unit {_line_text(top_currency, 80)}")
+            if meta_bits:
+                lines.append("  - Consensus metadata: " + "; ".join(meta_bits) + ".")
+            withheld_rows = 0
+            for row in revenue_rows[:5]:
+                period = _first_present([row], "period_end", "period") or "period unknown"
+                if _is_withheld_row(row):
+                    withheld_rows += 1
+                    reason = _first_present([row], "withheld_reason", "reason", "basis_withheld", "basis", "currency") or "basis/currency not comparable as supplied"
+                    lines.append(f"  - Revenue {_line_text(period, 80)}: comparison withheld — {_line_text(reason, 180)}.")
+                    continue
+                independent = _first_present(
+                    [row], "independent_forecast_revenue_growth", "independent_revenue_growth", "internal_revenue_growth", "forecast_revenue_growth"
+                )
+                consensus = _first_present(
+                    [row], "equibles_consensus_revenue_growth", "consensus_revenue_growth", "consensus_growth", "equibles_consensus_growth"
+                )
+                difference = _first_present([row], "difference", "growth_difference")
+                if difference is None and _num_or_none(independent) is not None and _num_or_none(consensus) is not None:
+                    difference = _num_or_none(independent) - _num_or_none(consensus)
+                low = _first_present([row], "consensus_low", "low", "range_low")
+                high = _first_present([row], "consensus_high", "high", "range_high")
+                avg_amount = _first_present([row], "consensus_revenue_average", "consensus_average", "average")
+                analyst_count = _first_present([row], "analyst_count", "number_of_analysts") or top_analyst_count
+                row_captured = _first_present([row], "captured_at", "captured_date", "as_of") or captured
+                row_revision = _first_present([row], "revision_note", "revision") or revision_note
+                basis = _first_present([row], "basis", "currency") or top_currency
+                lines.append(
+                    f"  - Revenue {_line_text(period, 80)}: independent {_growth_text(independent)} vs consensus {_growth_text(consensus)} "
+                    f"(difference {_growth_text(difference)}); consensus range {_num_text(low)}-{_num_text(high)}"
+                    + (f"; consensus average {_num_text(avg_amount)}" if avg_amount is not None else "")
+                    + f"; analysts {_count_text(analyst_count) if analyst_count is not None else 'unknown'}; captured {_line_text(row_captured, 80) if row_captured else 'unknown'}"
+                    + (f"; revision {_line_text(row_revision, 140)}" if row_revision else "")
+                    + (f"; basis/currency {_line_text(basis, 100)}" if basis else "")
+                    + "."
+                )
+            if len(revenue_rows) > 5:
+                lines.append(f"  - (+{len(revenue_rows) - 5} more revenue comparison row(s) supplied, not shown.)")
+            for row in eps_rows[:5]:
+                period = _first_present([row], "period_end", "period") or "period unknown"
+                if _is_withheld_row(row):
+                    withheld_rows += 1
+                    reason = _first_present([row], "withheld_reason", "reason", "basis_withheld", "basis", "currency") or "basis/currency not comparable as supplied"
+                    lines.append(f"  - EPS {_line_text(period, 80)}: comparison withheld — {_line_text(reason, 180)}.")
+                    continue
+                independent_eps = _first_present(
+                    [row], "independent_forecast_eps", "independent_eps", "internal_forecast_eps", "forecast_eps", "independent_forecast", "internal_eps"
+                )
+                consensus_eps = _first_present(
+                    [row],
+                    "consensus_eps_average",
+                    "consensus_eps",
+                    "equibles_consensus_eps",
+                    "consensus_average",
+                    "average",
+                    "consensus",
+                )
+                difference = row.get("difference")
+                if difference is None and _num_or_none(independent_eps) is not None and _num_or_none(consensus_eps) is not None:
+                    difference = _num_or_none(independent_eps) - _num_or_none(consensus_eps)
+                low = _first_present([row], "consensus_low", "low", "range_low")
+                high = _first_present([row], "consensus_high", "high", "range_high")
+                analyst_count = _first_present([row], "analyst_count", "number_of_analysts") or top_analyst_count
+                row_captured = _first_present([row], "captured_at", "captured_date", "as_of") or captured
+                row_age = _first_present([row], "age_days", "age") or age_value
+                row_revision = _first_present([row], "revision_note", "revision") or revision_note
+                basis = _first_present([row], "basis", "currency", "unit") or top_currency
+                lines.append(
+                    f"  - EPS {_line_text(period, 80)}: independent {_num_text(independent_eps)} vs consensus {_num_text(consensus_eps)} "
+                    f"(difference {_num_text(difference)}); consensus range {_num_text(low)}-{_num_text(high)}; "
+                    f"analysts {_count_text(analyst_count) if analyst_count is not None else 'unknown'}; "
+                    f"captured {_line_text(row_captured, 80) if row_captured else 'unknown'}"
+                    + (f"; age {_line_text(row_age, 60)}" if row_age is not None else "")
+                    + (f"; revision {_line_text(row_revision, 140)}" if row_revision else "")
+                    + (f"; basis/currency {_line_text(basis, 100)}" if basis else "")
+                    + "."
+                )
+            if len(eps_rows) > 5:
+                lines.append(f"  - (+{len(eps_rows) - 5} more EPS comparison row(s) supplied, not shown.)")
+            if not revenue_rows and not eps_rows:
+                lines.append("  - Forward comparisons: unavailable/no comparable rows supplied (unknown, not a zero difference).")
+            if withheld_rows:
+                lines.append(f"  - Withheld comparisons: {withheld_rows} row(s) above were withheld for basis/currency comparability as supplied.")
+            _limitations_lines(lines, [forward], label="Forward consensus limitations", limit=3)
+    else:
+        lines.append("- Forward revenue/EPS consensus comparison: unavailable in the result (unknown, not a zero difference).")
+    if estimates:
+        estimates_bits = _dict_scalars_text(
+            estimates, keys=["stale", "row_count", "consensus_row_count", "as_of", "provider", "available"], limit=6
+        )
+        if estimates_bits and estimates_bits != "none":
+            lines.append(f"- Equibles estimates (post-freeze context only): {estimates_bits}.")
+        _limitations_lines(lines, [estimates], label="Equibles estimates limitations", limit=2)
+
+
+def _render_equibles_multiples_lines(lines, external, valuation_withheld):
+    raw_external = _d(external.get("raw")) if isinstance(external, dict) else {}
+    payload = raw_external.get("equibles_valuation_multiples")
+    if payload is None and isinstance(external, dict):
+        payload = external.get("equibles_valuation_multiples") or _d(external.get("comparison")).get("equibles_valuation_multiples")
+    if payload is None or payload == {} or payload == []:
+        lines.append("- Equibles valuation multiples context: unavailable in the result.")
+        return
+    payload_dict = _d(payload)
+    rows = _payload_rows(payload, "rows", "multiples", "valuations", "items")
+    if not rows and isinstance(payload_dict.get("multiples"), dict):
+        rows = [{"metric": key, "value": value} for key, value in payload_dict["multiples"].items()]
+    if not rows and payload_dict:
+        envelope = {"available", "as_of", "date", "captured_at", "ev_definition", "enterprise_value_definition", "industry_context", "industry", "claim_unknowns", "unknown_claims", "limitations", "summary", "rows", "multiples", "status", "provider"}
+        rows = [
+            {"metric": key, "value": value}
+            for key, value in payload_dict.items()
+            if key not in envelope and _num_or_none(value) is not None
+        ]
+    top_as_of = _first_present([payload_dict], "as_of", "date", "captured_at", "captured_date")
+    top_ev = _first_present([payload_dict], "ev_definition", "enterprise_value_definition", "evdefinition")
+    top_industry = _first_present([payload_dict], "industry_context", "industry", "peer_context")
+    top_unknowns = _first_present([payload_dict], "claim_unknowns", "unknown_claims", "claims_unknown")
+    context_note = (
+        "external context only; no internal comparison is shown because the internal valuation is withheld"
+        if valuation_withheld
+        else "post-freeze cross-check only; it does not change the internal valuation"
+    )
+    if rows:
+        lines.append(f"- Equibles valuation multiples ({context_note}):")
+        for row in rows[:8]:
+            metric = _first_present([row], "metric", "name", "multiple", "label") or "multiple"
+            value = _first_present([row], "value", "multiple_value", "ratio")
+            date_value = _first_present([row], "as_of", "date", "period_end", "captured_at") or top_as_of
+            ev_definition = _first_present([row], "ev_definition", "enterprise_value_definition") or top_ev
+            industry = _first_present([row], "industry_context", "industry", "peer_context") or top_industry
+            unknowns = _first_present([row], "claim_unknowns", "unknown_claims", "claims_unknown")
+            if unknowns is None:
+                unknowns = top_unknowns
+            unknown_text = _readable_list(unknowns, limit=3) if isinstance(unknowns, (list, tuple)) else _line_text(unknowns, 160) if unknowns is not None else "unknown"
+            lines.append(
+                f"  - {_line_text(metric, 120)}: {_ratio_text(value) if _num_or_none(value) is not None else _line_text(value, 120)}"
+                + (f"; as of {_line_text(date_value, 80)}" if date_value else "; date unknown")
+                + f"; EV definition {_line_text(ev_definition, 180) if ev_definition else 'unknown'}"
+                + f"; industry context {_line_text(industry, 180) if industry else 'unknown'}"
+                + f"; claim unknowns preserved: {unknown_text}; evidence: {_evidence_text(_evidence_ids_from(row))}."
+            )
+        if len(rows) > 8:
+            lines.append(f"  - (+{len(rows) - 8} more valuation multiple(s) supplied, not shown.)")
+    elif payload_dict.get("available") is False:
+        lines.append("- Equibles valuation multiples context: unavailable in the result as supplied.")
+    else:
+        summary = _payload_summary(payload_dict)
+        summary_bits = _dict_scalars_text(summary or payload_dict, limit=6)
+        lines.append(f"- Equibles valuation multiples context ({context_note}): {summary_bits if summary_bits != 'none' else 'unknown'}.")
+    _limitations_lines(lines, [payload_dict], label="Valuation-multiples limitations", limit=3)
+
+
 def _render_external_analyst_section(lines, external, external_diff, frozen, result, valuation_withheld):
     # External cross-checks (comparison only; never fitted to the market)
     lines.append("## External analyst comparison — external cross-checks")
@@ -1690,6 +3064,8 @@ def _render_external_analyst_section(lines, external, external_diff, frozen, res
     raw_external = _d(external.get("raw"))
     if raw_external.get("warnings"):
         lines.append(f"- External-data warnings: {_readable_list(raw_external.get('warnings'), limit=5)}.")
+    _render_equibles_forward_lines(lines, external, result, valuation_withheld)
+    _render_equibles_multiples_lines(lines, external, valuation_withheld)
     lines.append("- Use: external targets/grades are cross-check context only; they were retrieved after the internal freeze and never fitted back into internal assumptions or values.")
     lines.append("")
 
@@ -1982,6 +3358,7 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     _render_executive_section(lines, identity, market, model, research, result, valuation)
     _render_counter_thesis_section(lines, adversarial)
     _render_financial_position_section(lines, claims_bounds, fq, research, result)
+    _render_debt_financing_per_share_section(lines, result)
     profile_payload, segment_rows_for_streams = _render_business_model_section(lines, research, result)
     _render_segment_economics_section(lines, profile_payload, research, result, segment_rows_for_streams)
     geo_payload = _render_geographic_exposure_section(lines, profile_payload, research, result)
@@ -1989,6 +3366,7 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     _render_operating_kpis_section(lines, profile_payload, research, result)
     guidance_block, top_guidance, track_record = _render_management_quality_section(lines, all_findings, research, result)
     comparison_summary = _render_guidance_section(lines, guidance_block, top_guidance, track_record)
+    _render_what_changed_section(lines, result)
     baskets = _render_competitive_positioning_section(lines, peers, research, result, valuation)
     _render_sector_cycle_section(lines, research, result)
     _render_macro_dependencies_section(lines, geo_payload, research)

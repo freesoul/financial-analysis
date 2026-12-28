@@ -770,6 +770,41 @@ class AcquisitionOrchestrationTests(unittest.TestCase):
                 ],
                 "meta": {"hasMore": False},
             }
+        if "/financial-statements/balance" in url:
+            return {
+                "ticker": "TEST",
+                "statement": "balance",
+                "fiscalYear": 2025,
+                "fiscalPeriod": "FY",
+                "data": [
+                    {
+                        "lineItem": "Cash & Cash Equivalents", "value": 3e8, "unit": "USD", "basis": "reported",
+                        "periodStart": "2025-01-01", "periodEnd": "2025-12-31", "form": "10-K",
+                        "filedDate": "2026-01-15", "documentId": "stmt-balance-1",
+                    },
+                    {
+                        "lineItem": "Short-Term Investments", "value": 5e7, "unit": "USD", "basis": "reported",
+                        "periodStart": "2025-01-01", "periodEnd": "2025-12-31", "form": "10-K",
+                        "filedDate": "2026-01-15", "documentId": "stmt-balance-1",
+                    },
+                ],
+            }
+        if "/financial-statements/" in url:
+            return {"ticker": "TEST", "statement": url.rsplit("/", 1)[-1].split("?")[0], "data": []}
+        if "/non-gaap-bridge" in url:
+            return {"data": []}
+        if "/atm-programs" in url:
+            return {"ticker": "TEST", "programs": []}
+        if "/insider-ownership" in url:
+            return {"data": []}
+        if "/executive-compensation" in url:
+            return {"ticker": "TEST", "years": []}
+        if "/shareholder-votes" in url:
+            return {"ticker": "TEST", "status": "available", "data": []}
+        if "/ir-news" in url:
+            return {"coverage": {"status": "scraped"}, "data": [], "meta": {"limit": 10, "offset": 0, "count": 0, "hasMore": False}}
+        if "/valuation-multiples" in url:
+            return {"ticker": "TEST", "evToRevenue": 2.0, "enterpriseValueDefinition": "market cap plus debt minus cash"}
         if "/investor-events" in url:
             return {
                 "data": [
@@ -834,7 +869,8 @@ class AcquisitionOrchestrationTests(unittest.TestCase):
                     "financial_package": package,
                 }
                 result = acquire_equibles_evidence(document=document, identity={"slug": "test", "ticker": "TEST"}, http=http, ticker="TEST", as_of=AS_OF, depth="standard")
-            self.assertEqual(len(calls), 11)  # facts + 10 standard capabilities (transcript = 2 calls)
+            # facts + 10 original standard capabilities (transcript = 2 calls) + 7 Equibles Plus standard calls.
+            self.assertEqual(len(calls), 18)
             self.assertGreaterEqual(result["summary"]["evidence_records"], 5)
             self.assertTrue(any(g.get("source") == "equibles_revenue_breakdown" for g in package["segment_financials"]))
             self.assertTrue(document["equibles"]["kpis"]["points"])
@@ -869,7 +905,7 @@ class AcquisitionOrchestrationTests(unittest.TestCase):
             self.assertEqual(replay_http.external_calls - before_replay_external, 0)
             self.assertEqual(replay_calls, [])
             self.assertEqual([row["evidence_id"] for row in replay_result["evidence"]], [row["evidence_id"] for row in result["evidence"]])
-            self.assertEqual(len(calls), 11)  # original run only
+            self.assertEqual(len(calls), 18)  # original run only (warm replay adds no calls)
 
             # Component stage parity: offline stage recomputes production consumption from frozen evidence.
             document["governance"] = {"insider_covered": True}

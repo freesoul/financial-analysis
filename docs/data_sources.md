@@ -77,27 +77,28 @@ deferred due to the shared daily quota being exhausted by account activity.
 | Capability | Advertised | Documented REST route | Live verified | Free accessible | Production integration | Notes / limits |
 |---|---|---|---|---|---|---|
 | Company profile / identifiers | Yes | `GET /stocks/{ticker}` | Yes (ADBE, ASML, XETR:RHM) | Yes | Identity/profile metadata and fallback | `XETR:RHM` profile resolved; its financial facts returned 404 |
-| Exchange listings / identity search | Yes | `GET /listings` | Documented only | Likely | Financial acquisition identity fallback (`route=equibles`) | Offline-tested; live probe deferred by quota |
+| Exchange listings / identity search | Yes | `GET /listings` | Yes (Hermès and Leonardo ISIN probes) | Likely | Financial acquisition identity fallback (`route=equibles`) with ISIN-country/exchange-aware selection | Prefers local ordinary listing over US/OTC candidate; explicit exchange/market/currency constraints supported; ambiguous or distinct-issuer results return None with candidates |
 | Financial facts (all concepts) | Yes | `GET /stocks/{ticker}/financial-facts` | Yes (ADBE, KO, MCD, MELI, O, UNH, RACE, TSM, ASML) | Yes | Canonical actuals/history/claims before reconciliation | Derived from issuer filings (not independent of SEC/ESEF); stale concept aliases rejected for current actuals; package/inputs currency-context mismatches rejected rather than mixed |
-| Financial statements by period | Yes | `GET /stocks/{ticker}/financial-statements/{income|balance|cashflow}` | Documented only | Likely | Deferred (facts endpoint covers canonical needs in one call) | Point-in-time `asOf`/period parameters documented |
+| Financial statements by period | Yes | `GET /stocks/{ticker}/financial-statements/{income|balance|cashflow}` | Yes (MELI, MCD, RACE) | Yes | Gap-conditional standard/deep canonical fill before claim preparation | Fills only missing canonical metrics; point-in-time/currency guards; preferred stock explicit zero; lease duplicate-sum disclosed; conflicts retained; income/cashflow require verifiably annual period; partial coverage never inferred as zero |
 | Revenue breakdown (segments/geography/products) | Yes | `GET /stocks/{ticker}/revenue-breakdown` | Yes | Yes | Inline dimensional `segment_financials` / `geography_revenue` | Same-period reconciliation required; material differences not used for SOTP |
 | Operating KPIs | Yes | `GET /stocks/{ticker}/kpis` | Yes | Yes | Operating-history observations for independent forecast | Definitions/basis/units preserved; no hardcoded KPI list; fiscal-period derivation disclosed |
 | Segments & KPIs paginated | Yes | `GET /stocks/{ticker}/segments-and-kpis` | Yes | Yes | Not primary route (revenue-breakdown + kpis are one-call equivalents) | Endpoint caps `limit` at 25; multi-page would consume extra quota |
-| Structured guidance | Yes | `GET /stocks/{ticker}/guidance` | Yes | Yes | Existing promise ledger via guided evidence records | Deduplicated by metric/period/basis; GAAP vs non-GAAP preserved |
-| Non-GAAP reconciliation | Yes | `GET /stocks/{ticker}/non-gaap-bridge` | Yes | Yes | Deferred (evidence available on demand) | Probe payload present |
+| Structured guidance | Yes | `GET /stocks/{ticker}/guidance` | Yes | Yes | Existing promise ledger via guided evidence records | Requests up to 8 releases; preserves original/current/actual/verdict and scorecard; deduplicated by metric/period/basis; GAAP vs non-GAAP preserved |
+| Non-GAAP reconciliation | Yes | `GET /stocks/{ticker}/non-gaap-bridge` | Yes (ADBE) | Yes | Standard/deep evidence and accounting-quality research | Adjustment totals, recurring labels across periods, arithmetic reconciliation checks; adjusted results never equated with GAAP cash economics |
 | Earnings-call transcripts | Yes | `GET /stocks/{ticker}/investor-events` + `/earnings-calls/{fy}/{fq}/speakers` | Yes (ADBE) | Yes | Targeted `earnings_call_transcript_excerpt` evidence | Management testimony, not independently verified fact; compact excerpts only |
-| Earnings briefs | Yes | `GET /stocks/{ticker}/earnings-briefs` | Yes | Yes | Deep-depth evidence summary | Uses provider summary text only |
+| Earnings briefs | Yes | `GET /stocks/{ticker}/earnings-briefs` | Yes | Yes | Deep-depth report context and labelled provider-summary evidence | Provider `tldr` text only, clearly not independent fact |
 | Dividends | Yes | `GET /stocks/{ticker}/dividends` | Yes (KO, ADBE) | Yes | Dividend evidence plus existing distribution/expected-return inputs | Regular-cadence events feed DPS/yield classification when filing-derived DPS is absent; filing-derived interim/anchor values take precedence; specials unlabelled and never assumed recurrent |
 | Stock splits | Yes | `GET /stocks/{ticker}/splits` | Yes (KO) | Yes | Existing `corporate_actions` input for distribution share adjustment | Respects `priceHistoryAdjusted` limitation |
-| Buyback programs / ATM | Yes | `GET /stocks/{ticker}/buyback-programs`, `/atm-programs` | Buybacks yes; ATM documented only | Yes | Program authorization evidence + executed history merge | Authorizations distinguished from executed repurchases |
+| Buyback programs / ATM | Yes | `GET /stocks/{ticker}/buyback-programs`, `/atm-programs` | Yes (buybacks ADBE; ATM O) | Yes | Program authorization evidence, executed history merge and per-share economics | Authorizations distinguished from executed repurchases and ATM sales; cutoff filtering and remaining-capacity limitations preserved |
 | Insider transactions | Yes | `GET /stocks/{ticker}/insider-transactions` | Yes | Yes | Existing governance scope / insider red-flag inputs | Rule 10b5-1 and non-open-market flags preserved; no misconduct inference |
-| Insider ownership / executive compensation / votes | Yes | `/insider-ownership`, `/executive-compensation`, `/shareholder-votes` | Documented only | Likely | Deferred | Probe deferred by quota |
-| Debt profile / covenants | Yes | `GET /stocks/{ticker}/debt-profile` | Yes | Yes | Deep-depth debt/covenant evidence | Coverage limits/processed filing dates preserved |
+| Insider ownership / executive compensation / votes | Yes | `/insider-ownership`, `/executive-compensation`, `/shareholder-votes` | Yes (ADBE ownership/comp/vote) | Yes | Standard/deep factual governance research and report context | Aggregates reported holdings, compensation years/award mix and vote outcomes; no moral verdict or misconduct inference; cutoff-filtered |
+| Debt profile / covenants | Yes | `GET /stocks/{ticker}/debt-profile` | Yes (ADBE) | Yes | Deep-depth maturity/covenant/instrument evidence and report research | Coverage limits and processed filing dates preserved; partial coverage never reported as absence of debt or covenants |
 | Customer concentration | Yes | `GET /stocks/{ticker}/customer-concentration` | Yes | Yes | Existing red-flag business scope for revenue-basis top-customer share | Receivables basis kept separate; missing disclosure remains unknown |
 | Going-concern disclosure | Yes | `GET /stocks/{ticker}/going-concern` | Yes | Yes | Filing-excerpt evidence; no new score | Absence is not treated as a clean opinion |
-| Analyst estimates / revisions | Yes | `GET /stocks/{ticker}/analyst-estimates` | Yes (ADBE sample; live full-page request hit 429 at quota exhaustion) | Yes while quota lasts | Post-freeze external comparison only | Point-in-time capture filter, basis and staleness preserved; never enters independent forecast |
-| Valuation multiples / peer comparisons | Yes | `GET /stocks/{ticker}/valuation-multiples` | Yes | Yes | Deferred post-freeze comparison context | Rich industry/peer context verified; not yet wired as a scoring input |
-| Prices / screening / ETF holdings | Yes | `/prices`, `/screener`, `/etf` routes | Documented only | Varies | Not integrated | Existing market-data routes retained; no demonstrated advantage verified |
+| Analyst estimates / revisions | Yes | `GET /stocks/{ticker}/analyst-estimates` | Yes (ADBE full page) | Yes | Post-freeze revenue and compatible EPS consensus comparison | Point-in-time capture metadata, basis/staleness/range/analyst count preserved; never enters independent forecast |
+| Valuation multiples / peer comparisons | Yes | `GET /stocks/{ticker}/valuation-multiples` | Yes (MELI/ADBE) | Yes | Post-freeze comparison context only | EV definition/claims preserved, unknown statuses never zero; industry context shown with bases/dates; not a scoring or forecast input |
+| IR news | Yes | `GET /stocks/{ticker}/ir-news` | Yes (ADBE) | Yes | Standard/deep compact issuer-news research context | Cutoff-filtered, document-deduplicated; labelled issuer/press context that may duplicate other evidence |
+| Prices / screening / ETF holdings | Yes | `/prices`, `/screener`, `/etf` routes | Documented only | Varies | Not integrated (conditional experiment) | Existing market-data routes retained; no client routes guessed without verified parameters |
 
 **Rights and usage.** Equibles terms permit private/personal research and using the data with an AI
 assistant for the user's own analysis; display or redistribution requires Equibles Pro or written
@@ -114,8 +115,9 @@ are not replaced by Equibles groups. Equibles guidance/transcript evidence is de
 existing evidence IDs and the promise-ledger commitment key (metric, period, basis). Transcripts
 and management commentary remain testimony, not verified fact.
 
-**Freshness policy.** Company identity/listings 30 days; financial facts/segments/KPIs/dividends/
-splits/buybacks/risk/debt profile 7 days; guidance/insider transactions/estimates/valuation
-multiples 1 day; transcripts 30 days. Historical facts remain reusable with restatement selection
-by latest filing date; point-in-time filtering requires both period end and filing/capture date at or
-before the analytical cutoff.
+**Freshness policy.** Company identity/listings 30 days; financial facts/statements/segments/KPIs/
+dividends/splits/buybacks/ATM/non-GAAP/risk/debt profile/earnings briefs/compensation 7 days;
+guidance/insider transactions/insider ownership/estimates/valuation multiples/IR news/events 1 day;
+transcripts and shareholder votes 30 days. Historical facts remain reusable with restatement
+selection by latest filing date; point-in-time filtering requires both period end and
+filing/capture/publication date at or before the analytical cutoff.
