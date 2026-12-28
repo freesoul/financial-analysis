@@ -7,6 +7,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -80,6 +81,8 @@ from .portfolio.reporting import render_portfolio_view
 from .portfolio.risk_market import inject_market_fx, load_market_data, market_risk_correlation_analysis, performance_analysis
 from .portfolio.risk_reporting import build_full_risk_report, render_risk_markdown, visualizations_svg, write_risk_excel
 from .portfolio.stress import liquidity_analysis, load_stress_config, stress_test
+from .reporting.markdown_html import render_markdown_html
+from .reporting.research_html import render_analysis_html
 from .reporting.render import (
     render_company_case_text,
     render_conditions_text,
@@ -115,6 +118,72 @@ def _top_stages(call_records: list) -> list:
 def _default_cache_dir() -> str:
     """Repo-relative CLI cache dir, overridable via ``INVEST_CACHE_DIR`` (used to isolate parallel test workers)."""
     return os.environ.get("INVEST_CACHE_DIR") or ".cache/invest"
+
+
+DEFAULT_REPORT_DIR = ".cache/reports/research"
+
+
+def _default_report_dir() -> str:
+    """Default directory for persisted CLI research reports, overridable via ``INVEST_REPORT_DIR``."""
+    return os.environ.get("INVEST_REPORT_DIR") or DEFAULT_REPORT_DIR
+
+
+def _report_base_name(tickers: list[str]) -> str:
+    parts = []
+    for ticker in tickers:
+        cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", ticker.strip().lower()).strip("._-")
+        if cleaned:
+            parts.append(cleaned)
+    return "_".join(parts) or "analysis"
+
+
+def _analyze_report_paths(args, tickers: list[str]) -> dict[str, Path]:
+    """Resolve Markdown, HTML and JSON destination paths for an ``invest analyze`` run."""
+    base_dir = Path(getattr(args, "report_dir", None) or _default_report_dir())
+    base = _report_base_name(tickers)
+    report_arg = getattr(args, "report", None)
+    html_arg = getattr(args, "html", None)
+    output_arg = getattr(args, "output", None)
+    markdown_path = Path(report_arg) if report_arg else base_dir / f"{base}.md"
+    if html_arg:
+        html_path = Path(html_arg)
+    elif report_arg and markdown_path.suffix.lower() in {".md", ".markdown"}:
+        html_path = markdown_path.with_suffix(".html")
+    else:
+        html_path = base_dir / f"{base}.html"
+    json_path = Path(output_arg) if output_arg else base_dir / f"{base}.json"
+    return {"markdown": markdown_path, "html": html_path, "json": json_path}
+
+
+def _write_analyze_reports(args, tickers: list[str], report: dict, markdown: str, errors: list[dict]) -> dict[str, Path]:
+    """Persist JSON, Markdown and HTML report outputs and return their paths."""
+    paths = _analyze_report_paths(args, tickers)
+    resolved = {key: path.resolve() for key, path in paths.items()}
+    if len(set(resolved.values())) != len(resolved):
+        raise ValueError("report output paths must be distinct: " + ", ".join(f"{key}={path}" for key, path in resolved.items()))
+    markdown_payload = markdown + "\n## Run errors\n" + (json.dumps(errors, indent=2) if errors else "None") + "\n"
+    title = f"Investment research report — {', '.join(tickers)}"
+    # Persist the authoritative structured result independently before any
+    # presentation output or destination directory creation for those formats.
+    paths["json"].parent.mkdir(parents=True, exist_ok=True)
+    paths["json"].write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    paths["markdown"].parent.mkdir(parents=True, exist_ok=True)
+    paths["markdown"].write_text(markdown_payload, encoding="utf-8")
+    if report.get("results"):
+        html_payload = render_analysis_html(report, title=title, errors=errors)
+    else:
+        html_payload = render_markdown_html(markdown_payload, title=title)
+    paths["html"].parent.mkdir(parents=True, exist_ok=True)
+    paths["html"].write_text(html_payload, encoding="utf-8")
+    return paths
+
+
+def _print_report_links(paths: dict[str, Path]) -> None:
+    lines = ["Report files generated:"]
+    for label, key in (("Markdown", "markdown"), ("HTML", "html"), ("JSON", "json")):
+        if key in paths:
+            lines.append(f"- {label}: {paths[key].resolve().as_uri()}")
+    print("\n".join(lines))
 
 
 def _json_text(payload: object) -> str:
@@ -648,8 +717,10 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     analyze.add_argument("--refresh", action="store_true", help="Acquire evidence into a new fresh cache rather than reusing existing cache")
     analyze.add_argument("--refresh-tickers", default=None, help="Comma-separated tickers to selectively invalidate/refresh evidence caches while preserving other ticker caches")
     analyze.add_argument("--cache-dir", default=None, help="Cache directory for cold/warm research")
-    analyze.add_argument("--output", default=None, help="Write structured comparison JSON to this path")
-    analyze.add_argument("--report", default=None, help="Write complete human-readable Markdown research report to this path")
+    analyze.add_argument("--output", default=None, help="Write structured comparison JSON to this path (default: <report-dir>/<ticker>.json)")
+    analyze.add_argument("--report", default=None, help="Write complete human-readable Markdown research report to this path (default: <report-dir>/<ticker>.md)")
+    analyze.add_argument("--html", default=None, help="Write standalone browser-openable HTML research report to this path (default: <report-dir>/<ticker>.html)")
+    analyze.add_argument("--report-dir", default=None, help="Directory for default Markdown/HTML/JSON reports (default .cache/reports/research or $INVEST_REPORT_DIR)")
     analyze.add_argument("--format", dest="analyze_format", choices=("text", "json"), default="text")
     analyze.add_argument("--stability-runs", type=int, default=0, help="Repeated independent AI forecast runs per selected stability ticker")
     analyze.add_argument("--stability-tickers", default=None, help="Comma-separated tickers for AI stability testing (default first 3)")
@@ -2476,17 +2547,13 @@ def _handle_analyze(args) -> None:
         "refresh_tickers": sorted(refresh_tickers),
         "research_depth": args.research_depth,
     }
-    progress.step("writing Markdown/JSON reports")
-    if args.report:
-        Path(args.report).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.report).write_text(render_analysis_markdown(results, errors) + "\n## Run errors\n" + (json.dumps(errors, indent=2) if errors else "None") + "\n", encoding="utf-8")
-    if args.output:
-        Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.output).write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    progress.step("writing Markdown/HTML/JSON reports")
+    markdown = render_analysis_markdown(results, errors)
+    report_paths = _write_analyze_reports(args, tickers, report, markdown, errors)
     if args.analyze_format == "json":
         print(report_to_json(report))
     else:
-        print(render_analysis_markdown(results, errors))
+        _print_report_links(report_paths)
         if errors:
             print("\n## Run errors\n" + json.dumps(errors, indent=2))
     return exit_code

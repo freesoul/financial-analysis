@@ -4,6 +4,7 @@ Milestone 7.3.5 development-workflow addendum. These helpers let a developer re-
 against frozen production inputs WITHOUT re-acquiring provider data or calling the AI:
 
 - ``regenerate_report``  — Markdown report from a frozen ``analyze`` report (zero external calls).
+- ``regenerate_html``    — interactive structured HTML report from a frozen ``analyze`` report.
 - ``recompute_valuation`` — re-run the valuation engine from frozen profile/assumptions/cost-of-capital, with
   optional assumption overrides (e.g. change revenue growth or margins) — zero external calls.
 - ``rerun_redflags``      — re-run the deterministic red-flag engine on a frozen analysis result.
@@ -167,6 +168,13 @@ def regenerate_report(report: dict) -> str:
     from ..analysis.reporting import render_analysis_markdown
 
     return render_analysis_markdown(report.get("results") or [], report.get("errors"))
+
+
+def regenerate_html(report: dict, *, title: str | None = None) -> str:
+    """Regenerate the interactive HTML report from a frozen report dict (zero external calls)."""
+    from ..reporting.research_html import render_analysis_html
+
+    return render_analysis_html(report, title=title, errors=report.get("errors"))
 
 
 def recompute_valuation(

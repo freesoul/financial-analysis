@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import argparse
+import importlib.util
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
+from unittest import mock
 
 from invest.data.http import CachedHttpClient, OfflineTransport, OfflineViolation
 from invest.data.policies import ProviderPolicy
@@ -16,6 +21,7 @@ from invest.dev.replay import (
     load_analysis_report,
     load_checkpoint,
     recompute_valuation,
+    regenerate_html,
     regenerate_report,
     rerun_redflags,
     save_checkpoint,
@@ -120,6 +126,13 @@ class FrozenReplayTests(unittest.TestCase):
         markdown = regenerate_report(self.report)
         self.assertGreater(len(markdown), 1000)
 
+    def test_interactive_html_regeneration(self):
+        html = regenerate_html(self.report)
+        self.assertTrue(html.startswith("<!DOCTYPE html>"))
+        self.assertGreater(len(html), 1000)
+        self.assertIn('<html lang="en">', html)
+        self.assertIn("<title>", html)
+
     def test_redflags_rerun_offline(self):
         result = rerun_redflags(self.report)
         self.assertIn("findings", result)
@@ -131,6 +144,29 @@ class FrozenReplayTests(unittest.TestCase):
         changed = recompute_valuation(self.report, assumption_overrides={"revenue_growth": [0.04]})
         self.assertLess(changed["base_value_per_share_after"], changed["base_value_per_share_before"])
         self.assertEqual(changed["overrides"]["revenue_growth"], [0.04] * len(changed["overrides"]["revenue_growth"]))
+
+
+class DevReportCommandTests(unittest.TestCase):
+    def _load_dev_script(self):
+        path = Path(__file__).resolve().parents[2] / "scripts" / "dev.py"
+        spec = importlib.util.spec_from_file_location("invest_dev_script", path)
+        module = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(module)
+        return module
+
+    def test_html_only_report_does_not_require_markdown_renderer(self):
+        dev = self._load_dev_script()
+        with tempfile.TemporaryDirectory() as tmp:
+            report_path = Path(tmp) / "report.json"
+            html_path = Path(tmp) / "out" / "report.html"
+            report_path.write_text('{"results": [], "errors": []}', encoding="utf-8")
+            args = argparse.Namespace(report=str(report_path), out=None, html_out=str(html_path))
+            with mock.patch("invest.dev.replay.regenerate_report", side_effect=AssertionError("Markdown must not be rendered")):
+                with redirect_stdout(StringIO()):
+                    self.assertEqual(dev.cmd_report(args), 0)
+            self.assertTrue(html_path.is_file())
+            self.assertIn("<!DOCTYPE html>", html_path.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@
 Examples
 --------
     python scripts/dev.py test tests.ai.test_ai_accounting        # L1 targeted module (no network/AI)
-    python scripts/dev.py report <frozen-report.json> --out r.md   # regenerate report, zero external calls
+    python scripts/dev.py report <frozen-report.json> --out r.md --html-out r.html   # regenerate reports, zero external calls
     python scripts/dev.py revalue <report.json> --ticker NFLX --set revenue_growth=0.04
     python scripts/dev.py redflags <report.json> --ticker NFLX     # rerun red-flag engine offline
     python scripts/dev.py offline-replay NFLX --cache-dir .cache/invest/dev/analyze --depth deep
@@ -43,15 +43,24 @@ def _parse_override(values: list[str]) -> dict[str, list[float]]:
 
 
 def cmd_report(args) -> int:
-    from invest.dev.replay import load_analysis_report, regenerate_report
+    from invest.dev.replay import load_analysis_report, regenerate_html, regenerate_report
 
     report = load_analysis_report(args.report)
-    markdown = regenerate_report(report)
-    if args.out:
-        Path(args.out).write_text(markdown, encoding="utf-8")
-        print(f"wrote {args.out} ({len(markdown)} chars)")
-    else:
-        print(markdown)
+    if args.out or not args.html_out:
+        markdown = regenerate_report(report)
+        if args.out:
+            out_path = Path(args.out)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(markdown, encoding="utf-8")
+            print(f"wrote {args.out} ({len(markdown)} chars)")
+        else:
+            print(markdown)
+    if args.html_out:
+        html_payload = regenerate_html(report)
+        html_path = Path(args.html_out)
+        html_path.parent.mkdir(parents=True, exist_ok=True)
+        html_path.write_text(html_payload, encoding="utf-8")
+        print(f"wrote {args.html_out} ({len(html_payload)} chars)")
     return 0
 
 
@@ -793,9 +802,10 @@ def main(argv=None) -> int:
     p_test.add_argument("modules", nargs="*")
     p_test.set_defaults(func=cmd_test)
 
-    p_report = sub.add_parser("report", help="Regenerate Markdown from a frozen report (zero external calls).")
+    p_report = sub.add_parser("report", help="Regenerate Markdown/HTML from a frozen report (zero external calls).")
     p_report.add_argument("report")
-    p_report.add_argument("--out", default=None)
+    p_report.add_argument("--out", default=None, help="Write regenerated Markdown to this path")
+    p_report.add_argument("--html-out", default=None, help="Write regenerated interactive HTML to this path")
     p_report.set_defaults(func=cmd_report)
 
     p_red = sub.add_parser("redflags", help="Rerun the red-flag engine on a frozen report.")
