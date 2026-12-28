@@ -872,6 +872,15 @@ class FullReportCoverageTests(unittest.TestCase):
         self.assertIn("material inactive", dep)
         self.assertIn("oil_price", dep)
         self.assertIn("Shared-scenario" if "Shared-scenario" in dep else "Combined shared-scenario", dep)
+        # Mermaid dependency diagram appended after the text summary (the
+        # fixture has row-only dependency data, no graph, so this also
+        # exercises reconstruction from dependency rows).
+        self.assertIn("```mermaid", dep)
+        self.assertIn("flowchart LR", dep)
+        self.assertIn("flowchart", dep)
+        self.assertIn("subscriber_growth", dep)
+        self.assertIn("-->", dep)
+        self.assertIn("eu_tariff", dep)
 
     def test_forecast_valuation_reverse_scenario_external(self):
         fc = _section(self.md, "Forecast assumptions")

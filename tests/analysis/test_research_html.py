@@ -1013,6 +1013,125 @@ class ResearchHtmlReviewFixTests(unittest.TestCase):
             self.assertIn(expected, rendered, expected)
 
 
+class ResearchHtmlDependencyTests(unittest.TestCase):
+    def _result_with_dependencies(self, *, with_graph=True):
+        result = _minimal_result(
+            valuation_model={"valuation_range": {"low": 110.0, "base": 120.0, "high": 150.0}},
+            research={
+                "financial_position": {
+                    "facts": {"revenue": 2000.0, "operating_income": 360.0},
+                    "metrics": {"operating_margin": 0.18},
+                }
+            },
+        )
+        rows = [
+            {
+                "edge_id": "e1",
+                "financial_line": "revenue",
+                "cause_id": "subscriber_growth",
+                "effect_id": "revenue",
+                "estimation_method": "two_factor",
+                "quantified": True,
+                "direction": "positive",
+                "direction_status": "positive",
+                "mechanism": "More <subscribers> & ARPU lift revenue.",
+                "sensitivity": {"base": 1.5, "low": 1.0, "high": 2.0, "unit": "USD_m"},
+                "lifecycle": {"compiled_active": True, "affects_valuation": True},
+            },
+            {
+                "edge_id": "e2",
+                "financial_line": "capex",
+                "cause_id": "eu_tariff",
+                "effect_id": "capex",
+                "estimation_method": "qualitative",
+                "quantified": False,
+                "direction": "negative",
+                "direction_status": "negative",
+                "mechanism": "Tariffs raise device costs.",
+                "blocked_reason": "schedule_zero",
+                "inactive_reasons": ["jurisdiction unknown"],
+                "lifecycle": {"compiled_active": False, "material_inactive": True},
+            },
+        ]
+        dependencies = {
+            "coverage": {
+                "discovered_edges": 2,
+                "quantitative_edges": 1,
+                "qualitative_edges": 1,
+                "compiled_active_dependencies": 1,
+                "material_inactive_dependencies": 1,
+            },
+            "dependencies": rows,
+        }
+        if with_graph:
+            dependencies["graph"] = {
+                "nodes": [
+                    {"node_id": "subscriber_growth", "name": "Subscriber growth"},
+                    {"node_id": "revenue", "name": "Revenue"},
+                    {"node_id": "eu_tariff", "name": "EU tariff"},
+                    {"node_id": "capex", "name": "Capex"},
+                ],
+                "edges": [
+                    {
+                        "edge_id": "e1",
+                        "cause_id": "subscriber_growth",
+                        "effect_id": "revenue",
+                        "financial_line": "revenue",
+                        "direction": 1,
+                        "direction_status": "positive",
+                        "estimation_method": "two_factor",
+                        "mechanism": "More <subscribers> & ARPU lift revenue.",
+                        "sensitivity": {"base": 1.5, "low": 1.0, "high": 2.0, "unit": "USD_m"},
+                    },
+                    {
+                        "edge_id": "e2",
+                        "cause_id": "eu_tariff",
+                        "effect_id": "capex",
+                        "financial_line": "capex",
+                        "direction": -1,
+                        "direction_status": "negative",
+                        "estimation_method": "qualitative",
+                        "mechanism": "Tariffs raise device costs.",
+                    },
+                ],
+            }
+        result["dependencies"] = dependencies
+        result["isolated_factor_valuations"] = {
+            "oil_price": {"status": "evaluated", "intrinsic_value_per_share": {"value_change": -5.0}}
+        }
+        return result
+
+    def test_economic_dependencies_section_with_svg_and_table(self):
+        for with_graph in (True, False):
+            with self.subTest(with_graph=with_graph):
+                rendered = render_analysis_html({"results": [self._result_with_dependencies(with_graph=with_graph)]})
+                self.assertIn('id="dependencies"', rendered)
+                self.assertIn(">Economic dependencies<", rendered)
+                # Positioned after financials and before valuation.
+                financials_at = rendered.find('id="financials"')
+                dependencies_at = rendered.find('id="dependencies"')
+                valuation_at = rendered.find('id="valuation"')
+                if financials_at != -1 and valuation_at != -1:
+                    self.assertLess(financials_at, dependencies_at)
+                    self.assertLess(dependencies_at, valuation_at)
+                section = _section_slice(rendered, "dependencies")
+                self.assertIn('class="chart dependency-diagram"', section)
+                self.assertIn("<svg", section)
+                self.assertIn("<figcaption>", section)
+                self.assertIn("Subscriber growth", section)
+                self.assertIn("&lt;subscribers&gt;", section)
+                self.assertNotIn("<subscribers>", section)
+                self.assertIn("Tariffs raise device costs", section)
+                self.assertIn("Financial line", section)
+                self.assertIn("Driver / factor", section)
+                self.assertIn("jurisdiction unknown", section)
+
+    def test_dependencies_section_absent_without_dependency_content(self):
+        rendered = render_analysis_html({"results": [_minimal_result()]})
+        self.assertNotIn('id="dependencies"', rendered)
+        self.assertIn("<!DOCTYPE html>", rendered)
+
+
 class ResearchHtmlRobustnessTests(unittest.TestCase):
     def test_minimal_empty_result_renders_gracefully(self):
         rendered = render_analysis_html({"results": [{}]})

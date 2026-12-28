@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import html
 import re
+from collections.abc import Mapping
 
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*$")
 _FENCE_RE = re.compile(r"^\s*```(\S*)\s*$")
@@ -26,6 +27,7 @@ _ITALIC_STAR_RE = re.compile(r"(?<!\*)\*(?!\*)([^*\n]+)\*(?!\*)")
 _ITALIC_UNDER_RE = re.compile(r"(?<!\w)_([^_\n]+)_(?!\w)")
 _STRIKE_RE = re.compile(r"~~(.+?)~~")
 _SAFE_URL_RE = re.compile(r"^(?:https?://|mailto:|file://|#|/|\.{1,2}/)")
+_SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 
 _STYLE = """
@@ -80,7 +82,21 @@ def _escape(text: str) -> str:
 
 
 def _safe_href(url: str) -> bool:
-    return bool(_SAFE_URL_RE.match(url.strip()))
+    stripped = url.strip()
+    if not stripped or any(char.isspace() or ord(char) < 32 for char in stripped):
+        return False
+    if _SAFE_URL_RE.match(stripped):
+        return True
+    if _SCHEME_RE.match(stripped):
+        # javascript:, data:, vbscript:, ... and any other scheme are unsafe.
+        return False
+    # Bare relative path (``dir/file.html``, ``file.html``), possibly
+    # URL-encoded (``a%20b%23c.html``): the first segment must be colon-free
+    # so a scheme-like prefix cannot smuggle a handler through.
+    first_segment = stripped.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+    if ":" in first_segment:
+        return False
+    return bool(re.match(r"^[A-Za-z0-9._~%/-]+(?:[?#][^\s]*)?$", stripped))
 
 
 def _apply_emphasis(text: str) -> str:
@@ -561,21 +577,38 @@ def _split_markdown_sections(markdown_text: str) -> tuple[list[str], list[tuple[
     return preamble, sections
 
 
+def _normalize_section_extra_key(key: object) -> str:
+    text = str(key).strip().lstrip("#").strip()
+    return re.sub(r"[*_`]", "", text).strip()
+
+
 def render_interactive_markdown_html(
     markdown_text: str,
     *,
     title: str | None = None,
     header_html: str = "",
     include_intro: bool = False,
+    section_extras: Mapping[str, str] | None = None,
 ) -> str:
     """Render a standalone interactive HTML document from report Markdown.
 
     The document stays readable without JavaScript; when scripts are enabled it
     adds section navigation, collapse/expand controls, table sorting and a
     text filter over sections, table rows and top-level list items.
+
+    ``section_extras`` appends trusted raw HTML to the section whose plain
+    heading text matches the mapping key (e.g.
+    ``"9. Economic exposure and dependency graph"``); default behaviour is
+    unchanged when it is not supplied.
     """
     document_title = title or _title_from_markdown(markdown_text, "Investment research report")
     preamble, sections = _split_markdown_sections(markdown_text)
+    normalized_extras: dict[str, str] = {}
+    if section_extras:
+        for extra_key, extra_html in section_extras.items():
+            normalized_key = _normalize_section_extra_key(extra_key)
+            if normalized_key and extra_html:
+                normalized_extras.setdefault(normalized_key, str(extra_html))
     if not sections:
         sections = [("Report", preamble)]
         preamble = []
@@ -594,6 +627,9 @@ def render_interactive_markdown_html(
         used_ids.add(slug)
         section_id = f"section-{slug}"
         body_html = _render_blocks("\n".join(body_lines).strip(), sortable_tables=True)
+        extra_html = normalized_extras.get(plain_heading)
+        if extra_html:
+            body_html = f"{body_html}{extra_html}" if body_html else extra_html
         panels.append(
             f'<section class="panel report-section" id="{html.escape(section_id, quote=True)}" data-section>'
             f'<div class="section-head"><h2>{_render_inline(heading_text.strip())}</h2>'

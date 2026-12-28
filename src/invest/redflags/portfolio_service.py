@@ -15,8 +15,11 @@ keeping company-level findings, coverage and research evidence.
 
 from __future__ import annotations
 
+import contextlib
 import json
+import os
 import re
+import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
@@ -43,6 +46,13 @@ DEFAULT_ANALYSES_DIR = Path(".cache/reports/research")
 DEFAULT_CACHE_DIR = Path(".cache/invest/analyze")
 DEFAULT_THESIS_FILE = Path(".cache/redflags/thesis.json")
 DEFAULT_OUT_DIR = Path(".cache/redflags/portfolio")
+
+# Per-destination persistence locks: concurrent acquisitions for the same ticker
+# must serialize their read-existing → compare-as_of → write-temp → replace
+# critical section, otherwise an older analysis could overwrite a newer one
+# that landed between the first thread's read and its replace.
+_PERSIST_LOCKS: dict[str, threading.Lock] = {}
+_PERSIST_LOCKS_GUARD = threading.Lock()
 
 _FUND_ASSET_CLASSES = frozenset({"fund", "etf", "etc", "etn", "mutual_fund", "mutual fund", "money_market", "money market"})
 _FUND_INSTRUMENT_TYPES = frozenset({"etf", "fund", "mutual fund", "mutualfund", "etc", "etn", "unit investment trust", "closed end fund", "money market fund"})
@@ -1513,6 +1523,87 @@ def identification_http(cache_root: Path):
     return CachedHttpClient(cache_dir=target, user_agent=sec_user_agent(), policies=overrides, min_interval_seconds=None)
 
 
+def _persist_lock_for(destination: Path) -> threading.Lock:
+    """Return the module-level lock serializing persistence to ``destination``."""
+    try:
+        key = str(Path(destination).resolve())
+    except (OSError, RuntimeError):
+        key = str(destination)
+    with _PERSIST_LOCKS_GUARD:
+        lock = _PERSIST_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _PERSIST_LOCKS[key] = lock
+        return lock
+
+
+def _persist_analysis_atomic(target: Path, analysis: dict, *, cached_candidate: dict | None = None) -> str | None:
+    """Persist ``analysis`` to ``target/analysis.json`` under the per-destination lock.
+
+    The whole read-existing → compare-as_of → write-unique-temp → ``os.replace``
+    section runs under ``_persist_lock_for(destination)`` so concurrent writers
+    for the same destination cannot interleave a stale read with a replace.
+    A strictly newer existing (or library-cached) analysis is preserved.
+    Returns a limitation string on preservation/failure, else ``None``; failures
+    are non-fatal to the caller.
+    """
+    target = Path(target)
+    destination = target / "analysis.json"
+    with _persist_lock_for(destination):
+        existing_analysis = None
+        if destination.is_file():
+            existing_analysis = _load_analysis_file(destination)
+            if existing_analysis is None:
+                try:
+                    existing_analysis = _unwrap_analysis_document(json.loads(destination.read_text(encoding="utf-8")))
+                except (OSError, ValueError):
+                    existing_analysis = None
+
+        def _doc_as_of_dt(document) -> datetime | None:
+            if not isinstance(document, dict):
+                return None
+            return _analysis_as_of_dt(document) or _as_datetime(document.get("analysis_as_of"))
+
+        def _doc_as_of_text(document, parsed: datetime | None) -> str:
+            if isinstance(document, dict):
+                return _analysis_as_of_text(document) or _date_text(document.get("analysis_as_of")) or (parsed.date().isoformat() if parsed else "")
+            return parsed.date().isoformat() if parsed else ""
+
+        existing_candidates = [doc for doc in (existing_analysis, cached_candidate) if isinstance(doc, dict)]
+        existing_as_of_dt = None
+        newest_existing: dict | None = None
+        for candidate in existing_candidates:
+            candidate_dt = _doc_as_of_dt(candidate)
+            if candidate_dt is not None and (existing_as_of_dt is None or candidate_dt > existing_as_of_dt):
+                existing_as_of_dt = candidate_dt
+                newest_existing = candidate
+        new_as_of_dt = _doc_as_of_dt(analysis)
+        if existing_as_of_dt is not None and new_as_of_dt is not None and existing_as_of_dt > new_as_of_dt:
+            existing_as_of_text = _doc_as_of_text(newest_existing, existing_as_of_dt)
+            new_as_of_text = _doc_as_of_text(analysis, new_as_of_dt)
+            return (
+                f"preserved newer cached analysis dated {existing_as_of_text}; "
+                f"older live analysis dated {new_as_of_text} was not persisted over it."
+            )
+        tmp_path: Path | None = None
+        try:
+            fd, tmp_name = tempfile.mkstemp(dir=target, prefix="analysis.", suffix=".tmp")
+            tmp_path = Path(tmp_name)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(report_to_json(analysis))
+                handle.flush()
+                with contextlib.suppress(OSError):
+                    os.fsync(handle.fileno())
+            os.replace(tmp_path, destination)  # noqa: PTH105
+            tmp_path = None
+        except Exception as persist_exc:  # pylint: disable=broad-except
+            if tmp_path is not None:
+                with contextlib.suppress(OSError):
+                    tmp_path.unlink(missing_ok=True)
+            return f"failed to persist analysis cache to {destination} ({type(persist_exc).__name__}: {persist_exc}); analysis returned but not reused from cache."
+        return None
+
+
 def _acquire_one(
     issuer: dict,
     *,
@@ -1527,7 +1618,11 @@ def _acquire_one(
     resolve_ticker=None,
     issuer_resolver=None,
     force_refresh: bool = False,
+    research_depth: str = "standard",
 ) -> dict:
+    effective_research_depth = str(research_depth or "standard").strip().casefold()
+    if effective_research_depth not in {"quick", "standard", "deep"}:
+        effective_research_depth = "standard"
     lookup = library.lookup(issuer, as_of_dt=as_of_dt) if hasattr(library, "lookup") else {}
     analysis = lookup.get("analysis")
     source = lookup.get("path")
@@ -1563,6 +1658,9 @@ def _acquire_one(
         "rejection_reason": rejection_reason,
         "cache_candidates": lookup.get("candidates") or [],
     }
+    # Snapshot before any force-refresh / point-in-time clearing below, so the
+    # persistence guard can still refuse to overwrite a newer cached analysis.
+    cached_candidate = analysis
     if force_refresh and (analysis is not None or lookup.get("matched")):
         # Explicit refresh (WP4): never silently re-serve the cached document.
         limitation = "force_refresh: cached analysis bypassed for the requested refresh."
@@ -1612,6 +1710,8 @@ def _acquire_one(
                     "analysis": acq["analysis"],
                     "source": acq.get("source"),
                     "auto_analyzed": True,
+                    "acquisition_kind": "statements_only",
+                    "research_depth": None,
                     "governance": None,
                     "ticker": acq_ticker,
                     "limitation": _join_note(note, limitation),
@@ -1628,9 +1728,30 @@ def _acquire_one(
 
             target = Path(cache_root) / primary_ticker.casefold()
             target.mkdir(parents=True, exist_ok=True)
-            analysis = analyze_ticker(primary_ticker.upper(), as_of=as_of_dt, cache_dir=target, ai_client=ai_client, budget_eur=float(budget_eur or 0.0))
+            analysis = analyze_ticker(
+                primary_ticker.upper(),
+                as_of=as_of_dt,
+                cache_dir=target,
+                ai_client=ai_client,
+                budget_eur=float(budget_eur or 0.0),
+                research_depth=effective_research_depth,
+            )
+            # Persist the raw full analysis atomically so subsequent plans detect it as
+            # cached/current and can reuse it instead of re-running AI research. A
+            # persistence failure must not discard a completed live analysis.
+            persist_limitation = _persist_analysis_atomic(target, analysis, cached_candidate=cached_candidate)
             governance = _governance_block(issuer, analysis, cache_root, as_of_text, skip_governance, offline)
-            return {"analysis": analysis, "source": "live_analysis", "auto_analyzed": True, "governance": governance, "ticker": primary_ticker.upper(), "limitation": limitation, **cache_diagnostics}
+            effective_limitation = _join_note(persist_limitation, limitation) if persist_limitation else limitation
+            return {
+                "analysis": analysis,
+                "source": "live_analysis",
+                "auto_analyzed": True,
+                "governance": governance,
+                "ticker": primary_ticker.upper(),
+                "limitation": effective_limitation,
+                "research_depth": effective_research_depth,
+                **cache_diagnostics,
+            }
         except Exception as exc:  # pylint: disable=broad-except
             errors.append(f"{type(exc).__name__}: {exc}")
     else:
@@ -1653,6 +1774,7 @@ def _acquire_analyses(
     resolve_ticker=None,
     issuer_resolver=None,
     force_refresh: bool = False,
+    research_depth: str = "standard",
 ) -> dict[str, dict]:
     library = _AnalysisLibrary(analyses_dir, cache_root=cache_root)
     as_of_dt = _as_datetime(as_of_text)
@@ -1671,6 +1793,7 @@ def _acquire_analyses(
             resolve_ticker=resolve_ticker,
             issuer_resolver=issuer_resolver,
             force_refresh=force_refresh,
+            research_depth=research_depth,
         )
 
     def acquire_isolated(issuer: dict) -> dict:

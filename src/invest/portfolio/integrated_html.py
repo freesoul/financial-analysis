@@ -98,16 +98,66 @@ def _render_header(report: dict) -> str:
     return subtitle + '<div class="cards">' + "".join(cards) + "</div>" + banner
 
 
-def render_integrated_html(report: dict) -> str:
-    """Render the integrated portfolio report as a standalone interactive HTML page."""
+def _factor_rows_for_diagram(integrated: dict):
+    """Return usable factor-exposure data for the §9 diagram, or ``None``.
+
+    A factors-by-id mapping is passed through unchanged (the diagram helper
+    accepts both a mapping and a sequence of mappings); a list/tuple is
+    filtered to mapping rows only.  Malformed sources yield ``None`` so the
+    figure is safely skipped instead of raising (e.g. ``.sort()``/slicing a
+    mapping, or ``.get`` on a non-mapping row).
+    """
+    from collections.abc import Mapping as _Mapping
+
+    econ = integrated.get("economic_exposure") or {}
+    factors = econ.get("factors") if isinstance(econ, dict) else None
+    sources = [
+        factors.get("factor_exposure_rows") if isinstance(factors, dict) else None,
+        econ.get("factor_exposure_rows") if isinstance(econ, dict) else None,
+        integrated.get("factor_exposure_rows"),
+    ]
+    for source in sources:
+        if isinstance(source, _Mapping):
+            if source:
+                return source
+            continue
+        if isinstance(source, (list, tuple)):
+            rows = [row for row in source if isinstance(row, _Mapping)]
+            if rows:
+                return rows
+            continue
+        # Malformed source (str/int/...): skip it, try the next location.
+    return None
+
+
+def render_integrated_html(report: dict, *, link_base_dir=None) -> str:
+    """Render the integrated portfolio report as a standalone interactive HTML page.
+
+    Markdown is rendered without Mermaid fences (``include_diagrams=False``);
+    the portfolio exposure diagram is injected into §9 as a native-SVG
+    figure via ``section_extras`` instead, keeping the page offline with no
+    external JavaScript or CDN.
+    """
     from .integrated import render_integrated_markdown  # pylint: disable=import-outside-toplevel
 
     portfolio_id = report.get("portfolio_id") or "default"
     title = f"Integrated portfolio analysis — {portfolio_id}"
-    markdown = render_integrated_markdown(report)
+    markdown = render_integrated_markdown(report, link_base_dir=link_base_dir, include_diagrams=False)
+    integrated = report.get("integrated") or {}
+    factor_rows = _factor_rows_for_diagram(integrated if isinstance(integrated, dict) else {})
+    figure_html = ""
+    if factor_rows is not None:
+        try:
+            from ..reporting.dependency_diagram import render_exposure_figure  # pylint: disable=import-outside-toplevel
+
+            figure_html = render_exposure_figure(factor_rows, base_currency=report.get("base_currency")) or ""
+        except Exception:  # pylint: disable=broad-except
+            figure_html = ""
+    section_extras = {"9. Economic exposure and dependency graph": figure_html} if figure_html else None
     return render_interactive_markdown_html(
         markdown,
         title=title,
         header_html=_render_header(report),
         include_intro=False,
+        section_extras=section_extras,
     )

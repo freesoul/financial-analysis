@@ -893,6 +893,25 @@ def build_research_plan(
 # --------------------------------------------------------------------------------------
 
 
+def _fallback_research_depth(item: dict, plan: dict) -> str:
+    """Depth to use when a plan row that was cached at planning time needs live research at execution.
+
+    Preserves an explicitly requested depth when derivable from the row or the plan
+    mode (e.g. a ``deep`` plan whose cached issuer disappeared); ``auto``/``cached_only``
+    plans fall back to ``standard``.
+    """
+    for key in ("research_depth", "requested_depth", "original_planned_depth"):
+        value = _text(item.get(key)).casefold()
+        if value in _DEPTHS:
+            return value
+    summary = plan.get("summary") if isinstance(plan.get("summary"), dict) else {}
+    for value in (plan.get("mode"), summary.get("depth_mode"), summary.get("mode")):
+        text = _text(value).casefold()
+        if text in _DEPTHS:
+            return text
+    return "standard"
+
+
 def _issuer_stub_from_plan_row(row: dict) -> dict:
     return {
         "issuer_id": row.get("issuer_id"),
@@ -955,11 +974,19 @@ def execute_research_plan(
         issuer_id = _text(item.get("issuer_id"))
         stub = _issuer_stub_from_plan_row(item)
         planned_depth = _text(item.get("planned_depth")) or "cached"
+        original_planned_depth = planned_depth
+        # Depth actually requested for any live research on this issuer. Preserve an
+        # explicit quick/standard/deep plan depth verbatim (never blindly overwrite
+        # e.g. deep with standard); only the cache-disappeared fallback for a
+        # cached/other row derives a depth from the plan request, defaulting to
+        # standard for auto/cached-only plans.
+        effective_research_depth = original_planned_depth if original_planned_depth in _DEPTHS else _fallback_research_depth(item, plan)
         estimated_cost = float((item.get("estimated") or {}).get("cost_eur") or 0.0)
         row: dict = {
             "issuer_id": issuer_id,
             "ticker": item.get("ticker"),
             "planned_depth": planned_depth,
+            "research_depth": planned_depth if planned_depth in _DEPTHS else None,
             "estimated_cost_eur": round(estimated_cost, 6),
             "source_label": item.get("cache_source_label"),
             "cache_match_basis": item.get("cache_match_basis"),
@@ -971,9 +998,30 @@ def execute_research_plan(
             if _text(issuer_id) in completed and _text(issuer_id) not in analyses:
                 prior = completed.get(_text(issuer_id)) or {}
                 if prior.get("status") in {"cached", "researched", "cached_reused", "acquired"}:
+                    # Preserve key presence: an explicit research_depth (including
+                    # None for statements-only) is authoritative; only fall back
+                    # to planned_depth when the key is absent.
+                    has_explicit_depth = "research_depth" in prior
+                    prior_depth = prior.get("research_depth") if has_explicit_depth else prior.get("planned_depth")
+                    prior_acquisition_kind = _text(prior.get("acquisition_kind")).casefold() or None
+                    prior_is_statements_only = prior_acquisition_kind == "statements_only" or _text(prior.get("source_label")).casefold() in {
+                        "statements_only",
+                        "sec_statements",
+                    }
+                    if prior_is_statements_only:
+                        resumed_depth = None
+                        prior_acquisition_kind = "statements_only"
+                    elif _text(prior_depth).casefold() in _DEPTHS:
+                        resumed_depth = _text(prior_depth).casefold()
+                    elif has_explicit_depth:
+                        resumed_depth = None
+                    else:
+                        resumed_depth = row.get("research_depth")
                     row.update(
                         {
                             "status": "skipped_completed",
+                            "research_depth": resumed_depth,
+                            "acquisition_kind": prior_acquisition_kind or row.get("acquisition_kind"),
                             "source_label": prior.get("source_label") or row["source_label"],
                             "cache_match_basis": prior.get("cache_match_basis") or row["cache_match_basis"],
                             "schema_status": prior.get("schema_status") or row["schema_status"],
@@ -981,7 +1029,13 @@ def execute_research_plan(
                         }
                     )
                     rows.append(row)
-                    outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "resumed_from_state": True}
+                    outcomes[issuer_id] = {
+                        "status": row["status"],
+                        "analysis_available": False,
+                        "resumed_from_state": True,
+                        "research_depth": row.get("research_depth"),
+                        "acquisition_kind": row.get("acquisition_kind"),
+                    }
                     continue
             if planned_depth not in _DEPTHS:
                 lookup = library.lookup(stub, as_of_dt=as_of_dt)
@@ -999,6 +1053,7 @@ def execute_research_plan(
                     completed[issuer_id] = {
                         "status": "cached",
                         "planned_depth": planned_depth,
+                        "research_depth": row.get("research_depth"),
                         "source_label": row["source_label"],
                         "cache_match_basis": row["cache_match_basis"],
                         "schema_status": row["schema_status"],
@@ -1009,15 +1064,27 @@ def execute_research_plan(
                 elif offline:
                     row.update({"status": "deferred_offline", "limitation": lookup.get("reason") or "offline mode: no current cached company analysis was available"})
                 else:
-                    # Cache changed since planning: fall through to live acquisition below
-                    # by treating this as a standard-depth research item.
-                    planned_depth = "standard"
+                    # Cache changed since planning: fall through to live acquisition below.
+                    # Use the originally requested plan depth when derivable (an explicit
+                    # quick/standard/deep row depth, or a quick/standard/deep plan mode);
+                    # auto/cached-only plans fall back to standard. An explicit deep is
+                    # never blindly overwritten with standard.
+                    planned_depth = effective_research_depth
                     row["planned_depth"] = planned_depth
+                    row["research_depth"] = planned_depth
+                    # Cache disappeared after planning: the row was costed as cached
+                    # (0.0), so recompute the live-research estimate before the budget
+                    # check below can (or cannot) defer this issuer.
+                    fallback_estimate = _estimate(planned_depth, model=plan.get("model") or DEFAULT_MODEL, reuse_discount=False)
+                    estimated_cost = float(fallback_estimate.get("cost_eur") or 0.0)
+                    row["estimated_cost_eur"] = round(estimated_cost, 6)
+                    row["estimated"] = fallback_estimate
                     raise _ResearchNeeded()
                 rows.append(row)
                 outcomes[issuer_id] = {
                     "status": row["status"],
                     "analysis_available": row["status"] == "cached",
+                    "research_depth": row.get("research_depth"),
                     "source_label": row.get("source_label"),
                     "cache_match_basis": row.get("cache_match_basis"),
                     "schema_status": row.get("schema_status"),
@@ -1032,20 +1099,20 @@ def execute_research_plan(
         except Exception as exc:  # per-issuer isolation for the cached path
             row.update({"status": "failed", "limitation": f"{type(exc).__name__}: {exc}"})
             rows.append(row)
-            outcomes[issuer_id] = {"status": "failed", "analysis_available": False, "limitation": row["limitation"]}
+            outcomes[issuer_id] = {"status": "failed", "analysis_available": False, "research_depth": row.get("research_depth"), "limitation": row["limitation"]}
             continue
 
         # --- research path (planned quick/standard/deep, or cache disappeared) ---
         if offline:
             row.update({"status": "deferred_offline", "limitation": "offline mode: planned research not executed; issuer remains explicitly unassessed for the missing/stale stages"})
             rows.append(row)
-            outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "limitation": row["limitation"]}
+            outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "research_depth": row.get("research_depth"), "limitation": row["limitation"]}
             continue
         if budget_blocked or spent_estimate + estimated_cost > effective_budget + 1e-9:
             budget_blocked = True
             row.update({"status": "deferred_budget", "limitation": f"budget exhausted: estimated spend would exceed the EUR {effective_budget:.6f} cap; completed work is preserved"})
             rows.append(row)
-            outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "limitation": row["limitation"]}
+            outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "research_depth": row.get("research_depth"), "limitation": row["limitation"]}
             continue
         try:
             if acquire_fn is not None:
@@ -1063,14 +1130,17 @@ def execute_research_plan(
                     max_workers=1,
                     resolve_ticker=resolve_ticker,
                     issuer_resolver=issuer_resolver,
-                    force_refresh=bool(item.get("refresh_selected") or item.get("cache_status") == "available_stale"),
+                    force_refresh=bool(
+                        item.get("needs_refresh") or item.get("refresh_selected") or item.get("cache_status") == "available_stale"
+                    ),
+                    research_depth=planned_depth if planned_depth in _DEPTHS else effective_research_depth,
                 )
                 outcome = single.get(issuer_id) or {}
         except Exception as exc:
             spent_estimate += estimated_cost
             row.update({"status": "failed", "limitation": f"{type(exc).__name__}: {exc}; issuer is unassessed, not healthy"})
             rows.append(row)
-            outcomes[issuer_id] = {"status": "failed", "analysis_available": False, "limitation": row["limitation"]}
+            outcomes[issuer_id] = {"status": "failed", "analysis_available": False, "research_depth": row.get("research_depth"), "limitation": row["limitation"]}
             continue
         spent_estimate += estimated_cost
         analysis = outcome.get("analysis") if isinstance(outcome, dict) else None
@@ -1079,9 +1149,35 @@ def execute_research_plan(
             status = "researched" if outcome.get("auto_analyzed") else "cached_reused"
             if outcome.get("source") == "live_analysis":
                 status = "researched"
+            reported_depth = _text(outcome.get("research_depth")).casefold()
+            acquisition_kind = _text(outcome.get("acquisition_kind")).casefold() or None
+            statements_only = (
+                acquisition_kind == "statements_only"
+                or _text(outcome.get("source")).casefold() in {"statements_only", "sec_statements"}
+                or (isinstance(analysis, dict) and _text(analysis.get("mode")).casefold() == "statements_only")
+            )
+            if statements_only:
+                # Deterministic statements acquisition ran no AI research; never label
+                # it with the planned (e.g. deep) research depth.
+                used_research_depth = None
+                acquisition_kind = "statements_only"
+            elif reported_depth in _DEPTHS:
+                used_research_depth = reported_depth
+            elif "research_depth" in outcome:
+                # An explicit research_depth field (including None) is authoritative;
+                # do not substitute the planned depth for it.
+                used_research_depth = None
+            elif status == "researched":
+                # Injected acquire_fn outcomes may not report a depth; the depth actually
+                # requested/passed for this issuer is the planned (or fallback) depth.
+                used_research_depth = planned_depth if planned_depth in _DEPTHS else effective_research_depth
+            else:
+                used_research_depth = None
             row.update(
                 {
                     "status": status,
+                    "research_depth": used_research_depth,
+                    "acquisition_kind": acquisition_kind,
                     "source_label": _source_label(outcome.get("source")),
                     "cache_match_basis": outcome.get("cache_match_basis") or row.get("cache_match_basis"),
                     "schema_status": outcome.get("schema_status") or row.get("schema_status"),
@@ -1092,6 +1188,8 @@ def execute_research_plan(
             completed[issuer_id] = {
                 "status": status,
                 "planned_depth": planned_depth,
+                "research_depth": row.get("research_depth"),
+                "acquisition_kind": row.get("acquisition_kind"),
                 "source_label": row["source_label"],
                 "cache_match_basis": row["cache_match_basis"],
                 "schema_status": row["schema_status"],
@@ -1101,6 +1199,7 @@ def execute_research_plan(
             row.update(
                 {
                     "status": "failed",
+                    "research_depth": planned_depth if planned_depth in _DEPTHS else effective_research_depth,
                     "limitation": outcome.get("limitation") if isinstance(outcome, dict) else "acquisition returned no analysis",
                     "cache_match_basis": (outcome.get("cache_match_basis") if isinstance(outcome, dict) else None) or row.get("cache_match_basis"),
                     "schema_status": (outcome.get("schema_status") if isinstance(outcome, dict) else None) or row.get("schema_status"),
@@ -1110,6 +1209,8 @@ def execute_research_plan(
         outcomes[issuer_id] = {
             "status": row["status"],
             "analysis_available": analysis is not None,
+            "research_depth": row.get("research_depth"),
+            "acquisition_kind": row.get("acquisition_kind"),
             "source_label": row.get("source_label"),
             "cache_match_basis": row.get("cache_match_basis"),
             "schema_status": row.get("schema_status"),

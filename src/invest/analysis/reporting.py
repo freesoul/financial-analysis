@@ -8,6 +8,7 @@ from __future__ import annotations
 from ..coercion import to_float
 from ..formatting import format_number, format_percent_points
 from ..markdown import markdown_table
+from ..reporting.dependency_diagram import dependency_mermaid
 
 
 def _fmt(value, digits=2, suffix=""):
@@ -2697,6 +2698,14 @@ def _render_dependencies_section(lines, coverage, dependencies, result):
             )
     else:
         lines.append("- Combined shared-scenario dependency valuation effects: none recorded separately from the scenario section below.")
+    diagram = dependency_mermaid(result) if isinstance(result, dict) else None
+    if diagram:
+        lines.append("- Dependency diagram (renders in Mermaid-capable Markdown viewers; the tables and text above remain the record if rendering is unavailable):")
+        lines.append("")
+        lines.append("```mermaid")
+        lines.append(diagram)
+        lines.append("```")
+        lines.append("")
     lines.append("")
 
 

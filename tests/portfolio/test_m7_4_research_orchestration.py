@@ -5,16 +5,18 @@
 from __future__ import annotations
 
 import json
+import threading
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from invest.portfolio.research_orchestration import (
     build_research_plan,
     execute_research_plan,
     load_research_state,
 )
-from invest.redflags.portfolio_service import _acquire_analyses, _analysis_from_cache_root, _AnalysisLibrary, _load_analysis_file
+from invest.redflags.portfolio_service import _acquire_analyses, _analysis_from_cache_root, _AnalysisLibrary, _load_analysis_file, _persist_analysis_atomic
 
 AS_OF = "2026-03-31"
 FRESH = "2026-03-01T00:00:00Z"
@@ -334,6 +336,357 @@ class ExecutePlanTests(unittest.TestCase):
         self.assertEqual(by_id["GOOD"]["status"], "researched")
         self.assertEqual(by_id["BAD"]["status"], "failed")
         self.assertIn("GOOD", result["analyses"])
+
+
+class DeepResearchWiringTests(unittest.TestCase):
+    """Budget-gated live execution must forward ai_client/depth/budget to analyze_ticker and persist."""
+
+    @staticmethod
+    def _recording_fake(calls):
+        def fake(ticker, **kwargs):
+            calls.append({"ticker": ticker, **kwargs})
+            return _analysis(ticker, f"{ticker} Co", as_of=FRESH, depth=kwargs.get("research_depth", "standard"))
+
+        return fake
+
+    def test_deep_plan_calls_analyze_ticker_with_sentinel_ai_and_persists(self):
+        env = _Env(self)
+        sentinel = object()
+        plan = env.plan([_issuer("DEEPX", "DEEPX", "Deep Co", 1.0)], mode="deep", budget_eur=100.0)
+        self.assertEqual(plan["issuers"][0]["planned_depth"], "deep")
+        calls: list[dict] = []
+        with patch("invest.analysis.orchestrator.analyze_ticker", side_effect=self._recording_fake(calls)):
+            result = execute_research_plan(plan, offline=False, ai_client=sentinel, cache_root=env.cache, analyses_dir=env.analyses)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0]["ticker"], "DEEPX")
+        self.assertEqual(calls[0]["research_depth"], "deep")
+        self.assertIs(calls[0]["ai_client"], sentinel)
+        self.assertGreater(calls[0]["budget_eur"], 0.0)
+        self.assertEqual(calls[0]["budget_eur"], 100.0)
+        row = result["issuers"][0]
+        self.assertEqual(row["status"], "researched")
+        self.assertEqual(row["research_depth"], "deep")
+        self.assertEqual(result["outcomes"]["DEEPX"]["research_depth"], "deep")
+        persisted = env.cache / "deepx" / "analysis.json"
+        self.assertTrue(persisted.exists())
+        document = json.loads(persisted.read_text(encoding="utf-8"))
+        self.assertEqual(document["ticker"], "DEEPX")
+        self.assertEqual(document["as_of"], FRESH)
+        self.assertEqual(document["research_depth"], "deep")
+        # The next plan must detect the persisted analysis as cached/current.
+        next_plan = env.plan([_issuer("DEEPX", "DEEPX", "Deep Co", 1.0)], mode="deep", budget_eur=100.0)
+        next_row = next_plan["issuers"][0]
+        self.assertEqual(next_row["cache_status"], "available_current")
+        self.assertEqual(next_row["planned_depth"], "cached")
+
+    def test_standard_and_quick_rows_forward_their_depth(self):
+        # Standard via a normal missing-issuer plan.
+        env = _Env(self)
+        sentinel = object()
+        plan = env.plan([_issuer("STDA", "STDA", "Standard Co", 1.0)], mode="standard", budget_eur=100.0)
+        self.assertEqual(plan["issuers"][0]["planned_depth"], "standard")
+        calls: list[dict] = []
+        with patch("invest.analysis.orchestrator.analyze_ticker", side_effect=self._recording_fake(calls)):
+            result = execute_research_plan(plan, offline=False, ai_client=sentinel, cache_root=env.cache, analyses_dir=env.analyses)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0]["research_depth"], "standard")
+        self.assertIs(calls[0]["ai_client"], sentinel)
+        self.assertEqual(result["issuers"][0]["status"], "researched")
+        self.assertEqual(result["issuers"][0]["research_depth"], "standard")
+        self.assertTrue((env.cache / "stda" / "analysis.json").exists())
+
+        # Quick via an explicit per-row planned depth in a hand-built plan.
+        env2 = _Env(self)
+        calls2: list[dict] = []
+        quick_plan = {
+            "schema": "portfolio_research_plan_v1",
+            "mode": "quick",
+            "as_of": AS_OF,
+            "budget_eur": 100.0,
+            "issuers": [
+                {
+                    "issuer_id": "QUICKX",
+                    "ticker": "QUICKX",
+                    "symbol": "QUICKX",
+                    "name": "Quick Co",
+                    "planned_depth": "quick",
+                    "priority_rank": 1,
+                    "estimated": {"cost_eur": 0.01},
+                }
+            ],
+        }
+        with patch("invest.analysis.orchestrator.analyze_ticker", side_effect=self._recording_fake(calls2)):
+            result2 = execute_research_plan(quick_plan, offline=False, ai_client=sentinel, cache_root=env2.cache, analyses_dir=env2.analyses)
+        self.assertEqual(len(calls2), 1)
+        self.assertEqual(calls2[0]["research_depth"], "quick")
+        self.assertIs(calls2[0]["ai_client"], sentinel)
+        self.assertEqual(result2["issuers"][0]["status"], "researched")
+        self.assertEqual(result2["issuers"][0]["research_depth"], "quick")
+        document2 = json.loads((env2.cache / "quickx" / "analysis.json").read_text(encoding="utf-8"))
+        self.assertEqual(document2["ticker"], "QUICKX")
+        self.assertEqual(document2["research_depth"], "quick")
+
+    def test_cache_disappeared_after_deep_planning_keeps_deep_depth(self):
+        env = _Env(self)
+        sentinel = object()
+        cached_path = _write(env.cache / "fallx" / "analysis.json", _analysis("FALLX", "Fall Co", cik="21"))
+        plan = env.plan([_issuer("FALLX", "FALLX", "Fall Co", 1.0)], mode="deep", budget_eur=100.0)
+        self.assertEqual(plan["issuers"][0]["planned_depth"], "cached")
+        cached_path.unlink()
+        calls: list[dict] = []
+        with patch("invest.analysis.orchestrator.analyze_ticker", side_effect=self._recording_fake(calls)):
+            result = execute_research_plan(plan, offline=False, ai_client=sentinel, cache_root=env.cache, analyses_dir=env.analyses)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0]["research_depth"], "deep")
+        self.assertIs(calls[0]["ai_client"], sentinel)
+        row = result["issuers"][0]
+        self.assertEqual(row["status"], "researched")
+        self.assertEqual(row["planned_depth"], "deep")
+        self.assertEqual(row["research_depth"], "deep")
+        self.assertTrue((env.cache / "fallx" / "analysis.json").exists())
+
+    def test_needs_refresh_cached_row_runs_deep_research_via_default_path(self):
+        env = _Env(self)
+        sentinel = object()
+        _write(env.cache / "needx" / "analysis.json", _analysis("NEEDX", "Need Co", cik="31"))
+        plan = env.plan([_issuer("NEEDX", "NEEDX", "Need Co", 1.0)], mode="deep", budget_eur=100.0)
+        row = plan["issuers"][0]
+        self.assertEqual(row["planned_depth"], "cached")
+        # Planner gap: a material partial cached row is planned for deep research.
+        row["planned_depth"] = "deep"
+        row["needs_refresh"] = True
+        row["estimated"] = {**row["estimated"], "cost_eur": 0.01}
+        calls: list[dict] = []
+        with patch("invest.analysis.orchestrator.analyze_ticker", side_effect=self._recording_fake(calls)):
+            result = execute_research_plan(plan, offline=False, ai_client=sentinel, cache_root=env.cache, analyses_dir=env.analyses)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0]["research_depth"], "deep")
+        self.assertIs(calls[0]["ai_client"], sentinel)
+        executed_row = result["issuers"][0]
+        self.assertEqual(executed_row["status"], "researched")
+        self.assertNotEqual(executed_row["status"], "cached_reused")
+        self.assertEqual(executed_row["research_depth"], "deep")
+        self.assertEqual(result["outcomes"]["NEEDX"]["research_depth"], "deep")
+
+        # A cached row (planned_depth "cached") must not be force-refreshed even if
+        # a stale needs_refresh flag is present on the hand-built plan row.
+        env2 = _Env(self)
+        _write(env2.cache / "keepc" / "analysis.json", _analysis("KEEPC", "Keep Cached Co", cik="34"))
+        cached_plan = env2.plan([_issuer("KEEPC", "KEEPC", "Keep Cached Co", 1.0)], mode="deep", budget_eur=100.0)
+        self.assertEqual(cached_plan["issuers"][0]["planned_depth"], "cached")
+        cached_plan["issuers"][0]["needs_refresh"] = True
+        calls2: list[dict] = []
+        with patch("invest.analysis.orchestrator.analyze_ticker", side_effect=self._recording_fake(calls2)):
+            cached_result = execute_research_plan(cached_plan, offline=False, ai_client=sentinel, cache_root=env2.cache, analyses_dir=env2.analyses)
+        self.assertEqual(calls2, [])
+        self.assertEqual(cached_result["issuers"][0]["status"], "cached")
+
+    def test_cache_disappeared_fallback_cost_respects_budget(self):
+        env = _Env(self)
+        sentinel = object()
+        cached_path = _write(env.cache / "gone" / "analysis.json", _analysis("GONE", "Gone Co", cik="35"))
+        plan = env.plan([_issuer("GONE", "GONE", "Gone Co", 1.0)], mode="deep", budget_eur=100.0)
+        row = plan["issuers"][0]
+        self.assertEqual(row["planned_depth"], "cached")
+        self.assertEqual(row["estimated"]["cost_eur"], 0.0)
+        cached_path.unlink()
+        calls: list[dict] = []
+        with patch("invest.analysis.orchestrator.analyze_ticker", side_effect=self._recording_fake(calls)):
+            result = execute_research_plan(plan, offline=False, ai_client=sentinel, cache_root=env.cache, analyses_dir=env.analyses, budget_eur=0.001)
+        self.assertEqual(calls, [])
+        executed_row = result["issuers"][0]
+        self.assertEqual(executed_row["status"], "deferred_budget")
+        self.assertEqual(executed_row["planned_depth"], "deep")
+        self.assertGreater(executed_row["estimated_cost_eur"], 0.001)
+        self.assertEqual(executed_row["estimated"]["cost_eur"], executed_row["estimated_cost_eur"])
+        self.assertEqual(result["status"], "budget_exhausted")
+
+    def test_newer_cached_analysis_preserved_over_older_live_analysis(self):
+        env = _Env(self)
+        sentinel = object()
+        destination = _write(
+            env.cache / "presx" / "analysis.json",
+            _analysis("PRESX", "Pres Co", as_of="2026-03-20T00:00:00Z", cik="32", depth="deep", marker="newer-original"),
+        )
+        original_text = destination.read_text(encoding="utf-8")
+        plan = env.plan([_issuer("PRESX", "PRESX", "Pres Co", 1.0)], mode="deep", budget_eur=100.0)
+        row = plan["issuers"][0]
+        row["planned_depth"] = "deep"
+        row["needs_refresh"] = True
+        row["estimated"] = {**row["estimated"], "cost_eur": 0.01}
+        calls: list[dict] = []
+        with patch("invest.analysis.orchestrator.analyze_ticker", side_effect=self._recording_fake(calls)):
+            result = execute_research_plan(plan, offline=False, ai_client=sentinel, cache_root=env.cache, analyses_dir=env.analyses)
+        # The recording fake returns an analysis dated FRESH (2026-03-01), older than the cached one.
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(destination.read_text(encoding="utf-8"), original_text)
+        document = json.loads(destination.read_text(encoding="utf-8"))
+        self.assertEqual(document["as_of"], "2026-03-20T00:00:00Z")
+        self.assertEqual(document["marker"], "newer-original")
+        executed_row = result["issuers"][0]
+        self.assertIn("preserved newer cached analysis dated 2026-03-20", executed_row["limitation"] or "")
+        self.assertIn("PRESX", result["analyses"])
+        self.assertEqual(list((env.cache / "presx").glob("*.tmp")), [])
+
+    def test_statements_only_outcome_does_not_claim_planned_deep_depth(self):
+        env = _Env(self)
+        sentinel = object()
+        plan = env.plan([_issuer("STMTX", "STMTX", "Stmt Co", 1.0)], mode="deep", budget_eur=100.0)
+        self.assertEqual(plan["issuers"][0]["planned_depth"], "deep")
+        statements_analysis = _analysis("STMTX", "Stmt Co", cik="33")
+        statements_analysis["mode"] = "statements_only"
+        statements_analysis.pop("research_depth", None)
+
+        class StubResolver:
+            def resolve(self, key, *, name=None, symbol=None, isin=None, exchange=None):
+                return {"resolved": True, "cik": "123456", "ticker": "STMTX", "name": "Stmt Co", "source": "stub"}
+
+        analyze_calls: list[dict] = []
+        with (
+            patch(
+                "invest.redflags.international_acquisition.acquire_statements_only",
+                return_value={"analysis": statements_analysis, "source": "sec_statements", "partial": True},
+            ) as acquire_mock,
+            patch("invest.redflags.portfolio_service._issuer_http", return_value=object()),
+            patch("invest.analysis.orchestrator.analyze_ticker", side_effect=self._recording_fake(analyze_calls)),
+        ):
+            result = execute_research_plan(
+                plan,
+                offline=False,
+                ai_client=sentinel,
+                cache_root=env.cache,
+                analyses_dir=env.analyses,
+                issuer_resolver=StubResolver(),
+            )
+        self.assertEqual(acquire_mock.call_count, 1)
+        self.assertEqual(analyze_calls, [])
+        executed_row = result["issuers"][0]
+        self.assertEqual(executed_row["status"], "researched")
+        self.assertIsNone(executed_row["research_depth"])
+        self.assertEqual(executed_row.get("acquisition_kind"), "statements_only")
+        self.assertIsNone(result["outcomes"]["STMTX"]["research_depth"])
+        self.assertEqual(result["outcomes"]["STMTX"].get("acquisition_kind"), "statements_only")
+
+    def test_persistence_failure_leaves_no_temp_files(self):
+        env = _Env(self)
+        sentinel = object()
+        (env.cache / "tmpfail" / "analysis.json").mkdir(parents=True)
+        plan = env.plan([_issuer("TMPFAIL", "TMPFAIL", "Tmp Fail Co", 1.0)], mode="deep", budget_eur=100.0)
+        calls: list[dict] = []
+        with patch("invest.analysis.orchestrator.analyze_ticker", side_effect=self._recording_fake(calls)):
+            result = execute_research_plan(plan, offline=False, ai_client=sentinel, cache_root=env.cache, analyses_dir=env.analyses)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(result["issuers"][0]["status"], "researched")
+        self.assertIn("failed to persist analysis cache", result["issuers"][0]["limitation"] or "")
+        self.assertEqual(list((env.cache / "tmpfail").glob("*.tmp")), [])
+
+    def test_concurrent_persistence_preserves_newer_analysis(self):
+        env = _Env(self)
+        target = env.cache / "conc"
+        target.mkdir(parents=True)
+        older = _analysis("CONC", "Conc Co", as_of="2026-03-01T00:00:00Z", cik="36", marker="older")
+        newer = _analysis("CONC", "Conc Co", as_of="2026-03-20T00:00:00Z", cik="36", marker="newer")
+        entered = threading.Event()
+        release = threading.Event()
+        newer_started = threading.Event()
+        results: dict[str, str | None] = {}
+
+        def fake_report(document):
+            if isinstance(document, dict) and document.get("marker") == "older":
+                # Older writer is inside the persistence critical section (holding
+                # the per-destination lock) before it replaces the destination.
+                entered.set()
+                release.wait(timeout=5)
+            return json.dumps(document)
+
+        def run(name, document):
+            if name == "newer":
+                newer_started.set()
+            results[name] = _persist_analysis_atomic(target, document)
+
+        older_thread = threading.Thread(target=run, args=("older", older), daemon=True)
+        newer_thread = threading.Thread(target=run, args=("newer", newer), daemon=True)
+        with patch("invest.redflags.portfolio_service.report_to_json", side_effect=fake_report):
+            older_thread.start()
+            self.assertTrue(entered.wait(timeout=5), "older writer never entered the persistence critical section")
+            newer_thread.start()
+            self.assertTrue(newer_started.wait(timeout=5))
+            release.set()
+            older_thread.join(timeout=5)
+            newer_thread.join(timeout=5)
+        self.assertFalse(older_thread.is_alive())
+        self.assertFalse(newer_thread.is_alive())
+        self.assertEqual(results, {"older": None, "newer": None})
+        document = json.loads((target / "analysis.json").read_text(encoding="utf-8"))
+        self.assertEqual(document["marker"], "newer")
+        self.assertEqual(document["as_of"], "2026-03-20T00:00:00Z")
+        self.assertEqual(list(target.glob("*.tmp")), [])
+
+    def test_resume_preserves_explicit_statements_only_none_depth(self):
+        for prior_status in ("researched", "acquired"):
+            with self.subTest(prior_status=prior_status):
+                env = _Env(self)
+                plan = {
+                    "schema": "portfolio_research_plan_v1",
+                    "mode": "deep",
+                    "as_of": AS_OF,
+                    "budget_eur": 100.0,
+                    "issuers": [
+                        {
+                            "issuer_id": "STMTX",
+                            "ticker": "STMTX",
+                            "symbol": "STMTX",
+                            "name": "Stmt Co",
+                            "planned_depth": "deep",
+                            "priority_rank": 1,
+                            "estimated": {"cost_eur": 0.01},
+                        }
+                    ],
+                }
+                resume_state = {
+                    "schema": "portfolio_research_resume_v1",
+                    "completed": {
+                        "STMTX": {
+                            "status": prior_status,
+                            "research_depth": None,
+                            "acquisition_kind": "statements_only",
+                            "planned_depth": "deep",
+                        }
+                    },
+                }
+
+                def forbidden_acquire(issuer):  # pragma: no cover - resume must skip acquisition
+                    raise AssertionError("resumed issuer must not be re-acquired")
+
+                result = execute_research_plan(
+                    plan,
+                    offline=False,
+                    acquire_fn=forbidden_acquire,
+                    cache_root=env.cache,
+                    analyses_dir=env.analyses,
+                    resume_state=resume_state,
+                )
+                row = result["issuers"][0]
+                self.assertEqual(row["status"], "skipped_completed")
+                self.assertIsNone(row["research_depth"])
+                self.assertEqual(row.get("acquisition_kind"), "statements_only")
+                self.assertIsNone(result["outcomes"]["STMTX"]["research_depth"])
+                self.assertEqual(result["outcomes"]["STMTX"].get("acquisition_kind"), "statements_only")
+
+    def test_persistence_failure_keeps_analysis_with_limitation(self):
+        env = _Env(self)
+        sentinel = object()
+        # Occupy the destination with a directory so the atomic replace must fail.
+        (env.cache / "keepx" / "analysis.json").mkdir(parents=True)
+        plan = env.plan([_issuer("KEEPX", "KEEPX", "Keep Co", 1.0)], mode="deep", budget_eur=100.0)
+        calls: list[dict] = []
+        with patch("invest.analysis.orchestrator.analyze_ticker", side_effect=self._recording_fake(calls)):
+            result = execute_research_plan(plan, offline=False, ai_client=sentinel, cache_root=env.cache, analyses_dir=env.analyses)
+        self.assertEqual(len(calls), 1)
+        row = result["issuers"][0]
+        self.assertEqual(row["status"], "researched")
+        self.assertIn("KEEPX", result["analyses"])
+        self.assertIn("failed to persist analysis cache", row["limitation"] or "")
 
 
 if __name__ == "__main__":

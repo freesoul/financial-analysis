@@ -14,8 +14,12 @@ contain only sanitized aggregates and counts.
 
 from __future__ import annotations
 
+import os
+from collections.abc import Mapping
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import quote as _url_quote
 
 from .. import progress
 from ..coercion import to_float
@@ -24,6 +28,7 @@ from ..markdown import markdown_table
 from ..redflags.portfolio_service import DEFAULT_ANALYSES_DIR, DEFAULT_CACHE_DIR
 from ..reporting.render import report_to_json
 from ..valuation.workbook import write_xlsx
+from .company_report_artifacts import write_company_research_reports
 from .decision_engine import build_decision_report
 from .factors import economic_factor_exposure_analysis
 from .integrated_html import render_integrated_html
@@ -162,6 +167,8 @@ def _summarize_factors(factor_analysis: dict | None, *, nav: float | None = None
         return {"status": "unavailable", "reason": "market data or factor inputs unavailable", "factor_exposures": {}, "shared_factors": []}
     rows = []
     exposures = factor_analysis.get("factor_exposures") or {}
+    if not isinstance(exposures, Mapping):
+        exposures = {}
     for factor_id, row in exposures.items():
         if not isinstance(row, dict):
             continue
@@ -181,7 +188,11 @@ def _summarize_factors(factor_analysis: dict | None, *, nav: float | None = None
             }
         )
     rows.sort(key=lambda row: abs(float(row.get("allocated_exposure_base") or 0.0)), reverse=True)
-    shared = [row for row in rows if len(row.get("positions") or []) > 1 or row.get("unresolved_risk")]
+    shared = [
+        row
+        for row in rows
+        if (isinstance(row.get("positions"), (list, tuple)) and len(row.get("positions") or []) > 1) or row.get("unresolved_risk")
+    ]
     return {
         "status": factor_analysis.get("status") or "computed",
         "factor_exposures": {row["factor_id"]: row for row in rows},
@@ -950,6 +961,55 @@ def _limitations(report: dict, execution: dict, stress_summary: dict) -> list[st
     return out
 
 
+def _stored_research_link_path(path_text: str) -> str:
+    """Store a research link relative to the cwd when under it, else absolute POSIX.
+
+    Keeps absolute home paths out of normal ``.cache`` report outputs while
+    leaving off-tree paths absolute so they still resolve from anywhere.
+    """
+    raw = str(path_text or "")
+    if not raw:
+        return raw
+    candidate = Path(raw)
+    try:
+        target = candidate.resolve()
+    except (OSError, ValueError, RuntimeError):
+        return candidate.absolute().as_posix()
+    try:
+        cwd = Path.cwd().resolve()
+    except (OSError, ValueError, RuntimeError):
+        return target.as_posix()
+    try:
+        return target.relative_to(cwd).as_posix()
+    except ValueError:
+        return target.as_posix()
+
+
+@contextmanager
+def _scoped_research_ai_budget(ai_client, research_cap):
+    """Temporarily cap the shared AI client to the research sub-budget.
+
+    If a separate ``--research-budget-eur`` cap is lower than the overall AI
+    budget, research execution must not spend beyond it (the shared client's
+    overall cap still applies). The original cap is restored afterwards so
+    remaining budget is available to later AI review stages.
+    """
+    original_budget = None
+    if ai_client is not None:
+        try:
+            original_budget = float(ai_client.budget_eur)
+            spent_before = float(getattr(ai_client, "spent_eur", 0.0) or 0.0)
+            ai_client.budget_eur = min(original_budget, spent_before + max(0.0, float(research_cap or 0.0)))
+        except (AttributeError, TypeError, ValueError):
+            original_budget = None
+    try:
+        yield
+    finally:
+        if original_budget is not None:
+            with suppress(AttributeError, TypeError, ValueError):
+                ai_client.budget_eur = original_budget
+
+
 def build_integrated_analysis(
     portfolio: dict,
     computed: dict,
@@ -984,6 +1044,12 @@ def build_integrated_analysis(
     if depth_mode in {"cached-only", "cached_only", "cached"}:
         depth_mode = "cached_only"
     research_cap = float(research_budget_eur) if research_budget_eur is not None else (float(budget_eur or 0.0) if not offline and depth_mode != "cached_only" else 0.0)
+    if not offline and not estimate_only and ai_client is None:
+        # Paid AI explicitly disabled: a zero cap makes execute_research_plan
+        # defer planned research (deferred_budget) instead of calling
+        # analyze_ticker with ai_client=None, which would create a paid local
+        # client behind the caller's back (--no-ai / zero-budget semantics).
+        research_cap = 0.0
 
     # 1. Research plan (always deterministic/estimate-only; no paid call is made here).
     progress.step("portfolio analysis: building research plan")
@@ -1017,17 +1083,18 @@ def build_integrated_analysis(
     # 2. Execute the plan (offline or live if permitted and budgeted). In plan/estimate-only mode the
     # research execution is forced cache-only so planning never incurs paid expenditure.
     progress.step("portfolio analysis: executing research plan and selective acquisition")
-    execution = execute_research_plan(
-        plan,
-        offline=True if estimate_only else bool(offline),
-        ai_client=None if estimate_only else ai_client,
-        cache_root=cache_root,
-        analyses_dir=analyses_root,
-        as_of=as_of_text,
-        budget_eur=0.0 if estimate_only else research_cap,
-        state_path=state_path,
-        skip_governance=True,
-    )
+    with _scoped_research_ai_budget(None if estimate_only else ai_client, research_cap):
+        execution = execute_research_plan(
+            plan,
+            offline=True if estimate_only else bool(offline),
+            ai_client=None if estimate_only else ai_client,
+            cache_root=cache_root,
+            analyses_dir=analyses_root,
+            as_of=as_of_text,
+            budget_eur=0.0 if estimate_only else research_cap,
+            state_path=state_path,
+            skip_governance=True,
+        )
     if estimate_only:
         # Retain the plan's cached availability; execution above used cached-only lookups.
         execution["estimate_only"] = True
@@ -1035,14 +1102,40 @@ def build_integrated_analysis(
     estimated_spend = float(execution.get("estimated_spent_eur") or 0.0)
     remaining_budget = max(0.0, float(budget_eur or 0.0) - estimated_spend) if not offline else 0.0
 
+    # Per-company research artifacts (available individual stock research HTML
+    # links): generate/report-link them from the executed analyses. Failures
+    # are isolated per analysis and must never fail the integrated build.
+    research_links: dict[str, str] = {}
+    try:
+        raw_links = write_company_research_reports(
+            execution.get("analyses") or {},
+            analyses_root=analyses_root,
+            plan=plan,
+            execution_rows=execution.get("issuers") or [],
+            generate=not estimate_only,
+        )
+        research_links = {str(key): _stored_research_link_path(str(value)) for key, value in (raw_links or {}).items()}
+    except Exception:  # pylint: disable=broad-except
+        research_links = {}
+
     # Build a position-keyed analysis map for factors/stress without re-running acquisition.
     progress.step("portfolio analysis: mapping analyses and factor exposures")
     analysis_map = _analysis_map_for_positions(computed, execution.get("analyses") or {}, analysis_results)
-    if factor_analysis is None and market_data:
+    # (Re)compute factor exposures with the analyses now available: any
+    # factor_analysis supplied by the caller predates research execution, so
+    # dependencies of newly acquired analyses would be missing from §9.
+    # Recompute whenever analyses are actually available (cached ones
+    # discovered during execution count, not only freshly researched ones)
+    # or market data was supplied — the factor engine accepts missing
+    # market_data.  On success the fresh result replaces the supplied one,
+    # and on error the previous value is kept.
+    if analysis_map or market_data:
         try:
-            factor_analysis = economic_factor_exposure_analysis(computed, portfolio, analysis_map, market_data)
+            _fresh_factors = economic_factor_exposure_analysis(computed, portfolio, analysis_map, market_data)
+            if isinstance(_fresh_factors, dict):
+                factor_analysis = _fresh_factors
         except Exception:  # pylint: disable=broad-except
-            factor_analysis = None
+            pass
 
     # 3. Decision engine reuses the executed research outcomes (no duplicate acquisition/budget).
     progress.step("portfolio analysis: decision engine (assessments, allocation, counterfactuals)")
@@ -1210,6 +1303,7 @@ def build_integrated_analysis(
         "schema": INTEGRATED_SCHEMA,
         "status": report["status"],
         "sections": [{"id": idx, "title": title} for idx, title in REPORT_SECTIONS],
+        "research_links": research_links,
         "executive_summary": {
             **{
                 k: summary.get(k)
@@ -1422,6 +1516,111 @@ def _quantity(value):
     return format_number(number, 6).rstrip("0").rstrip(".") or "0"
 
 
+def _identity_linker(label, *candidates):  # pylint: disable=unused-argument
+    return label
+
+
+def _make_research_linker(integrated, link_base_dir=None):
+    """Build a ticker -> Markdown-link resolver from ``integrated["research_links"]``.
+
+    Only exact normalized (uppercase) keys link: no base-symbol derivation
+    (``RMS.PA`` -> ``RMS``), no dotless fuzzy match and no suffix splitting,
+    so suffixed tickers sharing a base (``BRK.A``/``BRK.B``) can never
+    cross-link.  The resolver returns ``[label](href)`` only when a mapped
+    file exists; the href is computed relative to ``link_base_dir`` (default
+    ``Path.cwd()``), converted to POSIX form, URL-encoded and guaranteed to
+    start with ``./``, ``../`` or ``/``.  With no usable link the original
+    label is returned unchanged.
+    """
+    links_raw = integrated.get("research_links") if isinstance(integrated, dict) else None
+    claims: dict[str, set[str]] = {}
+    if isinstance(links_raw, Mapping):
+        for key, value in links_raw.items():
+            if key is None or value is None:
+                continue
+            norm = str(key).strip().upper()
+            if norm:
+                claims.setdefault(norm, set()).add(str(value))
+    # A normalized key claimed by two different files is ambiguous: omit it.
+    links: dict[str, str] = {key: next(iter(paths)) for key, paths in claims.items() if len(paths) == 1}
+    if not links:
+        return _identity_linker
+    base_dir = Path(link_base_dir) if link_base_dir is not None else Path.cwd()
+    try:
+        base_abs = base_dir.resolve()
+    except Exception:  # pylint: disable=broad-except
+        base_abs = base_dir.absolute()
+    try:
+        cwd_abs = Path.cwd().resolve()
+    except Exception:  # pylint: disable=broad-except
+        cwd_abs = Path.cwd().absolute()
+
+    def _href_for(raw_path: str) -> str | None:
+        if not raw_path or not str(raw_path).strip():
+            return None
+        candidate = Path(str(raw_path))
+        target: Path | None = None
+        if candidate.is_absolute():
+            try:
+                target = candidate if candidate.is_file() else None
+            except Exception:  # pylint: disable=broad-except
+                return None
+        else:
+            # Stored paths are cwd-relative: resolve against the cwd first,
+            # then fall back to the link base directory.
+            for option in (cwd_abs / candidate, base_abs / candidate, candidate):
+                try:
+                    if option.is_file():
+                        target = option
+                        break
+                except Exception:  # pylint: disable=broad-except
+                    continue
+        if target is None:
+            return None
+        try:
+            target_abs = target.resolve()
+        except Exception:  # pylint: disable=broad-except
+            target_abs = target.absolute()
+        try:
+            rel = os.path.relpath(str(target_abs), str(base_abs))
+        except (ValueError, OSError):
+            rel = str(target_abs)
+        href = Path(rel).as_posix()
+        if href in ("", "."):
+            return None
+        if not href.startswith(("./", "../", "/")):
+            href = f"./{href}"
+        return _url_quote(href, safe="/._-~")
+
+    def _link(label, *candidates):
+        if label is None or (isinstance(label, str) and label == ""):
+            return label
+        keys = candidates or (label,)
+        ordered: list[str] = []
+        for cand in keys:
+            if cand is None:
+                continue
+            norm = str(cand).strip().upper()
+            if norm and norm not in ordered:
+                ordered.append(norm)
+        for key in ordered:
+            raw = links.get(key)
+            if raw is None:
+                continue
+            href = _href_for(raw)
+            if href:
+                # Strip brackets/newlines so the label cannot break the
+                # Markdown link syntax (escaping with backslashes would
+                # still terminate the label match in simple parsers).
+                label_text = str(label).replace("[", "").replace("]", "").replace("\r", " ").replace("\n", " ").strip()
+                if not label_text:
+                    return label
+                return f"[{label_text}]({href})"
+        return label
+
+    return _link
+
+
 def _render_executive_summary_section(lines, integrated, summary):
     # 1 Executive summary
     lines += ["## 1. Executive summary", ""]
@@ -1467,8 +1666,9 @@ def _render_inputs_provenance_section(lines, integrated):
     lines += ["", f"Position price provenance: {_cell(prov.get('position_prices'))}."]
 
 
-def _render_portfolio_sources_section(lines, integrated):
+def _render_portfolio_sources_section(lines, integrated, linker=None):
     # 3 Portfolio sources & combined breakdown
+    link = linker or _identity_linker
     block = integrated.get("portfolio_sources") or {}
     sources = [row for row in (block.get("sources") or []) if isinstance(row, dict)]
     combined = block.get("combined") if isinstance(block.get("combined"), dict) else {}
@@ -1558,7 +1758,7 @@ def _render_portfolio_sources_section(lines, integrated):
             [
                 [
                     row.get("source_label") or row.get("source"),
-                    row.get("symbol") or "n/a",
+                    link(row.get("symbol") or "n/a", row.get("symbol"), row.get("ticker"), row.get("issuer_id")),
                     row.get("name") or "n/a",
                     row.get("asset_class") or "n/a",
                     row.get("currency") or "n/a",
@@ -1616,8 +1816,9 @@ def _render_data_quality_section(lines, integrated):
         lines.append(f"- {disclosures['note']}")
 
 
-def _render_research_plan_section(lines, execution, plan):
+def _render_research_plan_section(lines, execution, plan, linker=None):
     # 5 Research plan & acquisition
+    link = linker or _identity_linker
     lines += ["", "## 6. Research plan and automatic acquisition", ""]
     lines += _table(
         ["Plan metric", "Value"],
@@ -1639,7 +1840,14 @@ def _render_research_plan_section(lines, execution, plan):
         lines += _table(
             ["Rank", "Issuer", "Planned depth", "Cache status", "Priority score", "Reason"],
             [
-                [row.get("priority_rank"), row.get("issuer_id") or row.get("ticker"), row.get("planned_depth"), row.get("cache_status"), row.get("priority_score"), row.get("priority_reason")]
+                [
+                    row.get("priority_rank"),
+                    link(row.get("issuer_id") or row.get("ticker"), row.get("issuer_id"), row.get("ticker"), row.get("symbol")),
+                    row.get("planned_depth"),
+                    row.get("cache_status"),
+                    row.get("priority_score"),
+                    row.get("priority_reason"),
+                ]
                 for row in priorities
             ],
         )
@@ -1706,8 +1914,9 @@ def _render_coverage_funnel_section(lines, coverage):
         lines += _table(["Capability", "Status", "Reasons"], [[k, (v or {}).get("status"), (v or {}).get("reasons")] for k, v in readiness.items()])
 
 
-def _render_company_findings_section(lines, integrated):
+def _render_company_findings_section(lines, integrated, linker=None):
     # 7 Company findings
+    link = linker or _identity_linker
     findings = integrated.get("company_findings") or {}
     lines += ["", "## 8. Company findings", ""]
     lines += _table(
@@ -1716,30 +1925,75 @@ def _render_company_findings_section(lines, integrated):
     )
     for row in (findings.get("per_issuer") or [])[:40]:
         lines.append(
-            f"- **{row.get('issuer_id')}** — classification: {row.get('classification') or 'n/a'}; basis: {row.get('expected_return_basis') or 'n/a'}; "
+            f"- **{link(row.get('issuer_id'), row.get('issuer_id'), row.get('ticker'))}** — classification: {row.get('classification') or 'n/a'}; "
+            f"basis: {row.get('expected_return_basis') or 'n/a'}; "
             f"company-specific: {row.get('expected_return_company_specific')}; red flags: {row.get('red_flags_state') or 'n/a'}; reason: {row.get('reason') or 'n/a'}"
         )
 
     # 8 Economic exposure & stress
     econ = integrated.get("economic_exposure") or {}
     factors = econ.get("factors") or {}
+    if not (isinstance(factors, dict) and factors.get("factor_exposure_rows")):
+        fallback_rows = econ.get("factor_exposure_rows") or integrated.get("factor_exposure_rows")
+        if fallback_rows:
+            factors = {**(factors if isinstance(factors, dict) else {}), "factor_exposure_rows": fallback_rows}
     stress = integrated.get("stress") or {}
     return factors, stress
 
 
-def _render_economic_exposure_section(lines, factors):
+def _render_economic_exposure_section(lines, factors, *, include_diagrams=True, base_currency=None):
     lines += ["", "## 9. Economic exposure and dependency graph", ""]
-    factor_rows = factors.get("factor_exposure_rows") or []
+    if isinstance(factors, (list, tuple)):
+        factors = {"factor_exposure_rows": list(factors)}
+    elif not isinstance(factors, dict):
+        factors = {}
+    raw_rows = factors.get("factor_exposure_rows")
+    if isinstance(raw_rows, Mapping):
+        # Factors-by-id mapping form: normalize to a list of mapping rows
+        # (slicing/iterating a mapping directly would raise or yield keys).
+        factor_rows = [
+            {**value, "factor_id": value.get("factor_id") or key}
+            for key, value in raw_rows.items()
+            if isinstance(value, Mapping)
+        ]
+    elif isinstance(raw_rows, (list, tuple)):
+        factor_rows = [row for row in raw_rows if isinstance(row, Mapping)]
+    else:
+        factor_rows = []
     if factor_rows:
+        def _shared(row) -> bool:
+            positions = row.get("positions") or row.get("contributors")
+            return isinstance(positions, (list, tuple)) and len(positions) > 1
+
         lines += _table(
             ["Factor", "Exposure base", "Exposure % NAV", "Unresolved risk", "Shared"],
             [
-                [row.get("factor_id"), row.get("allocated_exposure_base"), row.get("allocated_exposure_pct_nav"), row.get("unresolved_risk"), len(row.get("positions") or []) > 1]
+                [row.get("factor_id"), row.get("allocated_exposure_base"), row.get("allocated_exposure_pct_nav"), row.get("unresolved_risk"), _shared(row)]
                 for row in factor_rows[:20]
             ],
         )
     else:
         lines.append(f"Factor exposure: {_cell(factors.get('status'))} — {factors.get('reason') or 'see provenance'}")
+    if include_diagrams and factor_rows:
+        mermaid = None
+        try:
+            from ..reporting.dependency_diagram import exposure_mermaid  # pylint: disable=import-outside-toplevel
+
+            mermaid = exposure_mermaid(factor_rows, base_currency=base_currency)
+        except Exception:  # pylint: disable=broad-except
+            mermaid = None
+        if mermaid:
+            lines += [
+                "",
+                (
+                    "Shared factor exposures: allocated exposure is non-additive across overlapping "
+                    "channels, and overlapping channels are not independent risks."
+                ),
+                "",
+                "```mermaid",
+                mermaid,
+                "```",
+            ]
 
 
 def _render_strategic_groups_section(lines, integrated):
@@ -1842,21 +2096,29 @@ def _render_strategic_groups_section(lines, integrated):
         lines += ["", str(concentration.get("note"))]
 
 
-def _render_fundamental_scenarios_section(lines, integrated):
+def _render_fundamental_scenarios_section(lines, integrated, linker=None):
     # 10 Fundamental scenarios
+    link = linker or _identity_linker
     lines += ["", "## 11. Fundamental scenarios", ""]
     lines.append((integrated.get("fundamental_scenarios") or {}).get("note") or "No fundamental scenarios available.")
-    scenarios_rows = [
-        [
-            a.get("issuer_id"),
-            a.get("ticker"),
-            (a.get("expected_return_bounded") or {}).get("downside"),
-            (a.get("expected_return_bounded") or {}).get("expected_return"),
-            (a.get("expected_return_bounded") or {}).get("upside"),
-            (a.get("expected_return_bounded") or {}).get("confidence"),
-        ]
-        for a in ((integrated.get("fundamental_scenarios") or {}).get("security_assessments") or [])
-    ]
+    scenarios_rows = []
+    for a in ((integrated.get("fundamental_scenarios") or {}).get("security_assessments") or []):
+        if a.get("ticker"):
+            issuer_cell = a.get("issuer_id")
+            ticker_cell = link(a.get("ticker"), a.get("ticker"), a.get("issuer_id"))
+        else:
+            issuer_cell = link(a.get("issuer_id"), a.get("issuer_id"))
+            ticker_cell = a.get("ticker")
+        scenarios_rows.append(
+            [
+                issuer_cell,
+                ticker_cell,
+                (a.get("expected_return_bounded") or {}).get("downside"),
+                (a.get("expected_return_bounded") or {}).get("expected_return"),
+                (a.get("expected_return_bounded") or {}).get("upside"),
+                (a.get("expected_return_bounded") or {}).get("confidence"),
+            ]
+        )
     if scenarios_rows:
         lines += _table(["Issuer", "Ticker", "Downside", "Central", "Upside", "Confidence"], scenarios_rows)
 
@@ -1865,14 +2127,15 @@ def _render_fundamental_scenarios_section(lines, integrated):
     return valuation
 
 
-def _render_valuation_ranges_section(lines, integrated, valuation):
+def _render_valuation_ranges_section(lines, integrated, valuation, linker=None):
+    link = linker or _identity_linker
     lines += ["", "## 12. Valuation ranges", ""]
     lines += _table(
         ["Issuer", "Ticker", "Value/share", "Price", "Upside", "Confidence", "Dispersion", "Publishable", "Withheld", "Missing"],
         [
             [
                 row.get("issuer_id"),
-                row.get("ticker"),
+                link(row.get("ticker"), row.get("ticker"), row.get("issuer_id")),
                 row.get("base_value_per_share"),
                 row.get("market_price"),
                 row.get("upside_to_base"),
@@ -1939,14 +2202,15 @@ def _render_expected_return_provenance(lines, provenance):
         lines += ["", str(provenance.get("note"))]
 
 
-def _render_expected_returns_section(lines, er, integrated):
+def _render_expected_returns_section(lines, er, integrated, linker=None):
+    link = linker or _identity_linker
     lines += ["", "## 13. Expected returns", ""]
     lines += _table(
         ["Issuer", "Ticker", "Annual", "Downside", "Upside", "Basis", "Conditional", "Company-specific", "Horizon", "Confidence"],
         [
             [
                 row.get("issuer_id"),
-                row.get("ticker"),
+                link(row.get("ticker"), row.get("ticker"), row.get("issuer_id")),
                 row.get("expected_return_annual"),
                 row.get("downside"),
                 row.get("upside"),
@@ -2172,13 +2436,22 @@ def _render_constraint_statuses_section(lines, constraints, integrated):
     return portfolio_block
 
 
-def _render_recommended_portfolio_section(lines, integrated, portfolio_block):
+def _render_recommended_portfolio_section(lines, integrated, portfolio_block, linker=None):
+    link = linker or _identity_linker
     lines += ["", "## 19. Recommended portfolio and security weights", ""]
     targets = portfolio_block.get("target_weights") or []
     if targets:
         lines += _table(
             ["Symbol", "Current weight", "Target weight", "Delta value"],
-            [[t.get("symbol") or t.get("asset_id"), t.get("current_weight"), t.get("target_weight"), t.get("delta_value_base")] for t in targets[:80]],
+            [
+                [
+                    link(t.get("symbol") or t.get("asset_id"), t.get("symbol"), t.get("asset_id")),
+                    t.get("current_weight"),
+                    t.get("target_weight"),
+                    t.get("delta_value_base"),
+                ]
+                for t in targets[:80]
+            ],
         )
     else:
         lines.append("No target weight vector produced (current portfolio retained).")
@@ -2276,9 +2549,10 @@ def _render_reproducibility_section(lines, repro):
     lines.append(repro.get("note") or "")
 
 
-def render_integrated_markdown(report: dict) -> str:
+def render_integrated_markdown(report: dict, *, link_base_dir: str | Path | None = None, include_diagrams: bool = True) -> str:
     """Render the 23-section integrated report as Markdown from the canonical report object."""
     integrated = report.get("integrated") or {}
+    linker = _make_research_linker(integrated, link_base_dir)
     summary = integrated.get("executive_summary") or {}
     research = integrated.get("research") or {}
     plan = research.get("plan") or {}
@@ -2298,23 +2572,23 @@ def render_integrated_markdown(report: dict) -> str:
     ]
     rec = _render_executive_summary_section(lines, integrated, summary)
     _render_inputs_provenance_section(lines, integrated)
-    _render_portfolio_sources_section(lines, integrated)
+    _render_portfolio_sources_section(lines, integrated, linker)
     _render_accounting_nav_section(lines, integrated)
     _render_data_quality_section(lines, integrated)
-    _render_research_plan_section(lines, execution, plan)
+    _render_research_plan_section(lines, execution, plan, linker)
     _render_coverage_funnel_section(lines, coverage)
-    factors, stress = _render_company_findings_section(lines, integrated)
-    _render_economic_exposure_section(lines, factors)
+    factors, stress = _render_company_findings_section(lines, integrated, linker)
+    _render_economic_exposure_section(lines, factors, include_diagrams=include_diagrams, base_currency=report.get("base_currency"))
     _render_strategic_groups_section(lines, integrated)
-    valuation = _render_fundamental_scenarios_section(lines, integrated)
-    er = _render_valuation_ranges_section(lines, integrated, valuation)
-    risk = _render_expected_returns_section(lines, er, integrated)
+    valuation = _render_fundamental_scenarios_section(lines, integrated, linker)
+    er = _render_valuation_ranges_section(lines, integrated, valuation, linker)
+    risk = _render_expected_returns_section(lines, er, integrated, linker)
     _render_risk_covariance_section(lines, integrated, risk)
     strategic = _render_stress_testing_section(lines, integrated, stress)
     feasibility = _render_strategic_allocation_section(lines, integrated, strategic)
     constraints = _render_feasibility_optimization_section(lines, feasibility, integrated)
     portfolio_block = _render_constraint_statuses_section(lines, constraints, integrated)
-    transactions = _render_recommended_portfolio_section(lines, integrated, portfolio_block)
+    transactions = _render_recommended_portfolio_section(lines, integrated, portfolio_block, linker)
     cf = _render_transactions_section(lines, integrated, transactions)
     _render_counterfactuals_section(lines, cf)
     repro = _render_final_recommendation_section(lines, integrated, rec)
@@ -2322,9 +2596,9 @@ def render_integrated_markdown(report: dict) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def render_integrated_text(report: dict) -> str:
+def render_integrated_text(report: dict, *, link_base_dir: str | Path | None = None, include_diagrams: bool = True) -> str:
     """Console-friendly text: the same Markdown structure without relying on an external renderer."""
-    return render_integrated_markdown(report)
+    return render_integrated_markdown(report, link_base_dir=link_base_dir, include_diagrams=include_diagrams)
 
 
 def _integrated_sheets(report: dict) -> list[dict]:
@@ -2494,13 +2768,13 @@ def export_integrated_report(report: dict, path: str | Path, output_format: str 
     if fmt == "json":
         target.write_text(report_to_json(report), encoding="utf-8")
     elif fmt in {"md", "markdown"}:
-        target.write_text(render_integrated_markdown(report), encoding="utf-8")
+        target.write_text(render_integrated_markdown(report, link_base_dir=target.parent), encoding="utf-8")
     elif fmt in {"xlsx", "excel"}:
         write_xlsx(_integrated_sheets(report), target)
     elif fmt in {"html", "htm"}:
-        target.write_text(render_integrated_html(report), encoding="utf-8")
+        target.write_text(render_integrated_html(report, link_base_dir=target.parent), encoding="utf-8")
     elif fmt in {"text", "txt"}:
-        target.write_text(render_integrated_text(report), encoding="utf-8")
+        target.write_text(render_integrated_text(report, link_base_dir=target.parent), encoding="utf-8")
     else:
         raise ValueError(f"unknown output format: {output_format}")
     return target
@@ -2518,16 +2792,16 @@ def write_integrated_reports(report: dict, *, out_dir: str | Path = ".cache/rebu
             path.write_text(report_to_json(report), encoding="utf-8")
         elif output_format in {"md", "markdown"}:
             path = out / f"{base}.md"
-            path.write_text(render_integrated_markdown(report), encoding="utf-8")
+            path.write_text(render_integrated_markdown(report, link_base_dir=path.parent), encoding="utf-8")
         elif output_format in {"xlsx", "excel"}:
             path = out / f"{base}.xlsx"
             write_xlsx(_integrated_sheets(report), path)
         elif output_format in {"html", "htm"}:
             path = out / f"{base}.html"
-            path.write_text(render_integrated_html(report), encoding="utf-8")
+            path.write_text(render_integrated_html(report, link_base_dir=path.parent), encoding="utf-8")
         elif output_format in {"text", "txt"}:
             path = out / f"{base}.txt"
-            path.write_text(render_integrated_text(report), encoding="utf-8")
+            path.write_text(render_integrated_text(report, link_base_dir=path.parent), encoding="utf-8")
         else:
             raise ValueError(f"unknown format: {output_format}")
         paths[output_format] = str(path)

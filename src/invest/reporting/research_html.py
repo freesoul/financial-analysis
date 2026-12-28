@@ -19,6 +19,8 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 from urllib.parse import unquote
 
+from .dependency_diagram import _extract_dependency_edges, render_dependency_figure
+
 __all__ = ["render_analysis_html"]
 
 _UNAVAILABLE = "Unavailable"
@@ -1785,6 +1787,162 @@ def _business_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: 
     return "".join(parts)
 
 
+def _dependencies_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: int) -> str:
+    deps = _as_dict(result.get("dependencies"))
+    _labels, edges = _extract_dependency_edges(result)
+    figure_raw = render_dependency_figure(result)
+    # The investor HTML layer humanizes machine identifiers in prose and
+    # tooltips (the existing convention for every other section); the
+    # diagram's structure and data are unchanged.
+    figure = _humanize_tokens(figure_raw) if figure_raw else ""
+    isolated = _as_dict(result.get("isolated_factor_valuations"))
+    impacts = _as_dict(result.get("dependency_value_impacts"))
+    coverage = _as_dict(deps.get("coverage"))
+    dependency_summary = _as_dict(result.get("dependency_summary"))
+    if not (deps or edges or figure or isolated or impacts or coverage):
+        return ""
+
+    def _dep_label(value: Any) -> str:
+        text = _truncate(str(value or ""), 160)
+        if "_" in text:
+            return _humanize_tokens(text.replace(".", " "))
+        return text
+
+    def _coverage_count(*keys: str) -> Any:
+        for source in (coverage, dependency_summary):
+            for key in keys:
+                if source.get(key) is not None:
+                    return source.get(key)
+        return None
+
+    parts = [f'<section class="panel" id="{ctx["prefix"]}dependencies"><h{level}>Economic dependencies</h{level}>']
+
+    # Concise summary: recorded lifecycle counts where available, otherwise
+    # counts derived from the extracted edges (never invented zeros beyond
+    # the edges actually present).
+    summary_bits: list[str] = []
+    quantified_from_edges = sum(1 for edge in edges if edge.get("quantified"))
+    active_from_edges = sum(1 for edge in edges if edge.get("active") is True)
+    discovered = _coverage_count("discovered_edges")
+    if discovered is not None:
+        summary_bits.append(f"{_fmt_scalar(discovered)} discovered")
+    accepted = _coverage_count("validated_edges", "accepted_edges")
+    if accepted is not None:
+        summary_bits.append(f"{_fmt_scalar(accepted)} validated/accepted")
+    quantified = _coverage_count("quantitative_edges", "quantified_dependencies", "quantified_edges")
+    if quantified is not None:
+        summary_bits.append(f"{_fmt_scalar(quantified)} quantified")
+    elif edges:
+        summary_bits.append(f"{quantified_from_edges} quantified")
+    qualitative = _coverage_count("qualitative_edges")
+    if qualitative is not None:
+        summary_bits.append(f"{_fmt_scalar(qualitative)} qualitative")
+    elif edges:
+        summary_bits.append(f"{len(edges) - quantified_from_edges} qualitative")
+    compiled_active = _coverage_count("compiled_active_dependencies")
+    if compiled_active is not None:
+        summary_bits.append(f"{_fmt_scalar(compiled_active)} compiled active")
+    elif edges:
+        summary_bits.append(f"{active_from_edges} active")
+    affecting_valuation = _coverage_count("dependencies_affecting_valuation", "compiled_active_quantitative_affecting_valuation")
+    if affecting_valuation is not None:
+        summary_bits.append(f"{_fmt_scalar(affecting_valuation)} affecting valuation")
+    material_inactive = _coverage_count("material_inactive_dependencies", "material_inactive_blocked_edges")
+    if material_inactive is not None:
+        summary_bits.append(f"{_fmt_scalar(material_inactive)} material inactive")
+    if summary_bits:
+        parts.append(f'<p class="muted">Dependency summary: {_esc_text(" · ".join(summary_bits))}.</p>')
+
+    if figure:
+        parts.append(figure)
+
+    if edges:
+        rows: list[str] = []
+        for edge in edges[:12]:
+            active = edge.get("active")
+            active_text = _fmt_bool(active) if isinstance(active, bool) else _UNAVAILABLE
+            sensitivity_text = _humanize_tokens(_truncate(edge.get("sensitivity_text") or "", 160)) or _UNAVAILABLE
+            mechanism_text = _humanize_tokens(_truncate(edge.get("mechanism") or "", 300)) or _UNAVAILABLE
+            method_text = _humanize(edge.get("method")) if _str_val(edge.get("method")) else _UNAVAILABLE
+            rows.append(
+                f"<tr><td>{_esc_text(_dep_label(edge.get('financial_line') or edge.get('target_label')))}</td>"
+                f"<td>{_esc_text(_dep_label(edge.get('source_label') or edge.get('source_id')))}</td>"
+                f"<td>{_esc_text(_humanize(edge.get('direction') or 'ambiguous'))}</td>"
+                f"<td>{_esc_text(method_text)}</td>"
+                f"<td>{_esc_text(_fmt_bool(bool(edge.get('quantified'))))}</td>"
+                f"<td>{_esc_text(active_text)}</td>"
+                f"<td>{_esc_text(sensitivity_text)}</td>"
+                f"<td>{_esc_text(mechanism_text)}</td></tr>"
+            )
+        parts.append(
+            '<h3>Dependency edges</h3><div class="table-wrap"><table><thead><tr><th>Financial line</th><th>Driver / factor</th>'
+            '<th>Direction</th><th>Method</th><th>Quantified</th><th>Active</th><th>Sensitivity</th><th>Mechanism</th></tr></thead>'
+            f"<tbody>{''.join(rows)}</tbody></table></div>"
+        )
+        if len(edges) > 12:
+            parts.append(f'<p class="muted">Showing 12 of {len(edges)} dependency edges; the remaining edges are in the result JSON.</p>')
+
+    inactive_edges = []
+    for edge in edges:
+        lifecycle = _as_dict(edge.get("lifecycle"))
+        if (
+            edge.get("active") is False
+            or edge.get("blocked_reason")
+            or edge.get("inactive_reasons")
+            or lifecycle.get("material_inactive")
+        ):
+            inactive_edges.append(edge)
+    if inactive_edges:
+        items: list[str] = []
+        for edge in inactive_edges[:5]:
+            lifecycle = _as_dict(edge.get("lifecycle"))
+            reason_bits: list[str] = []
+            inactive_reasons = edge.get("inactive_reasons")
+            if isinstance(inactive_reasons, (list, tuple)):
+                reason_bits.extend(str(item) for item in inactive_reasons if str(item).strip())
+            elif inactive_reasons:
+                reason_bits.append(str(inactive_reasons))
+            blocked_reason = edge.get("blocked_reason")
+            if blocked_reason and blocked_reason is not True:
+                reason_bits.append(str(blocked_reason))
+            elif blocked_reason is True:
+                reason_bits.append("blocked (no reason recorded)")
+            blocked_detail = edge.get("blocked_detail")
+            if blocked_detail:
+                reason_bits.append(str(blocked_detail))
+            if lifecycle.get("material_inactive"):
+                reason_bits.append("material inactive")
+            reason_text = _humanize_tokens(_truncate("; ".join(reason_bits), 260)) or "inactive/blocked as recorded"
+            financial_label = _dep_label(edge.get("financial_line") or edge.get("target_label"))
+            driver_label = _dep_label(edge.get("source_label") or edge.get("source_id"))
+            items.append(f"<li><strong>{_esc_text(driver_label)}</strong> → {_esc_text(financial_label)}: {_esc_text(reason_text)}</li>")
+        parts.append(f"<h3>Inactive, blocked or unresolved dependencies</h3><ul>{''.join(items)}</ul>")
+
+    if isolated:
+        items = []
+        for factor_id in sorted(isolated)[:5]:
+            impact = _as_dict(isolated.get(factor_id))
+            status_text = _humanize(impact.get("status")) if _str_val(impact.get("status")) else _UNAVAILABLE
+            value_change = _num(_as_dict(impact.get("intrinsic_value_per_share")).get("value_change"))
+            change_text = _fmt_money(value_change, ctx.get("currency")) if value_change is not None else _UNAVAILABLE
+            label = _dep_label(factor_id)
+            items.append(f"<li><strong>{_esc_text(label)}</strong>: {_esc_text(status_text)}; value change {_esc_text(change_text)}.</li>")
+        parts.append(f"<h3>Isolated factor sensitivities</h3><ul>{''.join(items)}</ul>")
+
+    if impacts:
+        items = []
+        for scenario_id in sorted(impacts)[:5]:
+            impact = _as_dict(impacts.get(scenario_id))
+            delta = _num(impact.get("value_delta_per_share"))
+            delta_text = _fmt_money(delta, ctx.get("currency")) if delta is not None else _UNAVAILABLE
+            label = _humanize(scenario_id)
+            items.append(f"<li><strong>{_esc_text(label)}</strong>: value delta {_esc_text(delta_text)} per share.</li>")
+        parts.append(f"<h3>Combined dependency valuation effects</h3><ul>{''.join(items)}</ul>")
+
+    parts.append("</section>")
+    return "".join(parts)
+
+
 def _valuation_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: int) -> str:
     model = _valuation_model(result)
     valuation = _valuation(result)
@@ -3024,6 +3182,7 @@ _SECTION_DEFS = [
     ("overview", "Overview", _overview_section),
     ("thesis", "Investment thesis", _thesis_section),
     ("financials", "Business and financials", _business_section),
+    ("dependencies", "Economic dependencies", _dependencies_section),
     ("valuation", "Valuation", _valuation_section),
     ("expectations", "Market expectations", _reverse_section),
     ("sensitivity", "Sensitivity and scenarios", _sensitivity_section),
