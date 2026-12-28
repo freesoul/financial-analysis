@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -97,7 +98,7 @@ class AnalyzeReportOutputTests(unittest.TestCase):
             self.assertEqual(payload["tickers"], ["ADBE"])
             self.assertEqual(payload["results"][0]["ticker"], "ADBE")
             for path in (markdown_path, html_path, json_path):
-                self.assertIn(path.resolve().as_uri(), out)
+                self.assertIn(cli._report_path_uri(path), out)
             self.assertIn("Report files generated:", out)
             self.assertNotIn("Full report body should not be printed.", out)
 
@@ -116,7 +117,7 @@ class AnalyzeReportOutputTests(unittest.TestCase):
             expected = [root / "custom" / "report.md", root / "custom" / "report.html", root / "custom" / "report.json"]
             for path in expected:
                 self.assertTrue(path.is_file(), path)
-                self.assertIn(path.resolve().as_uri(), out)
+                self.assertIn(cli._report_path_uri(path), out)
             self.assertFalse((root / "unused-defaults").exists())
 
     def test_report_path_derives_sibling_html_when_html_not_given(self):
@@ -132,8 +133,8 @@ class AnalyzeReportOutputTests(unittest.TestCase):
             self.assertTrue((root / "ADBE.md").is_file())
             self.assertTrue((root / "ADBE.html").is_file())
             self.assertTrue((root / "defaults" / "adbe.json").is_file())
-            self.assertIn((root / "ADBE.html").resolve().as_uri(), out)
-            self.assertNotIn((root / "defaults" / "adbe.html").resolve().as_uri(), out)
+            self.assertIn(cli._report_path_uri(root / "ADBE.html"), out)
+            self.assertNotIn(cli._report_path_uri(root / "defaults" / "adbe.html"), out)
 
     def test_multiple_tickers_use_combined_default_basename(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -144,7 +145,7 @@ class AnalyzeReportOutputTests(unittest.TestCase):
             for suffix in ("md", "html", "json"):
                 path = report_dir / f"adbe_msft.{suffix}"
                 self.assertTrue(path.is_file(), path)
-                self.assertIn(path.resolve().as_uri(), out)
+                self.assertIn(cli._report_path_uri(path), out)
 
     def test_format_json_keeps_machine_stdout_contract_and_still_writes_files(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -200,6 +201,30 @@ class AnalyzeReportOutputTests(unittest.TestCase):
                     cli._write_analyze_reports(args, ["ADBE"], report, "# Report body\n", [])
             self.assertTrue((root / "out" / "report.json").is_file())
             self.assertTrue((root / "out" / "report.md").is_file())
+
+    def test_report_uri_uses_wsl_localhost_uri_under_wsl(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.html"
+            path.write_text("<!DOCTYPE html>", encoding="utf-8")
+            with mock.patch.dict(os.environ, {"WSL_DISTRO_NAME": "Ubuntu"}, clear=False):
+                uri = cli._report_path_uri(path)
+            expected = "file://wsl.localhost/Ubuntu/" + path.resolve().as_posix().lstrip("/")
+            self.assertEqual(uri, expected)
+            self.assertTrue(uri.startswith("file://wsl.localhost/Ubuntu/"))
+
+    def test_open_in_browser_uses_windows_interop_under_wsl(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.html"
+            path.write_text("<!DOCTYPE html>", encoding="utf-8")
+            with (
+                mock.patch.dict(os.environ, {"WSL_DISTRO_NAME": "Ubuntu"}, clear=False),
+                mock.patch("invest.cli._windows_cmd_executable", return_value="cmd.exe"),
+                mock.patch("invest.cli.subprocess.Popen") as popen,
+            ):
+                self.assertTrue(cli._open_in_browser(path))
+            command = popen.call_args.args[0]
+            self.assertEqual(command[:4], ["cmd.exe", "/c", "start", ""])
+            self.assertTrue(command[4].startswith("\\\\wsl.localhost\\Ubuntu\\"))
 
     def test_colliding_report_output_paths_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:

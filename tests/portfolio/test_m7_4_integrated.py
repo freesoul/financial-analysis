@@ -252,7 +252,7 @@ class IntegratedAnalysisTests(unittest.TestCase):
             self.assertIn("Report files generated:", stdout)
             for path in expected:
                 self.assertTrue(path.is_file(), path)
-                self.assertIn(path.resolve().as_uri(), stdout)
+                self.assertIn(cli._report_path_uri(path), stdout)
             self.assertNotIn("# Integrated portfolio analysis", stdout)
             sibling_html = report_path.with_suffix(".html").read_text(encoding="utf-8")
             self.assertIn("<!DOCTYPE html>", sibling_html)

@@ -17,6 +17,7 @@ import urllib.request
 import webbrowser
 from datetime import UTC, date, datetime
 from pathlib import Path
+from urllib.parse import quote
 
 from . import progress
 from .ai.cli import add_ai_parser, handle_ai
@@ -180,10 +181,40 @@ def _write_analyze_reports(args, tickers: list[str], report: dict, markdown: str
     return paths
 
 
+def _wsl_distro_name() -> str | None:
+    """Return the WSL distribution name when running under Windows Subsystem for Linux."""
+    name = os.environ.get("WSL_DISTRO_NAME")
+    if name:
+        return name.strip()
+    try:
+        version = Path("/proc/version").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    if "microsoft" in version.casefold():
+        return os.environ.get("WSL_DISTRO_NAME") or None
+    return None
+
+
+def _report_path_uri(path: Path) -> str:
+    """Return a browser-openable file URI; use a Windows-accessible WSL URI under WSL."""
+    resolved = path.resolve()
+    uri = resolved.as_uri()
+    distro = _wsl_distro_name()
+    if distro and uri.startswith("file:///"):
+        return f"file://wsl.localhost/{quote(distro, safe='')}/{uri[len('file:///'):]}"
+    return uri
+
+
+def _windows_wsl_path(path: Path, distro: str) -> str:
+    """Convert a WSL path to its Windows UNC path."""
+    relative = path.resolve().as_posix().lstrip("/").replace("/", "\\")
+    return f"\\\\wsl.localhost\\{distro}\\{relative}"
+
+
 def _print_report_output_paths(outputs: list[tuple[str, Path]]) -> None:
     lines = ["Report files generated:"]
     for label, path in outputs:
-        lines.append(f"- {label}: {path.resolve().as_uri()}")
+        lines.append(f"- {label}: {_report_path_uri(path)}")
     print("\n".join(lines))
 
 
@@ -3208,7 +3239,7 @@ def _announce_briefing_html(report: dict, *, open_browser: bool = True) -> Path 
         return None
     resolved = path.resolve()
     sys.stdout.flush()
-    sys.stderr.write(f"HTML briefing: {resolved}\n")
+    sys.stderr.write(f"HTML briefing: {_report_path_uri(resolved)}\n")
     if open_browser and sys.stdout.isatty() and not os.environ.get("INVEST_NO_BROWSER"):
         if not _open_in_browser(resolved):
             sys.stderr.write("(could not open a browser automatically; open the path above)\n")
@@ -3228,9 +3259,34 @@ def _browser_executable() -> str | None:
     return None
 
 
+def _windows_cmd_executable() -> str | None:
+    """Return Windows cmd.exe through WSL interop when available."""
+    found = shutil.which("cmd.exe")
+    if found:
+        return found
+    for candidate in ("/mnt/c/Windows/System32/cmd.exe", "/mnt/c/WINDOWS/system32/cmd.exe"):
+        if Path(candidate).is_file():
+            return candidate
+    return None
+
+
 def _open_in_browser(path: Path) -> bool:
     """Try to open a local HTML report in the desktop browser."""
-    uri = path.resolve().as_uri()
+    distro = _wsl_distro_name()
+    if distro:
+        windows_cmd = _windows_cmd_executable()
+        if windows_cmd:
+            try:
+                subprocess.Popen(  # pylint: disable=consider-using-with
+                    [windows_cmd, "/c", "start", "", _windows_wsl_path(path, distro)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+                return True
+            except OSError:
+                pass
+    uri = _report_path_uri(path)
     if sys.platform.startswith("linux") and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
         binary = _browser_executable()
         if binary:
