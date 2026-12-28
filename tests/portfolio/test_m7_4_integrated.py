@@ -91,6 +91,43 @@ class IntegratedAnalysisTests(unittest.TestCase):
             exported = export_integrated_report(report, Path(tmp) / "explicit.json", "json")
             self.assertEqual(json.loads(exported.read_text(encoding="utf-8"))["schema_version"], INTEGRATED_SCHEMA)
 
+    def test_coverage_funnel_renders_nav_from_structured_denominators(self):
+        report = copy.deepcopy(self._default_report)
+        report["integrated"]["coverage"]["denominators"] = {
+            "total_accounting_nav": {"nav": 1234.5, "source": "base"},
+            "accessible_nav": {"nav": 1000.0, "source": "computed"},
+            "unsurfaced_nav": {"nav": None, "source": "not_surfaced_in_inputs"},
+            "definitions": {"total_accounting_nav": "documentation"},
+            "reconciliation": {"checks": [], "reconciles": True},
+        }
+        report["integrated"]["coverage"]["funnel"] = {
+            "order": ["accounting_identification"],
+            "stages": {
+                "accounting_identification": {
+                    "issuers_total": 10,
+                    "issuers": 8,
+                    "available_issuers": 7,
+                    "partial_issuers": 1,
+                    "nav": 800.0,
+                    "nav_fraction": 0.8,
+                    "available_nav_fraction": 0.7,
+                    "by_denominator": {"total_accounting_nav": {"nav_fraction": 0.8}},
+                }
+            },
+        }
+        markdown = render_integrated_markdown(report)
+        section = markdown.split("## 6. Coverage funnel and missing-evidence root causes", 1)[1].split("## 7.", 1)[0]
+        self.assertIn("| total_accounting_nav | 1,234.50 |", section)
+        self.assertIn("| accessible_nav | 1,000.00 |", section)
+        self.assertIn("| unsurfaced_nav | n/a |", section)
+        self.assertNotIn("| definitions |", section)
+        self.assertNotIn("| reconciliation |", section)
+        self.assertIn(
+            "| accounting_identification | 8 | 10 | 7 | 1 | 800.00 | 80.00% | 70.00% |",
+            section,
+        )
+        self.assertNotIn("by_denominator", section)
+
     def test_estimate_only_plans_without_executing_new_research_or_ai(self):
         with tempfile.TemporaryDirectory() as tmp:
             report = self._build(

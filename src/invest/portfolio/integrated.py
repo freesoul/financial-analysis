@@ -1227,15 +1227,39 @@ def _render_research_plan_section(lines, execution, plan):
 def _render_coverage_funnel_section(lines, coverage):
     # 6 Coverage funnel
     lines += ["", "## 6. Coverage funnel and missing-evidence root causes", ""]
-    lines += _table(
-        ["Denominator", "NAV"],
-        [[k, _nav(v)] for k, v in ((coverage.get("denominators") or {}).items())],
-    )
+    denominator_rows = []
+    for key, value in (coverage.get("denominators") or {}).items():
+        if isinstance(value, dict):
+            # Structured denominator entries carry ``nav``/``source``; documentation-only
+            # entries (``definitions``, ``reconciliation``) are not NAV values.
+            if "nav" not in value:
+                continue
+            value = value.get("nav")
+        denominator_rows.append([key, _nav(value)])
+    lines += _table(["Denominator", "NAV"], denominator_rows)
     funnel = coverage.get("funnel") or {}
+    stage_rows = []
+    for stage in funnel.get("order") or []:
+        stage_data = (funnel.get("stages") or {}).get(stage)
+        if not isinstance(stage_data, dict):
+            stage_rows.append([stage, _cell(stage_data)])
+            continue
+        stage_rows.append(
+            [
+                stage,
+                stage_data.get("issuers"),
+                stage_data.get("issuers_total"),
+                stage_data.get("available_issuers"),
+                stage_data.get("partial_issuers"),
+                _nav(stage_data.get("nav")),
+                _pct(stage_data.get("nav_fraction")),
+                _pct(stage_data.get("available_nav_fraction")),
+            ]
+        )
     lines.append("")
     lines += _table(
-        ["Funnel stage", "By issuer/NAV"],
-        [[stage, (funnel.get("stages") or {}).get(stage)] for stage in (funnel.get("order") or [])],
+        ["Funnel stage", "Issuers covered", "Issuers total", "Available", "Partial", "Covered NAV", "Covered NAV %", "Available NAV %"],
+        stage_rows,
     )
     root_causes = [row for row in (coverage.get("root_causes") or []) if isinstance(row, dict) and row.get("issuers")]
     if root_causes:
