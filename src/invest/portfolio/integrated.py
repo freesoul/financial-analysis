@@ -1112,13 +1112,38 @@ def _next_actions(report: dict, execution: dict, stress_summary: dict) -> list[s
 def _cell(value):
     if value is None:
         return "n/a"
+    if isinstance(value, bool):
+        return "True" if value else "False"
     if isinstance(value, float):
         return f"{value:.4f}"
     if isinstance(value, dict):
-        return ", ".join(f"{k}={v}" for k, v in list(value.items())[:6])
+        # Never stringify nested containers: the report is human-facing and must not
+        # expose Python/JSON object representations. Summarize nested values instead.
+        parts = []
+        for index, (key, item) in enumerate(value.items()):
+            if index >= 6:
+                parts.append(f"+{len(value) - 6} more")
+                break
+            if isinstance(item, dict):
+                parts.append(f"{key}: {len(item)} entries" if item else f"{key}: none")
+            elif isinstance(item, (list, tuple)):
+                parts.append(f"{key}: {len(item)} item(s)" if item else f"{key}: none")
+            elif isinstance(item, float):
+                parts.append(f"{key}: {item:.4f}")
+            else:
+                parts.append(f"{key}: {'n/a' if item is None else item}")
+        return "; ".join(parts) if parts else "none"
     if isinstance(value, (list, tuple)):
         return f"{len(value)} item(s)"
     return str(value)
+
+
+def _names_summary(values, *, limit: int = 5) -> str:
+    names = [str(value) for value in (values or []) if value not in (None, "")]
+    if not names:
+        return "none"
+    shown = ", ".join(names[:limit])
+    return shown if len(names) <= limit else f"{shown} (+{len(names) - limit} more)"
 
 
 def _table(headers: list[str], rows: list[list]) -> list[str]:
@@ -1322,19 +1347,103 @@ def _render_economic_exposure_section(lines, factors):
 
 
 def _render_strategic_groups_section(lines, integrated):
-    # 14 Stress is rendered here in sequence later; 9-13 next.
     # 9 Strategic groups
     lines += ["", "## 9. Industry and strategic groups", ""]
     groups = integrated.get("strategic_groups") or {}
     render_sector_analysis(lines, groups.get("sector_analysis"))
-    lines += _table(
-        ["Item", "Value"],
-        [
-            ["Asset class targets", groups.get("asset_class_targets")],
-            ["Concentration", groups.get("concentration")],
-            ["Strategic mode", (groups.get("strategic") or {}).get("mode")],
-        ],
-    )
+    strategic = groups.get("strategic") or {}
+    lines += ["", f"Strategic mode: **{strategic.get('mode') or 'n/a'}**"]
+
+    targets = groups.get("asset_class_targets")
+    if isinstance(targets, dict) and targets:
+        lines += ["", "### Asset class targets", ""]
+        lines += _table(
+            ["Asset class", "Target % NAV"],
+            [
+                [str(asset_class), _pct(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else _cell(value)]
+                for asset_class, value in targets.items()
+            ],
+        )
+    elif targets:
+        lines += ["", f"Asset class targets: {_cell(targets)}"]
+
+    concentration = groups.get("concentration") or {}
+    if not isinstance(concentration, dict) or not concentration:
+        lines += ["", "No concentration analysis available."]
+        return
+    lines += ["", "### Hidden economic concentration", ""]
+    coverage = concentration.get("coverage") or {}
+    if isinstance(coverage, dict) and coverage:
+        lines.append(
+            f"Factor-data coverage: {coverage.get('positions_with_factor_data', 'n/a')}/{coverage.get('positions', 'n/a')} positions "
+            f"({coverage.get('factor_data_source') or 'n/a'}); unmapped share of NAV: {_pct(concentration.get('unmapped_share_of_nav'))}."
+        )
+    factor_rows = [row for row in (concentration.get("factor_exposure") or []) if isinstance(row, dict)]
+    if factor_rows:
+        lines += ["", "#### Factor exposures", ""]
+        lines += _table(
+            ["Factor", "Gross % NAV", "Net % NAV", "Overlapping % NAV", "Positions", "Held by"],
+            [
+                [
+                    row.get("factor"),
+                    _pct(row.get("gross_exposure")),
+                    _pct(row.get("net_exposure")),
+                    _pct(row.get("overlapping_share")),
+                    row.get("positions_count") if row.get("positions_count") is not None else len(row.get("positions") or []),
+                    _names_summary(row.get("positions")),
+                ]
+                for row in factor_rows[:20]
+            ],
+        )
+    severe = concentration.get("severe_scenarios") or {}
+    severe_rows = [[str(name).replace("_", " "), _pct(row.get("portfolio_return")), _pct(row.get("coverage"))] for name, row in severe.items() if isinstance(row, dict)]
+    if severe_rows:
+        lines += ["", "#### Severe scenarios (asset-class shocks)", ""]
+        lines += _table(["Scenario", "Portfolio return", "Coverage"], severe_rows)
+
+    impacts = concentration.get("marginal_impacts") or {}
+    if isinstance(impacts, dict) and impacts:
+        marginal = impacts.get("marginal") or {}
+        lines += ["", "### Position marginal impact", ""]
+        lines.append(
+            f"Portfolio expected return {_pct(impacts.get('portfolio_expected_return'))}; volatility {_pct(impacts.get('portfolio_volatility'))}; "
+            f"HHI {format_number(impacts.get('hhi'), 4)}; effective positions {format_number(impacts.get('effective_positions'), 1)}; "
+            f"liquidity total {format_number(impacts.get('liquidity_total'), 2)}."
+        )
+        if isinstance(marginal, dict) and marginal:
+            ordered = sorted(
+                ((asset_id, row) for asset_id, row in marginal.items() if isinstance(row, dict)),
+                key=lambda item: abs(float(item[1].get("weight") or 0.0)),
+                reverse=True,
+            )[:10]
+            lines += ["", "Largest positions:", ""]
+            lines += _table(
+                ["Position", "Weight % NAV", "ER contribution", "Volatility contribution", "Share of risk", "Liquidity share", "Scenario return"],
+                [
+                    [
+                        asset_id,
+                        _pct(row.get("weight")),
+                        _pct(row.get("marginal_expected_return")),
+                        _cell(row.get("volatility_contribution")),
+                        _pct(row.get("share_of_risk")),
+                        _pct(row.get("liquidity_share")),
+                        _pct(row.get("scenario_return")),
+                    ]
+                    for asset_id, row in ordered
+                ],
+            )
+        if impacts.get("note"):
+            lines += ["", str(impacts.get("note"))]
+
+    correlated = [row for row in (concentration.get("correlated_groups") or []) if isinstance(row, dict)]
+    if correlated:
+        lines += ["", f"#### Highly correlated positions (correlation >= 0.60; {len(correlated)} pair(s))", ""]
+        lines += _table(
+            ["Position A", "Position B", "Correlation"],
+            [[row.get("a"), row.get("b"), _cell(row.get("correlation"))] for row in correlated[:20]],
+        )
+    if concentration.get("note"):
+        lines += ["", str(concentration.get("note"))]
 
 
 def _render_fundamental_scenarios_section(lines, integrated):
@@ -1386,6 +1495,54 @@ def _render_valuation_ranges_section(lines, integrated, valuation):
     return er
 
 
+def _render_expected_return_provenance(lines, provenance):
+    if not isinstance(provenance, dict) or not provenance:
+        return
+    scalar_rows = [
+        [key, value]
+        for key, value in provenance.items()
+        if key != "note" and not isinstance(value, (dict, list, tuple))
+    ]
+    if scalar_rows:
+        lines += ["", "Expected-return provenance:", ""]
+        lines += _table(["Provenance field", "Value"], scalar_rows)
+    categories = provenance.get("categories")
+    if isinstance(categories, dict) and categories:
+        rows = [
+            [
+                name,
+                _pct(row.get("weight_fraction")),
+                _pct(row.get("expected_return_contribution")),
+                _pct(row.get("share_of_covered_expected_return")),
+            ]
+            for name, row in categories.items()
+            if isinstance(row, dict)
+        ]
+        if rows:
+            lines += ["", "Provenance by expected-return source:", ""]
+            lines += _table(["Source", "Weight fraction", "ER contribution", "Share of covered ER"], rows)
+    by_basis = provenance.get("by_canonical_basis")
+    if isinstance(by_basis, dict) and by_basis:
+        rows = [
+            [name, _pct(row.get("weight_fraction")), _pct(row.get("weight"))]
+            for name, row in by_basis.items()
+            if isinstance(row, dict)
+        ]
+        if rows:
+            lines += ["", "Provenance by return basis:", ""]
+            lines += _table(["Return basis", "Weight fraction", "Weight"], rows)
+    other = [
+        [key, _cell(value)]
+        for key, value in provenance.items()
+        if key not in {"note", "categories", "by_canonical_basis"} and isinstance(value, (dict, list, tuple))
+    ]
+    if other:
+        lines += ["", "Other provenance details:", ""]
+        lines += _table(["Provenance field", "Value"], other)
+    if provenance.get("note"):
+        lines += ["", str(provenance.get("note"))]
+
+
 def _render_expected_returns_section(lines, er, integrated):
     lines += ["", "## 12. Expected returns", ""]
     lines += _table(
@@ -1408,7 +1565,7 @@ def _render_expected_returns_section(lines, er, integrated):
     )
     provenance = er.get("provenance") or {}
     if provenance:
-        lines += ["", f"Provenance: {_cell(provenance)}"]
+        _render_expected_return_provenance(lines, provenance)
 
     # 13 Risk & covariance
     risk = integrated.get("risk") or {}

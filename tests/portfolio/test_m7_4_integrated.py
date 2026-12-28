@@ -128,6 +128,51 @@ class IntegratedAnalysisTests(unittest.TestCase):
         )
         self.assertNotIn("by_denominator", section)
 
+    def test_strategic_groups_render_human_readable_concentration_tables(self):
+        report = copy.deepcopy(self._default_report)
+        groups = report["integrated"]["strategic_groups"]
+        groups["asset_class_targets"] = {"equities": 0.8, "cash": 0.2}
+        groups["concentration"] = {
+            "factor_exposure": [
+                {
+                    "factor": "consumer_demand",
+                    "gross_exposure": 0.12,
+                    "net_exposure": 0.05,
+                    "overlapping_share": 0.07,
+                    "positions_count": 2,
+                    "positions": ["issuer:one", "issuer:two"],
+                }
+            ],
+            "coverage": {"positions_with_factor_data": 2, "positions": 3, "factor_data_source": "shared_dependency_graph"},
+            "unmapped_share_of_nav": 0.01,
+            "severe_scenarios": {"severe_equity_crash": {"portfolio_return": -0.2, "coverage": 0.9}},
+            "marginal_impacts": {"note": "Marginal impact note."},
+            "note": "Concentration note.",
+        }
+        markdown = render_integrated_markdown(report)
+        section = markdown.split("Industry and strategic groups", 1)[1].split("Fundamental scenarios", 1)[0]
+        self.assertIn("| equities | 80.00% |", section)
+        self.assertIn("Factor-data coverage: 2/3 positions (shared_dependency_graph); unmapped share of NAV: 1.00%.", section)
+        self.assertIn("| consumer_demand | 12.00% | 5.00% | 7.00% | 2 | issuer:one, issuer:two |", section)
+        self.assertIn("| severe equity crash | -20.00% | 90.00% |", section)
+        self.assertNotIn("factor_exposure=", section)
+        self.assertNotIn("{'", section)
+        self.assertNotIn("[{", section)
+
+    def test_rendered_reports_do_not_expose_raw_object_representations(self):
+        report = copy.deepcopy(self._default_report)
+        report["integrated"]["risk"]["covariance"] = {
+            "status": "estimated",
+            "matrix": [[1.0, 0.2], [0.2, 1.0]],
+            "nested": {"asset_order": ["A", "B"], "metadata": {"source": "recorded"}},
+        }
+        markdown = render_integrated_markdown(report)
+        html_text = render_integrated_html(report)
+        for pattern in ("{'", "[{", "}]", "': '", '": "'):
+            self.assertNotIn(pattern, markdown)
+            self.assertNotIn(pattern, html_text)
+        self.assertIn("status: estimated; matrix: 2 item(s); nested: 2 entries", markdown)
+
     def test_estimate_only_plans_without_executing_new_research_or_ai(self):
         with tempfile.TemporaryDirectory() as tmp:
             report = self._build(
