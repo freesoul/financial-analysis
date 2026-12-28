@@ -9,10 +9,12 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
 import urllib.request
+import webbrowser
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -178,12 +180,16 @@ def _write_analyze_reports(args, tickers: list[str], report: dict, markdown: str
     return paths
 
 
-def _print_report_links(paths: dict[str, Path]) -> None:
+def _print_report_output_paths(outputs: list[tuple[str, Path]]) -> None:
     lines = ["Report files generated:"]
-    for label, key in (("Markdown", "markdown"), ("HTML", "html"), ("JSON", "json")):
-        if key in paths:
-            lines.append(f"- {label}: {paths[key].resolve().as_uri()}")
+    for label, path in outputs:
+        lines.append(f"- {label}: {path.resolve().as_uri()}")
     print("\n".join(lines))
+
+
+def _print_report_links(paths: dict[str, Path]) -> None:
+    labels = (("Markdown", "markdown"), ("HTML", "html"), ("JSON", "json"), ("Excel", "xlsx"))
+    _print_report_output_paths([(label, paths[key]) for label, key in labels if key in paths])
 
 
 def _json_text(payload: object) -> str:
@@ -222,11 +228,11 @@ def _add_security_options(sub: argparse.ArgumentParser, *, analyze: bool = False
     sub.add_argument("--market-data", default=None, help="Optional JSON market price/benchmark/FX/risk-free history file for security covariance")
     sub.add_argument("--cache-dir", default=None, help="Company-analysis cache root (default .cache/invest/analyze)")
     sub.add_argument("--config", default=None, help="Optional JSON constraint configuration (limits, turnover, cash floors)")
-    sub.add_argument("--offline", dest="portfolio_offline", action="store_true", default=True, help="Use only cached analyses and no network (default)")
-    sub.add_argument("--allow-network", dest="portfolio_offline", action="store_false", help="Allow network acquisition of missing company analyses")
+    sub.add_argument("--offline", dest="portfolio_offline", action="store_true", default=False, help="Use only cached analyses and no network (default: online)")
+    sub.add_argument("--allow-network", dest="portfolio_offline", action="store_false", help="Allow network acquisition of missing company analyses (default; kept for compatibility)")
     sub.add_argument("--cached-only", action="store_true", default=False, help="Alias for --offline: cached-only execution")
-    sub.add_argument("--ai", dest="portfolio_ai", action="store_true", default=False, help="Opt-in controlled AI adversarial review of material recommendations (public facts only; budget-capped)")
-    sub.add_argument("--budget", "--budget-eur", dest="budget_eur", type=float, default=0.0, help="Overall live research/AI budget cap in EUR")
+    sub.add_argument("--no-ai", dest="portfolio_ai", action="store_false", default=True, help="Disable paid AI research/review (AI is enabled by default within --budget)")
+    sub.add_argument("--budget", "--budget-eur", dest="budget_eur", type=float, default=3.0, help="Overall live research/AI budget cap in EUR (default 3.0; 0 disables paid AI)")
     sub.add_argument("--research-budget-eur", type=float, default=None, help="Optional separate cap for automatic portfolio research in EUR")
     sub.add_argument("--research-depth", choices=("auto", "cached", "quick", "standard", "deep"), default="standard", help="Research depth (auto/cached/quick/standard/deep)")
     sub.add_argument("--refresh-tickers", default=None, help="Comma-separated tickers/issuers to selectively refresh while preserving other caches")
@@ -258,8 +264,9 @@ def _add_security_options(sub: argparse.ArgumentParser, *, analyze: bool = False
     sub.add_argument("--stress-correlation", type=float, default=None, help="Raise all positive correlations to at least this floor (crisis stress)")
     sub.add_argument("--out-dir", default=".cache/rebuild/portfolio", help="Private report directory (default .cache/rebuild/portfolio)")
     if analyze:
-        sub.add_argument("--format", dest="portfolio_format", choices=("text", "json", "markdown", "xlsx"), default="text", help="Output/report format")
-        sub.add_argument("--report", default=None, help="Optional explicit path for the private integrated report (format follows --format unless a suffix is given)")
+        sub.add_argument("--format", dest="portfolio_format", choices=("text", "json", "markdown", "xlsx", "html"), default="text", help="Output/report format")
+        sub.add_argument("--report", default=None, help="Optional explicit path for the private integrated report (format follows the suffix, then --format)")
+        sub.add_argument("--html", default=None, help="Optional explicit path for the interactive HTML report (default: <report-dir> sibling or --out-dir)")
         sub.add_argument("--plan-only", "--estimate-only", dest="estimate_only", action="store_true", default=False, help="Produce the research plan/estimates without executing new research or AI")
         sub.add_argument("--scenario", action="append", default=None, help="Stress scenario name (repeatable; defaults to the integrated scenario set)")
         sub.add_argument("--risk-config", default=None, help="Optional risk/stress configuration JSON")
@@ -308,6 +315,7 @@ def add_briefing_parser(subparsers) -> None:
     briefing.add_argument("--no-save", action="store_true", default=False, help="Do not write private report files or advance state")
     briefing.add_argument("--format", choices=("text", "markdown", "json"), default="text", dest="output_format", help="Console output format (default text)")
     briefing.add_argument("--output", default=None, help="Write chosen output format to a file instead of stdout")
+    briefing.add_argument("--no-open", action="store_true", default=False, help="Do not open the interactive HTML briefing in the browser")
 
 
 def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-statements
@@ -585,7 +593,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         sub.add_argument("--method", action="append", default=None, help="Allocation method(s) to compute (7.2 strategic-allocation)")
         sub.add_argument("--conditions", default=None, help="Optional M3 conditions JSON (else auto-built from fixtures) for tactical signals")
         sub.add_argument("--no-conditions", dest="use_conditions", action="store_false", default=True, help="Use neutral tactical signals (ignore economic conditions)")
-        sub.add_argument("--ai", dest="use_ai", action="store_true", default=False, help="Opt-in: controlled AI economic interpretation (public facts only; budget-capped)")
+        sub.add_argument("--no-ai", dest="use_ai", action="store_false", default=True, help="Disable controlled AI economic interpretation (public facts only; budget-capped)")
     p_asset = portfolio_sub.add_parser("asset", help="Manage manual external assets (gold/metals, cash, crypto, other)")
     p_asset.add_argument("asset_command", choices=("add", "list", "remove"))
     p_asset.add_argument("--kind", choices=("gold", "metal", "cash", "crypto", "other"), default=None)
@@ -641,8 +649,8 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         sub.add_argument("--json", dest="json_output", default=None, help="Optional JSON report output path")
         sub.add_argument("--xlsx", dest="xlsx_output", default=None, help="Optional Excel workbook output path")
         sub.add_argument("--out-dir", default=".cache/redflags/portfolio", help="Private report directory (default .cache/redflags/portfolio)")
-        sub.add_argument("--ai", dest="portfolio_ai", action="store_true", default=False, help="Opt-in controlled AI acquisition (public company data only; budget-capped)")
-        sub.add_argument("--budget-eur", type=float, default=0.75, help="Total AI budget cap in EUR for --ai (default 0.75)")
+        sub.add_argument("--no-ai", dest="portfolio_ai", action="store_false", default=True, help="Disable AI acquisition (public company data only; budget-capped)")
+        sub.add_argument("--budget-eur", type=float, default=0.75, help="Total AI budget cap in EUR (default 0.75; 0 disables paid AI)")
         sub.add_argument("--offline", dest="portfolio_offline", action="store_true", default=False, help="Do not contact the network; use only current cached analyses")
         sub.add_argument("--no-governance", dest="portfolio_governance", action="store_false", default=True, help="Skip governance/filing acquisition")
         sub.add_argument("--max-workers", type=int, default=4, help="Concurrency for company-analysis acquisition (default 4)")
@@ -664,7 +672,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         sub.add_argument("--out-dir", default=".cache/invest/events", dest="out_dir")
         sub.add_argument("--format", choices=("text", "json", "markdown"), default="text", dest="output_format")
         sub.add_argument("--output", default=None)
-        sub.add_argument("--offline", dest="portfolio_offline", action="store_true", default=True)
+        sub.add_argument("--offline", dest="portfolio_offline", action="store_true", default=False)
     p_event_thesis = portfolio_sub.add_parser("event-thesis-changes", help="Event-driven thesis changes across the portfolio (7.5.4B)")
     p_event_thesis.add_argument("--latest", action="store_true", default=True)
     p_event_thesis.add_argument("--portfolio", default=None)
@@ -675,7 +683,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     p_event_thesis.add_argument("--out-dir", default=".cache/invest/events", dest="out_dir")
     p_event_thesis.add_argument("--format", choices=("text", "json"), default="text", dest="output_format")
     p_event_thesis.add_argument("--output", default=None)
-    p_event_thesis.add_argument("--offline", dest="portfolio_offline", action="store_true", default=True)
+    p_event_thesis.add_argument("--offline", dest="portfolio_offline", action="store_true", default=False)
     p_security = portfolio_sub.add_parser("security-assessment", help="Unified security assessment with forward-looking expected returns (7.3A)")
     for sub in (p_security,):
         _add_security_options(sub)
@@ -822,8 +830,8 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         sub.add_argument("--as-of", default=None, help="Point-in-time cutoff (ISO date/datetime) for automatic analysis")
         sub.add_argument("--offline", dest="redflag_offline", action="store_true", default=False, help="Do not contact the network; use only cached analysis")
         sub.add_argument("--no-governance", dest="redflag_governance", action="store_false", default=True, help="Skip governance/filing acquisition (faster)")
-        sub.add_argument("--ai", dest="redflag_ai", action="store_true", default=False, help="Opt-in controlled AI investigation for material anomalies (public facts only; budget-capped)")
-        sub.add_argument("--budget-eur", type=float, default=0.75, help="AI budget cap (EUR) for --ai runs")
+        sub.add_argument("--no-ai", dest="redflag_ai", action="store_false", default=True, help="Disable controlled AI investigation for material anomalies (public facts only; budget-capped)")
+        sub.add_argument("--budget-eur", type=float, default=0.75, help="AI budget cap (EUR) for AI runs (default 0.75)")
         sub.add_argument("--format", choices=("text", "json", "markdown"), default="text", dest="output_format")
         sub.add_argument("--output", default=None, help="Write the report to a file")
     return parser
@@ -1477,7 +1485,7 @@ def _handle_allocation(command: str, args, portfolio: dict, computed: dict, mark
                 horizon_years=horizon,
                 covariance_override=covariance_override,
             )
-            if getattr(args, "use_ai", False):
+            if getattr(args, "use_ai", True):
                 comprehensive["20_economic_intelligence"] = _run_economic_intelligence(cmas, tactical.get("tactical_weights"))
             if getattr(args, "report", None):
                 Path(args.report).parent.mkdir(parents=True, exist_ok=True)
@@ -1705,7 +1713,7 @@ def _portfolio_inputs(args, market_data: dict | None, analysis: dict | None = No
     if isinstance(raw, dict) and "positions" in raw and "totals" in raw:
         return raw, raw
     as_of_date = date.fromisoformat(str(getattr(args, "as_of", None))[:10]) if getattr(args, "as_of", None) else None
-    offline = bool(getattr(args, "portfolio_offline", True)) or bool(getattr(args, "cached_only", False))
+    offline = bool(getattr(args, "portfolio_offline", False)) or bool(getattr(args, "cached_only", False))
     raw_for_compute = inject_market_fx(raw, market_data) if market_data else raw
     if not offline and not raw_for_compute.get("fx_rates"):
         with contextlib.suppress(Exception):
@@ -1790,7 +1798,7 @@ def _handle_portfolio_redflags(args) -> None:  # pylint: disable=too-many-locals
     as_of_text = getattr(args, "as_of", None) or portfolio.get("as_of")
     cache_root = Path(args.cache_dir) if getattr(args, "cache_dir", None) else None
     ai_client = None
-    budget = float(getattr(args, "budget_eur", 0.0) or 0.0) if getattr(args, "portfolio_ai", False) else 0.0
+    budget = float(getattr(args, "budget_eur", 0.0) or 0.0) if getattr(args, "portfolio_ai", True) else 0.0
     if budget > 0:
         ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=budget, cache_dir=(cache_root or Path(".cache/invest/analyze")) / "_ai_cache")
     progress.step("evaluating portfolio red flags, theses and guidance")
@@ -1872,9 +1880,9 @@ def _handle_portfolio_security(args) -> None:  # pylint: disable=too-many-locals
         factor_analysis = economic_factor_exposure_analysis(computed, portfolio_for_compute, analysis, market_data or None)
     except Exception as exc:  # pylint: disable=broad-except
         sys.stderr.write(f"factor analysis unavailable: {type(exc).__name__}: {exc}\n")
-    offline = bool(getattr(args, "portfolio_offline", True)) or bool(getattr(args, "cached_only", False))
+    offline = bool(getattr(args, "portfolio_offline", False)) or bool(getattr(args, "cached_only", False))
     ai_client = None
-    budget = float(getattr(args, "budget_eur", 0.0) or 0.0) if getattr(args, "portfolio_ai", False) else 0.0
+    budget = float(getattr(args, "budget_eur", 0.0) or 0.0) if getattr(args, "portfolio_ai", True) else 0.0
     if budget > 0 and not offline:
         cache_root = Path(args.cache_dir) if getattr(args, "cache_dir", None) else Path(".cache/invest/analyze")
         ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=budget, cache_dir=cache_root / "_ai_cache")
@@ -1932,8 +1940,6 @@ def _handle_portfolio_analyze(args) -> None:  # pylint: disable=too-many-locals,
     from .portfolio.integrated import (  # pylint: disable=import-outside-toplevel
         build_integrated_analysis,
         export_integrated_report,
-        render_integrated_markdown,
-        render_integrated_text,
         write_integrated_reports,
     )
 
@@ -1958,10 +1964,10 @@ def _handle_portfolio_analyze(args) -> None:  # pylint: disable=too-many-locals,
         factor_analysis = economic_factor_exposure_analysis(computed, portfolio_for_compute, analysis, market_data or None)
     except Exception as exc:  # pylint: disable=broad-except
         sys.stderr.write(f"factor analysis unavailable: {type(exc).__name__}: {exc}\n")
-    offline = bool(getattr(args, "portfolio_offline", True)) or bool(getattr(args, "cached_only", False))
+    offline = bool(getattr(args, "portfolio_offline", False)) or bool(getattr(args, "cached_only", False))
     budget = float(getattr(args, "budget_eur", 0.0) or 0.0)
     ai_client = None
-    if budget > 0 and getattr(args, "portfolio_ai", False) and not offline:
+    if budget > 0 and getattr(args, "portfolio_ai", True) and not offline:
         cache_root = Path(args.cache_dir) if getattr(args, "cache_dir", None) else Path(".cache/invest/analyze")
         ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=budget, cache_dir=cache_root / "_ai_cache")
     constraints = _security_constraints(args)
@@ -2015,29 +2021,64 @@ def _handle_portfolio_analyze(args) -> None:  # pylint: disable=too-many-locals,
         user_target=user_target,
     )
     progress.step("writing private integrated reports")
-    paths = write_integrated_reports(report, out_dir=out_dir, formats=("json", "md", "xlsx"))
     output_format = str(getattr(args, "portfolio_format", "text") or "text").casefold()
-    if getattr(args, "report", None):
-        report_path = Path(args.report)
-        fmt = report_path.suffix.lstrip(".").casefold() or output_format
-        export_integrated_report(report, report_path, fmt)
+    written: list[tuple[str, Path]] = []
+
+    def _record_output(label: str, path: Path) -> None:
+        resolved = path.resolve()
+        if not any(existing.resolve() == resolved for _, existing in written):
+            written.append((label, path))
+
+    paths = write_integrated_reports(report, out_dir=out_dir, formats=("json", "md", "xlsx", "html"))
+    for key, label in (("md", "Markdown"), ("html", "HTML"), ("json", "JSON"), ("xlsx", "Excel")):
+        if key in paths:
+            _record_output(label, Path(paths[key]))
+
+    report_arg = getattr(args, "report", None)
+    html_arg = getattr(args, "html", None)
+    format_labels = {
+        "json": "JSON",
+        "markdown": "Markdown",
+        "md": "Markdown",
+        "xlsx": "Excel",
+        "excel": "Excel",
+        "html": "HTML",
+        "htm": "HTML",
+        "text": "Text",
+        "txt": "Text",
+    }
+    report_path = Path(report_arg) if report_arg else None
+    report_fmt = None
+    if report_path is not None:
+        report_fmt = report_path.suffix.lstrip(".").casefold() or output_format
+        export_integrated_report(report, report_path, report_fmt)
+        _record_output(f"Report ({format_labels.get(report_fmt, report_fmt)})", report_path)
+    html_path = Path(html_arg) if html_arg else None
+    if html_path is None and report_path is not None and report_fmt in {"md", "markdown"}:
+        html_path = report_path.with_suffix(".html")
+    if html_path is not None:
+        export_integrated_report(report, html_path, "html")
+        _record_output("HTML (report)", html_path)
+
+    target = getattr(args, "output", None)
+    if target:
+        output_export_format = {
+            "json": "json",
+            "markdown": "md",
+            "md": "md",
+            "xlsx": "xlsx",
+            "excel": "xlsx",
+            "html": "html",
+            "htm": "html",
+        }.get(output_format, "text")
+        export_integrated_report(report, target, output_export_format)
+        _record_output(f"Output ({format_labels.get(output_export_format, output_export_format)})", Path(target))
+
     if output_format == "json":
         text = report_to_json(report)
-    elif output_format in {"markdown", "md"}:
-        text = render_integrated_markdown(report)
-    elif output_format in {"xlsx", "excel"}:
-        text = ""
-        if getattr(args, "output", None):
-            export_integrated_report(report, args.output, "xlsx")
-    else:
-        text = render_integrated_text(report)
-    target = getattr(args, "output", None)
-    if target and text:
-        Path(target).parent.mkdir(parents=True, exist_ok=True)
-        Path(target).write_text(text, encoding="utf-8")
-    if text:
         sys.stdout.write(text if text.endswith("\n") else text + "\n")
-    sys.stderr.write(f"private 7.4 integrated reports written under {out_dir}: {', '.join(paths.values())}\n")
+    else:
+        _print_report_output_paths(written)
 
 
 def _portfolio_raw_for_redflags(args) -> dict:
@@ -2606,7 +2647,7 @@ def _load_redflag_context(args) -> dict:
         as_of=as_of,
         allow_live=not getattr(args, "redflag_offline", False),
         governance=bool(getattr(args, "redflag_governance", True)),
-        ai=bool(getattr(args, "redflag_ai", False)),
+        ai=bool(getattr(args, "redflag_ai", True)),
         budget_eur=float(getattr(args, "budget_eur", 0.75)),
     )
     payload.setdefault("issuer_id", args.ticker)
@@ -2798,6 +2839,25 @@ def _handle_news(args) -> None:
     bundle = _live_event_bundle(args, ticker, queries, cache, as_of) if getattr(args, "live", False) else _cached_event_bundle(args, ticker, cache)
     progress.step("formatting news report")
     items = (bundle or {}).get("documents") or (bundle or {}).get("items") or []
+    acquisition = (bundle or {}).get("source_acquisition") or {}
+    source_results = []
+    for result in acquisition.get("results") or []:
+        if not isinstance(result, dict):
+            continue
+        source_results.append(
+            {
+                "source_id": result.get("source_id"),
+                "status": result.get("status"),
+                "request": result.get("query") or result.get("symbol") or result.get("cik") or result.get("series_id"),
+                "request_url": result.get("request_url"),
+                "http_status": result.get("http_status"),
+                "http_attempts": result.get("http_attempts"),
+                "http_successes": result.get("http_successes"),
+                "item_count": len(result.get("items") or []),
+                "limitations": result.get("limitations"),
+                "error": result.get("error"),
+            }
+        )
     payload = {
         "schema": "m7_5_4b_news_command_v1",
         "ticker": ticker,
@@ -2805,13 +2865,15 @@ def _handle_news(args) -> None:
         "as_of": as_of,
         "cache_dir": str(cache),
         "research_agenda": agenda,
-        "source_acquisition_summary": ((bundle or {}).get("source_acquisition") or {}).get("summary"),
+        "source_acquisition_summary": acquisition.get("summary"),
+        "source_results": source_results,
         "item_count": len(items),
         "items": [
             {
                 "title": item.get("title"),
                 "source_id": item.get("source_id"),
                 "source_tier": item.get("source_tier"),
+                "publisher": item.get("publisher"),
                 "published_at": item.get("published_at"),
                 "discovery_only": item.get("discovery_only"),
                 "url": item.get("url"),
@@ -2827,13 +2889,36 @@ def _handle_news(args) -> None:
     if getattr(args, "output_format", "text") == "json":
         text = json.dumps(payload, indent=2, default=str) + "\n"
     elif getattr(args, "output_format", "text") == "markdown":
-        lines = [f"# News research agenda — {ticker}", "", f"Mode: {payload['mode']}; as of {as_of}; items: {len(items)}.", "", "## Prioritized questions"]
+        lines = [f"# News research agenda — {ticker}", "", f"Mode: {payload['mode']}; as of {as_of}; items: {len(items)}.", "", "## Sources fetched"]
+        if source_results:
+            for row in source_results:
+                detail_parts = []
+                if row.get("request"):
+                    detail_parts.append(f"request: {row['request']}")
+                if row.get("error"):
+                    detail_parts.append(f"error: {row['error']}")
+                detail = f" ({'; '.join(detail_parts)})" if detail_parts else ""
+                item_count = int(row.get("item_count") or 0)
+                lines.append(f"- {row.get('source_id')}: {row.get('status')} — {item_count} item{'s' if item_count != 1 else ''}{detail}")
+        else:
+            lines.append("- no source acquisition metadata available (cache-only run without acquisition file)")
+        lines.extend(["", "## Prioritized questions"])
         lines.extend(f"- [{q['priority']}] {q['dimension']}: {q['query']}" for q in agenda["questions"][:10])
         lines.extend(["", "## Acquired items"])
-        lines.extend(f"- {row['title'][:180]} ({row['source_id']}, {row['evidence_status']})" for row in payload["items"][:15] if row.get("title"))
+        for row in payload["items"]:
+            if not row.get("title"):
+                continue
+            label = str(row["title"])[:180]
+            if row.get("url"):
+                label = f"[{label}]({row['url']})"
+            meta = ", ".join(str(part) for part in (row.get("source_id"), row.get("source_tier"), row.get("evidence_status"), row.get("published_at")) if part)
+            lines.append(f"- {label}" + (f" — {meta}" if meta else ""))
+        if len(items) > len(payload["items"]):
+            lines.append(f"- ... {len(items) - len(payload['items'])} more items in {cache / (ticker.lower() + '_news_acquisition.json')}")
         text = "\n".join(lines) + "\n"
     else:
-        text = f"News {ticker}: {len(items)} acquired items, {len(agenda['questions'])} prioritized questions; mode={payload['mode']}; ai_calls=0\n"
+        sources = ", ".join(f"{row['source_id']}={row['status']}({row['item_count']})" for row in source_results) or "no source metadata"
+        text = f"News {ticker}: {len(items)} acquired items, {len(agenda['questions'])} prioritized questions; mode={payload['mode']}; sources: {sources}; ai_calls=0\n"
     _write_output(text, getattr(args, "output", None))
 
 
@@ -2923,10 +3008,11 @@ def _handle_events(args) -> None:
         lines = [f"# Events — {ticker}", "", f"As of {as_of}; canonical events: {len(events)}; mode={payload['mode']}.", ""]
         for row in payload["events"][:15]:
             lines.append(f"- [{row['lifecycle_status']}] {row['event_category']}: {row['summary']} (independent sources: {row['independent_source_count']})")
-        duration_lines = [
-            f"- {row.get('event_id')}: median {row.get('duration_model', {}).get('median_duration_months')} months; basis {row.get('probability_basis', {}).get('type')}"
-            for row in duration["outputs"]["duration_assessments"][:10]
-        ]
+        duration_lines = []
+        for row in duration["outputs"]["duration_assessments"][:10]:
+            median = (row.get("duration_model") or {}).get("median_duration_months")
+            basis = (row.get("probability_basis") or {}).get("type")
+            duration_lines.append(f"- {row.get('event_id')}: median {median if median is not None else 'unavailable'} months; basis {basis}")
         lines.extend(["", "## Duration", *duration_lines])
         geography_lines = [f"- {row.get('event_id')}: {row.get('applicability_status')}" for row in geography["outputs"]["exposures"][:10]]
         lines.extend(["", "## Geopolitical applicability", *geography_lines])
@@ -3102,6 +3188,66 @@ def _handle_briefing(args) -> None:
             + f" | changes {metrics.get('material_changes_detected', 0)} | research gaps {metrics.get('outstanding_research_gaps', 0)}\n"
         )
     _write_output(payload, args.output)
+    _announce_briefing_html(report, open_browser=not bool(getattr(args, "no_open", False)))
+
+
+def _briefing_html_path(report: dict) -> Path | None:
+    """Return the published interactive HTML briefing path when it exists."""
+    outputs = (report.get("state") or {}).get("outputs") or {}
+    raw = outputs.get("latest_executive_html") or outputs.get("dated_executive_html")
+    if not raw:
+        return None
+    path = Path(str(raw))
+    return path if path.is_file() else None
+
+
+def _announce_briefing_html(report: dict, *, open_browser: bool = True) -> Path | None:
+    """Print the interactive HTML briefing path and open it in a browser when interactive."""
+    path = _briefing_html_path(report)
+    if path is None:
+        return None
+    resolved = path.resolve()
+    sys.stdout.flush()
+    sys.stderr.write(f"HTML briefing: {resolved}\n")
+    if open_browser and sys.stdout.isatty() and not os.environ.get("INVEST_NO_BROWSER"):
+        if not _open_in_browser(resolved):
+            sys.stderr.write("(could not open a browser automatically; open the path above)\n")
+    return resolved
+
+
+def _browser_executable() -> str | None:
+    """Return a GUI browser executable when one is available (Linux fallback for gio)."""
+    for name in ("google-chrome", "chromium", "chromium-browser"):
+        found = shutil.which(name)
+        if found:
+            return found
+    browsers_dir = Path.home() / ".cache" / "ms-playwright"
+    for candidate in sorted(browsers_dir.glob("chromium-*/chrome-linux64/chrome")):
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return None
+
+
+def _open_in_browser(path: Path) -> bool:
+    """Try to open a local HTML report in the desktop browser."""
+    uri = path.resolve().as_uri()
+    if sys.platform.startswith("linux") and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        binary = _browser_executable()
+        if binary:
+            try:
+                subprocess.Popen(  # pylint: disable=consider-using-with
+                    [binary, "--no-first-run", "--no-default-browser-check", "--new-window", uri],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+                return True
+            except OSError:
+                pass
+    try:
+        return bool(webbrowser.open(uri))
+    except Exception:  # pylint: disable=broad-exception-caught
+        return False
 
 
 def _command_label(args) -> str:

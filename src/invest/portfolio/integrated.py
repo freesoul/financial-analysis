@@ -4,7 +4,8 @@
 One production workflow composes the existing engines (research orchestration, red flags,
 fundamental valuation, expected returns, risk/covariance, economic exposure, shared-factor
 stress, strategic allocation, optimization constraints, transaction simulation and
-counterfactuals) into a single private report rendered coherently as JSON, Markdown and Excel.
+counterfactuals) into a single private report rendered coherently as JSON, Markdown, Excel
+and standalone interactive HTML.
 
 The report is intentionally private: absolute balances, positions, tax lots and broker details
 are written only under the gitignored cache directory. Public documentation/audit artifacts
@@ -25,6 +26,7 @@ from ..reporting.render import report_to_json
 from ..valuation.workbook import write_xlsx
 from .decision_engine import build_decision_report
 from .factors import economic_factor_exposure_analysis
+from .integrated_html import render_integrated_html
 from .research_orchestration import build_research_plan, execute_research_plan
 from .selective_inputs import build_selective_invalidation_plan
 from .stress import default_stress_scenarios, stress_test
@@ -1070,7 +1072,10 @@ def build_integrated_analysis(
             "selective_invalidation": invalidation_plan,
             "analysis_cache_reuse": (provenance or {}).get("research_cache_reused"),
             "artifacts_are_private": True,
-            "note": "The same report object is rendered to JSON, Markdown and Excel; values agree across formats. Reproducibility preserves caches and provenance instead of deleting shared data.",
+            "note": (
+                "The same report object is rendered to JSON, Markdown, Excel and interactive HTML; "
+                "values agree across formats. Reproducibility preserves caches and provenance instead of deleting shared data."
+            ),
         },
     }
     # Ensure the report references itself consistently for sections that read top-level fields.
@@ -1849,6 +1854,8 @@ def export_integrated_report(report: dict, path: str | Path, output_format: str 
         target.write_text(render_integrated_markdown(report), encoding="utf-8")
     elif fmt in {"xlsx", "excel"}:
         write_xlsx(_integrated_sheets(report), target)
+    elif fmt in {"html", "htm"}:
+        target.write_text(render_integrated_html(report), encoding="utf-8")
     elif fmt in {"text", "txt"}:
         target.write_text(render_integrated_text(report), encoding="utf-8")
     else:
@@ -1856,8 +1863,8 @@ def export_integrated_report(report: dict, path: str | Path, output_format: str 
     return target
 
 
-def write_integrated_reports(report: dict, *, out_dir: str | Path = ".cache/rebuild/portfolio", formats: tuple[str, ...] = ("json", "md", "xlsx")) -> dict[str, str]:
-    """Write the private integrated report in JSON, Markdown and Excel (same report object)."""
+def write_integrated_reports(report: dict, *, out_dir: str | Path = ".cache/rebuild/portfolio", formats: tuple[str, ...] = ("json", "md", "xlsx", "html")) -> dict[str, str]:
+    """Write the private integrated report in JSON, Markdown, Excel and interactive HTML (same report object)."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     base = "portfolio-analyze"
@@ -1872,6 +1879,9 @@ def write_integrated_reports(report: dict, *, out_dir: str | Path = ".cache/rebu
         elif output_format in {"xlsx", "excel"}:
             path = out / f"{base}.xlsx"
             write_xlsx(_integrated_sheets(report), path)
+        elif output_format in {"html", "htm"}:
+            path = out / f"{base}.html"
+            path.write_text(render_integrated_html(report), encoding="utf-8")
         elif output_format in {"text", "txt"}:
             path = out / f"{base}.txt"
             path.write_text(render_integrated_text(report), encoding="utf-8")
@@ -1887,6 +1897,7 @@ __all__ = [
     "REPORT_SECTIONS",
     "build_integrated_analysis",
     "export_integrated_report",
+    "render_integrated_html",
     "render_integrated_markdown",
     "render_integrated_text",
     "write_integrated_reports",

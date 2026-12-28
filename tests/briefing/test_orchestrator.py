@@ -10,7 +10,7 @@ import io
 import json
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from invest.briefing.orchestrator import run_briefing
@@ -147,6 +147,7 @@ class BriefingOrchestratorTests(unittest.TestCase):
             self.assertNotIn("3719.87", text)
         self.assertTrue(Path(report["state"]["outputs"]["latest_json"]).is_file())
         self.assertTrue(Path(report["state"]["outputs"]["latest_executive"]).is_file())
+        self.assertTrue(Path(report["state"]["outputs"]["latest_executive_html"]).is_file())
         self.assertEqual(public_report(report)["privacy"]["public_sanitized"], True)
 
     def test_identical_repeated_briefing_is_incremental_and_silent(self) -> None:
@@ -318,10 +319,12 @@ class BriefingOrchestratorTests(unittest.TestCase):
             "--format",
             "text",
         ]
-        with redirect_stdout(io.StringIO()) as stdout:
+        with redirect_stdout(io.StringIO()) as stdout, redirect_stderr(io.StringIO()) as stderr:
             code = cli_main(args)
         self.assertEqual(code, 0)
         self.assertIn("DAILY INVESTMENT BRIEFING", stdout.getvalue())
+        self.assertIn("HTML briefing:", stderr.getvalue())
+        self.assertTrue((cli_out / "latest_executive.html").is_file())
         component_state = self.root / "component_state"
         component_out = self.root / "component_out"
         stage_output = STAGE_RUNNERS["briefing_run"](

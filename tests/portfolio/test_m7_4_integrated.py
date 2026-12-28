@@ -17,6 +17,7 @@ from invest.portfolio.integrated import (
     REPORT_SECTIONS,
     build_integrated_analysis,
     export_integrated_report,
+    render_integrated_html,
     render_integrated_markdown,
     write_integrated_reports,
 )
@@ -67,14 +68,19 @@ class IntegratedAnalysisTests(unittest.TestCase):
             self.assertEqual(len(sections), 22)
             self.assertEqual([s["id"] for s in sections], [i for i, _ in REPORT_SECTIONS])
             # Same canonical report object rendered to each format.
-            paths = write_integrated_reports(report, out_dir=Path(tmp) / "out", formats=("json", "md", "xlsx"))
-            for fmt in ("json", "md", "xlsx"):
+            paths = write_integrated_reports(report, out_dir=Path(tmp) / "out", formats=("json", "md", "xlsx", "html"))
+            for fmt in ("json", "md", "xlsx", "html"):
                 self.assertTrue(Path(paths[fmt]).exists())
             disk = json.loads(Path(paths["json"]).read_text(encoding="utf-8"))
             self.assertEqual(disk["integrated"]["executive_summary"]["coverage"], report["integrated"]["executive_summary"]["coverage"])
             md = Path(paths["md"]).read_text(encoding="utf-8")
             for index, title in REPORT_SECTIONS:
                 self.assertIn(f"## {index}. {title}", md)
+            html_text = Path(paths["html"]).read_text(encoding="utf-8")
+            self.assertIn("<!DOCTYPE html>", html_text)
+            self.assertIn('id="report-search"', html_text)
+            self.assertIn("data-section-toggle", html_text)
+            self.assertIn('class="sortable"', html_text)
             with zipfile.ZipFile(paths["xlsx"]) as archive:
                 names = archive.namelist()
                 self.assertTrue(any("xl/worksheets/sheet" in name for name in names))
@@ -167,12 +173,91 @@ class IntegratedAnalysisTests(unittest.TestCase):
         self.assertEqual(args.portfolio_format, "json")
         self.assertEqual(args.report, "/tmp/report.json")
 
+    def test_cli_portfolio_analyze_defaults_to_online_and_ai_with_opt_out(self):
+        parser = build_parser()
+        defaults = parser.parse_args(["portfolio", "analyze", "--latest"])
+        self.assertFalse(defaults.portfolio_offline)
+        self.assertTrue(defaults.portfolio_ai)
+        self.assertEqual(defaults.budget_eur, 3.0)
+        disabled = parser.parse_args(["portfolio", "analyze", "--latest", "--offline", "--no-ai"])
+        self.assertTrue(disabled.portfolio_offline)
+        self.assertFalse(disabled.portfolio_ai)
+        legacy_online = parser.parse_args(["portfolio", "analyze", "--latest", "--allow-network"])
+        self.assertFalse(legacy_online.portfolio_offline)
+
     def test_selective_invalidation_in_reproducibility(self):
         plan = self._default_report["integrated"]["reproducibility"]["selective_invalidation"]
         self.assertTrue(plan["never_deletes_shared_caches"])
         self.assertTrue(all(plan["company_research_reusable_by_issuer"].values()))
         self.assertNotIn("ai_role:management", plan["ai_cache"]["reanalysis_required_roles"])
         self.assertIn("ai_role:management", plan["ai_cache"]["reusable_roles"])
+
+    def test_interactive_html_is_standalone_and_contains_all_sections(self):
+        rendered = render_integrated_html(self._default_report)
+        self.assertTrue(rendered.startswith("<!DOCTYPE html>"))
+        self.assertIn("<style>", rendered)
+        self.assertIn("<script>", rendered)
+        self.assertNotIn("<link", rendered)
+        self.assertNotIn('src="http', rendered)
+        self.assertIn('id="report-search"', rendered)
+        self.assertIn('id="expand-all"', rendered)
+        self.assertIn("data-section-toggle", rendered)
+        self.assertIn('class="sortable"', rendered)
+        for _index, title in REPORT_SECTIONS:
+            self.assertIn(title, rendered)
+        self.assertIn("Integrated portfolio analysis", rendered)
+
+    def test_cli_portfolio_analyze_prints_only_file_paths_and_writes_interactive_html(self):
+        from contextlib import redirect_stderr, redirect_stdout
+        from io import StringIO
+        from unittest import mock
+
+        from invest import cli
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out_dir = root / "out"
+            report_path = root / "reports" / "analysis.md"
+            args = build_parser().parse_args(
+                [
+                    "portfolio",
+                    "analyze",
+                    "--latest",
+                    "--offline",
+                    "--format",
+                    "markdown",
+                    "--report",
+                    str(report_path),
+                    "--out-dir",
+                    str(out_dir),
+                ]
+            )
+            with (
+                mock.patch("invest.cli._portfolio_inputs", return_value=(self._portfolio, self._computed)),
+                mock.patch("invest.cli.economic_factor_exposure_analysis", return_value=None),
+                mock.patch("invest.portfolio.integrated.build_integrated_analysis", return_value=self._default_report),
+                redirect_stdout(StringIO()) as out,
+                redirect_stderr(StringIO()),
+            ):
+                cli._handle_portfolio_analyze(args)
+            stdout = out.getvalue()
+            expected = (
+                out_dir / "portfolio-analyze.json",
+                out_dir / "portfolio-analyze.md",
+                out_dir / "portfolio-analyze.xlsx",
+                out_dir / "portfolio-analyze.html",
+                report_path,
+                report_path.with_suffix(".html"),
+            )
+            self.assertIn("Report files generated:", stdout)
+            for path in expected:
+                self.assertTrue(path.is_file(), path)
+                self.assertIn(path.resolve().as_uri(), stdout)
+            self.assertNotIn("# Integrated portfolio analysis", stdout)
+            sibling_html = report_path.with_suffix(".html").read_text(encoding="utf-8")
+            self.assertIn("<!DOCTYPE html>", sibling_html)
+            self.assertIn('id="report-search"', sibling_html)
+            self.assertIn('class="sortable"', sibling_html)
 
 
 if __name__ == "__main__":

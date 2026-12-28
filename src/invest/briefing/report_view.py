@@ -14,6 +14,7 @@ from pathlib import Path
 from ..coercion import to_float
 from . import changes as changes_module
 from . import render as render_module
+from .html_report import render_briefing_html
 from .contracts import (
     BRIEFING_SCHEMA,
     DECISION_STATES,
@@ -542,7 +543,8 @@ def _prepare_output_texts(report: dict) -> dict[str, str]:
     detailed_json = render_module.render_report_json(report, public=False)
     detailed_md = render_module.render_detailed_markdown(report, include_private=True)
     executive_md = render_module.render_executive_markdown(report, include_private=False)
-    return {"detailed_json": detailed_json, "detailed_markdown": detailed_md, "executive_markdown": executive_md}
+    executive_html = render_briefing_html(report, include_private=False)
+    return {"detailed_json": detailed_json, "detailed_markdown": detailed_md, "executive_markdown": executive_md, "executive_html": executive_html}
 
 
 def _output_paths(out_dir: Path, report: dict) -> dict[str, Path]:
@@ -552,9 +554,11 @@ def _output_paths(out_dir: Path, report: dict) -> dict[str, Path]:
         "latest_json": out_dir / "latest.json",
         "latest_markdown": out_dir / "latest.md",
         "latest_executive": out_dir / "latest_executive.md",
+        "latest_executive_html": out_dir / "latest_executive.html",
         "dated_json": date_dir / f"{briefing_id}.json",
         "dated_markdown": date_dir / f"{briefing_id}.md",
         "dated_executive": date_dir / f"{briefing_id}.executive.md",
+        "dated_executive_html": date_dir / f"{briefing_id}.executive.html",
     }
 
 
@@ -569,6 +573,7 @@ def _stage_outputs(report: dict, texts: dict[str, str], *, out_dir: Path) -> dic
         "detailed_json": ("latest_json", "dated_json"),
         "detailed_markdown": ("latest_markdown", "dated_markdown"),
         "executive_markdown": ("latest_executive", "dated_executive"),
+        "executive_html": ("latest_executive_html", "dated_executive_html"),
     }
     staged: dict[str, str] = {}
     for text_key, path_keys in mapping.items():

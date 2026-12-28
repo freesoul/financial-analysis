@@ -23,6 +23,7 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 from datetime import UTC, date, datetime, timedelta
 
+from .. import progress
 from ..coercion import canonical_url
 from ..config import env, sec_user_agent
 from ..data.fred import FredClient
@@ -1331,6 +1332,8 @@ def acquire_source_bundle(*, http, requests: list[dict], as_of: str | None = Non
         if handler is None:
             results.append({"source_id": source_id, "status": "unsupported_query", "http_attempts": 0, "http_successes": 0, "items": [], "error": "source adapter not implemented"})
             continue
+        request_hint = request.get("query") or request.get("symbol") or request.get("cik") or request.get("series_id")
+        progress.info(f"fetching {source_id}" + (f" ({request_hint})" if request_hint else ""))
         kwargs = {key: value for key, value in request.items() if key != "source_id"}
         kwargs["http"] = http
         if source_id != "finnhub" and "as_of" not in kwargs and as_of is not None:
@@ -1350,6 +1353,7 @@ def acquire_source_bundle(*, http, requests: list[dict], as_of: str | None = Non
                 "items": [],
                 "error": redact_secrets_in_text(f"{type(exc).__name__}: {exc}"),
             }
+        progress.info(f"{source_id}: {outcome.get('status')} ({len(outcome.get('items') or [])} items)")
         results.append(outcome)
         items.extend(outcome.get("items") or [])
     deduped = {}

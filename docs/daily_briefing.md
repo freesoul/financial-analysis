@@ -24,6 +24,7 @@ invest briefing --ticker ASML --watchlist
 invest briefing --changes-only          # only new/revised material developments
 invest briefing --plan-only             # preview research priorities/cost; no acquisition or baseline update
 invest briefing --format markdown|json  # text (default, sanitized) | markdown | full JSON
+invest briefing --no-open               # do not auto-open the interactive HTML briefing
 invest briefing --budget 0.25           # optional AI cap (reserved; deterministic milestone spends EUR 0)
 ```
 
@@ -37,9 +38,14 @@ use `data/briefing/calendars.json` and `zoneinfo` with DST handling.
 - Terminal/executive output is sanitized: no absolute portfolio amounts, quantities, account
   identifiers or tax lots; weights and percentages only.
 - Detailed private reports are written under `.cache/reports/briefing/`:
-  - `latest.json`, `latest.md`, `latest_executive.md`
-  - `briefings/<YYYY-MM-DD>/<briefing_id>.json|.md|.executive.md`
+  - `latest.json`, `latest.md`, `latest_executive.md`, `latest_executive.html`
+  - `briefings/<YYYY-MM-DD>/<briefing_id>.json|.md|.executive.md|.executive.html`
   - `state/latest.json`, `state/history.json`, `state/state/<as-of>/<briefing_id>.json`
+- `latest_executive.html` is a self-contained interactive briefing rendered from the structured
+  report (not a Markdown conversion): sidebar navigation, search, development filters, decision
+  tabs, sortable tables, collapsible evidence and print support. It is public-sanitized like the
+  executive Markdown, works offline from `file://`, and the CLI prints its path and attempts to
+  open it in the browser after the terminal output (unless `--no-open` or `INVEST_NO_BROWSER`).
 - Private local outputs may contain amounts; committed examples and public logs never do.
 - `invest briefing --format json` prints the full structured report locally; use the renderer's
   `public_report()` for any shared or committed excerpt.

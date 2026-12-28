@@ -456,6 +456,44 @@ class CombinedStageAndCliTests(unittest.TestCase):
             self.assertFalse(payload["trade_or_order_triggered"])
             self.assertTrue(payload["thesis_changes"][0]["origin_preserved"])
 
+    def test_cli_news_markdown_lists_sources_and_item_urls(self):
+        from invest import cli
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            cache_dir = tmp_path / "events_cache"
+            cache_dir.mkdir()
+            acquisition = {
+                "schema": "m7_5_4b_news_acquisition_command_v1",
+                "mode": "ACQUIRE_LIVE",
+                "ticker": "ACME",
+                "as_of": "2026-12-25",
+                "source_acquisition": {
+                    "schema": "m7_5_4b_source_acquisition_v1",
+                    "as_of": "2026-12-25",
+                    "summary": {"providers_attempted": 2, "providers_operational": 2, "unique_items": 2},
+                    "results": [
+                        {"source_id": "google_news_rss", "status": "operational", "query": "ACME announcement", "http_attempts": 1, "http_successes": 1, "items": [{"title": "Headline", "url": "https://news.example/headline"}]},
+                        {"source_id": "finnhub", "status": "operational", "symbol": "ACME", "http_attempts": 1, "http_successes": 1, "items": [{"title": "Filing", "url": "https://finnhub.example/filing"}]},
+                    ],
+                    "items": [
+                        {"title": "Headline", "source_id": "google_news_rss", "source_tier": "D", "published_at": "2026-12-24T10:00:00Z", "url": "https://news.example/headline", "discovery_only": True, "quality": {"claim_type": "event_reported", "evidence_status": "event_reported"}},
+                        {"title": "Filing", "source_id": "finnhub", "source_tier": "C", "published_at": "2026-12-23T10:00:00Z", "url": "https://finnhub.example/filing", "discovery_only": False, "quality": {"claim_type": "reported_fact", "evidence_status": "announcement_verified"}},
+                    ],
+                },
+            }
+            (cache_dir / "acme_news_acquisition.json").write_text(json.dumps(acquisition), encoding="utf-8")
+            output_path = tmp_path / "acme_news.md"
+            with redirect_stdout(io.StringIO()):
+                rc = cli.main(["news", "ACME", "--cache-dir", str(cache_dir), "--offline", "--format", "markdown", "--output", str(output_path)])
+            self.assertEqual(rc, 0)
+            markdown = output_path.read_text(encoding="utf-8")
+            self.assertIn("## Sources fetched", markdown)
+            self.assertIn("google_news_rss: operational", markdown)
+            self.assertIn("finnhub: operational", markdown)
+            self.assertIn("[Headline](https://news.example/headline)", markdown)
+            self.assertIn("[Filing](https://finnhub.example/filing)", markdown)
+
     def test_dev_acquire_news_offline_handles_empty_cache_honestly(self):
         import subprocess
         import sys

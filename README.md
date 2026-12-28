@@ -71,7 +71,7 @@ environment variables (shell examples):
 ```bash
 INVEST_PROGRESS=always uv run invest analyze ASML --research-depth quick --budget 0   # show in logs/pipes too
 INVEST_PROGRESS=never  uv run invest briefing --offline                              # disable
-INVEST_PROGRESS=auto   uv run invest portfolio analyze --latest --offline            # default
+INVEST_PROGRESS=auto   uv run invest portfolio analyze --latest                      # default
 INVEST_PROGRESS_HEARTBEAT_SECONDS=10 uv run invest analyze ASML --research-depth standard --budget 1
 INVEST_QUIET=1 uv run invest ...                                                     # disable all progress
 ```
@@ -101,7 +101,7 @@ whole evidence chain, or the cadence below for routine use.
 |---|---|---|
 | Saved broker snapshot | Yes, bounded read-only sync of selected brokers; preserves last snapshot on failure | `invest portfolio refresh` |
 | Macro and sector conditions | Yes, live production conditions (FRED/ECB/EIA when configured) with explicit fallback/staleness | `invest briefing --refresh`; production conditions also flow through `invest analyze` |
-| Company filings, forecasts and valuations | **No** — reuses cached analyses | `invest analyze TICKER --refresh ...` or `invest portfolio analyze --latest --allow-network --refresh-missing ...` |
+| Company filings, forecasts and valuations | **No** — reuses cached analyses | `invest analyze TICKER --refresh ...` or `invest portfolio analyze --latest --refresh-missing ...` |
 | Event registry / news | **No** — reuses cached registry | `invest news TICKER --live`, `invest events TICKER --live`, and company research refresh |
 | Red flags, guidance ledger, thesis evidence | **No** — reuses cached/stored evidence | `invest red-flags/thesis/guidance-history TICKER` or portfolio red-flags/thesis-changes/guidance-history commands |
 | Market price/FX history file | **No** — reuses recorded market data | Existing portfolio/risk analysis acquisition paths (`--market-data` can supply a refreshed file) |
@@ -132,7 +132,7 @@ uv run invest portfolio validate --latest
 
 # 2. Refresh news/events for the portfolio/watchlist tickers that need it.
 #    There is no portfolio-wide live news refresh command: run per ticker.
-uv run invest news TICKER --live --depth quick --format markdown \
+uv run invest news TICKER --live --depth standard --format markdown \
   --output .cache/reports/research/TICKER_news.md
 uv run invest events TICKER --live --depth standard --format markdown \
   --output .cache/reports/research/TICKER_events.md
@@ -141,8 +141,8 @@ uv run invest events TICKER --live --depth standard --format markdown \
 #    --refresh-missing refreshes stale/missing research only; use --refresh-all
 #    for every holding or --refresh-tickers A,B,C for explicit names.
 uv run invest portfolio analyze --latest --offline --plan-only --format json
-uv run invest portfolio analyze --latest --allow-network --refresh-missing \
-  --research-depth standard --budget 0 --format markdown \
+uv run invest portfolio analyze --latest --refresh-missing \
+  --research-depth standard --budget 3 --format markdown \
   --report .cache/reports/portfolio/analysis.md
 
 # 4. Replay the briefing against the refreshed research
@@ -151,11 +151,18 @@ uv run invest briefing --offline --changes-only
 
 Pipeline notes:
 
-- `portfolio analyze` defaults to offline; `--allow-network` permits provider
-  acquisition. `--budget 0` disables paid AI; add `--ai --budget N` only when you
-  explicitly authorize AI spend.
+- `portfolio analyze` defaults to online provider/AI acquisition within the
+  `--budget` cap (default 3 EUR). Use `--offline` for cache-only/no-network
+  execution and `--no-ai` (or `--budget 0`) to disable paid AI. `--allow-network`
+  remains accepted as a compatibility alias for the default online mode.
 - `--research-depth standard` or `deep` enables bounded live news/event acquisition
   inside the analysis pipeline; `quick` reuses cached events only.
+- `portfolio analyze` writes the private integrated report under `--out-dir`
+  (default `.cache/rebuild/portfolio/`) as JSON, Markdown, Excel and a standalone
+  interactive HTML file, then prints only the generated file paths. Use
+  `--report PATH` for an additional copy (a sibling `.html` is written for
+  Markdown targets), `--html PATH` for the HTML destination, or `--format json`
+  to keep structured JSON on stdout for machine consumers.
 - `portfolio analyze` ranks the research plan by NAV weight, concentration, staleness,
   missing evidence and cost. The briefing's research priorities also incorporate risk,
   red flags and events; pass those tickers explicitly with `--refresh-tickers A,B,C`
@@ -194,13 +201,13 @@ Pipeline notes:
    briefing always discloses snapshot age.
 
 3. **Build initial research coverage.** Preview the research plan first, then fill
-   missing/stale company research through the existing production pipeline. Use
-   `--budget 0` for deterministic/no-paid-AI work; add `--ai --budget 1` only when you
-   explicitly want paid AI research within a cap.
+   missing/stale company research through the existing production pipeline. AI
+   research is enabled by default within `--budget` (default 3 EUR); use `--no-ai` or
+   `--budget 0` for deterministic/no-paid-AI work.
 
    ```bash
    uv run invest portfolio analyze --latest --offline --plan-only --format json
-   uv run invest portfolio analyze --latest --allow-network \
+   uv run invest portfolio analyze --latest \
      --refresh-missing --research-depth quick --budget 0 \
      --format markdown --report .cache/reports/portfolio/initial_analysis.md
    ```
@@ -276,6 +283,7 @@ Pipeline notes:
 
    ```text
    .cache/reports/briefing/latest_executive.md
+   .cache/reports/briefing/latest_executive.html  # interactive, self-contained
    .cache/reports/briefing/latest.md
    .cache/reports/briefing/latest.json
    .cache/reports/briefing/briefings/<date>/
@@ -300,7 +308,7 @@ Pipeline notes:
    available per ticker (explicit `--live`; default is offline/cache-only):
 
    ```bash
-   uv run invest news TICKER --live --depth quick --format markdown \
+   uv run invest news TICKER --live --depth standard --format markdown \
      --output .cache/reports/research/TICKER_news.md
    uv run invest events TICKER --live --format markdown \
      --output .cache/reports/research/TICKER_events.md
@@ -354,7 +362,7 @@ rather than expecting the daily briefing to re-run everything:
 uv run invest portfolio analyze --latest --offline --plan-only --format json
 
 # Refresh stale/missing research selectively, then run the integrated analysis
-uv run invest portfolio analyze --latest --allow-network --refresh-missing \
+uv run invest portfolio analyze --latest --refresh-missing \
   --research-depth standard --budget 0 --format markdown \
   --report .cache/reports/portfolio/analysis_monthly.md
 
@@ -368,15 +376,16 @@ uv run invest portfolio rebalance --latest --offline --what-if \
 uv run invest briefing --offline --since 30d
 ```
 
-Use `--ai --budget N` only when you explicitly authorize paid AI and have checked
-`uv run invest ai estimate TICKER` / `invest ai usage`. Provider requests and AI
-spending are separate; `--offline` forbids both.
+Use `--no-ai` (or `--budget 0`) to disable paid AI; AI is enabled by default within
+`--budget` when online. Check `uv run invest ai estimate TICKER` / `invest ai usage`
+before raising the cap. Provider requests and AI spending are separate; `--offline`
+forbids both.
 
 For a results-season or full refresher of all holdings, preview first and then use
 `--refresh-all` with a deliberate provider/AI budget:
 
 ```bash
-uv run invest portfolio analyze --latest --allow-network --refresh-all \
+uv run invest portfolio analyze --latest --refresh-all \
   --research-depth standard --budget 0 --plan-only
 ```
 
@@ -388,7 +397,7 @@ insufficient; that is a finding, not a default "do nothing" recommendation.
 
 ### Minimum viable routine
 
-- **Daily:** `uv run invest briefing --refresh` → read `latest_executive.md`; investigate only flagged priorities.
+- **Daily:** `uv run invest briefing --refresh` → read `latest_executive.md` or the interactive `latest_executive.html` (auto-opened, `--no-open` to suppress); investigate only flagged priorities.
 - **Weekly:** `uv run invest briefing --offline --since 7d` → review risk/thesis/red-flag reports → selectively refresh research for the few names that matter.
 - **Monthly / results season:** `invest portfolio analyze --latest --offline --plan-only` → selective refresh → `invest portfolio analyze` → `decision-report` / `rebalance --what-if` → rerun briefing.
 - **Always:** no orders are submitted; stale or missing evidence is disclosed; decision support with insufficient research is withheld, not treated as a default no-change recommendation.
@@ -531,6 +540,9 @@ uv run invest portfolio analyze --latest --offline \
   --report .cache/rebuild/portfolio/analysis.md
 ```
 
+The run also writes `analysis.html` next to the Markdown report as a standalone
+interactive version with sortable tables, section filters and collapsible sections.
+
 | Portfolio question | Available analysis |
 |---|---|
 | What do I own, and what can I deploy? | Broker reconciliation, independent prices, settled cash, restricted assets, FX and fund look-through without counting holdings twice. |
@@ -564,8 +576,11 @@ invest briefing --format json                # full structured report (local/pri
 - Default timezone is `Europe/Luxembourg` (or `INVEST_TIMEZONE`); market session/calendar
   status handles weekends, holidays, pre/regular/after-hours and DST.
 - Private reports are saved under `.cache/reports/briefing/` (`latest.json`, `latest.md`,
-  `latest_executive.md`, dated `briefings/<date>/...`, state under `state/`). Terminal and
-  default executive output never print absolute portfolio amounts, quantities or account ids.
+  `latest_executive.md`, interactive `latest_executive.html`, dated `briefings/<date>/...`,
+  state under `state/`). The CLI prints the HTML path and attempts to open it in the browser
+  (`--no-open`/`INVEST_NO_BROWSER` suppress); the interactive page is self-contained and works
+  offline from `file://`. Terminal and default executive output never print absolute portfolio
+  amounts, quantities or account ids.
 - The first briefing establishes a baseline; repeated identical briefings issue no new
   events and warm runs reuse research/FX caches (zero AI cost). Failed, dry-run, plan-only
   and historical-cutoff runs never advance the authoritative baseline.
