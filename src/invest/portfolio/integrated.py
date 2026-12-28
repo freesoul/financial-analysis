@@ -48,26 +48,27 @@ DEFAULT_SCENARIOS = (
 REPORT_SECTIONS = (
     (1, "Executive summary"),
     (2, "Inputs and provenance"),
-    (3, "Accounting and NAV reconciliation"),
-    (4, "Data quality and disclosures"),
-    (5, "Research plan and automatic acquisition"),
-    (6, "Coverage funnel and missing-evidence root causes"),
-    (7, "Company findings"),
-    (8, "Economic exposure and dependency graph"),
-    (9, "Industry and strategic groups"),
-    (10, "Fundamental scenarios"),
-    (11, "Valuation ranges"),
-    (12, "Expected returns"),
-    (13, "Risk and covariance"),
-    (14, "Integrated stress testing"),
-    (15, "Strategic allocation"),
-    (16, "Feasibility and optimization methods"),
-    (17, "Constraint enforcement statuses"),
-    (18, "Recommended portfolio and security weights"),
-    (19, "Transactions, costs, funding and tax lots"),
-    (20, "Counterfactuals and alternatives"),
-    (21, "Final recommendation, limitations and matters requiring review"),
-    (22, "Reproducibility and provenance"),
+    (3, "Portfolio sources and combined breakdown"),
+    (4, "Accounting and NAV reconciliation"),
+    (5, "Data quality and disclosures"),
+    (6, "Research plan and automatic acquisition"),
+    (7, "Coverage funnel and missing-evidence root causes"),
+    (8, "Company findings"),
+    (9, "Economic exposure and dependency graph"),
+    (10, "Industry and strategic groups"),
+    (11, "Fundamental scenarios"),
+    (12, "Valuation ranges"),
+    (13, "Expected returns"),
+    (14, "Risk and covariance"),
+    (15, "Integrated stress testing"),
+    (16, "Strategic allocation"),
+    (17, "Feasibility and optimization methods"),
+    (18, "Constraint enforcement statuses"),
+    (19, "Recommended portfolio and security weights"),
+    (20, "Transactions, costs, funding and tax lots"),
+    (21, "Counterfactuals and alternatives"),
+    (22, "Final recommendation, limitations and matters requiring review"),
+    (23, "Reproducibility and provenance"),
 )
 
 
@@ -600,19 +601,271 @@ def _evidence_from_eligibility(assessment: dict) -> dict:
     return {"publishable": eligibility.get("point_estimate_publishable") is True, "status": "derived_from_eligibility_flag"}
 
 
+_SOURCE_LABELS = {"ibkr": "IBKR", "etoro": "eToro", "generic": "Generic", "manual": "Manual"}
+
+
+def _account_metadata(portfolio: dict) -> dict[str, dict]:
+    """Return account metadata keyed by account id, accepting dict or list storage."""
+    raw = portfolio.get("accounts") if isinstance(portfolio, dict) else None
+    accounts: dict[str, dict] = {}
+    if isinstance(raw, dict):
+        for account_id, account in raw.items():
+            if isinstance(account, dict):
+                accounts[str(account_id)] = account
+    elif isinstance(raw, list):
+        for account in raw:
+            if isinstance(account, dict) and account.get("account_id") is not None:
+                accounts[str(account["account_id"])] = account
+    return accounts
+
+
+def _source_label(broker: str) -> str:
+    key = broker.casefold()
+    if key in _SOURCE_LABELS:
+        return _SOURCE_LABELS[key]
+    return broker.upper() if len(broker) <= 4 else broker.title()
+
+
+def _amount(value) -> float:
+    number = _num(value)
+    return 0.0 if number is None else float(number)
+
+
+def _reconciliation_summary(statuses: list[str]) -> str | None:
+    if not statuses:
+        return None
+    if all(status == "pass" for status in statuses):
+        return "pass"
+    if any(status == "discrepancy" for status in statuses):
+        return "discrepancy"
+    return statuses[0]
+
+
+def _asset_class_mix(values: dict[str, float], source_nav: float, combined_nav: float) -> list[dict]:
+    rows = []
+    for asset_class, value in sorted(values.items(), key=lambda item: abs(item[1]), reverse=True):
+        rows.append(
+            {
+                "asset_class": asset_class,
+                "value": value,
+                "weight_in_source": (value / source_nav) if source_nav else None,
+                "weight_of_combined": (value / combined_nav) if combined_nav else None,
+            }
+        )
+    return rows
+
+
+def _portfolio_source_breakdown(portfolio: dict, computed: dict, *, as_of: str | None = None) -> dict:
+    """Per-broker source totals, asset-class mix and holdings plus the combined portfolio.
+
+    Sources are grouped by the ``broker`` attached to each account so the consolidated
+    report makes visible what each broker contributes and how the sources add up to the
+    combined figures used by the rest of the report.
+    """
+    base_currency = computed.get("base_currency") or portfolio.get("base_currency") or "EUR"
+    accounts = computed.get("accounts") or {}
+    account_meta = _account_metadata(portfolio)
+    reconciliations = {
+        str(row.get("account_id")): row
+        for row in ((computed.get("broker_reconciliation") or {}).get("accounts") or [])
+        if isinstance(row, dict) and row.get("account_id") is not None
+    }
+    positions = [row for row in (computed.get("positions") or []) if isinstance(row, dict)]
+    positions_by_account: dict[str, int] = {}
+    for position in positions:
+        aid = str(position.get("account_id"))
+        positions_by_account[aid] = positions_by_account.get(aid, 0) + 1
+    sources: dict[str, dict] = {}
+    account_source: dict[str, str] = {}
+    omitted_accounts: list[str] = []
+    for account_id in sorted(accounts):
+        row = accounts.get(account_id) or {}
+        meta = account_meta.get(str(account_id)) or {}
+        broker = str(meta.get("broker") or row.get("broker") or "unclassified").strip() or "unclassified"
+        key = broker.casefold()
+        account_source[str(account_id)] = key
+        nav = _amount(row.get("total_net_assets"))
+        total_cash = _amount(row.get("total_cash"))
+        positions_count = int(row.get("positions_count") or 0)
+        if positions_count == 0 and nav == 0.0 and total_cash == 0.0 and str(account_id) not in positions_by_account:
+            omitted_accounts.append(str(account_id))
+            continue
+        bucket = sources.setdefault(
+            key,
+            {
+                "source": key,
+                "label": _source_label(broker),
+                "account_ids": [],
+                "currencies": set(),
+                "nav": 0.0,
+                "invested_value": 0.0,
+                "liquid_positions_value": 0.0,
+                "available_cash": 0.0,
+                "total_cash": 0.0,
+                "positions_count": 0,
+                "broker_reported_nav": None,
+                "reconciliation_difference": None,
+                "_reconciliation_statuses": [],
+            },
+        )
+        bucket["account_ids"].append(str(account_id))
+        bucket["currencies"].add(str(meta.get("base_currency") or row.get("currency") or base_currency))
+        bucket["nav"] += nav
+        bucket["invested_value"] += _amount(row.get("invested_value"))
+        bucket["liquid_positions_value"] += _amount(row.get("liquid_positions_value"))
+        bucket["available_cash"] += _amount(row.get("available_cash"))
+        bucket["total_cash"] += total_cash
+        bucket["positions_count"] += positions_count
+        rec = reconciliations.get(str(account_id)) or {}
+        broker_total = _num(rec.get("broker_total_base"))
+        if broker_total is not None:
+            bucket["broker_reported_nav"] = (bucket["broker_reported_nav"] or 0.0) + float(broker_total)
+        difference = _num(rec.get("difference_base"))
+        if difference is not None:
+            bucket["reconciliation_difference"] = (bucket["reconciliation_difference"] or 0.0) + float(difference)
+        if rec.get("status"):
+            bucket["_reconciliation_statuses"].append(str(rec.get("status")))
+
+    holdings: dict[tuple[str, str], dict] = {}
+    for position in positions:
+        source_key = account_source.get(str(position.get("account_id"))) or "unclassified"
+        instrument_key = str(position.get("instrument_id") or position.get("listing_id") or position.get("symbol") or position.get("name") or "unknown")
+        row = holdings.setdefault(
+            (source_key, instrument_key),
+            {
+                "source": source_key,
+                "source_label": _source_label(source_key),
+                "symbol": position.get("symbol"),
+                "name": position.get("issuer_name") or position.get("name") or position.get("symbol"),
+                "asset_class": position.get("asset_class") or "other",
+                "currency": position.get("currency"),
+                "quantity": 0.0,
+                "market_value_base": None,
+                "lots": 0,
+            },
+        )
+        row["lots"] += 1
+        quantity = _num(position.get("quantity"))
+        if quantity is not None:
+            row["quantity"] += float(quantity)
+        market_value = _num(position.get("market_value_base"))
+        if market_value is not None:
+            row["market_value_base"] = (row["market_value_base"] or 0.0) + float(market_value)
+
+    totals = computed.get("totals") or {}
+    combined_nav = _amount(totals.get("total_net_assets"))
+    combined_invested = _amount(totals.get("invested_value"))
+    combined_liquid_positions = _amount(totals.get("liquid_positions_value"))
+    combined_available_cash = _amount(totals.get("available_cash"))
+    combined_total_cash = _amount(totals.get("total_cash"))
+    combined_restricted = _amount(totals.get("illiquid_or_restricted_value"))
+    combined_positions_count = sum(1 for position in positions if position.get("market_value_base") is not None)
+
+    asset_values: dict[str, dict[str, float]] = {}
+    combined_asset_values: dict[str, float] = {}
+    for row in holdings.values():
+        market_value = row.get("market_value_base")
+        if market_value is None:
+            continue
+        asset_class = str(row.get("asset_class") or "other")
+        asset_values.setdefault(row["source"], {})[asset_class] = asset_values.setdefault(row["source"], {}).get(asset_class, 0.0) + float(market_value)
+        combined_asset_values[asset_class] = combined_asset_values.get(asset_class, 0.0) + float(market_value)
+
+    source_rows = []
+    for key in sorted(sources, key=lambda item: (-(sources[item]["nav"] or 0.0), item)):
+        bucket = sources[key]
+        statuses = bucket.pop("_reconciliation_statuses")
+        cash_value = bucket["total_cash"]
+        if cash_value:
+            asset_values.setdefault(key, {})["cash"] = asset_values.setdefault(key, {}).get("cash", 0.0) + cash_value
+            combined_asset_values["cash"] = combined_asset_values.get("cash", 0.0) + cash_value
+        bucket["currencies"] = sorted(bucket["currencies"])
+        bucket["account_ids"] = sorted(bucket["account_ids"])
+        bucket["restricted_or_locked_value"] = max(0.0, bucket["invested_value"] - bucket["liquid_positions_value"]) + max(
+            0.0, bucket["total_cash"] - bucket["available_cash"]
+        )
+        bucket["share_of_combined_nav"] = (bucket["nav"] / combined_nav) if combined_nav else None
+        bucket["reconciliation_status"] = _reconciliation_summary(statuses)
+        bucket["asset_classes"] = _asset_class_mix(asset_values.get(key, {}), bucket["nav"], combined_nav)
+        source_rows.append(bucket)
+
+    source_nav = {row["source"]: row["nav"] for row in source_rows}
+    source_order = {row["source"]: index for index, row in enumerate(source_rows)}
+    holding_rows = []
+    for row in sorted(
+        holdings.values(),
+        key=lambda item: (
+            source_order.get(item["source"], len(source_order)),
+            -(item.get("market_value_base") or 0.0),
+            str(item.get("symbol") or ""),
+        ),
+    ):
+        market_value = row.get("market_value_base")
+        nav = source_nav.get(row["source"])
+        row["weight_in_source_nav"] = (market_value / nav) if market_value is not None and nav else None
+        row["weight_of_combined_nav"] = (market_value / combined_nav) if market_value is not None and combined_nav else None
+        holding_rows.append(row)
+
+    broker_reported_values = [
+        float(value) for value in (_num(row.get("broker_total_base")) for row in reconciliations.values()) if value is not None
+    ]
+    difference_values = [
+        float(value) for value in (_num(row.get("difference_base")) for row in reconciliations.values()) if value is not None
+    ]
+    combined_statuses = [str(row.get("status")) for row in reconciliations.values() if row.get("status")]
+    combined = {
+        "source": "combined",
+        "label": "Combined",
+        "account_ids": sorted({aid for row in source_rows for aid in row["account_ids"]}),
+        "currencies": sorted({currency for row in source_rows for currency in row["currencies"]}),
+        "nav": combined_nav,
+        "invested_value": combined_invested,
+        "liquid_positions_value": combined_liquid_positions,
+        "available_cash": combined_available_cash,
+        "total_cash": combined_total_cash,
+        "restricted_or_locked_value": combined_restricted,
+        "positions_count": combined_positions_count,
+        "broker_reported_nav": sum(broker_reported_values) if broker_reported_values else None,
+        "reconciliation_difference": sum(difference_values) if difference_values else None,
+        "reconciliation_status": _reconciliation_summary(combined_statuses),
+        "share_of_combined_nav": 1.0 if combined_nav else None,
+        "asset_classes": _asset_class_mix(combined_asset_values, combined_nav, combined_nav),
+    }
+    return {
+        "as_of": as_of or computed.get("as_of") or portfolio.get("as_of"),
+        "base_currency": base_currency,
+        "grouping": "broker",
+        "note": (
+            "Sources are grouped by the broker recorded on each account; amounts are converted to the report base currency. "
+            "Combined equals the consolidated portfolio used by the rest of this report."
+        ),
+        "sources": source_rows,
+        "combined": combined,
+        "holdings": holding_rows,
+        "omitted_empty_accounts": sorted(omitted_accounts),
+    }
+
+
 def _input_provenance(portfolio: dict, computed: dict, report: dict, execution: dict, plan: dict) -> dict:
     accounts = []
-    for account in portfolio.get("accounts") or []:
-        if isinstance(account, dict):
-            accounts.append(
-                {
-                    "account_id": account.get("account_id"),
-                    "broker": account.get("broker"),
-                    "base_currency": account.get("base_currency"),
-                    "as_of": account.get("as_of") or account.get("statement_date"),
-                    "session_status": account.get("session_status") or account.get("status"),
-                }
-            )
+    totals_by_account = {
+        str(total.get("account_id")): total
+        for total in (portfolio.get("broker_totals") or [])
+        if isinstance(total, dict) and total.get("account_id") is not None
+    }
+    for account_id, account in _account_metadata(portfolio).items():
+        if not isinstance(account, dict):
+            continue
+        total = totals_by_account.get(account_id) or {}
+        accounts.append(
+            {
+                "account_id": account.get("account_id") or account_id,
+                "broker": account.get("broker"),
+                "base_currency": account.get("base_currency"),
+                "as_of": account.get("as_of") or account.get("statement_date") or total.get("as_of"),
+                "session_status": account.get("session_status") or account.get("status"),
+            }
+        )
     prices = []
     for position in computed.get("positions") or []:
         prices.append(
@@ -844,6 +1097,7 @@ def build_integrated_analysis(
     counterfactuals = report.get("counterfactuals") or {}
     recommendation = counterfactuals.get("recommendation") or {}
     provenance = report.get("sources_provenance") or _input_provenance(portfolio, computed, report, execution, plan)
+    source_breakdown = _portfolio_source_breakdown(portfolio, computed, as_of=as_of_text)
     invalidation_plan = build_selective_invalidation_plan(
         [{"kind": "price_only", "assets": []}],
         issuers=sorted({str(a.get("issuer_id")) for a in assessments if a.get("issuer_id")}),
@@ -980,6 +1234,7 @@ def build_integrated_analysis(
             "next_actions": _next_actions(report, execution, stress_summary),
         },
         "inputs_and_provenance": provenance,
+        "portfolio_sources": source_breakdown,
         "accounting_and_nav": {
             "nav": summary.get("nav"),
             "available_cash": summary.get("available_cash"),
@@ -1160,6 +1415,13 @@ def _nav(value):
     return "n/a" if number is None else format_number(number, 2)
 
 
+def _quantity(value):
+    number = _num(value)
+    if number is None:
+        return "n/a"
+    return format_number(number, 6).rstrip("0").rstrip(".") or "0"
+
+
 def _render_executive_summary_section(lines, integrated, summary):
     # 1 Executive summary
     lines += ["## 1. Executive summary", ""]
@@ -1176,6 +1438,8 @@ def _render_executive_summary_section(lines, integrated, summary):
 def _render_inputs_provenance_section(lines, integrated):
     # 2 Inputs & provenance
     prov = integrated.get("inputs_and_provenance") or {}
+    broker_accounts = prov.get("broker_accounts")
+    broker_account_rows = [row for row in broker_accounts if isinstance(row, dict)] if isinstance(broker_accounts, list) else []
     lines += ["", "## 2. Inputs and provenance", ""]
     lines += _table(
         ["Item", "Value"],
@@ -1183,7 +1447,7 @@ def _render_inputs_provenance_section(lines, integrated):
             ["Portfolio id", prov.get("portfolio_id")],
             ["As of", prov.get("as_of")],
             ["Base currency", prov.get("base_currency")],
-            ["Broker accounts", prov.get("broker_accounts")],
+            ["Broker accounts", f"{len(broker_account_rows)} account(s)" if isinstance(broker_accounts, list) else broker_accounts],
             ["FX rates present", prov.get("fx_rates_present")],
             ["Corporate actions", prov.get("corporate_actions")],
             ["Research cache reuse", prov.get("research_cache_reused")],
@@ -1191,28 +1455,160 @@ def _render_inputs_provenance_section(lines, integrated):
             ["Research plan estimated cost (EUR)", prov.get("research_plan_estimated_cost_eur")],
         ],
     )
+    if broker_account_rows:
+        lines += ["", "Broker accounts:"]
+        lines += _table(
+            ["Account", "Broker", "Base currency", "As of"],
+            [
+                [row.get("account_id"), row.get("broker"), row.get("base_currency"), row.get("as_of")]
+                for row in broker_account_rows
+            ],
+        )
     lines += ["", f"Position price provenance: {_cell(prov.get('position_prices'))}."]
 
 
+def _render_portfolio_sources_section(lines, integrated):
+    # 3 Portfolio sources & combined breakdown
+    block = integrated.get("portfolio_sources") or {}
+    sources = [row for row in (block.get("sources") or []) if isinstance(row, dict)]
+    combined = block.get("combined") if isinstance(block.get("combined"), dict) else {}
+    lines += ["", "## 3. Portfolio sources and combined breakdown", ""]
+    source_labels = ", ".join(str(row.get("label") or row.get("source")) for row in sources) or "n/a"
+    lines.append(
+        f"Sources: **{source_labels}** · base currency: **{block.get('base_currency') or 'n/a'}** · "
+        f"as of: **{block.get('as_of') or 'n/a'}**. {block.get('note') or ''}".strip()
+    )
+    lines.append("")
+    rows = []
+    for row in [*sources, combined]:
+        if not row:
+            continue
+        status = row.get("reconciliation_status")
+        difference = row.get("reconciliation_difference")
+        if status is None:
+            reconciliation = "n/a"
+        elif difference is None:
+            reconciliation = str(status)
+        else:
+            reconciliation = f"{status} (diff {_nav(difference)})"
+        rows.append(
+            [
+                row.get("label") or row.get("source"),
+                ", ".join(row.get("account_ids") or []) or "n/a",
+                ", ".join(row.get("currencies") or []) or "n/a",
+                _nav(row.get("nav")),
+                _pct(row.get("share_of_combined_nav")),
+                _nav(row.get("invested_value")),
+                _nav(row.get("available_cash")),
+                _nav(row.get("restricted_or_locked_value")),
+                row.get("positions_count"),
+                reconciliation,
+            ]
+        )
+    lines += _table(
+        [
+            "Source",
+            "Accounts",
+            "Currencies",
+            "NAV",
+            "Share of combined NAV",
+            "Positions value",
+            "Available cash",
+            "Restricted/locked",
+            "Positions",
+            "Broker reconciliation",
+        ],
+        rows,
+    )
+    asset_rows = []
+    for row in [*sources, combined]:
+        if not row:
+            continue
+        for item in row.get("asset_classes") or []:
+            asset_rows.append(
+                [
+                    row.get("label") or row.get("source"),
+                    item.get("asset_class"),
+                    _nav(item.get("value")),
+                    _pct(item.get("weight_in_source")),
+                    _pct(item.get("weight_of_combined")),
+                ]
+            )
+    if asset_rows:
+        lines += ["", "### Asset-class mix by source", ""]
+        lines += _table(
+            ["Source", "Asset class", "Value", "Weight in source NAV", "Weight of combined NAV"],
+            asset_rows,
+        )
+    holdings = [row for row in (block.get("holdings") or []) if isinstance(row, dict)]
+    if holdings:
+        lines += ["", "### Holdings by source", ""]
+        lines += _table(
+            [
+                "Source",
+                "Symbol",
+                "Name",
+                "Asset class",
+                "Currency",
+                "Quantity",
+                "Market value",
+                "Weight in source NAV",
+                "Weight of combined NAV",
+            ],
+            [
+                [
+                    row.get("source_label") or row.get("source"),
+                    row.get("symbol") or "n/a",
+                    row.get("name") or "n/a",
+                    row.get("asset_class") or "n/a",
+                    row.get("currency") or "n/a",
+                    _quantity(row.get("quantity")),
+                    _nav(row.get("market_value_base")),
+                    _pct(row.get("weight_in_source_nav")),
+                    _pct(row.get("weight_of_combined_nav")),
+                ]
+                for row in holdings
+            ],
+        )
+
+
 def _render_accounting_nav_section(lines, integrated):
-    # 3 Accounting & NAV
+    # 4 Accounting & NAV
     accounting = integrated.get("accounting_and_nav") or {}
-    lines += ["", "## 3. Accounting and NAV reconciliation", ""]
+    broker_totals = accounting.get("broker_totals")
+    broker_total_rows = [row for row in broker_totals if isinstance(row, dict)] if isinstance(broker_totals, list) else []
+    lines += ["", "## 4. Accounting and NAV reconciliation", ""]
     lines += _table(
         ["Item", "Value"],
         [
             ["NAV", _nav(accounting.get("nav"))],
             ["Available cash", _nav(accounting.get("available_cash"))],
             ["Restricted/locked value", _nav(accounting.get("restricted_or_locked_value"))],
-            ["Broker totals", accounting.get("broker_totals")],
+            ["Broker totals", f"{len(broker_total_rows)} account(s)" if isinstance(broker_totals, list) else broker_totals],
             ["Tax rules", accounting.get("tax")],
         ],
     )
+    if broker_total_rows:
+        lines += ["", "Broker-reported totals (native currency):"]
+        lines += _table(
+            ["Account", "As of", "Currency", "Total net assets", "Cash", "Positions value"],
+            [
+                [
+                    row.get("account_id"),
+                    row.get("as_of"),
+                    row.get("currency"),
+                    _nav(row.get("total_net_assets")),
+                    _nav(row.get("cash")),
+                    _nav(row.get("positions_market_value")),
+                ]
+                for row in broker_total_rows
+            ],
+        )
 
 
 def _render_data_quality_section(lines, integrated):
-    # 4 Data quality
-    lines += ["", "## 4. Data quality and disclosures", ""]
+    # 5 Data quality
+    lines += ["", "## 5. Data quality and disclosures", ""]
     disclosures = (integrated.get("data_quality") or {}).get("disclosures") or {}
     for key in ("stale_broker_sessions", "stale_prices", "transaction_history", "tax_lot_coverage", "restricted_assets", "cash_by_account"):
         lines.append(f"- **{key}**: {_cell(disclosures.get(key))}")
@@ -1222,7 +1618,7 @@ def _render_data_quality_section(lines, integrated):
 
 def _render_research_plan_section(lines, execution, plan):
     # 5 Research plan & acquisition
-    lines += ["", "## 5. Research plan and automatic acquisition", ""]
+    lines += ["", "## 6. Research plan and automatic acquisition", ""]
     lines += _table(
         ["Plan metric", "Value"],
         [
@@ -1251,7 +1647,7 @@ def _render_research_plan_section(lines, execution, plan):
 
 def _render_coverage_funnel_section(lines, coverage):
     # 6 Coverage funnel
-    lines += ["", "## 6. Coverage funnel and missing-evidence root causes", ""]
+    lines += ["", "## 7. Coverage funnel and missing-evidence root causes", ""]
     denominator_rows = []
     for key, value in (coverage.get("denominators") or {}).items():
         if isinstance(value, dict):
@@ -1313,7 +1709,7 @@ def _render_coverage_funnel_section(lines, coverage):
 def _render_company_findings_section(lines, integrated):
     # 7 Company findings
     findings = integrated.get("company_findings") or {}
-    lines += ["", "## 7. Company findings", ""]
+    lines += ["", "## 8. Company findings", ""]
     lines += _table(
         ["Category", "Issuers", "Available/partial", "Notes surfaced"],
         [[key, row.get("issuers"), row.get("available_or_partial"), row.get("notable")] for key, row in (findings.get("categories") or {}).items()],
@@ -1332,7 +1728,7 @@ def _render_company_findings_section(lines, integrated):
 
 
 def _render_economic_exposure_section(lines, factors):
-    lines += ["", "## 8. Economic exposure and dependency graph", ""]
+    lines += ["", "## 9. Economic exposure and dependency graph", ""]
     factor_rows = factors.get("factor_exposure_rows") or []
     if factor_rows:
         lines += _table(
@@ -1347,8 +1743,8 @@ def _render_economic_exposure_section(lines, factors):
 
 
 def _render_strategic_groups_section(lines, integrated):
-    # 9 Strategic groups
-    lines += ["", "## 9. Industry and strategic groups", ""]
+    # 10 Strategic groups
+    lines += ["", "## 10. Industry and strategic groups", ""]
     groups = integrated.get("strategic_groups") or {}
     render_sector_analysis(lines, groups.get("sector_analysis"))
     strategic = groups.get("strategic") or {}
@@ -1448,7 +1844,7 @@ def _render_strategic_groups_section(lines, integrated):
 
 def _render_fundamental_scenarios_section(lines, integrated):
     # 10 Fundamental scenarios
-    lines += ["", "## 10. Fundamental scenarios", ""]
+    lines += ["", "## 11. Fundamental scenarios", ""]
     lines.append((integrated.get("fundamental_scenarios") or {}).get("note") or "No fundamental scenarios available.")
     scenarios_rows = [
         [
@@ -1470,7 +1866,7 @@ def _render_fundamental_scenarios_section(lines, integrated):
 
 
 def _render_valuation_ranges_section(lines, integrated, valuation):
-    lines += ["", "## 11. Valuation ranges", ""]
+    lines += ["", "## 12. Valuation ranges", ""]
     lines += _table(
         ["Issuer", "Ticker", "Value/share", "Price", "Upside", "Confidence", "Dispersion", "Publishable", "Withheld", "Missing"],
         [
@@ -1544,7 +1940,7 @@ def _render_expected_return_provenance(lines, provenance):
 
 
 def _render_expected_returns_section(lines, er, integrated):
-    lines += ["", "## 12. Expected returns", ""]
+    lines += ["", "## 13. Expected returns", ""]
     lines += _table(
         ["Issuer", "Ticker", "Annual", "Downside", "Upside", "Basis", "Conditional", "Company-specific", "Horizon", "Confidence"],
         [
@@ -1573,7 +1969,7 @@ def _render_expected_returns_section(lines, er, integrated):
 
 
 def _render_risk_covariance_section(lines, integrated, risk):
-    lines += ["", "## 13. Risk and covariance", ""]
+    lines += ["", "## 14. Risk and covariance", ""]
     lines += _table(
         ["Item", "Value"],
         [
@@ -1590,7 +1986,7 @@ def _render_risk_covariance_section(lines, integrated, risk):
         weights_audit = coverage_audit.get("weights") or {}
         contributions_audit = audit.get("risk_contributions") or {}
         gap_audit = audit.get("optimizer_vs_implementable") or {}
-        lines += ["", "### 13.1 Risk and decision auditability (per security)", ""]
+        lines += ["", "### 14.1 Risk and decision auditability (per security)", ""]
         lines += _table(
             ["Coverage item", "NAV weight"],
             [
@@ -1668,7 +2064,7 @@ def _render_risk_covariance_section(lines, integrated, risk):
 
 def _render_stress_testing_section(lines, integrated, stress):
     # 14 Integrated stress
-    lines += ["", "## 14. Integrated stress testing", ""]
+    lines += ["", "## 15. Integrated stress testing", ""]
     stress_rows = stress.get("scenarios") or {}
     if stress_rows:
         lines += _table(
@@ -1697,7 +2093,7 @@ def _render_stress_testing_section(lines, integrated, stress):
 
 
 def _render_strategic_allocation_section(lines, integrated, strategic):
-    lines += ["", "## 15. Strategic allocation", ""]
+    lines += ["", "## 16. Strategic allocation", ""]
     lines += _table(
         ["Item", "Value"],
         [
@@ -1717,7 +2113,7 @@ def _render_strategic_allocation_section(lines, integrated, strategic):
 
 
 def _render_feasibility_optimization_section(lines, feasibility, integrated):
-    lines += ["", "## 16. Feasibility and optimization methods", ""]
+    lines += ["", "## 17. Feasibility and optimization methods", ""]
     lines += _table(
         ["Item", "Value"],
         [
@@ -1761,7 +2157,7 @@ def _render_feasibility_optimization_section(lines, feasibility, integrated):
 
 
 def _render_constraint_statuses_section(lines, constraints, integrated):
-    lines += ["", "## 17. Constraint enforcement statuses", ""]
+    lines += ["", "## 18. Constraint enforcement statuses", ""]
     enforcement = constraints.get("enforcement") or {}
     if enforcement:
         lines += _table(
@@ -1777,7 +2173,7 @@ def _render_constraint_statuses_section(lines, constraints, integrated):
 
 
 def _render_recommended_portfolio_section(lines, integrated, portfolio_block):
-    lines += ["", "## 18. Recommended portfolio and security weights", ""]
+    lines += ["", "## 19. Recommended portfolio and security weights", ""]
     targets = portfolio_block.get("target_weights") or []
     if targets:
         lines += _table(
@@ -1793,7 +2189,7 @@ def _render_recommended_portfolio_section(lines, integrated, portfolio_block):
 
 
 def _render_transactions_section(lines, integrated, transactions):
-    lines += ["", "## 19. Transactions, costs, funding and tax lots", ""]
+    lines += ["", "## 20. Transactions, costs, funding and tax lots", ""]
     lines += _table(
         ["Item", "Value"],
         [
@@ -1817,7 +2213,7 @@ def _render_transactions_section(lines, integrated, transactions):
 
 
 def _render_counterfactuals_section(lines, cf):
-    lines += ["", "## 20. Counterfactuals and alternatives", ""]
+    lines += ["", "## 21. Counterfactuals and alternatives", ""]
     cf_rec = cf.get("recommendation") or {}
     lines.append(f"Selection **{cf_rec.get('selection')}** — status **{cf_rec.get('status')}**, reason code **{cf_rec.get('reason_code')}**. {cf_rec.get('reason') or ''}")
     lines.append("")
@@ -1846,7 +2242,7 @@ def _render_counterfactuals_section(lines, cf):
 
 def _render_final_recommendation_section(lines, integrated, rec):
     # 21 Recommendation & limitations
-    lines += ["", "## 21. Final recommendation, limitations and matters requiring review", ""]
+    lines += ["", "## 22. Final recommendation, limitations and matters requiring review", ""]
     lines.append(f"- Selection: **{rec.get('selection')}** ({rec.get('status')}; {rec.get('reason_code')})")
     lines.append(f"- {rec.get('reason') or ''}")
     for item in integrated.get("limitations") or []:
@@ -1858,7 +2254,7 @@ def _render_final_recommendation_section(lines, integrated, rec):
 
 
 def _render_reproducibility_section(lines, repro):
-    lines += ["", "## 22. Reproducibility and provenance", ""]
+    lines += ["", "## 23. Reproducibility and provenance", ""]
     lines += _table(
         ["Item", "Value"],
         [
@@ -1881,7 +2277,7 @@ def _render_reproducibility_section(lines, repro):
 
 
 def render_integrated_markdown(report: dict) -> str:
-    """Render the 22-section integrated report as Markdown from the canonical report object."""
+    """Render the 23-section integrated report as Markdown from the canonical report object."""
     integrated = report.get("integrated") or {}
     summary = integrated.get("executive_summary") or {}
     research = integrated.get("research") or {}
@@ -1902,6 +2298,7 @@ def render_integrated_markdown(report: dict) -> str:
     ]
     rec = _render_executive_summary_section(lines, integrated, summary)
     _render_inputs_provenance_section(lines, integrated)
+    _render_portfolio_sources_section(lines, integrated)
     _render_accounting_nav_section(lines, integrated)
     _render_data_quality_section(lines, integrated)
     _render_research_plan_section(lines, execution, plan)
@@ -1933,6 +2330,10 @@ def render_integrated_text(report: dict) -> str:
 def _integrated_sheets(report: dict) -> list[dict]:
     integrated = report.get("integrated") or {}
     summary = integrated.get("executive_summary") or {}
+    source_block = integrated.get("portfolio_sources") or {}
+    source_rows = [row for row in (source_block.get("sources") or []) if isinstance(row, dict)]
+    if isinstance(source_block.get("combined"), dict) and source_block.get("combined"):
+        source_rows.append(source_block["combined"])
     sheets = [
         {
             "name": "Executive Summary",
@@ -1940,6 +2341,63 @@ def _integrated_sheets(report: dict) -> list[dict]:
             + [[key, value] for key, value in summary.items() if key not in {"coverage", "next_actions"}]
             + [["Coverage", summary.get("coverage")]]
             + [["Next actions", summary.get("next_actions")]],
+        },
+        {
+            "name": "Portfolio Sources",
+            "rows": [
+                [
+                    "Source",
+                    "Accounts",
+                    "Currencies",
+                    "NAV",
+                    "Share of combined NAV",
+                    "Positions value",
+                    "Available cash",
+                    "Restricted/locked",
+                    "Positions",
+                    "Broker-reported NAV",
+                    "Reconciliation difference",
+                    "Reconciliation status",
+                ]
+            ]
+            + [
+                [
+                    row.get("label") or row.get("source"),
+                    ", ".join(row.get("account_ids") or []),
+                    ", ".join(row.get("currencies") or []),
+                    row.get("nav"),
+                    row.get("share_of_combined_nav"),
+                    row.get("invested_value"),
+                    row.get("available_cash"),
+                    row.get("restricted_or_locked_value"),
+                    row.get("positions_count"),
+                    row.get("broker_reported_nav"),
+                    row.get("reconciliation_difference"),
+                    row.get("reconciliation_status"),
+                ]
+                for row in source_rows
+            ],
+        },
+        {
+            "name": "Source Holdings",
+            "rows": [
+                ["Source", "Symbol", "Name", "Asset class", "Currency", "Quantity", "Market value", "Weight in source NAV", "Weight of combined NAV"]
+            ]
+            + [
+                [
+                    row.get("source_label") or row.get("source"),
+                    row.get("symbol"),
+                    row.get("name"),
+                    row.get("asset_class"),
+                    row.get("currency"),
+                    row.get("quantity"),
+                    row.get("market_value_base"),
+                    row.get("weight_in_source_nav"),
+                    row.get("weight_of_combined_nav"),
+                ]
+                for row in (source_block.get("holdings") or [])
+                if isinstance(row, dict)
+            ],
         },
         {
             "name": "Research Plan",

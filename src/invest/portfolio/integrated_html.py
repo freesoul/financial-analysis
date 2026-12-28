@@ -14,7 +14,7 @@ import html
 from typing import Any
 
 from ..coercion import to_float
-from ..formatting import format_number
+from ..formatting import format_number, format_ratio_percent
 from ..reporting.markdown_html import render_interactive_markdown_html
 
 __all__ = ["render_integrated_html"]
@@ -52,8 +52,20 @@ def _render_header(report: dict) -> str:
         f"Base currency <strong>{_esc(currency)}</strong> · "
         f'Status <strong>{_esc(report.get("status"))}</strong></p>'
     )
+    sources_block = integrated.get("portfolio_sources") or {}
+    source_rows = [row for row in (sources_block.get("sources") or []) if isinstance(row, dict)]
+    source_labels = ", ".join(str(row.get("label") or row.get("source")) for row in source_rows if (row.get("label") or row.get("source")))
+    combined_nav_label = "Combined NAV" if len(source_rows) > 1 else "NAV"
+    combined_nav_sub = f"{currency} · {source_labels}" if source_labels else currency
     cards = [
-        _card("NAV", _nav(summary.get("nav")), currency),
+        _card(combined_nav_label, _nav(summary.get("nav")), combined_nav_sub),
+    ]
+    if len(source_rows) > 1:
+        for row in source_rows:
+            share = to_float(row.get("share_of_combined_nav"))
+            share_text = f"{format_ratio_percent(share)} of combined NAV" if share is not None else "source NAV"
+            cards.append(_card(f"{row.get('label') or row.get('source')} NAV", _nav(row.get("nav")), share_text))
+    cards += [
         _card("Available cash", _nav(summary.get("available_cash")), "deployable cash"),
         _card("Restricted / locked", _nav(summary.get("restricted_or_locked_value")), "preserved, not spendable"),
         _card(

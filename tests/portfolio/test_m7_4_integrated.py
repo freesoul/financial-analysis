@@ -58,14 +58,14 @@ class IntegratedAnalysisTests(unittest.TestCase):
         kwargs.setdefault("as_of", "2026-12-25")
         return build_integrated_analysis(copy.deepcopy(self._portfolio), copy.deepcopy(self._computed), **kwargs)
 
-    def test_report_has_all_22_sections_and_agrees_across_formats(self):
+    def test_report_has_all_23_sections_and_agrees_across_formats(self):
         with tempfile.TemporaryDirectory() as tmp:
             report = self._default_report
             self.assertEqual(report["schema_version"], INTEGRATED_SCHEMA)
             self.assertEqual(report["view"], "analyze")
             self.assertEqual(report["command"], "analyze")
             sections = report["integrated"]["sections"]
-            self.assertEqual(len(sections), 22)
+            self.assertEqual(len(sections), 23)
             self.assertEqual([s["id"] for s in sections], [i for i, _ in REPORT_SECTIONS])
             # Same canonical report object rendered to each format.
             paths = write_integrated_reports(report, out_dir=Path(tmp) / "out", formats=("json", "md", "xlsx", "html"))
@@ -116,7 +116,7 @@ class IntegratedAnalysisTests(unittest.TestCase):
             },
         }
         markdown = render_integrated_markdown(report)
-        section = markdown.split("## 6. Coverage funnel and missing-evidence root causes", 1)[1].split("## 7.", 1)[0]
+        section = markdown.split("## 7. Coverage funnel and missing-evidence root causes", 1)[1].split("## 8.", 1)[0]
         self.assertIn("| total_accounting_nav | 1,234.50 |", section)
         self.assertIn("| accessible_nav | 1,000.00 |", section)
         self.assertIn("| unsurfaced_nav | n/a |", section)
@@ -150,7 +150,7 @@ class IntegratedAnalysisTests(unittest.TestCase):
             "note": "Concentration note.",
         }
         markdown = render_integrated_markdown(report)
-        section = markdown.split("Industry and strategic groups", 1)[1].split("Fundamental scenarios", 1)[0]
+        section = markdown.split("## 10. Industry and strategic groups", 1)[1].split("## 11.", 1)[0]
         self.assertIn("| equities | 80.00% |", section)
         self.assertIn("Factor-data coverage: 2/3 positions (shared_dependency_graph); unmapped share of NAV: 1.00%.", section)
         self.assertIn("| consumer_demand | 12.00% | 5.00% | 7.00% | 2 | issuer:one, issuer:two |", section)
@@ -173,6 +173,40 @@ class IntegratedAnalysisTests(unittest.TestCase):
             self.assertNotIn(pattern, html_text)
         self.assertIn("status: estimated; matrix: 2 item(s); nested: 2 entries", markdown)
 
+    def test_portfolio_sources_breakdown_shows_each_source_and_combined(self):
+        report = self._default_report
+        block = report["integrated"]["portfolio_sources"]
+        self.assertEqual(block["grouping"], "broker")
+        sources = {row["source"]: row for row in block["sources"]}
+        self.assertIn("ibkr", sources)
+        self.assertIn("etoro", sources)
+        combined = block["combined"]
+        self.assertEqual(combined["label"], "Combined")
+        self.assertAlmostEqual(combined["nav"], report["integrated"]["executive_summary"]["nav"], places=2)
+        self.assertAlmostEqual(sum(row["nav"] for row in block["sources"]), combined["nav"], places=2)
+        self.assertAlmostEqual(sum(row["share_of_combined_nav"] for row in block["sources"]), 1.0, places=4)
+        for row in block["sources"]:
+            self.assertIn("asset_classes", row)
+            self.assertIn("nav", row)
+        holdings = block["holdings"]
+        self.assertTrue(any(row["source"] == "ibkr" for row in holdings))
+        self.assertTrue(any(row["source"] == "etoro" for row in holdings))
+        # Broker accounts provenance is populated from the canonical dict form.
+        accounts = report["integrated"]["inputs_and_provenance"]["broker_accounts"]
+        self.assertGreaterEqual(len(accounts), 2)
+        self.assertTrue(any(row.get("broker") == "ibkr" for row in accounts))
+        markdown = render_integrated_markdown(report)
+        section = markdown.split("## 3. Portfolio sources and combined breakdown", 1)[1].split("## 4.", 1)[0]
+        self.assertIn("IBKR", section)
+        self.assertIn("eToro", section)
+        self.assertIn("Combined", section)
+        self.assertIn("Asset-class mix by source", section)
+        self.assertIn("Holdings by source", section)
+        html_text = render_integrated_html(report)
+        self.assertIn("Combined NAV", html_text)
+        self.assertIn("IBKR NAV", html_text)
+        self.assertIn("eToro NAV", html_text)
+
     def test_estimate_only_plans_without_executing_new_research_or_ai(self):
         with tempfile.TemporaryDirectory() as tmp:
             report = self._build(
@@ -191,7 +225,7 @@ class IntegratedAnalysisTests(unittest.TestCase):
             self.assertEqual(plan["summary"]["budget_eur"], 100.0)
             self.assertGreater(plan["summary"]["planned_research_count"], 0)
             self.assertGreater(plan["summary"]["estimated_expenditure_eur"], 0.0)
-            self.assertIn("## 5. Research plan and automatic acquisition", render_integrated_markdown(report))
+            self.assertIn("## 6. Research plan and automatic acquisition", render_integrated_markdown(report))
 
     def test_research_plan_is_shared_and_deduplicates_economic_issuers(self):
         with tempfile.TemporaryDirectory() as tmp:
