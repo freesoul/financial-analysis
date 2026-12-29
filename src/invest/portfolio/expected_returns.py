@@ -174,7 +174,11 @@ def valuation_publication(analysis: dict | None) -> dict:
     publication = analysis.get("publication") or {}
     elig_flag = eligibility.get("point_estimate_publishable")
     pub_flag = publication.get("point_estimate_publishable")
-    withholding_flag = elig_flag is False or pub_flag is False or publication.get("authoritative_valuation_fields_withheld") is True or analysis.get("point_estimate_justified") is False
+    domain_signoff_outstanding = bool(valuation.get("domain_signoff_outstanding"))
+    withholding_flag = (
+        elig_flag is False or pub_flag is False or publication.get("authoritative_valuation_fields_withheld") is True
+        or analysis.get("point_estimate_justified") is False or domain_signoff_outstanding
+    )
     # A conditional claim bridge whose unresolved optional claims are explicitly bounded and
     # immaterial is publishable with disclosure (WP5 7.5); eligibility.bounded_claim_uncertainty
     # records that resolution while legacy/conditional eligibility still blocks publication.
@@ -191,29 +195,158 @@ def valuation_publication(analysis: dict | None) -> dict:
         affirmative.append("eligibility.point_estimate_publishable")
     if pub_flag is True and publication.get("authoritative_valuation_fields_withheld") is not True:
         affirmative.append("publication.point_estimate_publishable")
-    has_valuation = bool(
+    has_point = bool(
         valuation.get("base_value_per_share") is not None
         or analysis.get("base_value_per_share_published") is not None
         or analysis.get("base_value_per_share_conditional") is not None
         or ((analysis.get("diagnostic_valuation") or {}).get("base_value_per_share") is not None)
     )
-    publishable = bool(affirmative) and not withholding_flag and not conditional
+    calculated_range = valuation.get("value_range_per_share") or (analysis.get("diagnostic_valuation") or {}).get("value_range_per_share")
+    has_range = isinstance(calculated_range, (list, tuple)) and len(calculated_range) == 2 and all(_num(value) is not None for value in calculated_range)
+    has_valuation = has_point or has_range
+    publishable = bool(affirmative and has_point) and not withholding_flag and not conditional
+
+    # WP0 (portfolio valuation quality plan): propagate the authoritative typed
+    # blockers from company analysis instead of collapsing every withheld
+    # valuation into ``explicit_publication_gate``.  Only structured fields are
+    # read (eligibility.blocker_explanations codes/affected_decisions and the
+    # valuation refusal/missing/unresolved lists); prose is never scanned.
+    # Allocation/manual-review-only blockers are excluded from the publication
+    # reasons so a publishable valuation is never mislabelled by them.
+    publication_blockers: list[dict] = []
+    for blocker in eligibility.get("blocker_explanations") or []:
+        if not isinstance(blocker, dict):
+            continue
+        affected = blocker.get("affected_decisions")
+        if isinstance(affected, (list, tuple)) and affected and "publication" not in affected:
+            continue
+        code = str(blocker.get("code") or "").strip()
+        if not code:
+            continue
+        minimum = blocker.get("minimum_additional_evidence")
+        publication_blockers.append(
+            {
+                "code": code,
+                "category": str(blocker.get("category") or "publication_gate"),
+                "summary": str(blocker.get("summary") or blocker.get("why_it_blocks") or code),
+                "minimum_additional_evidence": [str(item) for item in minimum if str(item).strip()] if isinstance(minimum, (list, tuple)) else [],
+            }
+        )
+
+    def _typed_items(raw) -> list[str]:
+        items: list[str] = []
+        for item in raw or []:
+            value = (item.get("code") or item.get("item") or item.get("name") or item.get("field")) if isinstance(item, dict) else item
+            text = str(value or "").strip()
+            if text and text not in items:
+                items.append(text)
+        return items
+
+    unresolved_claim_items = _typed_items(valuation.get("unresolved_claims"))
+    missing_valuation_items = _typed_items(valuation.get("missing_information")) + [
+        item for item in _typed_items(valuation.get("missing_inputs")) if item not in _typed_items(valuation.get("missing_information"))
+    ]
+    refusal_items: list[str] = []
+    for key in ("refusal_reason", "refused_reason"):
+        value = valuation.get(key)
+        if isinstance(value, str) and value.strip() and value.strip() not in refusal_items:
+            refusal_items.append(value.strip())
+    for key in ("refusal_reasons", "refused_reasons"):
+        for item in _typed_items(valuation.get(key)):
+            if item not in refusal_items:
+                refusal_items.append(item)
+    synthetic_reasons: list[str] = []
+    for item in refusal_items + [f"unresolved_claim:{item}" for item in unresolved_claim_items] + missing_valuation_items:
+        if item not in synthetic_reasons:
+            synthetic_reasons.append(item)
+
+    if domain_signoff_outstanding and not any(row["code"] == "domain_signoff_outstanding" for row in publication_blockers):
+        publication_blockers.append({
+            "code": "domain_signoff_outstanding",
+            "category": "intrinsic_valuation",
+            "summary": "The specialized valuation remains diagnostic pending independent domain sign-off.",
+            "minimum_additional_evidence": ["independent written approval of the method and source sufficiency"],
+        })
+    if publishable:
+        publication_blockers = []
+    typed_reasons = [] if publishable else ([row["code"] for row in publication_blockers] or synthetic_reasons)
+
+    # Defensible range only on affirmative upstream validation evidence:
+    # eligibility.claim_bounds_validation.valid or bounded_claim_uncertainty.
+    # A merely present low/high pair (unvalidated) stays a diagnostic range.
+    bounded_range = None
+
+    def _range_from(low, high, base=None):
+        low_num, high_num = _num(low), _num(high)
+        if low_num is None or high_num is None or low_num < 0 or high_num < low_num:
+            return None
+        return {
+            "low_value_per_share": low_num,
+            "base_value_per_share": _num(base) if base is not None else _num(valuation.get("base_value_per_share")),
+            "high_value_per_share": high_num,
+            "currency": valuation.get("valuation_currency") or valuation.get("currency") or analysis.get("valuation_currency"),
+        }
+
+    for candidate in (
+        eligibility.get("bounded_range"),
+        (eligibility.get("claim_bounds_validation") or {}).get("bounded_range") if isinstance(eligibility.get("claim_bounds_validation"), dict) else None,
+        valuation.get("bounded_range"),
+        (valuation.get("claims_bounds") or {}).get("bounded_range") if isinstance(valuation.get("claims_bounds"), dict) else None,
+    ):
+        if isinstance(candidate, dict):
+            bounded_range = _range_from(candidate.get("low_value_per_share"), candidate.get("high_value_per_share"), candidate.get("base_value_per_share"))
+            if bounded_range:
+                break
+    if bounded_range is None:
+        details = eligibility.get("bounded_claim_uncertainty_details") if isinstance(eligibility.get("bounded_claim_uncertainty_details"), dict) else {}
+        bounded_range = _range_from(details.get("bounded_range_low_per_share"), details.get("bounded_range_high_per_share"))
+    if bounded_range is None:
+        for container in (valuation.get("claims_bounds"), analysis.get("claims_bounds")):
+            if isinstance(container, dict):
+                bounded_range = _range_from(container.get("low_value_per_share"), container.get("high_value_per_share"))
+                if bounded_range:
+                    break
+    claim_validation_valid = bool(
+        isinstance(eligibility.get("claim_bounds_validation"), dict) and eligibility["claim_bounds_validation"].get("valid") is True
+    )
+    bounded_range_supported = bool(bounded_range and not domain_signoff_outstanding and (bounded_claim_uncertainty or claim_validation_valid))
+
     if publishable:
         status = "publishable"
         reason = None
     elif withholding_flag:
         status = "withheld"
-        reason = "explicit_publication_gate"
+        # Primary reason is the first typed publication blocker when upstream
+        # recorded one (e.g. economic_validation:... or unbounded claims);
+        # the legacy generic code is only the no-typed-source fallback.
+        reason = typed_reasons[0] if publication_blockers else "explicit_publication_gate"
     elif conditional:
         status = "conditional_not_publishable" if has_valuation else "no_valuation"
-        reason = "conditional_on_unresolved_claims"
+        reason = publication_blockers[0]["code"] if publication_blockers else "conditional_on_unresolved_claims"
     elif has_valuation:
         status = "missing_publication_evidence"
-        reason = "missing_legacy_publication_field"
+        reason = publication_blockers[0]["code"] if publication_blockers else (refusal_items[0] if refusal_items else "missing_legacy_publication_field")
     else:
         status = "no_valuation"
-        reason = "no_valuation_calculation"
+        # A refusal with no calculation still carries its typed source
+        # (refusal_reason / missing inputs / unresolved claims).
+        reason = typed_reasons[0] if typed_reasons else "no_valuation_calculation"
     withheld = (not publishable) and (withholding_flag or has_valuation)
+    # Calculation and publication are independent dimensions (WP0):
+    # published point > defensible bounded range > diagnostic calculation > none.
+    if publishable:
+        calculation_status = "published_point"
+    elif bounded_range_supported:
+        calculation_status = "defensible_range"
+    elif has_valuation:
+        calculation_status = "diagnostic_calculation"
+    else:
+        calculation_status = "no_calculation"
+    resolution_evidence: list[str] = []
+    for blocker in publication_blockers:
+        for item in blocker["minimum_additional_evidence"]:
+            if item not in resolution_evidence:
+                resolution_evidence.append(item)
     return {
         "publishable": publishable,
         "withheld": withheld,
@@ -225,6 +358,15 @@ def valuation_publication(analysis: dict | None) -> dict:
         "missing_legacy_field": elig_flag is None and pub_flag is None,
         "eligibility_flag": elig_flag,
         "publication_flag": pub_flag,
+        "calculation_status": calculation_status,
+        "typed_reasons": typed_reasons,
+        "publication_blockers": publication_blockers,
+        "resolution_evidence": resolution_evidence,
+        "bounded_range": bounded_range if bounded_range_supported else None,
+        "bounded_range_supported": bounded_range_supported,
+        "unresolved_claims": unresolved_claim_items,
+        "missing_valuation_inputs": missing_valuation_items,
+        "refusal_reasons": refusal_items,
     }
 
 

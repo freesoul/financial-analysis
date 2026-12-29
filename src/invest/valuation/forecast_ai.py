@@ -13,6 +13,7 @@ from pathlib import Path
 
 from ..company.ai import OpenAIClient
 from ..errors import ProviderError, ValidationError
+from .archetypes import profile_canonical_archetype, resolve_valuation_family
 from .forecasting import SUPPORTED_ASSUMPTION_METRICS, validate_ai_forecast_proposal
 
 FORECAST_SYSTEM_PROMPT = (
@@ -148,8 +149,22 @@ def propose_forecast_assumptions(
         guidance_extra = [r for r in company_evidence if r.get("evidence_id") not in selected_ids and any(t in str(r.get("text") or "").lower() for t in guidance_terms)][:6]
         selected = selected + guidance_extra
         sanitized_profile = {key: value for key, value in (profile or {}).items() if key not in {"price", "market_cap", "market_price", "market_cap_provider", "market_source"}}
+        # WP3: specialized parameters belong to their validated input contracts,
+        # not the generic operating forecast. Tell the proposer the canonical
+        # routing so it cannot smuggle e.g. insurer parameters for a managed-care
+        # issuer or guidance AFFO/NOI as actuals for a REIT.
+        canonical_archetype = profile_canonical_archetype(profile or {})
+        valuation_family = resolve_valuation_family(profile or {})
+        family_constraints = {
+            "managed_care": "Managed care: do NOT propose P&C insurer parameters (combined ratio, reserve development, solvency), an insurer P/B template, or a standalone consolidated book/ROE multiple; managed-care inputs are scoped underwriting/services segment book values reconciled to consolidated equity after explicit eliminations, plus explicit regulated-capital inputs.",
+            "reit": "REIT: guidance/outlook AFFO, FFO or NOI must be labelled management_guidance and never presented as reported actuals; actual AFFO/NOI and sourced recurring capex are separate typed contract inputs.",
+            "mixed_holding": "Mixed holding/diversified: do NOT substitute consolidated operating assumptions for genuinely valued parts plus an explicit parent bridge (ownership, eliminations, parent-only debt); list missing valued parts instead.",
+            "insurer": "Insurer: use insurer contract inputs only; do not relabel managed-care economics as P&C underwriting.",
+        }.get(valuation_family)
         context = {
             "company_id": company_id,
+            "canonical_business_archetype": canonical_archetype,
+            "valuation_family": valuation_family,
             "profile": sanitized_profile,
             "evidence": [{"evidence_id": r["evidence_id"], "kind": r.get("kind"), "text": (r.get("text") or "")[:900]} for r in selected],
             "dependencies_summary": dependencies_summary or {},
@@ -172,6 +187,7 @@ def propose_forecast_assumptions(
                     "pricing, competitive dynamics, capital intensity, working capital or cycle) and why it departs from history or peers where material."
                 ),
                 "Do not anchor assumptions to current share prices, market capitalization or external analyst targets; avoid circular market-price reasoning.",
+                *([family_constraints] if family_constraints else []),
                 (
                     "Be realistic and grounded in the actuals: margins/capex/tax rates should be near disclosed history unless evidence justifies a change; "
                     "capex may be elevated for AI/semiconductor capacity cycles."
@@ -202,6 +218,8 @@ def propose_forecast_assumptions(
         if compact:
             compact_ev = [{"evidence_id": r["evidence_id"], "kind": r.get("kind"), "text": (r.get("text") or "")[:550]} for r in selected[:12]]
             compact_context = {
+                "canonical_business_archetype": canonical_archetype,
+                "valuation_family": valuation_family,
                 "company": f"{profile.get('name', company_id)} ({profile.get('ticker', company_id)})",
                 "reporting_currency": profile.get("reporting_currency"),
                 "valuation_currency": profile.get("valuation_currency"),

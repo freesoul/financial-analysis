@@ -39,6 +39,29 @@ def _card(label: str, value: Any, sub: str = "") -> str:
     )
 
 
+def _coverage_card_sub(coverage: dict) -> str:
+    """WP0 header sublabel: published/diagnostic/decision-ready counts are
+    separate from available/planned execution counts (same stage summary as
+    the coverage funnel section)."""
+    stage_summary = coverage.get("outcome_stage_summary") if isinstance(coverage.get("outcome_stage_summary"), dict) else {}
+    stages = stage_summary.get("stages") if isinstance(stage_summary.get("stages"), dict) else {}
+
+    def _count(key):
+        row = stages.get(key)
+        return row.get("issuers") if isinstance(row, dict) else None
+
+    published = _count("published_valuation")
+    if published is not None:
+        diagnostic = _count("diagnostic_valuation")
+        decision_ready = _count("decision_ready")
+        return (
+            f"available / planned issuers · published {published} · "
+            f"diagnostic {diagnostic if diagnostic is not None else 'n/a'} · "
+            f"decision-ready {decision_ready if decision_ready is not None else 'n/a'}"
+        )
+    return "available / planned issuers"
+
+
 def _render_header(report: dict) -> str:
     integrated = report.get("integrated") or {}
     summary = integrated.get("executive_summary") or {}
@@ -75,7 +98,7 @@ def _render_header(report: dict) -> str:
         _card(
             "Research coverage",
             f"{coverage.get('research_available', 'n/a')} / {coverage.get('research_plan_issuers', 'n/a')}",
-            "available / planned issuers",
+            _coverage_card_sub(coverage),
         ),
         _card(
             "Authoritative eligible",

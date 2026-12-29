@@ -878,19 +878,25 @@ def build_base_assumptions(
     return ordered, ai_validation
 
 
-def build_frozen_valuation_payload(profile: dict, valuation: dict, as_of, *, include_refused_methods: bool = True) -> dict:
-    """Canonical payload frozen before external cross-check; optionally include refused methods for audit."""
+def build_frozen_valuation_payload(profile: dict, valuation: dict, as_of, *, include_refused_methods: bool = True, withhold_reasons: list[str] | None = None) -> dict:
+    """Freeze only values allowed into the independent analyst comparison."""
     methods = valuation.get("methods", []) if include_refused_methods else [m for m in valuation.get("methods", []) if m.get("applicable", True)]
-    return {
+    reasons = list(withhold_reasons or [])
+    if valuation.get("domain_signoff_outstanding") and "domain_signoff_outstanding" not in reasons:
+        reasons.append("domain_signoff_outstanding")
+    payload = {
         "company_id": profile.get("company_id"),
         "ticker": profile["ticker"],
         "company": profile["name"],
         "valuation_currency": profile["valuation_currency"],
-        "base_value_per_share": valuation["base_value_per_share"],
-        "base_equity_value": valuation.get("base_equity_value"),
+        "base_value_per_share": None if reasons else valuation.get("base_value_per_share"),
+        "base_equity_value": None if reasons else valuation.get("base_equity_value"),
         "market_price": profile["price"],
-        "base_upside_downside_pct": valuation.get("base_upside_downside_pct"),
-        "scenario_values": {sid: row.get("value_per_share") for sid, row in valuation.get("scenarios", {}).items() if row.get("value_per_share") is not None},
-        "method_values": [{"template_id": method["template_id"], "value_per_share": (method.get("outputs") or {}).get("value_per_share")} for method in methods],
+        "base_upside_downside_pct": None if reasons else valuation.get("base_upside_downside_pct"),
+        "scenario_values": {} if reasons else {sid: row.get("value_per_share") for sid, row in valuation.get("scenarios", {}).items() if row.get("value_per_share") is not None},
+        "method_values": [] if reasons else [{"template_id": method["template_id"], "value_per_share": (method.get("outputs") or {}).get("value_per_share")} for method in methods],
         "as_of": iso_utc(as_of),
     }
+    if reasons:
+        payload.update({"authoritative": False, "withhold_reasons": reasons})
+    return payload

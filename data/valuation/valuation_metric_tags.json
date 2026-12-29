@@ -488,10 +488,20 @@
         "LongtermBorrowings"
       ]
     ],
+    "other_borrowings": [
+      [
+        "us-gaap",
+        "OtherBorrowings"
+      ]
+    ],
     "short_term_debt": [
       [
         "us-gaap",
         "LongTermDebtCurrent"
+      ],
+      [
+        "us-gaap",
+        "DebtCurrent"
       ],
       [
         "us-gaap",
@@ -919,6 +929,7 @@
     "lease_liabilities",
     "lease_noncurrent",
     "minority_interest",
+    "other_borrowings",
     "operating_lease_current",
     "operating_lease_liabilities",
     "operating_lease_noncurrent",

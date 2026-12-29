@@ -22,6 +22,9 @@ from invest.dev.stages import revalidate_components
 ROOT = Path(__file__).resolve().parents[2]
 RESEARCH = ROOT / ".cache" / "reports" / "research"
 ANALYZE = ROOT / ".cache" / "invest" / "analyze"
+# Versioned frozen evidence, not the mutable .cache/reports/research/asml.json
+# (which a failed run can overwrite with an empty-results report).
+FROZEN_ASML = ROOT / "fixtures" / "real" / "research" / "m7_3_6_1_regression_ASML.json"
 FIXTURES = ROOT / "fixtures" / "real" / "statements"
 
 
@@ -92,7 +95,7 @@ class TranslationTreatmentTests(unittest.TestCase):
     """Explicit mapping of instrument/currency evidence to treatment outcomes."""
 
     def test_asml_and_ferrari_are_cross_listed_ordinary_shares_requiring_fx_only(self):
-        asml = _with_cover(_load_doc(RESEARCH / "asml.json"), _cover_fixture("asml_20f_cover_excerpt.htm"))
+        asml = _with_cover(_load_doc(FROZEN_ASML), _cover_fixture("asml_20f_cover_excerpt.htm"))
         race = _with_cover(_load_doc(ANALYZE / "race" / "analysis.json"), _cover_fixture("race_20f_cover_excerpt.htm"))
         for document in (asml, race):
             treatment = assess_translation_treatment(document=document)
@@ -184,9 +187,9 @@ class RevalidationProvenanceTests(unittest.TestCase):
     """WP1 isolated revalidation must pass the same stale metrics and treatment as production."""
 
     def test_revalidation_uses_stale_metrics_and_translation_treatment(self):
-        path = RESEARCH / "asml.json"
+        path = FROZEN_ASML
         if not path.exists():
-            self.skipTest("cached ASML research fixture unavailable")
+            self.skipTest("versioned ASML research fixture unavailable")
         document = _load_doc(path)
         document = _with_cover(document, _cover_fixture("asml_20f_cover_excerpt.htm"))
         stale = (document["financial_package"].get("company_inputs") or {}).get("stale_metrics") or {}

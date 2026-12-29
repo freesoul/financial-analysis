@@ -141,7 +141,13 @@ def reconcile_segment_identities(hint_names: list[str], sourced_names: list[str]
 
 @dataclass
 class Segment:
-    """One business segment with its own economics."""
+    """One business segment with its own economics.
+
+    ``value``/``basis``/``ownership``/``method``/``source`` are the genuinely
+    valued-part fields (WP3): a segment is a valued SOTP part only when an
+    explicit enterprise/equity value with provenance is supplied. Revenue or
+    EBITDA drivers alone never become part values.
+    """
 
     name: str
     business_model: str = "unknown"
@@ -153,6 +159,38 @@ class Segment:
     geographic_exposure: dict[str, float] = field(default_factory=dict)
     evidence_ids: list = field(default_factory=list)
     shared_asset_share: float = 0.0
+    value: float | None = None
+    basis: str | None = None
+    ownership: float | None = None
+    method: str | None = None
+    source: str | None = None
+    subsidiary_debt_reflected: bool | None = None
+    kind: str | None = None
+    local_net_claims: dict | None = None
+
+    def valued_part_missing(self) -> list[str]:
+        """Named valued-part fields this segment lacks (empty means genuinely valued)."""
+        missing: list[str] = []
+        if to_float(self.value) is None:
+            missing.append("value")
+        if str(self.basis or "") not in {"enterprise_value", "equity_value"}:
+            missing.append("basis")
+        ownership = to_float(self.ownership)
+        if ownership is None or not 0 < ownership <= 1:
+            missing.append("ownership")
+        if not str(self.method or "").strip():
+            missing.append("method")
+        if str(self.basis or "") == "equity_value" and self.subsidiary_debt_reflected is not True:
+            missing.append("subsidiary_debt_reflected")
+        if str(self.basis or "") == "enterprise_value":
+            # EV becomes equity only after an explicit local net-claims bridge.
+            if not isinstance(self.local_net_claims, dict):
+                missing.append("local_net_claims")
+            else:
+                for key in ("excess_cash", "total_debt", "leases", "minority_interest"):
+                    if self.local_net_claims.get(key) is None:
+                        missing.append(f"local_net_claims.{key}")
+        return missing
 
     def to_dict(self) -> dict:
         return {
@@ -166,6 +204,14 @@ class Segment:
             "geographic_exposure": dict(self.geographic_exposure),
             "evidence_ids": list(self.evidence_ids),
             "shared_asset_share": self.shared_asset_share,
+            "value": self.value,
+            "basis": self.basis,
+            "ownership": self.ownership,
+            "method": self.method,
+            "source": self.source,
+            "subsidiary_debt_reflected": self.subsidiary_debt_reflected,
+            "kind": self.kind,
+            "local_net_claims": dict(self.local_net_claims) if isinstance(self.local_net_claims, dict) else None,
         }
 
 
@@ -233,11 +279,44 @@ def assess_segmentation(plan: SegmentPlan, consolidated: dict) -> dict:
     """Decide whether SOTP is defensible or a consolidated method must be used.
 
     Returns ``{"approach": "sum_of_the_parts"|"consolidated", "reason", "parts",
-    "limitation"}``. SOTP requires >1 segment each with a sourced value driver
-    (revenue or EBITDA) and a passing reconciliation; otherwise consolidated.
+    "limitation"}``. The legacy approach decision (sourced revenue/EBITDA
+    drivers + passing reconciliation) is preserved for reporting compatibility,
+    but WP3 separates *valued parts* from placeholders: only segments with an
+    explicit value/basis/ownership/method appear in ``valued_parts`` and set
+    ``sotp_valuation_ready``. Driver-only segments remain listed as
+    placeholders with a per-segment ``missing_parts`` diagnosis and must never
+    be consumed as part values by a sum-of-the-parts calculation.
     """
+    valued_parts: list[dict] = []
+    missing_parts: list[dict] = []
+    for seg in plan.segments:
+        missing = seg.valued_part_missing() if isinstance(seg, Segment) else ["value", "basis", "ownership", "method"]
+        if missing:
+            missing_parts.append({"name": seg.name, "missing": missing})
+        else:
+            valued_parts.append(
+                {
+                    "name": seg.name,
+                    "basis": seg.basis,
+                    "value": to_float(seg.value),
+                    "ownership": to_float(seg.ownership),
+                    "method": seg.method,
+                    "source": seg.source or "segments_from_evidence",
+                    "subsidiary_debt_reflected": seg.subsidiary_debt_reflected,
+                    "kind": seg.kind,
+                    "local_net_claims": dict(seg.local_net_claims) if isinstance(seg.local_net_claims, dict) else None,
+                    "valued": True,
+                }
+            )
+    diagnosis = {
+        "valued_parts": valued_parts,
+        "unvalued_segments": [entry["name"] for entry in missing_parts],
+        "missing_parts": missing_parts,
+        # Valuation-ready only when every detected segment is genuinely valued.
+        "sotp_valuation_ready": bool(valued_parts) and not missing_parts and len(valued_parts) >= 2,
+    }
     if not plan.is_multi_business or len(plan.segments) < 2:
-        return {"approach": "consolidated", "reason": "single_business", "parts": [], "limitation": None}
+        return {"approach": "consolidated", "reason": "single_business", "parts": [], "limitation": None, **diagnosis}
     valued = [s for s in plan.segments if to_float(s.revenue) is not None or to_float(s.ebitda) is not None]
     if len(valued) < 2:
         return {
@@ -245,6 +324,7 @@ def assess_segmentation(plan: SegmentPlan, consolidated: dict) -> dict:
             "reason": "insufficient_segment_evidence",
             "parts": [],
             "limitation": "fewer than two segments have a sourced revenue/EBITDA driver; using a consolidated methodology and disclosing the limitation",
+            **diagnosis,
         }
     try:
         reconciliation = reconcile_segments_to_consolidated(plan, consolidated)
@@ -254,28 +334,39 @@ def assess_segmentation(plan: SegmentPlan, consolidated: dict) -> dict:
             "reason": "reconciliation_failed",
             "parts": [],
             "limitation": f"segment evidence does not reconcile to consolidated statements ({exc}); using consolidated methodology",
+            **diagnosis,
         }
-    parts = []
-    for seg in valued:
-        # A part carries a value only if it can be sourced; otherwise it is a
-        # named segment without an invented multiple (won't be valued by SOTP).
-        parts.append(
-            {
-                "name": seg.name,
-                "basis": "enterprise_value",
-                "value": to_float(seg.ebitda) if to_float(seg.ebitda) is not None else to_float(seg.revenue),
-                "value_driver": "ebitda" if to_float(seg.ebitda) is not None else "revenue",
-                "ownership": 1.0,
-                "method": "segment_placeholder_requires_multiple",
-                "source": "segments_from_evidence",
-            }
+    if diagnosis["sotp_valuation_ready"]:
+        parts = list(valued_parts)
+        limitation = "all segments carry genuinely valued parts; parent bridge (ownership, eliminations, parent debt/costs/minorities/taxes) is applied once by the sum-of-the-parts calculator"
+    else:
+        parts = []
+        for seg in valued:
+            # Legacy reporting placeholder: a named segment with a sourced driver
+            # but no sourced value. Explicitly not a valuation part value.
+            parts.append(
+                {
+                    "name": seg.name,
+                    "basis": "enterprise_value",
+                    "value": to_float(seg.ebitda) if to_float(seg.ebitda) is not None else to_float(seg.revenue),
+                    "value_driver": "ebitda" if to_float(seg.ebitda) is not None else "revenue",
+                    "ownership": 1.0,
+                    "method": "segment_placeholder_requires_multiple",
+                    "source": "segments_from_evidence",
+                    "valued": False,
+                }
+            )
+        limitation = (
+            "segment parts are placeholders pending genuinely valued segment inputs (value/basis/ownership/method); "
+            "placeholder drivers must not be summed as values; corporate costs/minorities/taxes are deducted once in the parent bridge"
         )
     return {
         "approach": "sum_of_the_parts",
         "reason": "multi_segment_reconciled",
         "parts": parts,
         "reconciliation": reconciliation,
-        "limitation": "segment part values are placeholders pending segment-specific multiples; corporate costs/minorities/taxes are deducted once in the parent bridge",
+        "limitation": limitation,
+        **diagnosis,
     }
 
 

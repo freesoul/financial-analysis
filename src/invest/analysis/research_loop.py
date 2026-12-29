@@ -119,6 +119,19 @@ status). New usable evidence alone is progress: it moves the gap to ``in_progres
 remains eligible for further actions, and is never counted as resolved in ``gap_yield``. Evidence rows
 whose text is missing or whitespace-only are not usable yield.
 
+WP5 typed gap resolution: every attempt and remaining question also carries ``resolution_kind`` so a
+stop is never collapsed into a generic failure. The WP5 kinds are ``no_route`` (no adapter/callback —
+always zero reported and charged spend), ``provider_quota``, ``not_disclosed``,
+``insufficient_evidence`` and ``budget_deferred``; legacy kinds (``source_unavailable``,
+``known_disclosure_limitation``, ``provider_restriction``, ``deferred_no_route``, ``action_cap``,
+``immaterial`` …) are preserved in ``limitation_kind``/``reason``. Deterministic-first resolution for
+the dependencies gap is :func:`make_deterministic_dependencies_callback`, which installs a graph-contract
+coefficient (unit/sign confirmed against the edge, stated in the source text) instead of merely flipping a
+flag. Bounded AI extraction is only available through :func:`make_validated_extraction_adapter`, which
+fails closed: candidate facts must validate against the PIT evidence registry, model-returned
+``state_updates``/``resolved`` keys are ignored, and only a trusted injected projector operating on the
+verified facts may write declared ``state_keys`` updates citing those facts.
+
 ``acquisition`` is the evidence store: either the orchestrator acquisition dict (``evidence`` and
 ``evidence_by_id``) or a plain evidence list. New deduplicated evidence is appended in place. ``state`` is
 also updated in place via ``state_updates`` so the caller's downstream stages see the acquired context.
@@ -169,7 +182,9 @@ Quick may take fewer actions, but unresolved material gaps are always reported i
 
 from __future__ import annotations
 
+import copy
 import hashlib
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, fields, replace
 from datetime import datetime
@@ -209,6 +224,19 @@ DEFAULT_MATERIALITY_PRIOR = 0.02
 STAGE_MATERIALITY_PRIORS = _RESEARCH_LOOP_RULES["stage_materiality_priors"]
 # Core objective stages whose unresolved gaps are material even without a quantified coefficient.
 CORE_MATERIAL_STAGES = frozenset({"classification", "guidance", "dependencies", "operating_drivers", "segments", "geopolitical", "news"})
+
+# WP5 typed gap-resolution kinds. ``no_route`` must never imply spend (the loop charges
+# zero for a missing/not-allowed adapter); the other four distinguish *why* a concrete
+# gap could not be resolved so reporting never collapses them into a generic failure.
+GAP_RESOLUTION_KINDS = (
+    "resolved",
+    "no_route",
+    "provider_quota",
+    "not_disclosed",
+    "insufficient_evidence",
+    "budget_deferred",
+    "in_progress",
+)
 
 Adapter = Callable[[Any, dict, dict], dict]
 
@@ -1095,6 +1123,23 @@ def _attempt_outcome(action: dict) -> str:
     return "failed"
 
 
+def _action_resolution_kind(action: dict) -> str:
+    """Typed WP5 resolution kind for one recorded attempt (spend fields stay separate)."""
+    if action.get("status") == "resolved":
+        return "resolved"
+    if str(action.get("refusal") or "").startswith("no_adapter_for_route"):
+        return "no_route"
+    kind = _LIMITATION_REASON_BY_KIND.get(str(action.get("limitation_kind") or ""))
+    if kind:
+        return "no_route" if kind == "deferred_no_route" else kind
+    typed = _limitation_from_text(str(action.get("error") or action.get("refusal") or ""))
+    if typed in GAP_RESOLUTION_KINDS:
+        return typed
+    if action.get("status") == "in_progress":
+        return "in_progress"
+    return str(action.get("status") or "unresolved")
+
+
 def _progress_label(gap: ResearchGap, attempts: list[dict]) -> str:
     """Lifecycle label the loop can defend from evidence and attempt records."""
     if gap.status == "resolved":
@@ -1119,12 +1164,55 @@ def _limitation_from_text(text: str) -> str | None:
         ("known_disclosure_limitation", "known_disclosure_limitation"),
         ("unresolved_contradiction", "unresolved_contradiction"),
         ("low_expected_incremental_value", "low_expected_incremental_value"),
+        # WP5 typed kinds (prefix match so "provider_quota: ..." style errors classify).
+        ("provider_quota", "provider_quota"),
+        ("quota_exceeded", "provider_quota"),
+        ("not_disclosed", "not_disclosed"),
+        ("insufficient_evidence", "insufficient_evidence"),
+        ("budget_deferred", "budget_deferred"),
+        ("no_route", "no_route"),
     ):
         if lowered.startswith(prefix):
             return reason
     if "deferred" in lowered and "dependency" in lowered:
         return "deferred_no_route"
+    # Free-text WP5 signals (deliberately narrow; legacy texts keep legacy handling).
+    if "quota" in lowered and ("exceed" in lowered or "rate limit" in lowered or "provider" in lowered):
+        return "provider_quota"
+    if "not disclosed" in lowered or "undisclosed" in lowered:
+        return "not_disclosed"
     return None
+
+
+def _resolution_kind_for(gap: ResearchGap, attempts: list[dict] | None = None, reason: str | None = None) -> str:
+    """Typed WP5 resolution kind for one gap (legacy ``reason`` stays available alongside)."""
+    if gap.status == "resolved":
+        return "resolved"
+    for attempt in reversed(attempts or []):
+        kind = _LIMITATION_REASON_BY_KIND.get(str(attempt.get("limitation_kind") or ""))
+        if kind:
+            return "no_route" if kind == "deferred_no_route" else kind
+        refusal = str(attempt.get("refusal") or "")
+        if refusal.startswith("no_adapter_for_route") or str(attempt.get("outcome") or "") == "no_route":
+            return "no_route"
+        typed = _limitation_from_text(refusal or str(attempt.get("error") or ""))
+        if typed in GAP_RESOLUTION_KINDS:
+            return typed
+    refusal = str(gap.refusal_reason or "")
+    if refusal.startswith("no_adapter_for_route"):
+        return "no_route"
+    typed = _limitation_from_text(refusal)
+    if typed in GAP_RESOLUTION_KINDS:
+        return typed
+    if reason == "budget":
+        return "budget_deferred"
+    if reason == "deferred_no_route":
+        return "no_route"
+    if reason:
+        return reason
+    if gap.status in ACTIVE_STATUSES:
+        return "in_progress"
+    return gap.status
 
 
 def _suggested_next_source_by_stage(stage: str, action: str | None = None) -> str:
@@ -1197,6 +1285,7 @@ def _question_row(gap: ResearchGap, score: dict, *, progress: str, attempts: lis
         "probability": score["inputs"].get("probability"),
         "expected_cost_eur": score["inputs"].get("expected_cost_eur"),
         "suggested_next_source": _suggested_next_source(gap, attempts),
+        "resolution_kind": _resolution_kind_for(gap, attempts),
     }
 
 
@@ -1214,6 +1303,11 @@ def _attempted_row(action: dict) -> dict:
         "error": action["error"],
         "refusal": action["refusal"],
         "limitation_kind": action.get("limitation_kind"),
+        "resolution_kind": action.get("resolution_kind") or _action_resolution_kind(action),
+        "reported_requests": action.get("reported_requests", 0),
+        "reported_cost_eur": action.get("reported_cost_eur", 0.0),
+        "charged_requests": action.get("charged_requests", 0),
+        "charged_cost_eur": action.get("charged_cost_eur", 0.0),
         "corroborated": bool(action.get("corroborated")),
         "suggested_next_source": action.get("suggested_next_source") or _suggested_next_source_by_stage(action["stage"], action["route"]),
         "provenance": action.get("provenance"),
@@ -1248,12 +1342,15 @@ def _build_agenda(final_gaps: list[ResearchGap], actions: list[dict], state: dic
         attempts = attempts_by_gap.get(gap.gap_id, [])
         material = _gap_is_material(gap, score, policy)
         row = {**_question_row(gap, score, progress=_progress_label(gap, attempts), attempts=attempts), "material": material}
+        reason = None if gap.status == "resolved" else _remaining_reason(gap, score, policy, used, actions_per_gap, attempts)
+        if reason is not None:
+            row["resolution_kind"] = _resolution_kind_for(gap, attempts, reason)
         if material:
             agenda.append({**row, "attempted_actions": len(attempts)})
         if gap.status == "resolved":
             resolved_questions.append(row)
         else:
-            remaining_questions.append({**row, "reason": _remaining_reason(gap, score, policy, used, actions_per_gap, attempts)})
+            remaining_questions.append({**row, "reason": reason})
     return {
         "agenda": agenda,
         "attempted": [_attempted_row(action) for action in actions],
@@ -1288,6 +1385,14 @@ def _adapter_signals(result: dict, gap: ResearchGap) -> dict:
                 reasons.append(reason)
             if kind is None:
                 kind = reason
+    if kind is None:
+        # WP5 only: classify explicit typed error text so a quota/not-disclosed/
+        # insufficient/budget adapter that omits limitation_kind is still typed.
+        typed = _limitation_from_text(str(result.get("error") or ""))
+        if typed in {"provider_quota", "not_disclosed", "insufficient_evidence", "budget_deferred", "no_route"}:
+            kind = typed
+            if typed not in reasons:
+                reasons.append(typed)
     explicit = result.get("stopping_reason")
     if isinstance(explicit, str) and explicit in STOPPING_REASONS and explicit not in reasons:
         reasons.append(explicit)
@@ -1537,6 +1642,8 @@ def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements,to
         # routes are blocked or yielded nothing. Naming immateriality here would misstate the stop.
         stopping_reasons = [reason for reason in stopping_reasons if reason != "voi_below_materiality"]
     as_of_text = as_of.isoformat() if hasattr(as_of, "isoformat") else str(as_of)
+    for action in actions:
+        action.setdefault("resolution_kind", _action_resolution_kind(action))
     agenda = _build_agenda(final_gaps, actions, state, policy, used, actions_per_gap)
     unresolved_blockers = sorted(
         (gap.to_dict() for gap in final_gaps if gap.decision_blocker and gap.status != "resolved"),
@@ -1865,6 +1972,517 @@ def make_dependencies_adapter(*, extract_dependencies=None, evidence_source=None
     return make_extraction_adapter(callback=_callback, evidence_source=evidence_source, state_keys=("dependencies",))
 
 
+# --- WP5 deterministic dependencies callback + validated (bounded) extraction -------------
+
+
+def _dependency_edge_keys(edge: dict) -> set[str]:
+    return {str(edge.get(field)).strip() for field in ("edge_id", "factor_id", "factor", "cause_id", "node_id", "driver_id", "id") if str(edge.get(field) or "").strip()}
+
+
+def _evidence_factor_keys(row: dict) -> set[str]:
+    keys: set[str] = set()
+    metadata = row.get("metadata") if isinstance(row.get("metadata"), dict) else {}
+    for source in (row, metadata):
+        for field in ("edge_id", "factor_id", "factor", "cause_id", "node_id", "driver_id", "dependency_id"):
+            value = source.get(field)
+            if value is not None and str(value).strip():
+                keys.add(str(value).strip())
+    return keys
+
+
+def _parse_coefficient_number(value) -> float | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str) and re.fullmatch(r"-?\d[\d,]*(\.\d+)?", value.strip()):
+        return float(value.strip().replace(",", ""))
+    return None
+
+
+def _declared_edge_direction(edge: dict) -> int | None:
+    """Declared transmission sign from the existing dependency-graph contract (fail closed if absent)."""
+    for field in ("direction", "reported_direction"):
+        value = edge.get(field)
+        if isinstance(value, bool):
+            continue
+        if isinstance(value, (int, float)) and float(value) in (-1.0, 1.0):
+            return int(value)
+        if isinstance(value, str):
+            text = value.strip().casefold()
+            if text in {"1", "positive", "increase", "increases", "up"}:
+                return 1
+            if text in {"-1", "negative", "decrease", "decreases", "down"}:
+                return -1
+    status = str(edge.get("direction_status") or "").casefold()
+    if "negative" in status:
+        return -1
+    if "positive" in status:
+        return 1
+    return None
+
+
+def _declared_effect_units(edge: dict) -> set[str]:
+    """Effect units declared on the edge itself (graph contract: sensitivity unit == effect unit)."""
+    sensitivity = edge.get("sensitivity") if isinstance(edge.get("sensitivity"), dict) else {}
+    units = {str(value).strip().casefold() for value in (edge.get("effect_unit"), sensitivity.get("unit"), edge.get("unit")) if value is not None and str(value).strip()}
+    return units
+
+
+def _candidate_coefficient(row: dict) -> dict | None:
+    """Structured coefficient stated by a source row (graph-contract ``sensitivity`` shape).
+
+    A bare ``quantified=True`` marker or an arbitrary monetary ``value`` is **not** a
+    coefficient: only a ``sensitivity`` mapping with a numeric ``base`` (or an explicit
+    sensitivity/coefficient field) carrying a unit qualifies, and the stated base must
+    actually appear as a number in the source text.
+    """
+    metadata = row.get("metadata") if isinstance(row.get("metadata"), dict) else {}
+    for source in (row, metadata):
+        sensitivity = source.get("sensitivity") if isinstance(source.get("sensitivity"), dict) else None
+        stated: dict | None = None
+        if sensitivity is not None and sensitivity.get("base") is not None:
+            stated = {
+                "base": _parse_coefficient_number(sensitivity.get("base")),
+                "low": _parse_coefficient_number(sensitivity.get("low")),
+                "high": _parse_coefficient_number(sensitivity.get("high")),
+                "unit": sensitivity.get("unit") or source.get("sensitivity_unit") or source.get("effect_unit") or source.get("unit"),
+            }
+        else:
+            for field in ("sensitivity_value", "quantitative_value", "quantified_value", "coefficient", "elasticity"):
+                if source.get(field) is not None:
+                    stated = {
+                        "base": _parse_coefficient_number(source.get(field)),
+                        "low": _parse_coefficient_number(source.get("sensitivity_low")),
+                        "high": _parse_coefficient_number(source.get("sensitivity_high")),
+                        "unit": source.get("sensitivity_unit") or source.get("effect_unit") or source.get("unit"),
+                    }
+                    break
+        if stated is None:
+            continue
+        base, unit = stated.get("base"), stated.get("unit")
+        if base is None or base == 0 or not unit or not str(unit).strip():
+            return None
+        numbers = _numbers_in_text(str(row.get("text") or ""))
+        if not any(abs(number - base) <= max(1e-9, abs(base) * 1e-9) for number in numbers):
+            return None
+        low, high = stated.get("low"), stated.get("high")
+        if low is not None and high is not None and not (low <= base <= high):
+            return None
+        return {"base": base, "low": low, "high": high, "unit": str(unit).strip()}
+    return None
+
+
+def _verified_edge_coefficient(edge: dict, row: dict) -> dict | None:
+    """Coefficient usable on ``edge`` only when unit and sign confirm against the edge contract.
+
+    The graph contract applies ``direction * sensitivity.base`` (a positive magnitude)
+    in transmission, so the stated coefficient's sign must equal the edge's declared
+    direction, its unit must equal the edge's sole declared effect unit, and the
+    installed magnitude is ``abs(base)``. Anything else fails closed (``None``).
+    """
+    direction = _declared_edge_direction(edge)
+    declared_units = _declared_effect_units(edge)
+    if direction is None or len(declared_units) != 1:
+        return None
+    candidate = _candidate_coefficient(row)
+    if candidate is None:
+        return None
+    if candidate["unit"].casefold() not in declared_units:
+        return None
+    base = float(candidate["base"])
+    if (base > 0) != (direction > 0):
+        return None
+    magnitudes = [abs(base)]
+    if candidate.get("low") is not None:
+        magnitudes.append(abs(float(candidate["low"])))
+    if candidate.get("high") is not None:
+        magnitudes.append(abs(float(candidate["high"])))
+    installed_unit = str(edge.get("effect_unit") or (edge.get("sensitivity") or {}).get("unit") or candidate["unit"]).strip()
+    return {
+        "low": round(min(magnitudes), 10),
+        "base": round(abs(base), 10),
+        "high": round(max(magnitudes), 10),
+        "unit": installed_unit,
+        "direction": direction,
+    }
+
+
+def _evidence_matches_edge(row: dict, edge_keys: set[str]) -> bool:
+    if _evidence_factor_keys(row) & edge_keys:
+        return True
+    text = str(row.get("text") or "")
+    return any(re.search(rf"\b{re.escape(key)}\b", text) for key in edge_keys if len(key) >= 2)
+
+
+def _dependencies_limitation_kind(evidence: list[dict], remaining_keys: set[str], budget: dict) -> str:
+    """Typed WP5 limitation for an unresolved dependencies gap (deterministic text/budget checks)."""
+    texts = " ".join(str(row.get("text") or "") for row in evidence).casefold()
+    if "quota" in texts and ("exceed" in texts or "rate limit" in texts or "provider" in texts):
+        return "provider_quota"
+    if isinstance(budget, dict):
+        remaining_cost = budget.get("remaining_cost_eur")
+        remaining_http = budget.get("remaining_http_requests")
+        if (isinstance(remaining_cost, (int, float)) and float(remaining_cost) <= 0) or (isinstance(remaining_http, (int, float)) and int(remaining_http) <= 0):
+            return "budget_deferred"
+    for row in evidence:
+        text = str(row.get("text") or "").casefold()
+        if ("not disclosed" in text or "undisclosed" in text or "no disclosure" in text) and (
+            not remaining_keys or _evidence_matches_edge(row, remaining_keys) or any(key.casefold() in text for key in remaining_keys)
+        ):
+            return "not_disclosed"
+    if "not disclosed" in texts or "undisclosed" in texts:
+        return "not_disclosed"
+    return "insufficient_evidence"
+
+
+def make_deterministic_dependencies_callback(*, max_edges: int | None = None):
+    """Deterministic-first ``extract_dependencies(evidence, state, budget)`` callback (WP5).
+
+    Prioritises unquantified material edges by ``material_driver_candidates`` score
+    (exposure), then promotes an edge to ``quantified`` only when a refreshed source
+    row matches its edge/factor id **and** installs a verified coefficient under the
+    existing dependency-graph contract: a structured ``sensitivity`` base present in
+    the source text, unit equal to the edge's declared effect unit, and sign equal
+    to the edge's declared direction (installed as a positive magnitude with
+    ``relationship="linear"``). A bare ``quantified=True`` marker or an arbitrary
+    numeric ``value`` never suffices, and contradictory coefficients for one edge
+    fail closed. Recomputes ``coverage.quantitative_edges``; touches only the
+    ``dependencies`` payload. Returns zero requests/cost always — cached/structured
+    evidence first, no paid call is ever implied. With no verified match it returns
+    a typed WP5 ``limitation_kind`` (``provider_quota``/``budget_deferred``/
+    ``not_disclosed``/``insufficient_evidence``) instead of a generic failure.
+    """
+
+    def _extract(evidence, state, budget):  # pylint: disable=missing-function-docstring
+        payload = copy.deepcopy(state.get("dependencies") or {}) if isinstance(state, dict) else {}
+        edges = [row for row in (payload.get("dependencies") or []) if isinstance(row, dict)]
+        scores: dict[str, float] = {}
+        for candidate in payload.get("material_driver_candidates") or []:
+            if not isinstance(candidate, dict):
+                continue
+            score = candidate.get("score")
+            if not isinstance(score, (int, float)):
+                continue
+            for field in ("factor_id", "edge_id", "id", "node_id", "driver_id"):
+                if candidate.get(field) is not None:
+                    scores[str(candidate[field])] = float(score)
+        unquantified = [edge for edge in edges if not edge.get("quantified")]
+        unquantified.sort(key=lambda edge: (-max((scores.get(key, 0.0) for key in _dependency_edge_keys(edge)), default=0.0), str(edge.get("edge_id") or edge.get("factor_id") or "")))
+        prioritized_ids = [str(edge.get("edge_id") or edge.get("factor_id") or "") for edge in unquantified]
+        matched_rows: list[dict] = []
+        matched_edge_ids: list[str] = []
+        installed_coefficients: dict[str, dict] = {}
+        contradictory_edge_ids: list[str] = []
+        considered = unquantified if max_edges is None else unquantified[: max(0, int(max_edges))]
+        for edge in considered:
+            keys = _dependency_edge_keys(edge)
+            verified: list[tuple[dict, dict]] = []
+            for row in evidence or []:
+                if not row.get("evidence_id") or not str(row.get("text") or "").strip() or not _evidence_matches_edge(row, keys):
+                    continue
+                coefficient = _verified_edge_coefficient(edge, row)
+                if coefficient is not None:
+                    verified.append((row, coefficient))
+            if not verified:
+                continue
+            distinct_bases = {float(coeff["base"]) for _, coeff in verified}
+            if len(distinct_bases) > 1:
+                contradictory_edge_ids.append(str(edge.get("edge_id") or edge.get("factor_id") or ""))
+                continue
+            _, installed = verified[0]
+            edge["sensitivity"] = {"low": installed["low"], "base": installed["base"], "high": installed["high"], "unit": installed["unit"]}
+            edge["relationship"] = "linear"
+            edge["quantified"] = True
+            for field in ("evidence_ids", "supporting_evidence_ids"):
+                existing_ids = [str(value) for value in (edge.get(field) or []) if value]
+                for hit, _coeff in verified:
+                    hit_id = str(hit["evidence_id"])
+                    if hit_id not in existing_ids:
+                        existing_ids.append(hit_id)
+                    if hit not in matched_rows:
+                        matched_rows.append(hit)
+                edge[field] = existing_ids
+            edge_key = str(edge.get("edge_id") or edge.get("factor_id") or "")
+            matched_edge_ids.append(edge_key)
+            installed_coefficients[edge_key] = {
+                "base": installed["base"],
+                "low": installed["low"],
+                "high": installed["high"],
+                "unit": installed["unit"],
+                "direction": installed["direction"],
+                "evidence_ids": [str(hit["evidence_id"]) for hit, _coeff in verified],
+            }
+        coverage = dict(payload.get("coverage") or {})
+        quantitative = sum(1 for edge in edges if edge.get("quantified"))
+        coverage["quantitative_edges"] = quantitative
+        if edges and "accepted_edges" not in coverage:
+            coverage["accepted_edges"] = len(edges)
+        remaining = [edge for edge in edges if not edge.get("quantified")]
+        coverage["qualitative_factor_ids"] = [str(edge.get("factor_id") or edge.get("edge_id") or "") for edge in remaining if str(edge.get("factor_id") or edge.get("edge_id") or "")]
+        updated = {**payload, "dependencies": edges, "coverage": coverage}
+        provenance = {
+            "source": "deterministic_dependencies",
+            "prioritized_edge_ids": prioritized_ids,
+            "matched_edge_ids": matched_edge_ids,
+            "installed_coefficients": installed_coefficients,
+            "contradictory_edge_ids": contradictory_edge_ids,
+            "remaining_edge_ids": [str(edge.get("edge_id") or edge.get("factor_id") or "") for edge in remaining],
+        }
+        if edges and not remaining:
+            return {"dependencies": updated, "evidence": matched_rows, "resolved": True, "requests": 0, "cost_eur": 0.0, "provenance": provenance}
+        if matched_rows:
+            return {"dependencies": updated, "evidence": matched_rows, "requests": 0, "cost_eur": 0.0, "provenance": provenance}
+        remaining_keys = set().union(*(_dependency_edge_keys(edge) for edge in remaining)) if remaining else set()
+        kind = _dependencies_limitation_kind(list(evidence or []), remaining_keys, budget if isinstance(budget, dict) else {})
+        return {
+            "dependencies": updated,
+            "evidence": [],
+            "requests": 0,
+            "cost_eur": 0.0,
+            "error": f"{kind}:deterministic_dependencies_no_quantitative_evidence",
+            "limitation_kind": kind,
+            "provenance": provenance,
+        }
+
+    return _extract
+
+
+def _cited_evidence_ids(value) -> set[str]:
+    """Evidence ids cited anywhere inside a payload (``evidence_id(s)``/``supporting_evidence_ids``)."""
+    found: set[str] = set()
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key in {"evidence_id", "source_evidence_id"} and item is not None and str(item).strip():
+                found.add(str(item).strip())
+            elif key in {"evidence_ids", "supporting_evidence_ids", "source_evidence_ids"} and isinstance(item, (list, tuple)):
+                found.update(str(entry).strip() for entry in item if entry is not None and str(entry).strip())
+            else:
+                found.update(_cited_evidence_ids(item))
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            found.update(_cited_evidence_ids(item))
+    return found
+
+
+def _squashed_text(text: str) -> str:
+    return " ".join(str(text or "").split()).casefold()
+
+
+def _numbers_in_text(text: str) -> list[float]:
+    values: list[float] = []
+    for token in re.findall(r"-?\d[\d,]*(?:\.\d+)?", str(text or "")):
+        try:
+            values.append(float(token.replace(",", "")))
+        except ValueError:
+            continue
+    return values
+
+
+def validate_extraction_rows(rows, *, registry_rows=None, as_of=None) -> tuple[list[dict], list[dict]]:
+    """Validate candidate extraction facts against the evidence registry (WP5, deterministic).
+
+    Fail closed: a non-empty evidence registry is required and every candidate must
+    cite a row in it whose source text contains the exact ``quote``, a source
+    document matching a registry source field, ``metric``, ``date`` (not after
+    ``as_of``, and not after the registry row's own stamp), ``scope``,
+    currency+unit, ``actual_vs_guidance`` in {actual, guidance}, and a numeric
+    ``value`` that actually appears as a number in the quote (a quote with no
+    numbers can never support an invented value). Duplicates and contradictions on
+    ``(evidence_id, metric, date, scope)`` — within the batch or against registry
+    facts — are rejected. Returns ``(valid_rows, rejections)`` where each rejection
+    is ``{"evidence_id", "metric", "reasons", "resolution_kind"}``.
+    """
+    registry: dict[str, dict] = {}
+    for row in registry_rows or []:
+        if isinstance(row, dict) and row.get("evidence_id"):
+            registry[str(row["evidence_id"])] = row
+    seen: dict[tuple, object] = {}
+    for reg_id, reg_row in registry.items():
+        metric = reg_row.get("metric") or reg_row.get("factor_id")
+        if metric and reg_row.get("value") is not None:
+            date = str(reg_row.get("date") or reg_row.get("available_at") or "")[:10]
+            scope = reg_row.get("scope") or reg_row.get("company_id") or ""
+            seen[(reg_id, str(metric), date, str(scope))] = reg_row.get("value")
+    as_of_text = str(as_of or "")[:10]
+    valid: list[dict] = []
+    rejections: list[dict] = []
+    for row in rows or []:
+        if not isinstance(row, dict):
+            rejections.append({"evidence_id": None, "metric": None, "reasons": ["malformed_row"], "resolution_kind": "insufficient_evidence"})
+            continue
+        reasons: list[str] = []
+        evidence_id = str(row.get("evidence_id") or "").strip()
+        reg_row = registry.get(evidence_id)
+        if not registry:
+            reasons.append("source_mismatch:evidence_registry_empty")
+        if not evidence_id:
+            reasons.append("missing_evidence_id")
+        elif reg_row is None:
+            reasons.append("source_mismatch:evidence_not_in_registry")
+        quote = str(row.get("quote") or row.get("text") or "")
+        if not quote.strip():
+            reasons.append("missing_exact_quote")
+        elif reg_row is not None and _squashed_text(quote) not in _squashed_text(str(reg_row.get("text") or "")):
+            reasons.append("source_mismatch:quote_not_in_source_text")
+        if reg_row is not None and as_of_text:
+            reg_stamp = str(reg_row.get("available_at") or reg_row.get("published_at") or reg_row.get("published") or reg_row.get("date") or reg_row.get("filed") or "")[:10]
+            if len(reg_stamp) == 10 and reg_stamp > as_of_text:
+                reasons.append("source_after_as_of")
+        metric = row.get("metric") or row.get("factor_id") or row.get("driver_id")
+        if not metric:
+            reasons.append("missing_metric")
+        date_text = str(row.get("date") or row.get("available_at") or row.get("published_at") or "")[:10]
+        if len(date_text) != 10 or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_text):
+            reasons.append("missing_or_invalid_date")
+        elif as_of_text and date_text > as_of_text:
+            reasons.append("date_after_as_of")
+        scope = row.get("scope") or row.get("company_id")
+        if not scope:
+            reasons.append("missing_scope")
+        if not ((row.get("currency") and row.get("unit")) or row.get("currency_unit")):
+            reasons.append("missing_currency_or_unit")
+        basis = str(row.get("actual_vs_guidance") or row.get("basis") or "").strip().casefold()
+        basis = "actual" if basis == "actuals" else basis
+        if basis not in {"actual", "guidance"}:
+            reasons.append("missing_or_invalid_actual_vs_guidance")
+        source_doc = row.get("source_document") or row.get("source_url") or row.get("url") or row.get("document_id")
+        if not source_doc:
+            reasons.append("missing_source_document")
+        elif reg_row is not None:
+            reg_sources = {str(reg_row[field]) for field in ("source_document", "source_url", "url", "document_id") if reg_row.get(field)}
+            if not reg_sources:
+                reasons.append("source_mismatch:source_document_unverifiable")
+            elif str(source_doc) not in reg_sources:
+                reasons.append("source_mismatch:source_document")
+        value = row.get("value", row.get("amount"))
+        if value is None:
+            reasons.append("missing_value")
+        elif isinstance(value, bool):
+            reasons.append("invalid_value")
+        elif isinstance(value, (int, float)):
+            # Fail closed: a quote containing no numbers supports no numeric value.
+            numbers = _numbers_in_text(quote)
+            if not any(abs(number - float(value)) <= max(1e-9, abs(float(value)) * 1e-9) for number in numbers):
+                reasons.append("invented_value_not_in_quote")
+        elif isinstance(value, str) and quote and value.casefold() not in quote.casefold():
+            reasons.append("invented_value_not_in_quote")
+        key = (evidence_id, str(metric or ""), date_text, str(scope or ""))
+        if not reasons and key in seen:
+            reasons.append("duplicate_fact" if seen[key] == value else "contradictory_fact")
+        if reasons:
+            rejections.append({"evidence_id": evidence_id or None, "metric": str(metric) if metric else None, "reasons": reasons, "resolution_kind": "insufficient_evidence"})
+            continue
+        seen[key] = value
+        accepted = {**row, "text": row.get("text") or quote, "quote": quote, "actual_vs_guidance": basis}
+        valid.append(accepted)
+    return valid, rejections
+
+
+def make_validated_extraction_adapter(*, extract=None, evidence_source=None, state_keys: tuple[str, ...] = (), projector=None) -> Adapter:
+    """Bounded AI-extraction adapter: model proposes facts, trusted code projects updates (WP5).
+
+    ``extract(gap, state, evidence, budget)`` is the **model-controlled** callback: it may
+    return only candidate facts under ``candidate_facts``/``facts``/``evidence`` plus
+    honest usage accounting (``requests``/``cost_eur`` — a rejected extraction may still
+    have cost). Any ``state_updates`` or ``resolved`` keys it returns are ignored and
+    recorded in provenance: citing a valid evidence id can never let an invented
+    downstream numeric value ride along with a verified fact. Downstream writes come
+    solely from the **trusted** injected ``projector(facts, state, gap) -> dict``
+    (deterministic caller code operating on the verified PIT facts), confined to the
+    declared ``state_keys`` allowlist, with every cited evidence id required to be a
+    verified fact id; resolution then follows from loop recomputation over the updated
+    state, never from a model flag. Without a projector no update is ever applied.
+    Candidates are validated fail-closed with :func:`validate_extraction_rows` against
+    the PIT-filtered ``evidence_source`` registry (an empty registry rejects
+    everything). With no ``extract`` callback it refuses explicitly as
+    ``deferred_no_route`` at zero spend.
+    """
+    if extract is None:
+        return make_refusal_adapter("extraction_deferred:no_injected_callback", limitation_kind="deferred_no_callback")
+
+    def _adapter(gap: ResearchGap, state: dict, budget: dict) -> dict:
+        registry, source_rejected = _pit_filter_evidence(_evidence_source_rows(evidence_source, state), budget.get("as_of"))
+        try:
+            raw = extract(gap, state, registry, budget)
+        except Exception as exc:  # pylint: disable=broad-except
+            return _adapter_error(f"extraction_callback_failed:{type(exc).__name__}", "source_unavailable")
+        if not isinstance(raw, dict):
+            return _adapter_error(f"extraction_callback_returned_{type(raw).__name__}", "source_unavailable")
+        candidates = raw.get("candidate_facts") or raw.get("facts") or raw.get("evidence") or []
+        valid, rejections = validate_extraction_rows(candidates, registry_rows=registry, as_of=budget.get("as_of"))
+        requests = _as_int(raw.get("requests"))
+        cost_eur = _as_float(raw.get("cost_eur"))
+        provenance = {
+            "source": "validated_extraction",
+            "stage": gap.stage,
+            "route": gap.action,
+            "validated_count": len(valid),
+            "rejected_count": len(rejections),
+            "rejections": rejections,
+            "pit_rejected_count": source_rejected,
+            "as_of": str(budget.get("as_of") or ""),
+        }
+        if isinstance(raw.get("provenance"), dict):
+            provenance = {**raw["provenance"], **provenance}
+        base: dict = {"requests": requests, "cost_eur": cost_eur, "provenance": provenance}
+        if "document_bytes" in raw:
+            base["document_bytes"] = _as_int(raw.get("document_bytes"))
+        if not valid:
+            # Fail closed (any candidate set, including none): without a verified
+            # PIT fact there is no downstream update and no resolution signal.
+            return {**base, "error": "insufficient_evidence:extraction_rejected", "limitation_kind": "insufficient_evidence", "evidence": []}
+        # Model-controlled writes/resolution flags are ignored entirely: `extract`
+        # may only propose facts. Updates come solely from the trusted projector.
+        ignored_keys = sorted(key for key in ("state_updates", "resolved") if key in raw)
+        if ignored_keys:
+            provenance["ignored_model_controlled_keys"] = ignored_keys
+        updates: dict = {}
+        update_rejections: list[str] = []
+        undeclared_keys: list[str] = []
+        if projector is None:
+            provenance["updates_source"] = "none"
+        else:
+            provenance["updates_source"] = "trusted_projector"
+            try:
+                projected = projector([dict(fact) for fact in valid], state, gap)
+            except Exception as exc:  # pylint: disable=broad-except
+                projected = None
+                provenance["projector_failed"] = f"{type(exc).__name__}: {exc}"
+            if projected is not None and not isinstance(projected, dict):
+                update_rejections.append("projector_returned_non_dict")
+                projected = None
+            if isinstance(projected, dict) and projected:
+                declared = set(state_keys)
+                undeclared_keys = sorted(set(projected) - declared)
+                verified_ids = {str(fact.get("evidence_id")) for fact in valid if fact.get("evidence_id")}
+                cited_ids = _cited_evidence_ids(projected)
+                foreign_cited = sorted(cited_ids - verified_ids)
+                if undeclared_keys:
+                    update_rejections.append("undeclared_state_keys:" + ",".join(undeclared_keys))
+                if not cited_ids:
+                    update_rejections.append("updates_without_verified_fact_citations")
+                if foreign_cited:
+                    update_rejections.append("updates_cite_unverified_evidence:" + ",".join(foreign_cited))
+                if not update_rejections:
+                    updates = projected
+        if update_rejections:
+            provenance["rejected_state_updates"] = update_rejections
+            provenance["undeclared_state_keys"] = undeclared_keys
+        evidence_rows = [dict(fact) for fact in valid]
+        result: dict = {**base, "evidence": evidence_rows}
+        if updates:
+            result["state_updates"] = updates
+        # Deliberately no "resolved" key: resolution follows from loop
+        # recomputation over projector-applied state, never a model flag.
+        for signal_key in ("limitation_kind", "suggested_next_source", "corroborated", "unresolved_contradiction"):
+            if signal_key in raw:
+                result[signal_key] = raw[signal_key]
+        return result
+
+    return _adapter
+
+
 def make_peers_adapter(*, rediscover=None, evidence_source=None) -> Adapter:
     """Peers adapter: optional re-discovery variant callback.
 
@@ -2014,6 +2632,7 @@ __all__ = [
     "ACTIVE_STATUSES",
     "CORE_MATERIAL_STAGES",
     "DEFAULT_MATERIALITY_PRIOR",
+    "GAP_RESOLUTION_KINDS",
     "GAP_STATUSES",
     "STAGE_MATERIALITY_PRIORS",
     "STOPPING_REASONS",
@@ -2024,6 +2643,7 @@ __all__ = [
     "ResearchPolicy",
     "collect_research_gaps",
     "make_dependencies_adapter",
+    "make_deterministic_dependencies_callback",
     "make_extraction_adapter",
     "make_geopolitical_adapter",
     "make_guidance_adapter",
@@ -2032,7 +2652,9 @@ __all__ = [
     "make_peers_adapter",
     "make_refusal_adapter",
     "make_segment_adapter",
+    "make_validated_extraction_adapter",
     "research_policy_for_depth",
     "run_research_loop",
     "score_research_gap",
+    "validate_extraction_rows",
 ]

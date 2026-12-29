@@ -45,6 +45,7 @@ COMPONENT_METRICS = {
     "interest_expense_long_term",
     "interest_expense_short_term",
     "debt_and_capital_leases",
+    "other_borrowings",
     "depreciation_ppe",
     "depreciation_rou",
     "amortization_intangible",
@@ -99,7 +100,16 @@ def _eligible_record(  # pylint: disable=too-many-return-statements
     if report_date is None:
         return True, True
     drift = (end_date - report_date).days
-    fresh = (-14 <= drift <= 120) if kind == "cover" else abs(drift) <= 14
+    if kind == "cover":
+        fresh = -14 <= drift <= 120
+    elif kind == "instant":
+        # Balance-sheet facts are chosen as the latest verified instant available as of
+        # the run, independently of the income/flow anchor: the annual snapshot date or
+        # any later interim snapshot filed on/before as_of qualifies. Older instants
+        # remain stale candidates and are never backfilled as current balances.
+        fresh = drift >= -14
+    else:
+        fresh = abs(drift) <= 14
     return True, fresh
 
 
@@ -140,6 +150,9 @@ def _select_metric(
     kind: str,
     report_date: date | None = None,
 ) -> dict | None:
+    # ``forms`` for this call already encodes the kind-specific form pool (annual forms
+    # for flows; annual + interim forms for instants). The freshness label records how
+    # the selected fact relates to the annual anchor without changing the value.
     as_of_date = as_of.date()
     best_candidate = None
     for candidate_index, (taxonomy, tag) in enumerate(candidates):
@@ -162,6 +175,23 @@ def _select_metric(
     if best_candidate is None:
         return None
     _, taxonomy, tag, record, candidate_index = best_candidate
+    end_text = str(record["end"])
+    duration_days = None
+    if record.get("start"):
+        try:
+            duration_days = (date.fromisoformat(end_text) - date.fromisoformat(str(record["start"]))).days
+        except ValueError:
+            duration_days = None
+    if kind == "instant" and report_date is not None:
+        if end_text > report_date.isoformat():
+            freshness = "latest_instant_as_of"
+        elif str(record.get("form") or "") not in ("10-K", "20-F", "40-F"):
+            # Exact-date comparative instant reported in a later interim filing.
+            freshness = "exact_date_comparative_instant"
+        else:
+            freshness = "current_annual_period"
+    else:
+        freshness = "current_annual_period"
     return {
         "metric": tag,
         "taxonomy": taxonomy,
@@ -169,13 +199,14 @@ def _select_metric(
         "raw_value": float(record["val"]),
         "value_m": _to_millions(record, local_unit, kind),
         "unit": record.get("unit"),
-        "period_end": str(record["end"]),
+        "period_end": end_text,
         "period_start": str(record.get("start")) if record.get("start") else None,
+        "duration_days": duration_days,
         "filed": str(record["filed"]),
         "form": record.get("form"),
         "accession": record.get("accn"),
         "priority_index": candidate_index,
-        "freshness": "current_annual_period",
+        "freshness": freshness,
     }
 
 
@@ -214,6 +245,18 @@ def _latest_stale_candidate(
     }
 
 
+def _forms_for_kind(kind: str, forms: tuple[str, ...]) -> tuple[str, ...]:
+    """Form pool per kind: flows stay on annual forms; instants also allow interim filings.
+
+    Balance-sheet (instant) facts may be reported in a later 10-Q as a newer snapshot
+    or as an exact-date comparative for the annual date. Filed/end dates are still
+    capped at as_of in _eligible_record, so future filings never leak into a run.
+    """
+    if kind == "instant":
+        return tuple(dict.fromkeys([*forms, "10-Q"]))
+    return forms
+
+
 def select_valuation_metrics(
     facts: dict,
     *,
@@ -222,7 +265,13 @@ def select_valuation_metrics(
     forms: tuple[str, ...] = ("10-K", "20-F", "40-F"),
     reporting_currency: str = "USD",
 ) -> tuple[dict, dict]:
-    """Select current annual-period facts for all valuation metrics plus stale candidates."""
+    """Select valuation facts: annual flows anchored to the annual report date, instants latest as of run.
+
+    Flow metrics require the annual period (300-400 day duration ending near the annual
+    report date). Instant (balance-sheet) metrics independently choose the most recent
+    verified fact filed/ended on or before as_of at or after the annual snapshot date,
+    including exact-date comparatives in later interim filings.
+    """
     local_unit = reporting_currency.upper()
     metrics = {}
     stale = {}
@@ -232,7 +281,7 @@ def select_valuation_metrics(
         selected = _select_metric(
             facts,
             candidates,
-            forms=forms,
+            forms=_forms_for_kind(kind, forms),
             as_of=as_of,
             local_unit=unit,
             kind=kind,
@@ -244,7 +293,7 @@ def select_valuation_metrics(
             old = _latest_stale_candidate(
                 facts,
                 candidates,
-                forms=forms,
+                forms=_forms_for_kind(kind, forms),
                 as_of=as_of,
                 local_unit=unit,
                 kind=kind,
@@ -279,7 +328,7 @@ def select_context_metrics(
         selected = _select_metric(
             facts,
             candidates,
-            forms=forms,
+            forms=_forms_for_kind(kind, forms),
             as_of=as_of,
             local_unit=unit,
             kind=kind,
@@ -291,7 +340,7 @@ def select_context_metrics(
             old = _latest_stale_candidate(
                 facts,
                 candidates,
-                forms=forms,
+                forms=_forms_for_kind(kind, forms),
                 as_of=as_of,
                 local_unit=unit,
                 kind=kind,
@@ -300,6 +349,151 @@ def select_context_metrics(
             if old is not None:
                 stale[metric] = old
     return metrics, stale
+
+
+def select_instant_metrics_at_date(
+    facts: dict,
+    *,
+    period_end: date,
+    as_of: datetime,
+    forms: tuple[str, ...] = ("10-K", "20-F", "40-F"),
+    reporting_currency: str = "USD",
+) -> dict:
+    """Select instant metrics at exactly ``period_end`` (annual forms plus interim comparatives).
+
+    Used to recover a historical balance-sheet snapshot (for example the annual
+    comparative column in a later 10-Q) after conflict checks: within a tag the
+    latest-filed record for that exact date wins (restatement), tag priority breaks
+    ties across candidate tags, and records filed/ended after as_of are excluded.
+    Metrics with no exact-date fact are omitted, never filled from another date.
+    """
+    local_unit = reporting_currency.upper()
+    as_of_date = as_of.date()
+    instant_forms = _forms_for_kind("instant", forms)
+    selected_metrics: dict = {}
+    all_tags = {**METRIC_TAGS, **CONTEXT_METRIC_TAGS}
+    for metric, candidates in all_tags.items():
+        if _metric_kind(metric) != "instant":
+            continue
+        unit = "shares" if metric in SHARE_COUNT_METRICS else local_unit
+        best = None
+        for candidate_index, (taxonomy, tag) in enumerate(candidates):
+            for record in _raw_fact_records(facts, taxonomy, tag, unit):
+                eligible, _fresh = _eligible_record(
+                    record, forms=instant_forms, as_of_date=as_of_date, kind="instant", report_date=period_end
+                )
+                if not eligible or str(record["end"]) != period_end.isoformat():
+                    continue
+                key = (date.fromisoformat(str(record["filed"])), -candidate_index, str(record.get("accn") or ""))
+                if best is None or key > best[0]:
+                    best = (key, taxonomy, tag, record, candidate_index)
+        if best is None:
+            continue
+        _key, taxonomy, tag, record, candidate_index = best
+        selected_metrics[metric] = {
+            "metric": tag,
+            "taxonomy": taxonomy,
+            "original_tag": f"{taxonomy}:{tag}",
+            "raw_value": float(record["val"]),
+            "value_m": _to_millions(record, local_unit, "instant"),
+            "unit": record.get("unit"),
+            "period_end": str(record["end"]),
+            "period_start": None,
+            "duration_days": None,
+            "filed": str(record["filed"]),
+            "form": record.get("form"),
+            "accession": record.get("accn"),
+            "priority_index": candidate_index,
+            "freshness": "exact_date_comparative_instant" if str(record.get("form") or "") not in forms else "current_annual_period",
+        }
+    return selected_metrics
+
+
+def select_corroborated_flow_metric(
+    facts: dict,
+    metric: str,
+    *,
+    corroboration: dict,
+    as_of: datetime,
+    local_unit: str,
+    forms: tuple[str, ...] = ("10-K", "20-F", "40-F"),
+) -> dict | None:
+    """Recover a suspicious-duration annual flow tag corroborated by an audited statement.
+
+    The annual-duration check is not relaxed globally: a fact is accepted only when
+    (1) it ends exactly on the corroborated annual period_end, was filed in an annual
+    form on/before as_of, (2) its XBRL duration is outside the normal 300-400 day
+    annual window, and (3) its value matches the independently extracted audited
+    statement value within rounding tolerance. Uncorroborated or conflicting matches
+    return None and the metric stays missing/stale.
+    """
+    candidates = METRIC_TAGS.get(metric) or CONTEXT_METRIC_TAGS.get(metric)
+    if not candidates:
+        return None
+    period_end_text = str(corroboration.get("period_end") or "")
+    corroborated_value = corroboration.get("value_m")
+    if not period_end_text or corroborated_value is None:
+        return None
+    try:
+        period_end = date.fromisoformat(period_end_text)
+        corroborated_value = float(corroborated_value)
+    except (TypeError, ValueError):
+        return None
+    as_of_date = as_of.date()
+    unit = "shares" if metric in SHARE_COUNT_METRICS else local_unit.upper()
+    tolerance = max(1.0, 0.001 * abs(corroborated_value))
+    matches = []
+    for candidate_index, (taxonomy, tag) in enumerate(candidates):
+        for record in _raw_fact_records(facts, taxonomy, tag, unit):
+            if str(record.get("form") or "") not in forms or str(record.get("end") or "") != period_end.isoformat():
+                continue
+            if not record.get("start"):
+                continue
+            try:
+                filed_date = date.fromisoformat(str(record["filed"]))
+                start_date = date.fromisoformat(str(record["start"]))
+            except ValueError:
+                continue
+            if filed_date > as_of_date or period_end > as_of_date:
+                continue
+            duration_days = (period_end - start_date).days
+            if 300 <= duration_days <= 400:
+                continue  # normal annual duration: the standard selector owns this fact
+            value_m = _to_millions(record, local_unit, "flow")
+            if abs(value_m - corroborated_value) > tolerance:
+                continue
+            matches.append((candidate_index, taxonomy, tag, record, duration_days, value_m))
+    if not matches:
+        return None
+    best_index = min(row[0] for row in matches)
+    pool = sorted(
+        (row for row in matches if row[0] == best_index),
+        key=lambda row: (str(row[3].get("filed") or ""), str(row[3].get("accn") or "")),
+    )
+    candidate_index, taxonomy, tag, record, duration_days, value_m = pool[-1]
+    return {
+        "metric": tag,
+        "taxonomy": taxonomy,
+        "original_tag": f"{taxonomy}:{tag}",
+        "raw_value": float(record["val"]),
+        "value_m": value_m,
+        "unit": record.get("unit"),
+        "period_end": str(record["end"]),
+        "period_start": str(record.get("start")),
+        "duration_days": duration_days,
+        "filed": str(record["filed"]),
+        "form": record.get("form"),
+        "accession": record.get("accn"),
+        "priority_index": candidate_index,
+        "freshness": "corroborated_annual_duration",
+        "corroboration": {
+            "value_m": corroborated_value,
+            "period_end": period_end.isoformat(),
+            "locator": corroboration.get("locator"),
+            "row_label": corroboration.get("row_label"),
+            "source": corroboration.get("source") or "audited_statement_table",
+        },
+    }
 
 
 def classify_metric_completeness(missing_metrics, stale_metrics) -> dict:
@@ -350,57 +544,186 @@ def infer_reporting_currency(facts: dict) -> str | None:
     return found[0][1]
 
 
-def _combine_debt(metrics: dict) -> None:
+def _same_period(first: dict, second: dict, *, flow: bool = False) -> bool:
+    """Exact-date guard: components may only be summed on one coherent snapshot/period."""
+    if not first or not second:
+        return False
+    if not first.get("period_end") or first.get("period_end") != second.get("period_end"):
+        return False
+    if flow and first.get("period_start") and second.get("period_start"):
+        return first["period_start"] == second["period_start"]
+    return True
+
+
+_NONCURRENT_ONLY_DEBT_TAGS = {"LongTermDebtNoncurrent", "LongtermBorrowings"}
+
+
+def _combine_debt(metrics: dict, guards: list | None = None) -> dict | None:
+    """Promote debt to a current total only from a complete, same-date snapshot.
+
+    Fail-closed contract:
+    - an explicit consolidated total tag, or a noncurrent-only tag completed by its
+      current portion (plus short-term borrowings when reported), is promoted only
+      when every observed debt component sits at the most recent verified debt
+      balance-sheet date (the snapshot = max period_end across debt rows);
+    - a noncurrent-only tag without its same-date current portion is partial and
+      is never promoted (e.g. Sep noncurrent 0 + Jun current 900 is not zero debt);
+    - short-term borrowings / current portion alone are components, never a total.
+
+    Returns partial-claim evidence when promotion is refused, else None. On refusal
+    the total_debt candidate is removed from ``metrics`` so no stale/partial value
+    can surface as a current claim downstream.
+    """
     total = metrics.get("total_debt")
     borrowings = metrics.get("short_term_borrowings")
     current_portion = metrics.get("short_term_debt")
-    components = []
-    total_value = total["value_m"] if total else 0.0
-    if total:
-        components.append({"tag": total["original_tag"], "value_m": total_value})
-        # A noncurrent-only tag is a component, not total debt: add the current portion when available.
-        if total.get("metric") in {"LongTermDebtNoncurrent", "LongtermBorrowings"} and current_portion:
-            components.append({"tag": current_portion["original_tag"], "value_m": current_portion["value_m"]})
-            total_value += current_portion["value_m"]
+    rows = {
+        key: row
+        for key, row in (("total_debt", total), ("short_term_borrowings", borrowings), ("short_term_debt", current_portion))
+        if row
+    }
+    if not rows:
+        return None
+    period_ends = [str(row.get("period_end") or "") for row in rows.values()]
+    snapshot = max(period_ends) if period_ends else ""
+    component_rows = [
+        {"tag": row.get("original_tag"), "value_m": row.get("value_m"), "period_end": row.get("period_end")}
+        for row in rows.values()
+    ]
+
+    def _refuse(reason: str) -> dict:
+        if guards is not None:
+            guards.append(
+                {
+                    "combination": "total_debt",
+                    "reason": reason,
+                    "components": [row.get("tag") for row in component_rows],
+                    "period_ends": [row.get("period_end") for row in component_rows],
+                    "snapshot_period_end": snapshot or None,
+                }
+            )
+        metrics.pop("total_debt", None)
+        all_zero = all(float(row.get("value_m") or 0.0) == 0.0 for row in component_rows)
+        status = "scoped_zero_unresolved" if total is None and all_zero else "partial_component_unresolved"
+        components_text = ", ".join(
+            "{}={}@{}".format(row.get("tag"), row.get("value_m"), row.get("period_end")) for row in component_rows
+        )
+        return {
+            "status": status,
+            "value_m": None,
+            "basis": (
+                "total debt not promoted: no explicit consolidated total or complete same-date "
+                f"nonoverlapping components at the most recent verified debt balance sheet ({snapshot or 'unknown'}); "
+                f"observed components: {components_text}. "
+                "Partial or older components are not a current total-debt claim."
+            ),
+            "components": component_rows,
+            "period_ends": [row.get("period_end") for row in component_rows],
+            "snapshot_period_end": snapshot or None,
+            "reason": reason,
+        }
+
+    if total is None:
+        return _refuse("no_consolidated_total_partial_components_only")
+    if total.get("metric") in _NONCURRENT_ONLY_DEBT_TAGS and any(
+        str(row.get("period_end") or "") != snapshot for row in rows.values()
+    ):
+        # Component-derived totals require every observed component at the snapshot:
+        # an older component cannot certify completeness at the latest balance sheet.
+        return _refuse("debt_components_not_at_latest_balance_sheet_snapshot")
+    if total.get("metric") in _NONCURRENT_ONLY_DEBT_TAGS:
+        # Noncurrent-only tag is a component: complete only with its same-date current
+        # portion. Short-term borrowings, when reported, must share the snapshot date
+        # (checked above) and are then additive (separate balance-sheet line).
+        if current_portion is None:
+            return _refuse("noncurrent_only_debt_without_same_date_current_portion")
+        components = [
+            {"tag": total["original_tag"], "value_m": total["value_m"]},
+            {"tag": current_portion["original_tag"], "value_m": current_portion["value_m"]},
+        ]
+        total_value = float(total["value_m"]) + float(current_portion["value_m"])
         if borrowings:
             components.append({"tag": borrowings["original_tag"], "value_m": borrowings["value_m"]})
-            total_value += borrowings["value_m"]
-        if len(components) > 1:
-            total["value_m"] = total_value
-            total["components"] = components
-    elif borrowings is not None:
-        metrics["total_debt"] = borrowings
-    elif current_portion is not None and total is None:
-        metrics["total_debt"] = current_portion
+            total_value += float(borrowings["value_m"])
+        total["value_m"] = total_value
+        total["components"] = components
+        return None
+    # Explicit consolidated total (noncurrent-only tags excluded above): promotable
+    # only at the most recent verified debt balance sheet (a newer component means
+    # this total is stale for current-claim purposes). Never gross up with its
+    # current portion (already included; adding would double count). Short-term
+    # borrowings are a separate line: additive only at the same snapshot date;
+    # an older borrowings row is excluded with a guard, not silently added.
+    if str(total.get("period_end") or "") != snapshot:
+        return _refuse("consolidated_total_not_at_latest_balance_sheet_snapshot")
+    if borrowings and str(borrowings.get("period_end") or "") == snapshot:
+        total["components"] = [
+            {"tag": total["original_tag"], "value_m": total["value_m"]},
+            {"tag": borrowings["original_tag"], "value_m": borrowings["value_m"]},
+        ]
+        total["value_m"] = float(total["value_m"]) + float(borrowings["value_m"])
+    elif borrowings and guards is not None:
+        guards.append(
+            {
+                "combination": "total_debt",
+                "reason": "older_short_term_borrowings_excluded_not_at_snapshot",
+                "components": [total.get("original_tag"), borrowings.get("original_tag")],
+                "period_ends": [total.get("period_end"), borrowings.get("period_end")],
+                "snapshot_period_end": snapshot or None,
+            }
+        )
+    return None
 
 
-def _combine_components(metrics: dict, total_key: str, current_key: str, noncurrent_key: str, label: str) -> None:
+def _combine_components(metrics: dict, total_key: str, current_key: str, noncurrent_key: str, label: str, guards: list | None = None) -> None:
     if total_key in metrics:
         return
     current = metrics.get(current_key)
     noncurrent = metrics.get(noncurrent_key)
     if current and noncurrent:
+        if not _same_period(current, noncurrent):
+            if guards is not None:
+                guards.append(
+                    {
+                        "combination": total_key,
+                        "reason": "period_mismatch_not_combined",
+                        "components": [current.get("original_tag"), noncurrent.get("original_tag")],
+                        "period_ends": [current.get("period_end"), noncurrent.get("period_end")],
+                    }
+                )
+            return
         metrics[total_key] = {
             **current,
             "metric": label,
             "original_tag": f"{current['original_tag']}+{noncurrent['original_tag']}",
             "value_m": current["value_m"] + noncurrent["value_m"],
-            "period_end": max(current["period_end"], noncurrent["period_end"]),
+            "period_end": current["period_end"],
         }
 
 
-def _combine_interest(metrics: dict) -> None:
+def _combine_interest(metrics: dict, guards: list | None = None) -> None:
     if "interest_expense" in metrics:
         return
     long_term = metrics.get("interest_expense_long_term")
     short_term = metrics.get("interest_expense_short_term")
     if long_term and short_term:
+        if not _same_period(long_term, short_term, flow=True):
+            if guards is not None:
+                guards.append(
+                    {
+                        "combination": "interest_expense",
+                        "reason": "period_mismatch_not_combined",
+                        "components": [long_term.get("original_tag"), short_term.get("original_tag")],
+                        "period_ends": [long_term.get("period_end"), short_term.get("period_end")],
+                    }
+                )
+            return
         metrics["interest_expense"] = {
             **long_term,
             "metric": "InterestExpenseLongTermDebt+InterestExpenseShortTermBorrowings",
             "original_tag": f"{long_term['original_tag']}+{short_term['original_tag']}",
             "value_m": long_term["value_m"] + short_term["value_m"],
-            "period_end": max(long_term["period_end"], short_term["period_end"]),
+            "period_end": long_term["period_end"],
         }
     elif long_term:
         metrics["interest_expense"] = long_term
@@ -409,23 +732,33 @@ def _combine_interest(metrics: dict) -> None:
 def build_actuals_from_metrics(metrics: dict) -> dict:
     """Combine selected facts into valuation actuals, including capex, debt, leases and claim statuses."""
     metrics = {key: dict(value) for key, value in metrics.items()}
-    _combine_debt(metrics)
+    combination_guards: list[dict] = []
+    debt_partial_evidence = _combine_debt(metrics, combination_guards)
     direct_liabilities = "total_liabilities" in metrics
-    _combine_components(metrics, "total_liabilities", "total_current_liabilities", "total_noncurrent_liabilities", "LiabilitiesCurrent+LiabilitiesNoncurrent")
-    _combine_components(metrics, "operating_lease_liabilities", "operating_lease_current", "operating_lease_noncurrent", "OperatingLeaseLiability")
-    _combine_components(metrics, "finance_lease_liabilities", "finance_lease_current", "finance_lease_noncurrent", "FinanceLeaseLiability")
-    _combine_components(metrics, "lease_liabilities", "lease_current", "lease_noncurrent", "LeaseLiabilities")
-    _combine_interest(metrics)
+    _combine_components(metrics, "total_liabilities", "total_current_liabilities", "total_noncurrent_liabilities", "LiabilitiesCurrent+LiabilitiesNoncurrent", combination_guards)
+    _combine_components(metrics, "operating_lease_liabilities", "operating_lease_current", "operating_lease_noncurrent", "OperatingLeaseLiability", combination_guards)
+    _combine_components(metrics, "finance_lease_liabilities", "finance_lease_current", "finance_lease_noncurrent", "FinanceLeaseLiability", combination_guards)
+    _combine_components(metrics, "lease_liabilities", "lease_current", "lease_noncurrent", "LeaseLiabilities", combination_guards)
+    _combine_interest(metrics, combination_guards)
     if "depreciation_amortization" not in metrics:
         da_parts = [metrics[key] for key in ("depreciation_ppe", "depreciation_rou", "amortization_intangible") if key in metrics]
-        if da_parts:
+        if da_parts and all(_same_period(da_parts[0], part, flow=True) for part in da_parts[1:]):
             metrics["depreciation_amortization"] = {
                 **da_parts[0],
                 "metric": "D&A component sum",
                 "original_tag": "+".join(part["original_tag"] for part in da_parts),
                 "value_m": sum(part["value_m"] for part in da_parts),
-                "period_end": max(part["period_end"] for part in da_parts),
+                "period_end": da_parts[0]["period_end"],
             }
+        elif len(da_parts) > 1:
+            combination_guards.append(
+                {
+                    "combination": "depreciation_amortization",
+                    "reason": "period_mismatch_not_combined",
+                    "components": [part.get("original_tag") for part in da_parts],
+                    "period_ends": [part.get("period_end") for part in da_parts],
+                }
+            )
     actuals = {}
     for metric, selected in metrics.items():
         if metric in COMPONENT_METRICS and metric not in {"capex", "capex_intangible"}:
@@ -440,10 +773,25 @@ def build_actuals_from_metrics(metrics: dict) -> dict:
     actuals["reporting_standard"] = "IFRS" if uses_ifrs else "US_GAAP"
     derived_metrics: dict[str, str] = {}
     if "cash_and_equivalents" in actuals:
-        if actuals.get("short_term_investments") is not None:
+        cash_row = metrics.get("cash_and_equivalents") or {}
+        sti_row = metrics.get("short_term_investments") or {}
+        if actuals.get("short_term_investments") is not None and _same_period(cash_row, sti_row):
             actuals["cash_and_investments"] = actuals["cash_and_equivalents"] + actuals["short_term_investments"]
             actuals["cash_and_investments_basis"] = "derived_cash_plus_reported_short_term_investments"
             derived_metrics["cash_and_investments"] = "cash_and_equivalents + short_term_investments"
+        elif actuals.get("short_term_investments") is not None:
+            if cash_row and sti_row:
+                combination_guards.append(
+                    {
+                        "combination": "cash_and_investments",
+                        "reason": "period_mismatch_not_combined",
+                        "components": [cash_row.get("original_tag"), sti_row.get("original_tag")],
+                        "period_ends": [cash_row.get("period_end"), sti_row.get("period_end")],
+                    }
+                )
+            actuals["cash_and_investments"] = actuals["cash_and_equivalents"]
+            actuals["cash_and_investments_basis"] = "cash_only_short_term_investments_period_mismatch_unresolved"
+            derived_metrics["cash_and_investments"] = "cash_only_short_term_investments_period_mismatch_unresolved"
         else:
             actuals["cash_and_investments"] = actuals["cash_and_equivalents"]
             actuals["cash_and_investments_basis"] = "cash_only_short_term_investments_unresolved"
@@ -471,17 +819,42 @@ def build_actuals_from_metrics(metrics: dict) -> dict:
         component = metrics.get(component_key)
         if component is not None and component.get("value_m") is not None:
             actuals[component_key] = component["value_m"]
-    # Supplemental accounting-identity derivations from context facts (only when components exist).
-    if actuals.get("goodwill_and_intangibles") is None and actuals.get("goodwill") is not None and actuals.get("intangible_assets_net") is not None:
+    if metrics.get("other_borrowings") is not None and metrics["other_borrowings"].get("value_m") is not None:
+        # Scoped component only: exposed for corroboration, never added to total debt
+        # here (its coverage relative to other debt tags is not established by the tag).
+        actuals["other_borrowings"] = metrics["other_borrowings"]["value_m"]
+    # Supplemental accounting-identity derivations from context facts (only when components exist
+    # at the exact same period; mixed-date arithmetic would silently manufacture totals).
+    if (
+        actuals.get("goodwill_and_intangibles") is None
+        and actuals.get("goodwill") is not None
+        and actuals.get("intangible_assets_net") is not None
+        and _same_period(metrics.get("goodwill") or {}, metrics.get("intangible_assets_net") or {})
+    ):
         actuals["goodwill_and_intangibles"] = float(actuals["goodwill"]) + float(actuals["intangible_assets_net"])
         derived_metrics["goodwill_and_intangibles"] = "goodwill + intangible_assets_net"
-    if actuals.get("working_capital") is None and actuals.get("current_assets") is not None and actuals.get("current_liabilities") is not None:
+    if (
+        actuals.get("working_capital") is None
+        and actuals.get("current_assets") is not None
+        and actuals.get("current_liabilities") is not None
+        and _same_period(metrics.get("current_assets") or {}, metrics.get("current_liabilities") or {})
+    ):
         actuals["working_capital"] = float(actuals["current_assets"]) - float(actuals["current_liabilities"])
         derived_metrics["working_capital"] = "current_assets - current_liabilities"
-    if actuals.get("cogs") is None and actuals.get("gross_profit") is not None and actuals.get("revenue") is not None:
+    if (
+        actuals.get("cogs") is None
+        and actuals.get("gross_profit") is not None
+        and actuals.get("revenue") is not None
+        and _same_period(metrics.get("gross_profit") or {}, metrics.get("revenue") or {}, flow=True)
+    ):
         actuals["cogs"] = float(actuals["revenue"]) - float(actuals["gross_profit"])
         derived_metrics["cogs"] = "revenue - gross_profit"
-    if actuals.get("sga") is None and actuals.get("selling_marketing") is not None and actuals.get("general_administrative") is not None:
+    if (
+        actuals.get("sga") is None
+        and actuals.get("selling_marketing") is not None
+        and actuals.get("general_administrative") is not None
+        and _same_period(metrics.get("selling_marketing") or {}, metrics.get("general_administrative") or {}, flow=True)
+    ):
         actuals["sga"] = float(actuals["selling_marketing"]) + float(actuals["general_administrative"])
         derived_metrics["sga"] = "selling_marketing + general_administrative"
     total_tag = metrics.get("total_debt", {}).get("metric", "")
@@ -492,6 +865,7 @@ def build_actuals_from_metrics(metrics: dict) -> dict:
         not includes_finance_lease
         and finance_lease
         and debt_and_leases
+        and _same_period(metrics.get("total_debt") or {}, debt_and_leases)
         and total_tag == "LongTermDebt"
         and abs((actuals.get("total_debt", 0.0) - finance_lease) - debt_and_leases["value_m"]) <= max(15.0, 0.02 * debt_and_leases["value_m"])
     ):
@@ -513,7 +887,12 @@ def build_actuals_from_metrics(metrics: dict) -> dict:
 
     claim_evidence = {}
     # Minority interest: recover from independently reported total-equity and parent-equity subtotals.
-    if actuals.get("minority_interest") is None and actuals.get("equity_including_nci") is not None and actuals.get("stockholders_equity") is not None:
+    if (
+        actuals.get("minority_interest") is None
+        and actuals.get("equity_including_nci") is not None
+        and actuals.get("stockholders_equity") is not None
+        and _same_period(metrics.get("equity_including_nci") or {}, metrics.get("stockholders_equity") or {})
+    ):
         equity_source = str(metrics.get("stockholders_equity", {}).get("metric") or "")
         total_incl_sources = {"StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", "Equity"}
         if equity_source not in total_incl_sources:
@@ -576,6 +955,48 @@ def build_actuals_from_metrics(metrics: dict) -> dict:
                 "source_tag": authorized_metric.get("original_tag"),
             }
 
+    # Scoped borrowing zeros: an explicit zero on OtherBorrowings / ShortTermBorrowings /
+    # the current portion covers only that component's scope. It never proves total
+    # funded debt is zero without corroboration (see financial_reconciliation).
+    if metrics.get("other_borrowings") is not None:
+        other_row = metrics["other_borrowings"]
+        other_value = float(other_row.get("value_m") or 0.0)
+        claim_evidence["other_borrowings"] = {
+            "status": (
+                "scoped_zero_unresolved"
+                if other_value == 0.0 and actuals.get("total_debt") is None
+                else ("scoped_component_not_added_to_total_debt" if actuals.get("total_debt") is not None else "scoped_component_unresolved")
+            ),
+            "value_m": other_value,
+            "basis": (
+                "OtherBorrowings is a scoped borrowing component; its value is not added to total debt "
+                "and a zero alone does not establish that total funded debt is zero"
+            ),
+            "source_tag": other_row.get("original_tag"),
+            "period_end": other_row.get("period_end"),
+        }
+    if actuals.get("total_debt") is None and debt_partial_evidence is not None:
+        claim_evidence["total_debt"] = debt_partial_evidence
+    if actuals.get("total_debt") is None and "total_debt" not in claim_evidence:
+        scoped_zero_rows = [
+            metrics[key]
+            for key in ("other_borrowings", "short_term_borrowings", "short_term_debt")
+            if metrics.get(key) is not None and float(metrics[key].get("value_m") or 0.0) == 0.0
+        ]
+        if scoped_zero_rows:
+            claim_evidence["total_debt"] = {
+                "status": "scoped_zero_unresolved",
+                "value_m": None,
+                "basis": (
+                    "only scoped borrowing components explicitly report zero "
+                    f"({', '.join(str(row.get('original_tag')) for row in scoped_zero_rows)}); "
+                    "no total-debt candidate was observed, so total funded debt remains unresolved "
+                    "until corroborated (e.g. filing-text no-borrowings disclosure at a compatible date)"
+                ),
+                "components": [row.get("original_tag") for row in scoped_zero_rows],
+                "period_ends": [row.get("period_end") for row in scoped_zero_rows],
+            }
+
     def _status(key: str) -> str:
         if key in claim_evidence and claim_evidence[key].get("status"):
             return str(claim_evidence[key]["status"])
@@ -592,6 +1013,7 @@ def build_actuals_from_metrics(metrics: dict) -> dict:
         "lease_liabilities": _status("lease_liabilities"),
         "minority_interest": _status("minority_interest"),
         "preferred_stock": _status("preferred_stock"),
+        "other_borrowings": _status("other_borrowings"),
         "nonoperating_assets": "unavailable_assumed_zero",
         "other_claims": "unavailable_assumed_zero",
     }
@@ -599,6 +1021,8 @@ def build_actuals_from_metrics(metrics: dict) -> dict:
         actuals["claim_evidence"] = claim_evidence
     if derived_metrics:
         actuals.setdefault("derived_metrics", {}).update(derived_metrics)
+    if combination_guards:
+        actuals["period_combination_guards"] = combination_guards
     return actuals
 
 
@@ -639,6 +1063,18 @@ def extract_sec_company_inputs(
     actuals = build_actuals_from_metrics(merged_metrics)
     missing_valuation = sorted(set(METRIC_TAGS) - set(metrics))
     completeness = classify_metric_completeness(missing_valuation, stale)
+    instant_period_ends = {
+        metric: row.get("period_end")
+        for metric, row in merged_metrics.items()
+        if _metric_kind(metric) == "instant" and row.get("period_end")
+    }
+    balance_snapshot = {
+        "basis": "latest_instant_facts_as_of_independent_of_annual_flow_anchor",
+        "annual_report_date": report_date.isoformat(),
+        "latest_balance_period_end": max(instant_period_ends.values()) if instant_period_ends else None,
+        "metric_period_ends": instant_period_ends,
+        "as_of": as_of.date().isoformat(),
+    }
     return {
         "company_id": company_id,
         "ticker": ticker,
@@ -647,6 +1083,7 @@ def extract_sec_company_inputs(
         "reporting_currency": reporting_currency,
         "unit": f"{reporting_currency}_m",
         "annual_filing": annual.to_dict(),
+        "balance_snapshot": balance_snapshot,
         "actuals": actuals,
         "facts": merged_metrics,
         "missing_metrics": missing_valuation,
@@ -663,11 +1100,13 @@ def extract_sec_company_inputs(
         },
         "retrieved_at": max(facts_response.retrieved_at, submissions_response.retrieved_at).isoformat().replace("+00:00", "Z"),
         "notes": (
-            "Annual facts selected from companyfacts by period freshness relative to the latest annual filing, "
-            "then tag priority, annual duration (~300-400 days) or instant, filed before as_of. "
-            "Obsolete preferred tags are rejected when stale; stale candidates are reported in stale_metrics. "
-            "Capex combines PP&E/product assets with capitalised intangibles/software outflows. "
-            "Values converted to reporting-currency millions; shares in millions."
+            "Annual flow facts selected from companyfacts by annual duration (~300-400 days) ending near "
+            "the latest annual filing; instant (balance-sheet) facts independently select the most recent "
+            "verified snapshot filed/ended on or before as_of (annual or interim forms, including exact-date "
+            "comparatives). Future filings never leak into a historical run. Obsolete preferred tags are "
+            "rejected when stale; stale candidates are reported in stale_metrics. Component sums require "
+            "exact-date coherence. Capex combines PP&E/product assets with capitalised intangibles/software "
+            "outflows. Values converted to reporting-currency millions; shares in millions."
         ),
     }
 

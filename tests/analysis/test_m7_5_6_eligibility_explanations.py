@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import unittest
+from datetime import UTC, datetime
 
 from invest.analysis.eligibility import assess_eligibility
+from invest.portfolio.expected_returns import valuation_publication
+from invest.valuation.methods import build_frozen_valuation_payload
 
 ALLOWED_CATEGORIES = {
     "evidence_gap",
@@ -80,6 +83,36 @@ class StructuredExplanationTests(unittest.TestCase):
         self.assertEqual(result["decision_dimensions"]["publication_decision"]["status"], "publishable")
         self.assertEqual(result["decision_dimensions"]["expected_return_availability"]["status"], "publishable_valuation_available")
         self.assertFalse(result["decision_dimensions"]["risk_and_manual_review"]["manual_review_required"])
+
+    def test_domain_signoff_blocks_publication_without_hiding_calculation(self):
+        inputs = _clean_inputs()
+        inputs["valuation"]["domain_signoff_outstanding"] = True
+        result = assess_eligibility(**inputs)
+        self._assert_well_formed(result)
+        self.assertTrue(result["diagnostic_value_available"])
+        self.assertFalse(result["point_estimate_publishable"])
+        self.assertFalse(result["eligible_for_valuation_driven_allocation"])
+        self.assertIn("domain_signoff_outstanding", {row["code"] for row in result["blocker_explanations"]})
+
+    def test_domain_signoff_blocks_freeze_and_cached_affirmative_flag(self):
+        profile = {"ticker": "EXAMPLE", "name": "Example", "valuation_currency": "USD", "price": 90.0}
+        valuation = {
+            "base_value_per_share": 100.0,
+            "base_equity_value": 500.0,
+            "domain_signoff_outstanding": True,
+            "scenarios": {"base": {"value_per_share": 100.0}},
+            "methods": [{"template_id": "reit_nav_affo", "outputs": {"value_per_share": 100.0}}],
+        }
+        frozen = build_frozen_valuation_payload(profile, valuation, datetime(2026, 12, 1, tzinfo=UTC))
+        self.assertIsNone(frozen["base_value_per_share"])
+        self.assertIsNone(frozen["base_equity_value"])
+        self.assertEqual(frozen["scenario_values"], {})
+        self.assertEqual(frozen["method_values"], [])
+        self.assertEqual(frozen["withhold_reasons"], ["domain_signoff_outstanding"])
+        publication = valuation_publication({"valuation": valuation, "eligibility": {"point_estimate_publishable": True}})
+        self.assertFalse(publication["publishable"])
+        self.assertEqual(publication["calculation_status"], "diagnostic_calculation")
+        self.assertIn("domain_signoff_outstanding", publication["typed_reasons"])
 
     def test_adversarial_blocker_is_structured_and_publication_stays_distinct(self):
         # Genuine blocking high = excerpt-backed material conflict (plan volume above certified

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -25,6 +26,7 @@ from invest.dev.replay import (
     regenerate_report,
     rerun_redflags,
     save_checkpoint,
+    select_result,
 )
 from invest.errors import AuthenticationError, ProviderError
 
@@ -32,6 +34,11 @@ FROZEN_NFLX = Path(__file__).resolve().parents[2] / "fixtures" / "real" / "resea
 
 
 class OfflineTransportTests(unittest.TestCase):
+    def test_blocked_request_redacts_provider_credentials(self):
+        with self.assertRaises(OfflineViolation) as raised:
+            OfflineTransport().request("GET", "https://example.invalid/x?api_token=private-test-value", {}, None, None)
+        self.assertNotIn("private-test-value", str(raised.exception))
+
     def test_offline_client_serves_cached_and_refuses_miss(self):
         with self.assertRaises(OfflineViolation):
             OfflineTransport().request("GET", "https://example.invalid/x", {}, None, None)
@@ -86,6 +93,24 @@ class CheckpointTests(unittest.TestCase):
             path.write_text(raw, encoding="utf-8")
             with self.assertRaises(CheckpointError):
                 load_checkpoint(tmp, "stage", expect_inputs_fingerprint=fp)
+
+    def test_company_cache_result_can_be_selected_for_replay(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "analysis.json"
+            company = {"ticker": "EXAMPLE", "as_of": "2026-01-02", "financial_package": {}}
+            path.write_text(json.dumps(company), encoding="utf-8")
+            report = load_analysis_report(path)
+            self.assertEqual(select_result(report, "example"), company)
+            self.assertEqual(report["as_of"], company["as_of"])
+
+    def test_empty_export_is_not_mistaken_for_a_company_result(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "analysis.json"
+            report = {"results": [], "errors": [{"ticker": "EXAMPLE"}]}
+            path.write_text(json.dumps(report), encoding="utf-8")
+            self.assertEqual(load_analysis_report(path), report)
+            with self.assertRaises(CheckpointError):
+                select_result(load_analysis_report(path))
 
 
 class ScriptedAITests(unittest.TestCase):

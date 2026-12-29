@@ -148,7 +148,7 @@ class OfflineTransport:
 
     def request(self, method: str, url: str, headers: dict[str, str], body: bytes | None, timeout) -> tuple[int, str, bytes]:
         """Fail explicitly: offline mode must never contact an external provider."""
-        raise OfflineViolation(f"offline: external request blocked: {method} {url}")
+        raise OfflineViolation(f"offline: external request blocked: {method} {sanitize_url(url)}")
 
 
 def offline_mode_requested() -> bool:

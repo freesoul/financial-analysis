@@ -482,8 +482,17 @@ def sum_of_the_parts(
     other_claims: float = 0.0,
     corporate_cost_capitalized: float = 0.0,
     tax_leakage: float = 0.0,
+    parent_debt_basis: str | None = None,
 ) -> dict:
-    """Sum-of-the-parts valuation with ownership, parent claims and leakage bridges."""
+    """Sum-of-the-parts valuation with ownership, parent claims and leakage bridges.
+
+    Double-counting guards (WP3): an explicit ``also_included_in_nonoperating_assets``
+    part, or consolidated (not parent-only) debt deducted alongside equity-basis
+    parts whose subsidiary debt is already reflected, are refused. Undeclared
+    equity-part debt basis / undeclared parent-debt basis remain warnings for
+    backward compatibility with legacy callers; the holding-company engine
+    contract requires both declarations explicitly.
+    """
     if not parts:
         raise ModelValidationError("SOTP requires at least one part")
     total_ev = 0.0
@@ -504,11 +513,52 @@ def sum_of_the_parts(
         ownership = _finite(part.get("ownership", 1.0), f"part {name} ownership")
         if not 0 < ownership <= 1:
             raise ModelValidationError("part ownership must be in (0,1]")
+        if part.get("also_included_in_nonoperating_assets"):
+            raise ModelValidationError(f"SOTP part {name} is also included in nonoperating assets; refusing double counting")
+        if part.get("valued") is False or str(part.get("method") or "") == "segment_placeholder_requires_multiple":
+            raise ModelValidationError(f"SOTP part {name} is an unvalued placeholder, not a valued part; refusing to sum placeholder drivers as values")
+        # Enterprise-value parts become equity only after an explicit local
+        # net-claims bridge (WP3 veto): EV - local debt/leases/minority + local cash.
+        local_bridge = part.get("local_net_claims") if isinstance(part.get("local_net_claims"), dict) else None
+        if basis == "enterprise_value" and local_bridge is not None:
+            def _bridge_value(*keys: str) -> float:
+                for key in keys:
+                    if local_bridge.get(key) is not None:
+                        return _finite(local_bridge.get(key), f"part {name} local {key}")
+                raise ModelValidationError(f"SOTP part {name} local_net_claims incomplete: missing {'/'.join(keys)}")
+
+            local_equity_value = (
+                value
+                + _bridge_value("excess_cash", "cash")
+                - _bridge_value("total_debt", "debt")
+                - _bridge_value("leases")
+                - _bridge_value("minority_interest", "minority_claims")
+            )
+            owned_value = local_equity_value * ownership
+            total_equity += owned_value
+            rows.append({
+                "name": name,
+                "basis": basis,
+                "value": value,
+                "ownership": ownership,
+                "owned_value": owned_value,
+                "method": part.get("method"),
+                "source": part.get("source"),
+                "local_net_claims": local_bridge,
+                "local_equity_value": local_equity_value,
+            })
+            continue
         owned_value = value * ownership
         if basis == "enterprise_value":
             total_ev += owned_value
+            if local_bridge is None:
+                rows.append({"name": name, "basis": basis, "value": value, "ownership": ownership, "owned_value": owned_value, "method": part.get("method"), "source": part.get("source"), "local_bridge_warning": "enterprise part local net-claims bridge undeclared"})
+                continue
         else:
             total_equity += owned_value
+            if part.get("subsidiary_debt_reflected") is not True and part.get("debt_reflected") is not True:
+                rows.append({"name": name, "basis": basis, "value": value, "ownership": ownership, "owned_value": owned_value, "method": part.get("method"), "source": part.get("source"), "debt_basis_warning": "equity part subsidiary-debt basis undeclared"})
+                continue
         rows.append({"name": name, "basis": basis, "value": value, "ownership": ownership, "owned_value": owned_value, "method": part.get("method"), "source": part.get("source")})
     bridge_total = total_ev + total_equity + excess_cash + nonoperating_assets - parent_debt - leases - minority_claims - other_claims - corporate_cost_capitalized - tax_leakage
     # If corporate costs are annual capitalized value, deduct once; if debt etc negative check.
@@ -517,6 +567,19 @@ def sum_of_the_parts(
     warnings = []
     if any(part.get("double_count_risk") for part in parts):
         warnings.append("double_count_risk_flagged_in_parts")
+    if any(row.get("debt_basis_warning") for row in rows):
+        warnings.append("equity_part_subsidiary_debt_basis_undeclared")
+    if any(row.get("local_bridge_warning") for row in rows):
+        warnings.append("enterprise_part_local_net_claims_bridge_undeclared")
+    has_equity_parts = any(str(part.get("basis") or "enterprise_value") == "equity_value" for part in parts)
+    if parent_debt_basis is not None and str(parent_debt_basis).lower() not in {"parent_only", "parent"}:
+        if str(parent_debt_basis).lower() == "consolidated" and has_equity_parts:
+            raise ModelValidationError(
+                "parent_debt_basis=consolidated would deduct subsidiary debt already reflected in equity-basis parts; refusing double counting"
+            )
+        warnings.append(f"parent_debt_basis_unexpected:{parent_debt_basis}")
+    elif parent_debt_basis is None and parent_debt:
+        warnings.append("parent_debt_basis_not_declared")
     return {
         "model": "sum_of_the_parts",
         "currency": currency,
@@ -532,6 +595,7 @@ def sum_of_the_parts(
             "other_claims": other_claims,
             "corporate_cost_capitalized": corporate_cost_capitalized,
             "tax_leakage": tax_leakage,
+            "parent_debt_basis": parent_debt_basis,
         },
         "equity_value": equity_value,
         "value_per_share": per_share,

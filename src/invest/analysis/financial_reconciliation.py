@@ -958,11 +958,164 @@ def extract_filing_claim_text_evidence(plain_text: str) -> dict:
     return evidence
 
 
+def _extract_notes_payable_segment_total(plain_text: str) -> dict | None:
+    """Recover consolidated notes-payable total from a segment breakdown in a debt note.
+
+    Some issuers report no structured debt tag but disclose, under a
+    "Notes payable and other borrowings:" heading, mutually exclusive segment
+    components (first numeric column = latest balance-sheet date), with the same
+    component values repeated as segment sub-lines on the consolidated balance
+    sheet. The total is accepted only when both segment components are present,
+    neither is labelled a total, "in millions" precedes the heading, and each
+    component value is corroborated by a balance-sheet occurrence of the same
+    label. Incomplete maturity schedules are never summed.
+    """
+    # Every heading occurrence is tried: multi-year summary tables reuse the same
+    # label with older first-column values, which must fail corroboration and
+    # fall through to the dated debt-note/balance-sheet occurrence.
+    for heading in re.finditer(r"Notes payable and other borrowings\s*:", plain_text, re.IGNORECASE):
+        if "in millions" not in plain_text[max(0, heading.start() - 1500) : heading.start()].casefold():
+            continue
+        window = plain_text[heading.end() : heading.end() + 900]
+        stop = re.search(r"December 31,\s*20\d{2}", window)
+        # Segment rows precede any subsequent-year comparative heading in the note table.
+        components: list[dict] = []
+        seen_labels: set[str] = set()
+        for match in re.finditer(r"([A-Z][A-Za-z][A-Za-z ,&\-\']{1,60}?)\s+\$?\s*([\d,]+(?:\.\d+)?)", window):
+            label = re.sub(r"\s+", " ", match.group(1)).strip(" ,-—")
+            if not label or label.casefold() in seen_labels or "total" in label.casefold():
+                continue
+            if stop is not None and match.start() > stop.start() and components:
+                break
+            try:
+                value = float(match.group(2).replace(",", ""))
+            except ValueError:
+                continue
+            if value <= 0:
+                continue
+            seen_labels.add(label.casefold())
+            components.append({"label": label, "value_m": value})
+            if len(components) >= 2:
+                break
+        if len(components) != 2:
+            continue
+        # Balance-sheet corroboration: each component value must also appear directly
+        # after the same label in the consolidated balance-sheet segment sub-lines.
+        corroborated = True
+        for component in components:
+            value_text = f"{component['value_m']:,.0f}" if float(component["value_m"]).is_integer() else str(component["value_m"])
+            if not re.search(rf"Notes payable and other borrowings\s+\$?\s*{re.escape(value_text)}\b", plain_text, re.IGNORECASE):
+                corroborated = False
+                break
+        if not corroborated:
+            continue
+        total = components[0]["value_m"] + components[1]["value_m"]
+        return {
+            "value_m": total,
+            "basis": (
+                "consolidated notes payable and other borrowings recovered from the dated debt-note "
+                "segment breakdown (mutually exclusive segment components, latest column) corroborated "
+                "by the same segment sub-lines on the consolidated balance sheet; parent-only debt and "
+                "incomplete maturity schedules are not included"
+            ),
+            "snippet": plain_text[heading.start() : heading.end() + 420][:560],
+            "source": "annual_filing_text_debt_note",
+            "scope": "consolidated_notes_payable_and_other_borrowings_segment_sum",
+            "components": components,
+            "period_end": None,
+        }
+    return None
+
+
+def _extract_no_borrowings_text(plain_text: str) -> dict | None:
+    """Extract an explicit funded-borrowings-outstanding-zero disclosure from filing text.
+
+    The statement is scoped to funded borrowings under the disclosed facility:
+    letters of credit/guarantees mentioned alongside it are contingent items, not
+    funded debt, and are recorded as excluded scope rather than asserted zero.
+    """
+    patterns = (
+        r"no\s+borrowings\s+(?:were\s+)?outstanding",
+        r"had\s+no\s+borrowings\s+outstanding",
+        r"no\s+outstanding\s+borrowings",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, plain_text, re.IGNORECASE)
+        if not match:
+            continue
+        before = plain_text[max(0, match.start() - 320) : match.start()]
+        as_of_text = None
+        for date_match in re.finditer(r"[Aa]s of ([A-Z][a-z]+ \d{1,2}, \d{4})", before):
+            as_of_text = date_match.group(1)
+        after = plain_text[match.end() : match.end() + 260]
+        excluded_match = re.search(r"other than(?P<scope>(?:(?!\.\s).){0,180})", after, re.IGNORECASE)
+        return {
+            "value_m": 0.0,
+            "basis": (
+                "annual filing text explicitly states no funded borrowings were outstanding"
+                + (f" as of {as_of_text}" if as_of_text else "")
+                + "; letters of credit/guarantees in the same disclosure are contingent scope excluded from funded debt, not asserted zero"
+            ),
+            "snippet": plain_text[max(0, match.start() - 180) : match.end() + 220][:460],
+            "source": "annual_filing_text",
+            "scope": "funded_borrowings_outstanding_zero_under_disclosed_facility",
+            "as_of_text": as_of_text,
+            "excluded_contingent_scope": excluded_match.group(0) if excluded_match else None,
+            "requires_structured_zero_corroboration": True,
+        }
+    return None
+
+
+def _funded_debt_zero_corroborated(target: dict, record: dict, facts: dict | None = None) -> bool:
+    """Require a compatible structured explicit zero before promoting a text zero to total debt.
+
+    Corroboration needs an observed zero on a scoped borrowing component
+    (OtherBorrowings or ShortTermBorrowings) at a period_end not older than the
+    text statement date, and no nonzero debt component anywhere in the package.
+    """
+    facts = facts if isinstance(facts, dict) else {}
+    for key in ("long_term_debt", "short_term_debt", "debt_and_capital_leases", "other_borrowings", "short_term_borrowings"):
+        value = _num(target.get(key))
+        if value is not None and value != 0.0:
+            return False
+        row = facts.get(key)
+        if isinstance(row, dict):
+            row_value = _num(row.get("value_m"))
+            if row_value is not None and row_value != 0.0:
+                return False
+    text_date = None
+    as_of_text = str(record.get("as_of_text") or "")
+    if as_of_text:
+        try:
+            text_date = datetime.strptime(as_of_text, "%B %d, %Y").date()
+        except ValueError:
+            text_date = None
+    for key in ("other_borrowings", "short_term_borrowings"):
+        row = facts.get(key) if isinstance(facts.get(key), dict) else None
+        period_text = str((row or {}).get("period_end") or "") if row else ""
+        value = _num(target.get(key))
+        if value is None and row is not None:
+            value = _num(row.get("value_m"))
+        if value is None or value != 0.0:
+            continue
+        if text_date is not None and period_text:
+            period_date = _parse_iso_date(period_text)
+            if period_date is not None and period_date < text_date:
+                continue
+        return True
+    return False
+
+
 def extract_filing_text_numeric_observations(plain_text: str) -> dict:
-    """Recover simple balance-sheet numeric observations from audited text tables (millions)."""
+    """Recover simple balance-sheet numeric observations from audited text tables (millions).
+
+    The short-term-investments patterns keep their per-match "in millions" unit
+    check; the debt-note segment sum checks units before its heading, and an
+    explicit no-borrowings statement needs no unit. A document-level in-millions
+    gate must not suppress those scoped debt observations (e.g. filers whose
+    statements are presented in thousands).
+    """
     result: dict = {}
-    if "(in millions)" not in plain_text.casefold() and "in millions" not in plain_text.casefold():
-        return result
     for metric, pattern in (
         ("short_term_investments", r"Marketable\s+securities\s+\$?\s*([\d,]+)"),
         ("short_term_investments", r"Short-term\s+investments\s+\$?\s*([\d,]+)"),
@@ -987,6 +1140,13 @@ def extract_filing_text_numeric_observations(plain_text: str) -> dict:
                 },
             )
             break
+    debt_note = _extract_notes_payable_segment_total(plain_text)
+    if debt_note is not None:
+        result.setdefault("total_debt", debt_note)
+    elif "total_debt" not in result:
+        no_borrowings = _extract_no_borrowings_text(plain_text)
+        if no_borrowings is not None:
+            result["total_debt"] = no_borrowings
     return result
 
 
@@ -1285,14 +1445,43 @@ def recover_frozen_financial_evidence(
             for metric, record in numeric_evidence.items():
                 for target in targets:
                     if target.get(metric) is None or ((target.get("claim_evidence") or {}).get(metric, {}).get("status") in {"already_included_elsewhere", "missing_and_unresolved"}):
+                        if metric == "total_debt" and record.get("requires_structured_zero_corroboration"):
+                            if not _funded_debt_zero_corroborated(target, record, ci.get("facts") if isinstance(ci.get("facts"), dict) else None):
+                                recovery["notes"].append(
+                                    "funded_debt_zero_text_not_corroborated_by_structured_zero:total_debt_text_zero_not_promoted"
+                                )
+                                continue
+                            target[metric] = 0.0
+                            target.setdefault("claim_evidence", {})[metric] = {
+                                "status": "explicitly_zero",
+                                "basis": (
+                                    record["basis"]
+                                    + "; corroborated by explicit structured zero on a scoped borrowing component "
+                                    "(OtherBorrowings/ShortTermBorrowings) at a compatible latest-balance date with no "
+                                    "nonzero debt component observed"
+                                ),
+                                "snippet": record["snippet"],
+                                "source": record["source"],
+                                "scope": record.get("scope"),
+                                "as_of_text": record.get("as_of_text"),
+                                "excluded_contingent_scope": record.get("excluded_contingent_scope"),
+                                "value_m": 0.0,
+                            }
+                            target.setdefault("claim_statuses", {})[metric] = "verified_zero"
+                            continue
                         target[metric] = record["value_m"]
-                        target.setdefault("claim_evidence", {})[metric] = {
+                        _evidence_record = {
                             "status": "directly_verified",
                             "basis": record["basis"],
                             "snippet": record["snippet"],
                             "source": record["source"],
                             "value_m": record["value_m"],
                         }
+                        if record.get("components") is not None:
+                            _evidence_record["components"] = record["components"]
+                            _evidence_record["scope"] = record.get("scope")
+                        _evidence_record["period_end"] = _text(filing.get("report_date") or filing.get("period_end")) or record.get("period_end")
+                        target.setdefault("claim_evidence", {})[metric] = _evidence_record
                         target.setdefault("claim_statuses", {})[metric] = "verified"
                 recovery.setdefault("filing_text_numeric_observations", []).append({"metric": metric, **record})
             try:

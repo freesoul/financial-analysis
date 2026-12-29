@@ -55,7 +55,8 @@ class RealValuationCaseTests(unittest.TestCase):
         self.assertEqual(reit["archetype"], "reit")
         self.assertEqual(reit["methods"][0]["template_id"], "reit_nav_affo")
         self.assertAlmostEqual(reit["methods"][0]["calculations"]["ffo_affo"]["affo"], 2526.256, places=2)
-        self.assertNotAlmostEqual(reit["base_value_per_share"], reit["base_nav_per_share"], places=2)
+        self.assertIsNone(reit["base_nav_per_share"])
+        self.assertIn("actual_noi", reit["reit_leg_contract"]["nav_leg"]["missing_inputs"])
         # Scenario values must actually vary in bank and REIT too
         self.assertNotAlmostEqual(bank["scenarios"]["bear"]["value_per_share"], bank["scenarios"]["bull"]["value_per_share"], places=2)
         self.assertNotAlmostEqual(reit["scenarios"]["bear"]["value_per_share"], reit["scenarios"]["bull"]["value_per_share"], places=2)
@@ -121,8 +122,13 @@ class RealValuationCaseTests(unittest.TestCase):
             self.assertNotEqual(ext["original_frozen_fingerprint"], company["frozen_valuation"]["fingerprint"])
             comp = ext["comparison"]
             self.assertTrue(comp["frozen_verification"])
-            self.assertTrue(comp["internal_value_preserved"])
             self.assertEqual(comp["frozen_fingerprint"], company["frozen_valuation"]["fingerprint"])
+            if company.get("domain_signoff_outstanding"):
+                self.assertEqual(comp["status"], "withheld")
+                self.assertIn("domain_signoff_outstanding", comp["withhold_reasons"])
+                self.assertNotIn("internal_value_per_share", comp["difference"])
+                continue
+            self.assertTrue(comp["internal_value_preserved"])
             if comp["difference"].get("external_target_consensus") is not None:
                 any_target = True
                 self.assertIsNotNone(comp["difference"]["internal_vs_external_pct"])

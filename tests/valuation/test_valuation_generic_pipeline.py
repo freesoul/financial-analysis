@@ -68,7 +68,9 @@ class GenericPipelineHelperTests(unittest.TestCase):
         self.assertGreater(fallback["assumptions"]["revenue_growth"][0], fallback["assumptions"]["revenue_growth"][-1])
         self.assertAlmostEqual(fallback["terminal_growth"], 0.03)
         self.assertGreater(fallback["terminal_roi"], 0.08)
-        self.assertIn("incremental NWC ratio anchored", " ".join(fallback["fallback_notes"]))
+        # No matched historical pairs in this history: balance level is diagnostic only, 0% consumed.
+        self.assertEqual(fallback["assumptions"]["nwc_pct_incremental_revenue"][0], 0.0)
+        self.assertIn("diagnostic only and not consumed", " ".join(fallback["fallback_notes"]))
         self.assertTrue(fallback["fallback_notes"])
 
 

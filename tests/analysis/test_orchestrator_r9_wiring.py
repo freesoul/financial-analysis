@@ -69,7 +69,10 @@ class WiringTests(unittest.TestCase):
         attempts = {row["stage"]: row for row in first["attempted"]}
         self.assertTrue(attempts["guidance"]["resolved"])
         self.assertFalse(attempts["classification"]["resolved"])
-        self.assertIn("no additional AI rounds", attempts["dependencies"]["error"])
+        # WP5: deterministic dependencies callback (no AI) yields a typed refusal when no
+        # quantitative evidence row matches an unquantified edge.
+        self.assertFalse(attempts["dependencies"]["resolved"])
+        self.assertIn("deterministic_dependencies_no_quantitative_evidence", attempts["dependencies"]["error"])
 
 
 if __name__ == "__main__":

@@ -29,6 +29,7 @@ from ..redflags.portfolio_service import DEFAULT_ANALYSES_DIR, DEFAULT_CACHE_DIR
 from ..reporting.render import report_to_json
 from ..valuation.workbook import write_xlsx
 from .company_report_artifacts import write_company_research_reports
+from .coverage import _outcome_stage_summary
 from .decision_engine import build_decision_report
 from .factors import economic_factor_exposure_analysis
 from .integrated_html import render_integrated_html
@@ -244,6 +245,10 @@ def _company_findings(assessments: list[dict], decisions: dict | None = None) ->
                 "expected_return_basis": expected.get("canonical_return_basis") or expected.get("return_basis"),
                 "expected_return_company_specific": bool(expected.get("company_specific")),
                 "eligibility": assessment.get("eligibility"),
+                "research_outcome": assessment.get("research_outcome"),
+                "calculation_status": (assessment.get("publication_evidence") or {}).get("calculation_status") or assessment.get("calculation_status"),
+                "publication_typed_reasons": list((assessment.get("publication_evidence") or {}).get("typed_reasons") or []),
+                "identity_quarantined": bool(assessment.get("identity_quarantined")),
             }
         )
         for key, state in states.items():
@@ -294,7 +299,12 @@ def _valuation_summary(assessments: list[dict]) -> dict:
                     "confidence_label": uncertainty.get("confidence_label"),
                     "confidence_score": uncertainty.get("confidence_score"),
                     "uncertainty_band": uncertainty.get("uncertainty_band"),
+                    "expected_return_confidence": uncertainty.get("expected_return_confidence"),
                     "method_dispersion": dispersion.get("dispersion_pct"),
+                    "cross_method_dispersion": dispersion.get("cross_method_dispersion_pct", dispersion.get("dispersion_pct")),
+                    "dcf_method_dispersion": dispersion.get("dcf_dispersion_pct"),
+                    "dispersion_basis": dispersion.get("dispersion_basis"),
+                    "dcf_dispersion_basis": dispersion.get("dcf_dispersion_basis"),
                 },
                 "reverse_dcf": reverse,
                 "research_outcome": assessment.get("research_outcome") or (assessment_outcome(assessment) or {}).get("outcome"),
@@ -303,6 +313,17 @@ def _valuation_summary(assessments: list[dict]) -> dict:
                 "allocation_eligible": (assessment.get("eligibility") or {}).get("eligible_for_valuation_driven_allocation"),
                 "expected_return_publishable": bounded.get("point_estimate_publishable"),
                 "publication_evidence": assessment.get("publication_evidence"),
+                # WP0: calculation vs publication stay independent; typed
+                # reasons and their resolution evidence are propagated so a
+                # withheld row names the blocking input, not a generic gate.
+                "calculation_status": (assessment.get("publication_evidence") or {}).get("calculation_status") or assessment.get("calculation_status"),
+                "publication_typed_reasons": list((assessment.get("publication_evidence") or {}).get("typed_reasons") or []),
+                "publication_blockers": list((assessment.get("publication_evidence") or {}).get("publication_blockers") or []),
+                "resolution_evidence": list((assessment.get("publication_evidence") or {}).get("resolution_evidence") or []),
+                "bounded_range": (assessment.get("publication_evidence") or {}).get("bounded_range"),
+                "bounded_range_supported": bool((assessment.get("publication_evidence") or {}).get("bounded_range_supported")),
+                "identity_status": assessment.get("identity_status"),
+                "identity_quarantined": bool(assessment.get("identity_quarantined")),
                 "diagnostic_expected_return": assessment.get("diagnostic_expected_return"),
                 "valuation_withheld": (assessment.get("publication_evidence") or {}).get("withheld"),
                 "missing_information": intrinsic.get("missing_information") or [],
@@ -364,6 +385,9 @@ def _expected_return_summary(assessments: list[dict], provenance: dict | None) -
                 "publication_status": (assessment.get("publication_evidence") or {}).get("status"),
                 "publication_reason": (assessment.get("publication_evidence") or {}).get("reason"),
                 "publication_evidence": assessment.get("publication_evidence"),
+                "calculation_status": (assessment.get("publication_evidence") or {}).get("calculation_status") or assessment.get("calculation_status"),
+                "publication_typed_reasons": list((assessment.get("publication_evidence") or {}).get("typed_reasons") or []),
+                "identity_quarantined": bool(assessment.get("identity_quarantined")),
                 "return_lifecycle": assessment.get("return_lifecycle"),
                 "diagnostic_expected_return": assessment.get("diagnostic_expected_return"),
                 "horizon_years": bounded.get("horizon_years") or full.get("headline_horizon_years"),
@@ -382,6 +406,102 @@ def _expected_return_summary(assessments: list[dict], provenance: dict | None) -
         "provenance": provenance,
         "note": "Annualized and cumulative horizons are reported separately with basis, provenance and share-count audit; price-only returns are not presented as total shareholder returns.",
     }
+
+
+def _work_disposition_summary(plan: dict, execution: dict, assessments: list[dict]) -> dict:
+    """WP0 planned / executed / reused / deferred work, with counts and NAV.
+
+    Execution disposition is mutually exclusive per issuer (deferred >
+    executed > reused > other); the planned entry is a pre-execution view
+    and may overlap execution categories.  NAV is summed from assessment
+    listing values keyed by issuer so it agrees with the coverage funnel.
+    """
+    nav_by_issuer: dict[str, float] = {}
+    for assessment in assessments or []:
+        if not isinstance(assessment, dict) or not assessment.get("issuer_id"):
+            continue
+        total = 0.0
+        for row in assessment.get("listings") or []:
+            if isinstance(row, dict):
+                total += float(_num(row.get("market_value_base")) or 0.0)
+        key = str(assessment.get("issuer_id"))
+        nav_by_issuer[key] = nav_by_issuer.get(key, 0.0) + total
+
+    def entry(key, issuer_ids):
+        chosen = [str(item) for item in issuer_ids if str(item) in nav_by_issuer or True]
+        nav_amount = round(sum(nav_by_issuer.get(item, 0.0) for item in chosen), 2)
+        return {"category": key, "issuers": len(chosen), "issuer_ids": chosen, "nav": nav_amount}
+
+    execution_rows = [row for row in (execution.get("issuers") or []) if isinstance(row, dict) and row.get("issuer_id")]
+    deferred, executed, reused, other = [], [], [], []
+    for row in execution_rows:
+        issuer_id = str(row.get("issuer_id"))
+        status = str(row.get("status") or "")
+        budget_status = str(row.get("budget_status") or "")
+        if status.startswith("deferred_") or budget_status.startswith("deferred_"):
+            deferred.append(issuer_id)
+        elif status == "researched":
+            executed.append(issuer_id)
+        elif status == "cached":
+            reused.append(issuer_id)
+        else:
+            other.append(issuer_id)
+    planned_ids = [
+        str(row.get("issuer_id"))
+        for row in (plan.get("issuers") or [])
+        if isinstance(row, dict) and row.get("issuer_id") and str(row.get("planned_depth") or "") in {"quick", "standard", "deep"}
+    ]
+    return {
+        "planned": entry("planned", planned_ids),
+        "executed": entry("executed", executed),
+        "reused": entry("reused", reused),
+        "deferred": entry("deferred", deferred),
+        "other": entry("other", other),
+        "note": (
+            "Planned is the pre-execution plan view; executed/reused/deferred/other are the mutually "
+            "exclusive execution disposition. Deferred work is not completed coverage and reused cached "
+            "research is not newly executed work."
+        ),
+    }
+
+
+def _wp0_outcome_stage_summary(research: dict, assessments: list[dict]) -> dict:
+    """Recompute WP0 stage counts+NAV after assessment enrichment.
+
+    The decision-report coverage funnel is built before integrated enriches
+    assessments with execution target/achieved depth and identity status, so
+    merge those typed fields into funnel rows and reuse the coverage helper
+    (single predicate implementation) for the reported summary.
+    """
+    funnel = (research or {}).get("coverage_funnel") if isinstance((research or {}).get("coverage_funnel"), dict) else {}
+    rows = [row for row in (funnel.get("per_issuer") or []) if isinstance(row, dict)]
+    if not rows:
+        return dict((research or {}).get("outcome_stage_summary") or {})
+    by_issuer = {str(a.get("issuer_id")): a for a in assessments or [] if isinstance(a, dict) and a.get("issuer_id")}
+    merged = []
+    for row in rows:
+        assessment = by_issuer.get(str(row.get("issuer_id"))) or {}
+        merged_row = dict(row)
+        for key in ("target_depth", "achieved_depth", "coverage_status", "coverage_action", "identity_status", "identity_conflict"):
+            if assessment.get(key) is not None:
+                merged_row[key] = assessment.get(key)
+        if assessment.get("identity_unverified") is True:
+            merged_row["identity_unverified"] = True
+        if assessment.get("identity_quarantined") is True:
+            merged_row["publishable_valuation"] = False
+            merged_row["decision_ready"] = False
+            if merged_row.get("calculation_status") == "published_point":
+                merged_row["calculation_status"] = "diagnostic_calculation" if merged_row.get("diagnostic_only_valuation") else "no_calculation"
+        merged.append(merged_row)
+    denominators_flat = dict(funnel.get("denominator_navs") or {})
+    if not denominators_flat:
+        raw = research.get("coverage_denominators") or {}
+        denominators_flat = {
+            key: (value.get("nav") if isinstance(value, dict) else value)
+            for key, value in raw.items()
+            if key in {"total_accounting_nav", "research_eligible_nav"}
+        }
+    return _outcome_stage_summary(merged, denominators_flat)
 
 
 def _build_risk_decision_audit(report: dict, assessments: list[dict], construction: dict, counterfactuals: dict, optimizer: dict, computed: dict | None = None) -> dict:
@@ -1250,6 +1370,8 @@ def build_integrated_analysis(
                     "first_deferred_seq": execution_row.get("first_deferred_seq"),
                     "deferral_count": execution_row.get("deferral_count"),
                     "policy_version": plan_row.get("policy_version") if isinstance(plan_row, dict) else plan.get("policy_version"),
+                    "identity_status": execution_row.get("identity_status", assessment.get("identity_status")),
+                    "identity_conflict": execution_row.get("identity_conflict", assessment.get("identity_conflict")),
                 }
             )
         elif plan_row is not None:
@@ -1264,6 +1386,8 @@ def build_integrated_analysis(
                     "first_deferred_seq": plan_row.get("first_deferred_seq"),
                     "deferral_count": plan_row.get("deferral_count"),
                     "policy_version": plan_row.get("policy_version"),
+                    "identity_status": plan_row.get("identity_status", assessment.get("identity_status")),
+                    "identity_conflict": plan_row.get("identity_conflict", assessment.get("identity_conflict")),
                 }
             )
     research = report.get("research") or {}
@@ -1293,10 +1417,14 @@ def build_integrated_analysis(
     for row in outcome_rows:
         key = row.get("outcome") or "unknown"
         outcome_counts[key] = outcome_counts.get(key, 0) + 1
+    wp0_stage_summary = _wp0_outcome_stage_summary(research, assessments)
+    work_disposition = _work_disposition_summary(plan, execution, assessments)
     research_coverage.update(
         {
             "policy_version": plan.get("policy_version"),
             "coverage_contract_version": plan.get("coverage_contract_version"),
+            "outcome_stage_summary": wp0_stage_summary,
+            "work_disposition": work_disposition,
             "coverage_status_counts": (execution.get("summary") or {}).get("coverage_status_counts") or {},
             "coverage_action_counts": (execution.get("summary") or {}).get("coverage_action_counts") or {},
             "target_met_count": (execution.get("summary") or {}).get("target_met", 0),
@@ -1338,6 +1466,8 @@ def build_integrated_analysis(
             "note": execution.get("note"),
         },
         "outcome_counts": outcome_counts,
+        "outcome_stage_summary": wp0_stage_summary,
+        "work_disposition": work_disposition,
         "research_complete_count": sum(1 for row in outcome_rows if row.get("research_complete")),
         "readiness": "target_met" if assessments and all(
             row.get("coverage_status") == "target_met" or row.get("research_outcome") == "excluded" for row in assessments
@@ -1420,6 +1550,12 @@ def build_integrated_analysis(
         "research_deferred": (exec_summary.get("deferred_offline") or 0) + (exec_summary.get("deferred_budget") or 0),
         "denominators": {k: (v.get("nav") if isinstance(v, dict) else v) for k, v in denominators.items()} if isinstance(denominators, dict) else denominators,
         "root_cause_count": len([row for row in (research.get("missing_coverage_root_causes") or []) if isinstance(row, dict) and row.get("issuers")]),
+        "outcome_stage_summary": wp0_stage_summary,
+        "work_disposition": work_disposition,
+        "published_valuation_issuers": ((wp0_stage_summary.get("stages") or {}).get("published_valuation") or {}).get("issuers"),
+        "diagnostic_valuation_issuers": ((wp0_stage_summary.get("stages") or {}).get("diagnostic_valuation") or {}).get("issuers"),
+        "decision_ready_issuers": ((wp0_stage_summary.get("stages") or {}).get("decision_ready") or {}).get("issuers"),
+        "manual_review_required_issuers": ((wp0_stage_summary.get("stages") or {}).get("manual_review_required") or {}).get("issuers"),
     }
     risk_decision_audit = _build_risk_decision_audit(report, assessments, construction, counterfactuals, optimizer, computed)
     sector_analysis = build_sector_analysis(computed=computed, decision_report=report, analysis_map=analysis_map)
@@ -1738,7 +1874,12 @@ def _render_executive_summary_section(lines, integrated, summary):
     lines.append(f"Recommendation: **{rec.get('selection')}** — {rec.get('status')} ({rec.get('reason_code')}). {rec.get('reason') or ''}")
     lines.append("")
     cov = summary.get("coverage") or {}
-    lines += _table(["Coverage metric", "Value"], [[k, v] for k, v in cov.items() if k != "denominators"])
+    # Nested WP0 stage/work-disposition summaries render in the coverage
+    # funnel section; the executive table shows flat scalar metrics only.
+    lines += _table(
+        ["Coverage metric", "Value"],
+        [[k, v] for k, v in cov.items() if k not in {"denominators", "outcome_stage_summary", "work_disposition"}],
+    )
     lines.append("")
     lines += [f"- {action}" for action in (summary.get("next_actions") or [])]
     return rec
@@ -2071,6 +2212,46 @@ def _render_coverage_funnel_section(lines, coverage):
     if readiness:
         lines += ["", "Capability readiness:"]
         lines += _table(["Capability", "Status", "Reasons"], [[k, (v or {}).get("status"), (v or {}).get("reasons")] for k, v in readiness.items()])
+    # WP0 counts + NAV by outcome stage (JSON/Markdown/HTML share this data).
+    stage_summary = coverage.get("outcome_stage_summary") if isinstance(coverage.get("outcome_stage_summary"), dict) else {}
+    stages_dict = stage_summary.get("stages") if isinstance(stage_summary.get("stages"), dict) else {}
+    if stages_dict:
+        lines += ["", "Outcome stages (counts and NAV):", ""]
+        lines += _table(
+            ["Stage", "Issuers", "NAV", "% of total NAV", "% of research-eligible NAV"],
+            [
+                [
+                    stage.get("stage"),
+                    stage.get("issuers"),
+                    _nav(stage.get("nav")),
+                    _pct(stage.get("nav_fraction_of_total_accounting_nav")),
+                    _pct(stage.get("nav_fraction_of_research_eligible_nav")),
+                ]
+                for stage in (stages_dict.get(key) for key in stage_summary.get("order") or stages_dict)
+                if isinstance(stage, dict)
+            ],
+        )
+        lines.append("")
+        lines.append(
+            "Diagnostic valuations are not published values; statements-only results are not complete research. "
+            "Manual review and allocation readiness are reported separately from publication."
+        )
+        by_calculation = stage_summary.get("by_calculation_status") if isinstance(stage_summary.get("by_calculation_status"), dict) else {}
+        if by_calculation:
+            lines += ["", "Calculation vs publication:", ""]
+            lines += _table(
+                ["Calculation status", "Issuers", "NAV"],
+                [[key, row.get("issuers"), _nav(row.get("nav"))] for key, row in by_calculation.items() if isinstance(row, dict)],
+            )
+    disposition = coverage.get("work_disposition") if isinstance(coverage.get("work_disposition"), dict) else {}
+    if disposition:
+        lines += ["", "Research work disposition (planned, executed, reused, deferred):", ""]
+        lines += _table(
+            ["Disposition", "Issuers", "NAV"],
+            [[key, row.get("issuers"), _nav(row.get("nav"))] for key, row in disposition.items() if isinstance(row, dict) and key != "note"],
+        )
+        if disposition.get("note"):
+            lines.append(f"Note: {disposition['note']}")
 
 
 def _render_company_findings_section(lines, integrated, linker=None):
@@ -2290,7 +2471,27 @@ def _render_valuation_ranges_section(lines, integrated, valuation, linker=None):
     link = linker or _identity_linker
     lines += ["", "## 12. Valuation ranges", ""]
     lines += _table(
-        ["Issuer", "Ticker", "Target", "Achieved", "Coverage", "Coverage action", "Value/share", "Price", "Upside", "Confidence", "Dispersion", "Outcome", "Publishable", "Withheld", "Publication status", "Publication reason", "Missing"],
+        [
+            "Issuer",
+            "Ticker",
+            "Target",
+            "Achieved",
+            "Coverage",
+            "Coverage action",
+            "Value/share",
+            "Price",
+            "Upside",
+            "Confidence",
+            "Dispersion (all methods)",
+            "DCF dispersion",
+            "Outcome",
+            "Publishable",
+            "Withheld",
+            "Calculation",
+            "Publication status",
+            "Publication reason",
+            "Missing",
+        ],
         [
             [
                 row.get("issuer_id"),
@@ -2304,11 +2505,14 @@ def _render_valuation_ranges_section(lines, integrated, valuation, linker=None):
                 row.get("upside_to_base"),
                 (row.get("uncertainty") or {}).get("confidence_label"),
                 (row.get("uncertainty") or {}).get("method_dispersion"),
+                (row.get("uncertainty") or {}).get("dcf_method_dispersion"),
                 row.get("research_outcome"),
                 row.get("publishable"),
                 row.get("withheld"),
+                row.get("calculation_status") or ((row.get("publication_evidence") or {}).get("calculation_status") if isinstance(row.get("publication_evidence"), dict) else None),
                 row.get("publication_evidence", {}).get("status") if isinstance(row.get("publication_evidence"), dict) else row.get("publication_status"),
-                row.get("publication_evidence", {}).get("reason") if isinstance(row.get("publication_evidence"), dict) else row.get("publication_reason"),
+                "; ".join(row.get("publication_typed_reasons") or [])
+                or (row.get("publication_evidence", {}).get("reason") if isinstance(row.get("publication_evidence"), dict) else row.get("publication_reason")),
                 row.get("missing_information"),
             ]
             for row in (valuation.get("rows") or [])

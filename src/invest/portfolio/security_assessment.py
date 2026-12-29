@@ -21,7 +21,7 @@ from .expected_returns import (
     market_baseline_fallback,
     valuation_publication,
 )
-from .research_outcomes import derive_outcome
+from .research_outcomes import derive_outcome, identity_quarantine
 
 AVAILABLE = "available"
 PARTIAL = "partial"
@@ -43,19 +43,46 @@ def _method_dispersion(valuation: dict) -> dict:
         if value is not None and value > 0:
             values.append({"template": method.get("template_id"), "value": value})
     if len(values) < 2:
-        return _component(UNAVAILABLE, reason="fewer than two applicable methods", methods=values)
-    dcf_values = [row["value"] for row in values if "dcf" in str(row.get("template"))]
+        return _component(
+            UNAVAILABLE,
+            reason="fewer than two applicable methods",
+            methods=values,
+            dispersion_pct=None,
+            cross_method_dispersion_pct=None,
+            dcf_dispersion_pct=None,
+            dispersion_basis="all_applicable_methods",
+            dcf_dispersion_basis="dcf_family_only",
+        )
+    dcf_rows = [row for row in values if "dcf" in str(row.get("template"))]
+    dcf_values = [row["value"] for row in dcf_rows]
     lo = min(values, key=lambda row: row["value"])
     hi = max(values, key=lambda row: row["value"])
     dispersion = (hi["value"] - lo["value"]) / lo["value"] if lo["value"] else None
+    # WP4: DCF-family spread on the identical (high-low)/low basis, reported
+    # separately from the retained all-method/cross-method spread.  Peer
+    # disagreement remains the separate peer_availability component.
+    dcf_dispersion = None
+    dcf_low = dcf_high = None
+    if len(dcf_values) >= 2:
+        dcf_lo_value = min(dcf_values)
+        dcf_hi_value = max(dcf_values)
+        dcf_low = next(row for row in dcf_rows if row["value"] == dcf_lo_value)
+        dcf_high = next(row for row in dcf_rows if row["value"] == dcf_hi_value)
+        dcf_dispersion = (dcf_hi_value - dcf_lo_value) / dcf_lo_value if dcf_lo_value else None
     return _component(
         AVAILABLE,
         methods=values,
-        dcf_methods=[row for row in values if "dcf" in str(row.get("template"))],
+        dcf_methods=dcf_rows,
         relative_methods=[row for row in values if "dcf" not in str(row.get("template"))],
         low=lo,
         high=hi,
         dispersion_pct=dispersion,
+        cross_method_dispersion_pct=dispersion,
+        dispersion_basis="all_applicable_methods",
+        dcf_low=dcf_low,
+        dcf_high=dcf_high,
+        dcf_dispersion_pct=dcf_dispersion,
+        dcf_dispersion_basis="dcf_family_only",
         note=(None if dcf_values else "no DCF-based method; relative multiples alone are not an intrinsic value"),
     )
 
@@ -445,6 +472,23 @@ def build_security_assessment(
     confidence = _raw_confidence if isinstance(_raw_confidence, dict) else ({"confidence_label": _raw_confidence} if isinstance(_raw_confidence, str) and _raw_confidence.strip() else {})
     listing_positions = positions or []
     publication = valuation_publication(analysis)
+    # WP0 position-level identity quarantine: structured conflict signals on
+    # the held issuer (authoritative) or the analysis block reuse upstream
+    # verification; no identity is re-derived or inferred from prose here.
+    _quarantine_sources = [issuer if isinstance(issuer, dict) else {}, analysis]
+    quarantine = {"quarantined": False, "identity_status": None, "conflict_code": None, "conflict": None}
+    for _source in _quarantine_sources:
+        _candidate = identity_quarantine(_source)
+        if _candidate.get("quarantined"):
+            quarantine = _candidate
+            break
+        if quarantine.get("identity_status") is None and _candidate.get("identity_status"):
+            quarantine = _candidate
+    identity_quarantined = bool(quarantine.get("quarantined"))
+    # Explicitly unverified identity (ticker-only match without a validated
+    # record) also blocks holding-level eligibility, while the company-level
+    # research outcome/publication evidence is preserved unchanged.
+    identity_unverified = bool(quarantine.get("unverified"))
     if analysis:
         scenarios = investment_return_scenarios(analysis, inflation=inflation, primary_case=primary_case)
     else:
@@ -495,6 +539,12 @@ def build_security_assessment(
                 conditional=bool(eligibility.get("conditional_valuation")),
                 unresolved_claims=valuation.get("unresolved_claims"),
                 missing_information=(analysis.get("valuation", {}) or {}).get("missing_information"),
+                publication_typed_reasons=publication.get("typed_reasons") or [],
+                publication_blockers=publication.get("publication_blockers") or [],
+                resolution_evidence=publication.get("resolution_evidence") or [],
+                calculation_status=publication.get("calculation_status"),
+                bounded_range=publication.get("bounded_range"),
+                bounded_range_supported=bool(publication.get("bounded_range_supported")),
             )
             if valuation_withheld
             else _component(
@@ -504,6 +554,12 @@ def build_security_assessment(
                 valuation_status=valuation.get("valuation_status"),
                 unresolved_claims=valuation.get("unresolved_claims"),
                 missing_information=(analysis.get("valuation", {}) or {}).get("missing_information"),
+                publication_typed_reasons=publication.get("typed_reasons") or [],
+                publication_blockers=publication.get("publication_blockers") or [],
+                resolution_evidence=publication.get("resolution_evidence") or [],
+                calculation_status=publication.get("calculation_status"),
+                bounded_range=publication.get("bounded_range"),
+                bounded_range_supported=bool(publication.get("bounded_range_supported")),
             )
         ),
         "valuation_uncertainty": _component(
@@ -511,6 +567,9 @@ def build_security_assessment(
             confidence_label=confidence.get("confidence_label"),
             confidence_score=confidence.get("overall_score_0_100"),
             method_dispersion=(valuation.get("confidence") if isinstance(valuation.get("confidence"), dict) else {}).get("method_dispersion_pct"),
+            # Model confidence above is kept separate from expected-return
+            # confidence (WP0); business risk stays in its own component.
+            expected_return_confidence=scenarios.get("confidence") or expected.get("confidence"),
             uncertainty_band=scenarios.get("uncertainty_band"),
             cost_of_capital_gap=cost_of_capital_gap({"wacc": (valuation.get("cost_of_capital") or {}).get("wacc"), "terminal_growth": (valuation.get("cost_of_capital") or {}).get("terminal_growth")}),
         ),
@@ -593,6 +652,37 @@ def build_security_assessment(
                 ),
             }
         )
+    _blocker_explanations = list(eligibility.get("blocker_explanations") or [])
+    # NOTE (WP0/main coordination): identity_status="unverified" is the
+    # upstream default for every record without a validated resolved-identity
+    # record (resolve_positions), so it is surfaced (identity_unverified)
+    # but does not by itself block eligibility here.  Ticker-only
+    # cross-venue mappings (e.g. unresolved NOV/MC) must be marked upstream
+    # as conflicts (or an explicit unavailable identity stage) for the
+    # quarantine above to engage; see identity_quarantine().unverified.
+    if identity_quarantined and quarantine.get("conflict_code") not in {
+        str(row.get("code")) for row in _blocker_explanations if isinstance(row, dict)
+    }:
+        _blocker_explanations = [
+            {
+                "code": quarantine.get("conflict_code") or "identity_conflict",
+                "category": "identity",
+                "summary": "Issuer identity is quarantined; position-level research reuse is blocked until verified.",
+                "why_it_blocks": (
+                    "Company research may be replayed on the company security, but position-level coverage and "
+                    "valuation-driven allocation must not be inferred until issuer, exchange, currency, class and "
+                    "ADR/ADS ratio are verified against the held listing."
+                ),
+                "minimum_additional_evidence": ["verify issuer, exchange, currency, class and ADR/ADS ratio against the held listing"],
+                "affected_decisions": ["publication", "allocation", "manual_review"],
+            },
+            *_blocker_explanations,
+        ]
+    _derived_outcome = derive_outcome(
+        analysis,
+        publication=publication,
+        identity_status="conflict" if identity_quarantined else (quarantine.get("identity_status") or None),
+    )
     return {
         "portfolio_id": portfolio_id,
         "issuer_id": issuer.get("issuer_id") if issuer else issuer,
@@ -615,7 +705,12 @@ def build_security_assessment(
         "expected_return_bounded": expected,
         "diagnostic_expected_return": diagnostic_expected,
         "research_eligible": issuer.get("research_eligible") if isinstance(issuer, dict) else None,
-        "research_outcome": derive_outcome(analysis, publication=publication)["outcome"],
+        "identity_status": quarantine.get("identity_status"),
+        "identity_quarantined": identity_quarantined,
+        "identity_unverified": identity_unverified,
+        "identity_conflict": quarantine.get("conflict"),
+        "research_outcome": _derived_outcome["outcome"],
+        "calculation_status": publication.get("calculation_status"),
         "publication_evidence": publication,
         "eligibility": {
             "valuation_available": valuation_available,
@@ -623,16 +718,18 @@ def build_security_assessment(
             "point_estimate_publishable": bool(publication["publishable"]),
             "conditional_valuation": bool(publication["conditional"] or eligibility.get("conditional_valuation", scenarios.get("conditional_valuation"))),
             "eligible_for_portfolio_risk_analysis": eligibility.get("eligible_for_portfolio_risk_analysis"),
-            "eligible_for_valuation_driven_allocation": eligibility.get("eligible_for_valuation_driven_allocation"),
-            "manual_review_required": eligibility.get("manual_review_required"),
+            # WP0 quarantine: a conflicts-held position never gains allocation
+            # eligibility from presentation-layer reuse of company research.
+            "eligible_for_valuation_driven_allocation": False if identity_quarantined else eligibility.get("eligible_for_valuation_driven_allocation"),
+            "manual_review_required": True if identity_quarantined else eligibility.get("manual_review_required"),
             "flags": eligibility.get("flags"),
-            "blocker_explanations": eligibility.get("blocker_explanations") or [],
+            "blocker_explanations": _blocker_explanations,
             "decision_dimensions": eligibility.get("decision_dimensions") or {},
             "minimum_additional_evidence": eligibility.get("minimum_additional_evidence") or [],
             "adversarial_validation_summary": (eligibility.get("basis") or {}).get("adversarial_validation_summary") if isinstance(eligibility.get("basis"), dict) else None,
             "publication_evidence": publication,
         },
-        "blocker_explanations": eligibility.get("blocker_explanations") or [],
+        "blocker_explanations": _blocker_explanations,
         "decision_dimensions": eligibility.get("decision_dimensions") or {},
         "minimum_additional_evidence": eligibility.get("minimum_additional_evidence") or [],
         "return_lifecycle": {
@@ -642,7 +739,11 @@ def build_security_assessment(
             "company_specific_return_computable": bool((diagnostic_expected or {}).get("available") or expected.get("company_specific")),
             "company_specific_return_financially_supported": bool(publication["publishable"] and expected.get("company_specific") and expected.get("available")),
             "return_eligible_for_authoritative_optimization": bool(
-                publication["publishable"] and eligibility.get("eligible_for_valuation_driven_allocation") is True and expected.get("company_specific") and expected.get("available")
+                not identity_quarantined
+                and publication["publishable"]
+                and eligibility.get("eligible_for_valuation_driven_allocation") is True
+                and expected.get("company_specific")
+                and expected.get("available")
             ),
             "diagnostic_expected_return_present": diagnostic_expected is not None,
         },
@@ -657,6 +758,7 @@ def market_baseline_assessment(issuer: dict, positions: list[dict] | None, *, ba
     """Assessment for an issuer with no company analysis: explicit insufficiency, not fabrication."""
     fallback = market_baseline_fallback(baseline_return)
     history_component = _historical_market_data_component(market_history)
+    quarantine = identity_quarantine(issuer if isinstance(issuer, dict) else {})
     return {
         "issuer_id": issuer.get("issuer_id") if issuer else issuer,
         "ticker": issuer.get("ticker") if issuer else None,
@@ -673,8 +775,13 @@ def market_baseline_assessment(issuer: dict, positions: list[dict] | None, *, ba
         "expected_return_bounded": fallback,
         "diagnostic_expected_return": None,
         "research_eligible": issuer.get("research_eligible") if isinstance(issuer, dict) else None,
-        "research_outcome": "excluded" if issuer and issuer.get("research_eligible") is False else ("failed" if issuer else "missing"),
-        "publication_evidence": {"publishable": False, "withheld": False, "status": "no_valuation", "reason": reason},
+        "identity_status": quarantine.get("identity_status"),
+        "identity_quarantined": bool(quarantine.get("quarantined")),
+        "identity_unverified": bool(quarantine.get("unverified")),
+        "identity_conflict": quarantine.get("conflict"),
+        "research_outcome": "failed" if quarantine.get("quarantined") else ("excluded" if issuer and issuer.get("research_eligible") is False else ("failed" if issuer else "missing")),
+        "calculation_status": "no_calculation",
+        "publication_evidence": {"publishable": False, "withheld": False, "status": "no_valuation", "reason": reason, "calculation_status": "no_calculation", "typed_reasons": ["no_company_analysis"]},
         "eligibility": {
             "valuation_available": False,
             "point_estimate_publishable": False,

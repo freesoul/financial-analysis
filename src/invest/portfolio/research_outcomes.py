@@ -40,6 +40,45 @@ def _mapping(value) -> dict:
     return value if isinstance(value, dict) else {}
 
 
+def identity_quarantine(source) -> dict:
+    """Structured position-level identity quarantine (WP0).
+
+    Reuses the upstream conflict predicate (``identity_status == "conflict"``
+    or a structured ``identity_conflict`` record, as produced by verified
+    identity resolution) without re-verifying identity here and without
+    parsing prose.  ``unverified`` is reported but is not a quarantine.
+    """
+    source = source if isinstance(source, dict) else {}
+    status = as_text(source.get("identity_status")) or None
+    conflict = source.get("identity_conflict")
+    quarantined = (
+        status == "conflict"
+        or (isinstance(conflict, dict) and bool(conflict))
+        or conflict is True
+        or source.get("identity_quarantined") is True
+    )
+    conflict_code = None
+    if isinstance(conflict, dict):
+        conflict_code = as_text(conflict.get("code")) or None
+    elif isinstance(conflict, str) and conflict.strip():
+        conflict_code = conflict.strip()
+    resolved_records = [source.get("resolved_identity"), *_list(source.get("resolved_identities"))]
+    validated_resolved = any(isinstance(record, dict) and record.get("evidence_validated") is True for record in resolved_records)
+    verified = bool(status == "verified" or source.get("identity_verified") is True or validated_resolved)
+    # Explicitly unverified (upstream attempted resolution without a validated
+    # record): ticker-only matches must not drive holding-level eligibility.
+    # Records that simply do not surface identity_status are neither.
+    unverified = bool(status == "unverified" and not verified)
+    return {
+        "quarantined": bool(quarantined),
+        "unverified": unverified,
+        "verified": verified,
+        "identity_status": status,
+        "conflict_code": conflict_code or ("identity_conflict" if quarantined else None),
+        "conflict": conflict if isinstance(conflict, dict) else None,
+    }
+
+
 def _list(value) -> list:
     return list(value) if isinstance(value, (list, tuple)) else []
 
@@ -144,9 +183,15 @@ def _blockers(analysis: dict) -> list[dict]:
     for key in ("missing_information", "unresolved_claims", "missing_inputs"):
         for item in _list(valuation.get(key)):
             add(item, "missing_valuation_input")
-    for key in ("missing_inputs", "refused_reason", "failure_reason"):
+    for key in ("missing_inputs", "refused_reason", "refusal_reason", "failure_reason"):
         if as_text(valuation.get(key)):
             add(valuation.get(key), "missing_valuation_input")
+    for key in ("refusal_reasons", "refused_reasons"):
+        for item in _list(valuation.get(key)):
+            if isinstance(item, dict):
+                add(item.get("code") or item.get("item"), "missing_valuation_input")
+            elif as_text(item):
+                add(item, "missing_valuation_input")
     for item in _list(research.get("blocker_explanations")):
         if isinstance(item, dict):
             add(item.get("code"), item.get("category"), item.get("summary"), item.get("minimum_additional_evidence"))
@@ -193,13 +238,54 @@ def derive_outcome(
         outcome = "diagnostic" if publication.get("has_valuation_calculation") else "refused"
         next_action = "resolve_publication_blockers" if outcome == "diagnostic" else "source_missing_valuation_inputs"
     elif publication.get("status") == "no_valuation" and (
-        publication.get("has_valuation_calculation")
-        or (analysis or {}).get("valuation")
-        or any(term in " ".join(_list((analysis or {}).get("limitations"))).casefold() for term in ("refused", "template_refused", "specialized"))
+        publication.get("has_valuation_calculation") or bool((analysis or {}).get("valuation"))
     ):
+        # Structured signals only (WP0): a valuation record without a
+        # calculation is a refusal; free-text limitations prose is never
+        # scanned to decide the outcome.
         outcome = "diagnostic" if publication.get("has_valuation_calculation") else "refused"
         next_action = "source_missing_valuation_inputs"
     blockers = _blockers(analysis or {})
+    # Every refused/diagnostic outcome carries a typed blocker (WP0): when
+    # the analysis-level blockers are absent (legacy records), surface the
+    # publication blockers/reason propagated from company analysis instead
+    # of an empty list.  Secondary publication blockers are preserved.
+    if outcome in {"refused", "diagnostic"}:
+        known_codes = {str(row.get("code")) for row in blockers}
+        for pub_blocker in reversed(_list(publication.get("publication_blockers"))):
+            if isinstance(pub_blocker, dict) and as_text(pub_blocker.get("code")) and as_text(pub_blocker.get("code")) not in known_codes:
+                blockers.insert(
+                    0,
+                    {
+                        "code": as_text(pub_blocker.get("code")),
+                        "category": as_text(pub_blocker.get("category")) or "publication_gate",
+                        "detail": pub_blocker.get("summary"),
+                        "minimum_additional_evidence": _list(pub_blocker.get("minimum_additional_evidence")),
+                    },
+                )
+                known_codes.add(as_text(pub_blocker.get("code")))
+        if not blockers and as_text(publication.get("reason")):
+            blockers.append(
+                {
+                    "code": as_text(publication.get("reason")),
+                    "category": "publication_gate",
+                    "detail": None,
+                    "minimum_additional_evidence": _list(publication.get("resolution_evidence")),
+                }
+            )
+    quarantine = identity_quarantine({"identity_status": identity_status})
+    if identity_status == "conflict" and not any(str(row.get("code")) == "identity_conflict" for row in blockers):
+        blockers.insert(
+            0,
+            {
+                "code": "identity_conflict",
+                "category": "identity",
+                "detail": "Issuer identity is quarantined; position-level research reuse is blocked until verified.",
+                "minimum_additional_evidence": [
+                    "verify issuer, exchange, currency, class and ADR/ADS ratio against the held listing"
+                ],
+            },
+        )
     if any("manual_review" in str(row.get("code")) for row in blockers) and outcome in {"refused", "diagnostic"}:
         next_action = "manual_review"
     if limitation and not blockers:
@@ -213,6 +299,15 @@ def derive_outcome(
         "publication_status": publication.get("status"),
         "publication_reason": publication.get("reason"),
         "publication_evidence": publication,
+        "calculation_status": publication.get("calculation_status")
+        or (
+            "published_point"
+            if publication.get("publishable")
+            else ("diagnostic_calculation" if publication.get("has_valuation_calculation") else "no_calculation")
+        ),
+        "identity_status": as_text(identity_status) or None,
+        "identity_quarantined": bool(quarantine.get("quarantined")),
+        "identity_unverified": bool(as_text(identity_status) == "unverified"),
         "present_stages": present,
         "missing_stages": missing,
         "blockers": blockers,
@@ -259,19 +354,73 @@ def assessment_outcome(assessment: dict | None) -> dict:
                     "minimum_additional_evidence": _list(item.get("minimum_additional_evidence")),
                 }
             )
+    # WP0: merge typed publication blockers when the assessment-level list
+    # is absent (legacy assessments), preserving secondary blockers.
+    if outcome in {"refused", "diagnostic"}:
+        known_codes = {str(row.get("code")) for row in blockers}
+        for pub_blocker in reversed(_list(publication.get("publication_blockers"))):
+            if isinstance(pub_blocker, dict) and as_text(pub_blocker.get("code")) and as_text(pub_blocker.get("code")) not in known_codes:
+                blockers.insert(
+                    0,
+                    {
+                        "code": as_text(pub_blocker.get("code")),
+                        "category": as_text(pub_blocker.get("category")) or "publication_gate",
+                        "detail": pub_blocker.get("summary"),
+                        "minimum_additional_evidence": _list(pub_blocker.get("minimum_additional_evidence")),
+                    },
+                )
+                known_codes.add(as_text(pub_blocker.get("code")))
+        if not blockers and as_text(publication.get("reason")):
+            blockers.append(
+                {
+                    "code": as_text(publication.get("reason")),
+                    "category": "publication_gate",
+                    "detail": None,
+                    "minimum_additional_evidence": _list(publication.get("resolution_evidence")),
+                }
+            )
+    quarantine = identity_quarantine(assessment)
+    if quarantine.get("quarantined"):
+        # Position-level quarantine: company-level publication evidence is
+        # preserved, but allocation eligibility and published outcomes do
+        # not transfer to the held position until identity is verified.
+        if outcome in {"published", "allocation_eligible"}:
+            outcome = "failed"
+        if not any(str(row.get("code")) == "identity_conflict" for row in blockers):
+            blockers.insert(
+                0,
+                {
+                    "code": quarantine.get("conflict_code") or "identity_conflict",
+                    "category": "identity",
+                    "detail": "Issuer identity is quarantined; position-level research reuse is blocked until verified.",
+                    "minimum_additional_evidence": [
+                        "verify issuer, exchange, currency, class and ADR/ADS ratio against the held listing"
+                    ],
+                },
+            )
+    allocation_eligible = eligibility.get("eligible_for_valuation_driven_allocation") is True and not quarantine.get("quarantined")
     return {
         "outcome": outcome,
         "research_complete": outcome in {"published", "allocation_eligible"},
         "publishable": bool(publication.get("publishable")),
         "withheld": bool(publication.get("withheld")),
-        "allocation_eligible": eligibility.get("eligible_for_valuation_driven_allocation") is True,
+        "allocation_eligible": allocation_eligible,
         "publication_status": publication.get("status"),
         "publication_reason": publication.get("reason"),
         "publication_evidence": publication,
+        "calculation_status": publication.get("calculation_status")
+        or (
+            "published_point"
+            if publication.get("publishable")
+            else ("diagnostic_calculation" if publication.get("has_valuation_calculation") else "no_calculation")
+        ),
+        "identity_status": quarantine.get("identity_status") or as_text(assessment.get("identity_status")) or None,
+        "identity_quarantined": bool(quarantine.get("quarantined") or assessment.get("identity_quarantined") is True),
+        "identity_unverified": bool(quarantine.get("unverified") or assessment.get("identity_unverified") is True),
         "blockers": blockers,
         "secondary_blockers": blockers[1:],
         "next_action": "manual_review" if any("manual_review" in str(row.get("code")) for row in blockers) else None,
-        "triage_required": outcome in TRIAGE_OUTCOMES,
+        "triage_required": outcome in TRIAGE_OUTCOMES or bool(quarantine.get("quarantined")),
     }
 
 
@@ -284,6 +433,10 @@ OUTCOME_FIELDS = (
     "publication_status",
     "publication_reason",
     "publication_evidence",
+    "calculation_status",
+    "identity_status",
+    "identity_quarantined",
+    "identity_unverified",
     "present_stages",
     "missing_stages",
     "blockers",
@@ -406,6 +559,7 @@ __all__ = [
     "DEPTHS",
     "DEPTH_LEVELS",
     "OUTCOMES",
+    "OUTCOME_FIELDS",
     "POLICY_CONTRACT_VERSION",
     "STAGE_NAMES",
     "TRIAGE_OUTCOMES",
@@ -414,6 +568,7 @@ __all__ = [
     "coverage_contract",
     "depth_rank",
     "derive_outcome",
+    "identity_quarantine",
     "outcome_fields",
     "stage_presence",
 ]

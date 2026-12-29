@@ -436,8 +436,10 @@ def assess_eligibility(  # pylint: disable=too-many-locals
     forecast_economically_supported = not (material_valuation_rebuild_failure or forecast_material_failure)
     missing_core = not (research_available and financially_reconciled)
     valuation_mathematically_computed = bool(valuation_available)
+    domain_signoff_outstanding = bool(valuation.get("domain_signoff_outstanding"))
     valuation_financially_defensible = bool(
         valuation_mathematically_computed and financially_reconciled and forecast_economically_supported and not point_refused and not cost_cap_refused and not valuation.get("refused")
+        and not domain_signoff_outstanding
     )
     analytical_blockers = []
     if point_refused:
@@ -446,6 +448,8 @@ def assess_eligibility(  # pylint: disable=too-many-locals
         analytical_blockers.append("cost_of_capital_reliability_refused")
     if valuation.get("refused"):
         analytical_blockers.append(f"valuation_refused:{valuation.get('refusal_reason') or 'unspecified'}")
+    if domain_signoff_outstanding:
+        analytical_blockers.append("domain_signoff_outstanding")
     for failure in economic_failures:
         analytical_blockers.append(f"economic_validation:{failure}")
     if forecast_material_failure:
@@ -690,6 +694,15 @@ def assess_eligibility(  # pylint: disable=too-many-locals
             "Expected returns and allocation require an independently computed valuation; its absence blocks both.",
             ["at least one applicable independent valuation method producing a value from reconciled actuals"],
             ["publication", "expected_return", "allocation"],
+        )
+    if domain_signoff_outstanding:
+        _add_blocker(
+            "domain_signoff_outstanding",
+            "intrinsic_valuation",
+            "The specialized valuation remains diagnostic pending independent domain sign-off.",
+            "A computed value does not establish that the method and source inputs are suitable for publication.",
+            ["independent written approval of the method and source sufficiency for this specialized valuation"],
+            ["publication", "expected_return", "allocation", "risk_analysis"],
         )
     for _failure in economic_failures:
         _add_blocker(

@@ -19,7 +19,7 @@ from ..data.market_reference import MarketReference
 from ..data.providers import FmpClient
 from ..data.sec import SecCompanySnapshot, SecEdgarClient
 from ..errors import ProviderError, ValidationError
-from ..valuation.data import METRIC_TAGS, _raw_fact_records, _to_millions, classify_metric_completeness, extract_annual_history, extract_sec_company_inputs, infer_reporting_currency
+from ..valuation.data import METRIC_TAGS, _raw_fact_records, _to_millions, classify_metric_completeness, extract_annual_history, extract_sec_company_inputs, infer_reporting_currency, select_corroborated_flow_metric
 from .fiscal_calendar import dedupe_fiscal_calendars, extract_fiscal_calendars, history_calendar_metadata
 from .inline_xbrl import INLINE_XBRL_ACCOUNTING_KEYS as _INLINE_XBRL_ACCOUNTING_KEYS
 from .inline_xbrl import extract_inline_xbrl_facts, summarize_inline_xbrl_facts
@@ -241,6 +241,131 @@ def _extract_accounting_tables(raw, annual_end: str, currency: str, locator: str
                 }
             )
     return {"observations": observations}
+
+
+_AUDITED_FLOW_ROW_LABELS = {
+    "total revenue": "revenue",
+    "revenue": "revenue",
+    "net sales": "revenue",
+    "total net revenue": "revenue",
+    "total net sales": "revenue",
+    "operating income": "operating_income",
+    "income from operations": "operating_income",
+    "income (loss) from operations": "operating_income",
+    "operating income (loss)": "operating_income",
+    "profit from operating activities": "operating_income",
+    "income before income taxes": "pretax_income",
+    "income before income tax": "pretax_income",
+    "income from continuing operations before income taxes": "pretax_income",
+    "profit before tax": "pretax_income",
+    "net income": "net_income",
+    "net profit": "net_income",
+}
+
+
+def _fiscal_year_label_matches(year: int, annual_end: date) -> bool:
+    """Map a fiscal-year column label to the filing period end.
+
+    Calendar filers label the year ending 31 Dec YYYY as YYYY. January/early-February
+    year-ends are commonly labelled with the prior calendar year (e.g. fiscal 2025
+    ending 2 Jan 2026); those labels map to the period end in the following year.
+    """
+    if year == annual_end.year:
+        return True
+    return year == annual_end.year - 1 and annual_end <= date(annual_end.year, 2, 15)
+
+
+def _extract_audited_statement_flow_observations(raw, annual_end: str, currency: str, locator: str) -> list[dict]:
+    """Extract annual flow values from audited statement tables for duration corroboration.
+
+    Only used to corroborate a suspicious-duration XBRL tag (see
+    ``select_corroborated_flow_metric``): the observation alone never creates a metric.
+    Tables must carry a single explicit unit, fiscal-year (or years-ended) columns whose
+    first label maps to the annual period end, and numeric columns matching the year
+    columns exactly. Segment/MD&A tables may match by label, but the corroboration
+    selector additionally requires the value to equal the consolidated XBRL fact.
+    """
+    try:
+        end_date = date.fromisoformat(str(annual_end))
+    except ValueError:
+        return []
+    parser = _AccountingTables()
+    parser.feed(raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else str(raw))
+    candidates: list[dict] = []
+    for table_index, table in enumerate(parser.tables, 1):
+        rows = table["rows"]
+        if not rows:
+            continue
+        header_rows = rows[:6]
+        heading = re.sub(r"\s+", " ", table.get("context", "") + " " + " ".join(" ".join(r) for r in header_rows)).strip()
+        units = {unit.lower().rstrip("s") for unit in re.findall(r"\bin\s+(thousands?|millions?|billions?)\b", heading, re.IGNORECASE)}
+        if len(units) != 1:
+            continue
+        unit = next(iter(units))
+        scale = {"thousand": 0.001, "million": 1.0, "billion": 1000.0}[unit]
+        if not re.search(r"fiscal\s+year|years?\s+ended", heading, re.IGNORECASE):
+            continue
+        currencies = {c.upper() for c in re.findall(r"\b(?:USD|EUR|GBP|CAD|JPY|AUD)\b", heading, re.IGNORECASE)}
+        if currencies and currencies != {currency.upper()}:
+            continue
+        years: list[int] = []
+        for header_row in header_rows:
+            for token in header_row:
+                for year_text in re.findall(r"\b(?:19|20)\d{2}\b", token):
+                    year = int(year_text)
+                    if year not in years:
+                        years.append(year)
+        if len(years) < 2 or not _fiscal_year_label_matches(years[0], end_date):
+            continue
+        audited_context = bool(re.search(r"consolidated\s+statements?\s+of\s+(?:operations|income|earnings|profit)", table.get("context", ""), re.IGNORECASE))
+        for row_index, row in enumerate(rows):
+            if not row or not row[0].strip():
+                continue
+            label = re.sub(r"\s+", " ", row[0].strip().rstrip(":")).strip()
+            normalized = label.casefold()
+            metric = _AUDITED_FLOW_ROW_LABELS.get(normalized)
+            if metric is None and (normalized.startswith("net income attributable") or normalized.startswith("net profit attributable")):
+                metric = "net_income"
+            if metric is None:
+                continue
+            cells = [cell.strip() for cell in row[1:] if cell.strip() not in {"", "$", "€", "£"}]
+            if len(cells) != len(years):
+                continue
+            parsed: list[float] = []
+            valid = True
+            for cell in cells:
+                text = cell.replace("$", "").replace("€", "").replace("£", "").replace("%", "").replace(" ", "")
+                if not re.fullmatch(r"\(?-?[\d,]+(?:\.\d+)?\)?", text):
+                    valid = False
+                    break
+                parsed.append(-float(text[1:-1].replace(",", "")) if text.startswith("(") else float(text.replace(",", "")))
+            if not valid or not parsed:
+                continue
+            candidates.append(
+                {
+                    "metric": metric,
+                    "row_label": label,
+                    "value_m": parsed[0] * scale,
+                    "period_end": end_date.isoformat(),
+                    "currency": currency.upper(),
+                    "unit": unit,
+                    "scale_to_millions": scale,
+                    "locator": f"{locator} table {table_index} row {row_index + 1}",
+                    "audited_statement_context": audited_context,
+                    "source": "audited_statement_table",
+                }
+            )
+    # Prefer audited consolidated-statement tables, then earliest table, per metric+value.
+    candidates.sort(key=lambda obs: (0 if obs["audited_statement_context"] else 1, obs["locator"]))
+    deduped: list[dict] = []
+    seen: set[tuple[str, float]] = set()
+    for obs in candidates:
+        key = (obs["metric"], round(float(obs["value_m"]), 6))
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(obs)
+    return deduped
 
 
 def _apply_accounting_observations(actuals: dict, result: dict, annual_end: str) -> None:
@@ -998,8 +1123,33 @@ def _sec_period_record(facts: dict, metric: str, *, min_days: int, max_days: int
                 best = (key, record, days, start, end, filed)
         if best is not None:
             _, record, days, start, end, filed = best
-            return {"value": _to_millions(record, "USD", "flow"), "start": start, "end": end, "days": days, "filed": filed, "tag": tag}
+            return {"value": _to_millions(record, "USD", "flow"), "start": start, "end": end, "days": days, "filed": filed, "tag": tag, "taxonomy": taxonomy, "unit": "USD"}
     return None
+
+
+def _bridge_periods_comparable(cur: dict, prev: dict, *, current_end: date | None = None, prior_end: date | None = None) -> tuple[bool, str]:
+    """Fail-closed comparability for one annual+YTD bridge pair.
+
+    Both YTD records must use the same taxonomy concept (definition/scope and the
+    USD unit enforced by ``_sec_period_record``) and aligned fiscal periods: starts
+    and ends separated by one year (358-373 days, allowing leap/52-53-week shifts
+    of a few days), durations within 10 days, and ends aligned to the revenue-derived
+    bridge windows. A Feb-Jul current period against a Jan-Jun prior period, or a
+    different tag on either side, is not comparable and must not bridge.
+    """
+    if cur.get("tag") != prev.get("tag") or cur.get("taxonomy") != prev.get("taxonomy"):
+        return False, f"definition_mismatch:{cur.get('taxonomy')}:{cur.get('tag')}_vs_{prev.get('taxonomy')}:{prev.get('tag')}"
+    start_delta = (cur["start"] - prev["start"]).days
+    end_delta = (cur["end"] - prev["end"]).days
+    if not 358 <= start_delta <= 373 or not 358 <= end_delta <= 373:
+        return False, f"fiscal_alignment_mismatch:start_delta={start_delta}d:end_delta={end_delta}d"
+    if abs(int(cur["days"]) - int(prev["days"])) > 10:
+        return False, f"duration_mismatch:{cur['days']}d_vs_{prev['days']}d"
+    if current_end is not None and abs((cur["end"] - current_end).days) > 10:
+        return False, f"current_period_mismatch_vs_bridge_window:{cur['end'].isoformat()}!=:{current_end.isoformat()}"
+    if prior_end is not None and abs((prev["end"] - prior_end).days) > 10:
+        return False, f"prior_period_mismatch_vs_bridge_window:{prev['end'].isoformat()}!=:{prior_end.isoformat()}"
+    return True, ""
 
 
 def _sec_interim_ttm(facts: dict, actuals: dict, annual_report_date: str | None, as_of: datetime, reporting_currency: str) -> dict:
@@ -1024,23 +1174,115 @@ def _sec_interim_ttm(facts: dict, actuals: dict, annual_report_date: str | None,
         status["reason"] = "prior-year comparative 10-Q YTD record unavailable for annual+YTD TTM bridge"
         status["latest_ytd"] = {"period_end": current_end.isoformat(), "days": current_days, "revenue_m": ytd["value"]}
         return status
+    _gate_ok, _gate_reason = _bridge_periods_comparable(ytd, prior_ytd, current_end=current_end, prior_end=prior_end)
+    if not _gate_ok:
+        status["reason"] = f"prior-year comparative 10-Q YTD period not comparable for annual+YTD TTM bridge: {_gate_reason}"
+        status["latest_ytd"] = {"period_end": current_end.isoformat(), "days": current_days, "revenue_m": ytd["value"]}
+        status["bridge_gate"] = {
+            "status": "not_comparable",
+            "reason": _gate_reason,
+            "ytd_current_period": {"start": ytd["start"].isoformat(), "end": ytd["end"].isoformat(), "days": ytd["days"], "tag": ytd["tag"]},
+            "ytd_prior_period": {"start": prior_ytd["start"].isoformat(), "end": prior_ytd["end"].isoformat(), "days": prior_ytd["days"], "tag": prior_ytd["tag"]},
+        }
+        return status
     ttm_metrics = {}
     reconciliation = []
-    # Income flows plus recurring cash-flow flows (OCF, D&A, SBC) so the TTM anchor does not mix TTM
-    # earnings with stale annual cash flows (which produced contradictory cash-conversion ratios).
-    bridge_metrics = ("revenue", "operating_income", "net_income", "pretax_income", "income_tax_expense", "cash_taxes_paid", "operating_cash_flow", "depreciation_amortization", "sbc")
+    bridge_inputs: dict = {}
+    # Income flows plus recurring cash-flow/reinvestment flows (OCF, D&A, SBC, capex) so the
+    # TTM anchor does not mix TTM earnings with stale annual cash flows. Capex bridges on the
+    # tangible PP&E component (matched to the PaymentsToAcquire... YTD tags); the intangible
+    # component bridges separately and is only added when both sides bridge.
+    bridge_metrics = (
+        "revenue",
+        "operating_income",
+        "net_income",
+        "pretax_income",
+        "income_tax_expense",
+        "cash_taxes_paid",
+        "operating_cash_flow",
+        "depreciation_amortization",
+        "sbc",
+        "capex",
+        "capex_intangible",
+    )
     for metric in bridge_metrics:
         cur = _sec_period_record(facts, metric, min_days=max(30, current_days - 35), max_days=current_days + 35, as_of=as_of, end_near=current_end)
         prev = _sec_period_record(facts, metric, min_days=max(30, current_days - 35), max_days=current_days + 35, as_of=as_of, end_near=prior_end)
         annual_value = actuals.get(metric)
-        if cur is None or prev is None or annual_value is None:
+        annual_basis = "annual_anchor_actuals"
+        definition_reason = ""
+        if metric == "capex":
+            if actuals.get("capex_tangible") is not None:
+                annual_value = actuals.get("capex_tangible")
+                annual_basis = "capex_tangible_component_matched_to_payments_tag"
+            else:
+                # The YTD payments tag is tangible PP&E scope; an undecomposed annual
+                # capex total may include intangible/software scope. Fail closed
+                # rather than mixing definitions in the bridge.
+                annual_basis = "capex_reported_basis_undecomposed"
+                definition_reason = "annual_capex_definition_undecomposed_vs_tangible_ytd_tag"
+        comparable = True
+        comparable_reason = definition_reason
+        if cur is not None and prev is not None and not definition_reason:
+            comparable, comparable_reason = _bridge_periods_comparable(cur, prev, current_end=current_end, prior_end=prior_end)
+        if cur is None or prev is None or annual_value is None or not comparable:
             ttm_metrics[f"{metric}_m"] = None
+            bridge_inputs[metric] = {
+                "status": "not_bridged",
+                "reason": comparable_reason or "missing_annual_or_ytd_record",
+                "annual_m": annual_value,
+                "annual_basis": annual_basis,
+                "ytd_current_m": cur["value"] if cur else None,
+                "ytd_prior_m": prev["value"] if prev else None,
+                "ytd_current_period": (
+                    {"start": cur["start"].isoformat(), "end": cur["end"].isoformat(), "days": cur["days"], "tag": cur["tag"], "taxonomy": cur.get("taxonomy"), "unit": cur.get("unit"), "filed": cur["filed"].isoformat()}
+                    if cur
+                    else None
+                ),
+                "ytd_prior_period": (
+                    {"start": prev["start"].isoformat(), "end": prev["end"].isoformat(), "days": prev["days"], "tag": prev["tag"], "taxonomy": prev.get("taxonomy"), "unit": prev.get("unit"), "filed": prev["filed"].isoformat()}
+                    if prev
+                    else None
+                ),
+            }
             continue
         ttm_value = float(annual_value) + float(cur["value"]) - float(prev["value"])
         ttm_metrics[f"{metric}_m"] = ttm_value
+        bridge_inputs[metric] = {
+            "status": "bridged",
+            "annual_m": float(annual_value),
+            "annual_basis": annual_basis,
+            "ytd_current_m": float(cur["value"]),
+            "ytd_prior_m": float(prev["value"]),
+            "ttm_m": ttm_value,
+            "ytd_current_period": {"start": cur["start"].isoformat(), "end": cur["end"].isoformat(), "days": cur["days"], "tag": cur["tag"], "taxonomy": cur.get("taxonomy"), "unit": cur.get("unit"), "filed": cur["filed"].isoformat()},
+            "ytd_prior_period": {"start": prev["start"].isoformat(), "end": prev["end"].isoformat(), "days": prev["days"], "tag": prev["tag"], "taxonomy": prev.get("taxonomy"), "unit": prev.get("unit"), "filed": prev["filed"].isoformat()},
+        }
         if metric in {"revenue", "operating_income", "net_income", "operating_cash_flow"}:
             diff = (ttm_value - float(annual_value)) / abs(float(annual_value)) if annual_value else None
             reconciliation.append({"metric": metric, "annual_anchor_m": annual_value, "ttm_m": ttm_value, "relative_difference": diff, "ytd_current_m": cur["value"], "ytd_prior_m": prev["value"]})
+    tangible_ttm = ttm_metrics.get("capex_m")
+    intangible_ttm = ttm_metrics.get("capex_intangible_m")
+    if tangible_ttm is not None:
+        ttm_metrics["capex_tangible_m"] = tangible_ttm
+        if intangible_ttm is not None:
+            ttm_metrics["capex_m"] = float(tangible_ttm) + float(intangible_ttm)
+            ttm_metrics["capex_basis"] = "tangible_ttm_plus_intangible_ttm_matched_definitions"
+        elif actuals.get("capex_intangible") is not None and float(actuals.get("capex_intangible") or 0.0) != 0.0:
+            # The annual total capex anchor includes a nonzero intangible component
+            # that could not be bridged. Fail closed for total capex: a tangible-only
+            # TTM must never overwrite the decomposed annual total. The tangible TTM
+            # remains recorded informationally in capex_tangible_m/bridge_inputs.
+            ttm_metrics["capex_m"] = None
+            ttm_metrics["capex_basis"] = "tangible_ttm_only_material_intangible_not_bridged_fail_closed"
+            if isinstance(bridge_inputs.get("capex"), dict):
+                bridge_inputs["capex"]["total_status"] = "not_bridged"
+                bridge_inputs["capex"]["total_reason"] = "material_intangible_component_not_bridged"
+                bridge_inputs["capex"]["annual_intangible_m"] = float(actuals.get("capex_intangible") or 0.0)
+        else:
+            ttm_metrics["capex_m"] = tangible_ttm
+            ttm_metrics["capex_basis"] = "tangible_ttm_only_no_intangible_component_in_annual_anchor"
+    ttm_metrics["bridge_inputs"] = bridge_inputs
     if not ttm_metrics.get("revenue_m"):
         status["reason"] = "10-Q annual+YTD bridge incomplete"
         return status
@@ -1056,6 +1298,7 @@ def _sec_interim_ttm(facts: dict, actuals: dict, annual_report_date: str | None,
             "latest_ytd": {"period_end": current_end.isoformat(), "days": current_days, "revenue_m": ytd["value"]},
             "latest_quarter": {"date": latest_q["end"].isoformat() if latest_q else None, "revenue_m": latest_q["value"] if latest_q else None, "days": latest_q["days"] if latest_q else None},
             "ttm": ttm_metrics,
+            "bridge_inputs": bridge_inputs,
             "reconciliation": reconciliation,
             "ttm_supersedes_annual": True,
             "ttm_days_after_annual": (current_end - annual_end).days,
@@ -1522,7 +1765,9 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
         result["searched_documents"].append(doc_name)
         try:
             raw, response = sec.fetch_filing_document(cik, accession, doc_name)
-        except (ProviderError, ValidationError, ValueError, KeyError, OSError):
+        except (ProviderError, ValidationError, ValueError, KeyError, OSError, RuntimeError):
+            # RuntimeError covers OfflineViolation (uncached document in an offline
+            # replay): record/skip this optional preliminary source, never go live.
             continue
         text = _filing_text(raw)
         # Disclosed 52/53-week calendar metadata from the release text itself; this is
@@ -2005,6 +2250,8 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
     inline_evidence: list[dict] = []
     inline_interim_lite = None
     annual_fiscal_calendars: list[dict] = []
+    audited_flow_observations: list[dict] = []
+    corroborated_annual_durations: list[dict] = []
     if annual_filing.get("form") in {"10-K", "20-F"}:
         try:
             raw, response = sec.fetch_filing_document(filing_cik, annual_filing.get("accession") or "", annual_filing.get("primary_document") or "")
@@ -2014,6 +2261,10 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
             except Exception:  # pylint: disable=broad-exception-caught
                 annual_fiscal_calendars = []
             accounting_tables = _extract_accounting_tables(raw, annual_report_date, reporting_currency, locator)
+            try:
+                audited_flow_observations = _extract_audited_statement_flow_observations(raw, annual_report_date, reporting_currency, locator)
+            except Exception:  # pylint: disable=broad-exception-caught
+                audited_flow_observations = []
             try:
                 inline_summary = _summarize_inline_document(
                     raw,
@@ -2048,6 +2299,45 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
                 inputs["stale_metrics"] = {key: value for key, value in inputs["stale_metrics"].items() if actuals.get(key) is None}
             if inputs.get("missing_metrics"):
                 inputs["missing_metrics"] = [key for key in inputs["missing_metrics"] if actuals.get(key) is None]
+        # Suspicious-duration annual tags (e.g. a full-year value tagged with a quarterly
+        # context) are recovered only when an independently extracted audited-statement
+        # table value matches the consolidated fact at the annual period end. The normal
+        # annual-duration check is not relaxed and existing values are never overwritten.
+        for _obs in audited_flow_observations:
+            _metric = str(_obs.get("metric") or "")
+            if not _metric or actuals.get(_metric) is not None:
+                continue
+            _selected = select_corroborated_flow_metric(
+                facts,
+                _metric,
+                corroboration=_obs,
+                as_of=as_of,
+                local_unit=reporting_currency,
+            )
+            if _selected is None:
+                continue
+            actuals[_metric] = _selected["value_m"]
+            if isinstance(inputs.get("facts"), dict):
+                inputs["facts"][_metric] = _selected
+            if isinstance(inputs.get("stale_metrics"), dict):
+                inputs["stale_metrics"].pop(_metric, None)
+            if isinstance(inputs.get("missing_metrics"), list):
+                inputs["missing_metrics"] = [key for key in inputs["missing_metrics"] if key != _metric]
+            _record = {
+                "metric": _metric,
+                "value_m": _selected["value_m"],
+                "period_end": _selected["period_end"],
+                "period_start": _selected["period_start"],
+                "duration_days": _selected["duration_days"],
+                "original_tag": _selected["original_tag"],
+                "filed": _selected["filed"],
+                "form": _selected["form"],
+                "locator": _obs.get("locator"),
+                "row_label": _obs.get("row_label"),
+                "basis": "suspicious_duration_tag_corroborated_by_audited_statement_table",
+            }
+            corroborated_annual_durations.append(_record)
+            actuals.setdefault("_corroborated_annual_durations", []).append(_record)
     # Bounded latest-10-Q inline XBRL: one additional primary document, only when it postdates
     # the annual anchor and only on the subject CIK (not a predecessor fallback). Offline cache
     # misses are recorded, never raised, and interim values never overwrite the annual anchor.
@@ -2091,6 +2381,17 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
         "xbrl_evidence": inline_evidence,
     }
     history = extract_annual_history({"facts": facts["facts"]} if "facts" in facts and isinstance(facts.get("facts"), dict) else facts, as_of=as_of, reporting_currency=reporting_currency)
+    for _record in corroborated_annual_durations:
+        for _row in history:
+            if str(_row.get("period_end") or "") == str(_record["period_end"]) and _row.get("metrics", {}).get(_record["metric"]) is None:
+                _row["metrics"][_record["metric"]] = _record["value_m"]
+                _row.setdefault("sources", {})[_record["metric"]] = {
+                    "tag": _record["original_tag"],
+                    "filed": _record["filed"],
+                    "corroborated_annual_duration": True,
+                    "duration_days": _record["duration_days"],
+                    "locator": _record["locator"],
+                }
     fmp = _fetch_fmp_statements(ticker, http, as_of, refresh=refresh, allow_fmp=allow_fmp)
     income_annual = _latest_row(fmp.get("income_annual"), as_of)
     balance = _latest_row(fmp.get("balance_annual"), as_of)
@@ -2102,6 +2403,15 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
         if raw_row:
             balance = {**balance, "long_term_investments": raw_row.get("long_term_investments")}
     fallback_log = _apply_fmp_fallbacks(actuals, balance, cashflow, income_annual, market)
+    for _record in corroborated_annual_durations:
+        fallback_log.append(
+            {
+                "field": _record["metric"],
+                "value_m": _record["value_m"],
+                "source": _record["locator"],
+                "status": "corroborated_annual_duration_audited_statement",
+            }
+        )
     annual_text_fallback = None
     if str((inputs.get("annual_filing") or {}).get("form") or "") == "20-F" and (actuals.get("revenue") is None or actuals.get("operating_income") is None):
         annual_text_fallback = _foreign_20f_annual_fallback(sec, filing_cik, inputs.get("annual_filing") or {})
@@ -2192,12 +2502,22 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
                     metric_periods[metric_key] = "ttm"
             # Recurring cash-flow flows bridged to TTM where 10-Q YTD data were available; otherwise
             # they remain annual and are explicitly recorded so mixed-period ratios can be refused.
-            for metric_key, ttm_key in (("operating_cash_flow", "operating_cash_flow_m"), ("depreciation_amortization", "depreciation_amortization_m"), ("sbc", "sbc_m")):
+            for metric_key, ttm_key in (("operating_cash_flow", "operating_cash_flow_m"), ("depreciation_amortization", "depreciation_amortization_m"), ("sbc", "sbc_m"), ("capex", "capex_m")):
                 if ttm.get(ttm_key) is not None:
                     actuals[metric_key] = ttm[ttm_key]
                     metric_periods[metric_key] = "ttm"
                 else:
                     metric_periods[metric_key] = "annual"
+            # Components are applied only when total capex itself bridged (fail-closed
+            # tangible-only case keeps the decomposed annual components consistent).
+            if ttm.get("capex_m") is not None and ttm.get("capex_tangible_m") is not None:
+                actuals["capex_tangible"] = ttm["capex_tangible_m"]
+                metric_periods["capex_tangible"] = "ttm"
+            if ttm.get("capex_m") is not None and ttm.get("capex_intangible_m") is not None:
+                actuals["capex_intangible"] = ttm["capex_intangible_m"]
+                metric_periods["capex_intangible"] = "ttm"
+            if ttm.get("capex_basis"):
+                actuals["capex_basis"] = ttm["capex_basis"]
             pretax_value = actuals.get("pretax_income")
             if isinstance(pretax_value, (int, float)) and float(pretax_value) != 0 and metric_periods.get("pretax_income") == "ttm":
                 tax_source = None
@@ -2454,6 +2774,7 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
     data_quality = {
         "annual_filing": inputs["annual_filing"],
         "annual_report_date": annual_report_date,
+        "corroborated_annual_durations": corroborated_annual_durations,
         "financial_freshness": freshness,
         "reporting_currency": reporting_currency,
         "inferred_reporting_currency": inferred_currency,

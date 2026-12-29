@@ -39,7 +39,7 @@ from .acquisition import _profile_snapshot, estimate_robust_beta
 from .classification import classify_company
 from .dependencies import run_generic_dependency_research
 from .disclosed_sensitivities import extract_disclosed_sensitivities
-from .economic_validation import run_adversarial_review, validate_economic_forecast
+from .economic_validation import run_adversarial_review, validate_adversarial_review, validate_economic_forecast
 from .eligibility import assess_eligibility
 from .equibles import (
     acquire_equibles_evidence,
@@ -64,6 +64,8 @@ from .reliability import _compute_claim_bounds, _confidence_and_uncertainty, ass
 from .research import build_company_research
 from .research_loop import (
     collect_research_gaps,
+    make_dependencies_adapter,
+    make_deterministic_dependencies_callback,
     make_geopolitical_adapter,
     make_guidance_adapter,
     make_operating_drivers_adapter,
@@ -206,6 +208,177 @@ def _verify_or_revert_accounting_bridge(
     return effective, verification
 
 
+def _assumption_values_signature(assumptions: list[dict]) -> tuple:
+    """Comparable (metric, values) signature used to detect whether revalidation changed the path."""
+    signature = []
+    for row in assumptions or []:
+        if isinstance(row, dict):
+            signature.append((str(row.get("metric") or ""), tuple(float(v) for v in (row.get("values") or []) if isinstance(v, (int, float)))))
+    return tuple(sorted(signature))
+
+
+def _revalidate_final_forecast_after_bridge(
+    profile: dict,
+    assumptions: list[dict],
+    economic_validation: dict,
+    *,
+    history: list[dict],
+    peers: dict,
+    evidence: list[dict],
+    conditions: dict,
+    dependencies: dict,
+    horizon: int,
+    accounting_bridge: dict,
+    unadjusted_actuals: dict,
+    evidence_by_id: dict | None = None,
+    ai_validation: dict | None = None,
+    interventions: list[str] | None = None,
+) -> tuple[dict, dict, list[dict], dict]:
+    """Verify the accounting bridge, then revalidate the exact forecast path valuation consumes.
+
+    Bounded loop (at most two bridge verifications / economic revalidations, plus one terminal
+    settle when a late bridge revert restores unadjusted actuals): apply bridge -> verify ->
+    revalidate accepted assumptions on bridged actuals -> if assumptions changed, re-verify the
+    bridge with the revised path. Every original/revision/failure transition is recorded in the
+    returned trace and merged into the final validation record. Unsupported paths are never
+    silently consumed: material failures from the final revalidation govern publication.
+    """
+    final_assumptions = assumptions
+    final_validation = economic_validation
+    trace: list[dict] = []
+    verification: dict = {}
+    validation_on_bridged_actuals = False
+    for attempt in range(2):
+        accounting_bridge, verification = _verify_or_revert_accounting_bridge(
+            profile,
+            accounting_bridge,
+            unadjusted_actuals=unadjusted_actuals,
+            assumptions=final_assumptions,
+            horizon=horizon,
+            interventions=interventions if interventions is not None else [],
+            evidence_by_id=evidence_by_id,
+        )
+        if not accounting_bridge.get("applies_to_forecast"):
+            trace.append({"attempt": attempt + 1, "bridge_status": "not_applied_or_reverted", "verification_status": verification.get("status")})
+            break
+        revalidation = validate_economic_forecast(
+            profile=profile,
+            assumptions=final_assumptions,
+            ai_validation=ai_validation or {},
+            history=history,
+            peers=peers,
+            evidence=evidence,
+            conditions=conditions,
+            dependencies=dependencies,
+            horizon=horizon,
+        )
+        new_assumptions = revalidation.get("accepted_assumptions", final_assumptions)
+        changed = _assumption_values_signature(new_assumptions) != _assumption_values_signature(final_assumptions)
+        trace.append(
+            {
+                "attempt": attempt + 1,
+                "bridge_status": "applied_and_verified",
+                "verification_status": verification.get("status"),
+                "assumptions_changed": changed,
+                "changed_metrics": sorted({str(r.get("metric")) for r in (revalidation.get("revisions") or []) if isinstance(r, dict)}),
+                "material_validation_failures": list(revalidation.get("material_validation_failures") or []),
+            }
+        )
+        final_validation = revalidation
+        final_assumptions = new_assumptions
+        validation_on_bridged_actuals = True
+        if not changed:
+            break
+    else:
+        # Bounded attempts exhausted with a changed path: verify the bridge once against the
+        # final consumed assumptions; settle on restored actuals if that verification reverts.
+        accounting_bridge, verification = _verify_or_revert_accounting_bridge(
+            profile,
+            accounting_bridge,
+            unadjusted_actuals=unadjusted_actuals,
+            assumptions=final_assumptions,
+            horizon=horizon,
+            interventions=interventions if interventions is not None else [],
+            evidence_by_id=evidence_by_id,
+        )
+        trace.append(
+            {
+                "attempt": "final_verify",
+                "bridge_status": "applied_and_verified" if accounting_bridge.get("applies_to_forecast") else "not_applied_or_reverted",
+                "verification_status": verification.get("status"),
+            }
+        )
+        if accounting_bridge.get("applies_to_forecast"):
+            validation_on_bridged_actuals = True
+    if not accounting_bridge.get("applies_to_forecast") and validation_on_bridged_actuals:
+        # Bridge reverted after a revalidation on bridged actuals: actuals are restored, so run
+        # one terminal revalidation on the restored (consumed) actuals and consume its path.
+        revalidation = validate_economic_forecast(
+            profile=profile,
+            assumptions=final_assumptions,
+            ai_validation=ai_validation or {},
+            history=history,
+            peers=peers,
+            evidence=evidence,
+            conditions=conditions,
+            dependencies=dependencies,
+            horizon=horizon,
+        )
+        trace.append(
+            {
+                "attempt": "terminal_on_restored_actuals",
+                "bridge_status": "not_applied_or_reverted",
+                "assumptions_changed": _assumption_values_signature(revalidation.get("accepted_assumptions", final_assumptions)) != _assumption_values_signature(final_assumptions),
+                "material_validation_failures": list(revalidation.get("material_validation_failures") or []),
+            }
+        )
+        final_validation = revalidation
+        final_assumptions = revalidation.get("accepted_assumptions", final_assumptions)
+    merged = dict(final_validation)
+    merged["post_bridge_revalidations"] = trace
+    merged["pre_bridge_validation"] = {
+        "revisions": list((economic_validation or {}).get("revisions") or []),
+        "material_validation_failures": list((economic_validation or {}).get("material_validation_failures") or []),
+        "publication_status": (economic_validation or {}).get("publication_status"),
+    }
+    if trace and trace is not final_validation.get("post_bridge_revalidations"):
+        merged["revisions"] = [
+            *(final_validation.get("revisions") or []),
+            *[
+                {**row, "source": "pre_bridge_validation"}
+                for row in ((economic_validation or {}).get("revisions") or [])
+                if isinstance(row, dict) and row not in (final_validation.get("revisions") or [])
+            ],
+        ]
+    return accounting_bridge, verification, final_assumptions, merged
+
+
+def _deterministic_adversarial_validation(
+    adversarial: dict,
+    *,
+    evidence_by_id: dict | None = None,
+    assumptions=None,
+    actuals=None,
+    economic_validation: dict | None = None,
+) -> dict:
+    """Return the embedded validated adversarial result, computing it deterministically once if absent.
+
+    Cached legacy reviews without a validated result are validated here from their content and
+    the supplied context; the single returned object is passed to both confidence scoring and
+    eligibility so both decisions use identical blocking/credible counts.
+    """
+    existing = adversarial.get("validation") if isinstance(adversarial, dict) else None
+    if isinstance(existing, dict) and existing.get("schema") == "adversarial_review_validation_v1":
+        return existing
+    return validate_adversarial_review(
+        adversarial if isinstance(adversarial, dict) else {},
+        evidence_by_id=evidence_by_id,
+        assumptions=assumptions,
+        actuals=actuals,
+        forecast={"warnings": list((economic_validation or {}).get("warnings") or [])} if isinstance(economic_validation, dict) else None,
+    )
+
+
 def _sensitivity_grid_values(sensitivity) -> list[float]:
     """Collect numeric value-per-share outcomes from deterministic sensitivity grids."""
     values: list[float] = []
@@ -226,7 +399,7 @@ def _sensitivity_grid_values(sensitivity) -> list[float]:
 
 def _ensure_valuation_refusal(valuation: dict) -> None:
     """Never return an empty valuation without an actionable refusal signal."""
-    if valuation.get("base_value_per_share") is None:
+    if valuation.get("base_value_per_share") is None and not valuation.get("value_range_per_share"):
         valuation["refused"] = True
     if valuation.get("refused"):
         valuation["refusal_reason"] = (
@@ -494,7 +667,10 @@ def _apply_publication_gate(result: dict) -> dict:
     model = result.get("valuation_model") if isinstance(result.get("valuation_model"), dict) else {}
     publishable = eligibility.get("point_estimate_publishable")
     published = result.get("base_value_per_share_published")
-    has_diagnostic_calc = valuation.get("base_value_per_share") is not None or result.get("base_value_per_share_conditional") is not None or bool(result.get("diagnostic_valuation"))
+    has_diagnostic_calc = (
+        valuation.get("base_value_per_share") is not None or result.get("base_value_per_share_conditional") is not None
+        or bool(valuation.get("value_range_per_share")) or bool(result.get("diagnostic_valuation"))
+    )
     withheld = publishable is False
     if publishable is None:
         # Fixtures/tests without the full eligibility state: respect the legacy publication flag.
@@ -542,6 +718,7 @@ def _apply_publication_gate(result: dict) -> dict:
             "base_value_per_share_conditional": result.get("base_value_per_share_conditional"),
             "base_upside_downside_pct": valuation.get("base_upside_downside_pct"),
             "valuation_range": copy.deepcopy(model.get("valuation_range")),
+            "value_range_per_share": copy.deepcopy(valuation.get("value_range_per_share")),
             "scenarios": copy.deepcopy(model.get("scenarios")),
             "methods": copy.deepcopy(valuation.get("methods")),
             "investment_attractiveness": copy.deepcopy(model.get("investment_attractiveness")),
@@ -567,6 +744,8 @@ def _apply_publication_gate(result: dict) -> dict:
     result["point_estimate_justified"] = False
     result["base_value_per_share_conditional"] = result.get("base_value_per_share_conditional", valuation.get("base_value_per_share"))
     valuation["base_value_per_share"] = None
+    if "value_range_per_share" in valuation:
+        valuation["value_range_per_share"] = None
     valuation["base_upside_downside_pct"] = None
     valuation["publication_status"] = "diagnostic_only_not_publishable"
     valuation["diagnostic_only"] = True
@@ -740,7 +919,10 @@ def _acquire_specialized_inputs(archetype: str, profile: dict, financial_package
     """
     from ..valuation.archetypes import canonical_family  # pylint: disable=import-outside-toplevel
 
-    family = canonical_family(archetype)
+    # Canonical-first (WP3): a taxonomy-valid canonical archetype on the profile wins over
+    # free-text archetype wording. Managed care requires segment and regulated-capital
+    # inputs; consolidated book value and ROE are not substitutes.
+    family = canonical_family(str(profile.get("canonical_archetype") or archetype))
     actuals = profile.get("actuals") or {}
     claims = profile.get("claims") or {}
     inputs: dict = {}
@@ -1235,15 +1417,6 @@ def _run_r9_research_loop(
         }
         return {"state_updates": updates, "resolved": verified, "corroborated": verified, "requests": 0, "cost_eur": 0.0}
 
-    def dependency_adapter(_gap, _state, budget):
-        return {
-            "requests": 0,
-            "cost_eur": 0.0,
-            "error": f"dependency acquisition deferred: no additional AI rounds; remaining budget {budget}",
-            "limitation_kind": "deferred_no_callback",
-            "suggested_next_source": "dependency_acquisition",
-        }
-
     adapters = {
         "news": news_adapter,
         "corroboration": corroboration_adapter,
@@ -1252,7 +1425,9 @@ def _run_r9_research_loop(
         "operating_drivers": make_operating_drivers_adapter(extract_drivers=driver_extract, evidence_source=evidence),
         "segments": make_segment_adapter(extract_segments=segment_extract, evidence_source=evidence),
         "geopolitical": make_geopolitical_adapter(assess=geo_assess, evidence_source=evidence),
-        "dependencies": dependency_adapter,
+        # WP5: deterministic callback over refreshed evidence (no AI, no re-run of dependency
+        # research); promotes edges only on matched quantitative source rows, else typed refusal.
+        "dependencies": make_dependencies_adapter(extract_dependencies=make_deterministic_dependencies_callback(), evidence_source=evidence),
     }
     artifact = run_research_loop(state=state, acquisition=acquisition, policy=policy, adapters=adapters, as_of=as_of)
     artifact["gaps_collected"] = [gap.to_dict() for gap in collect_research_gaps(state, as_of=as_of)]
@@ -1919,7 +2094,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     market["secondary_archetypes"] = _secondary_archetypes
     if _classification_ambiguity and _classification_ambiguity.get("status") == "material_conflict":
         interventions.append("classification_ambiguity:" + "/".join(_classification_ambiguity.get("competing_archetypes") or [""]))
-    specialized_archetype = _is_specialized_archetype(archetype)
+    specialized_archetype = _is_specialized_archetype(str(getattr(classification, "canonical_archetype", "") or "")) or _is_specialized_archetype(archetype)
     if not specialized_archetype and (incomes <= 0 or op_income <= 0):
         raise ValidationError(
             f"{ticker}: generic analyze requires positive historical revenue and operating income; loss-making turnaround path is refused without explicit financing/turnaround evidence"
@@ -1940,6 +2115,12 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     if claims_refusal:
         interventions.append("valuation_inputs_refused:" + claims_refusal)
     profile["classification"] = classification.to_dict()
+    # WP3 canonical-first routing: expose the taxonomy-valid canonical archetype top-level so
+    # the valuation engine never has to fall back to free-text description tokens.
+    _classification_dict = classification.to_dict()
+    _canonical_archetype = getattr(classification, "canonical_archetype", None) or (_classification_dict.get("canonical_archetype") if isinstance(_classification_dict, dict) else None)
+    if _canonical_archetype:
+        profile["canonical_archetype"] = str(_canonical_archetype)
     # Sourced segment revenue (when classification reconciled a multi-business issuer) so
     # _segment_decision can deconsolidate instead of always returning "single_business".
     _segment_financials = {
@@ -2502,17 +2683,28 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     final_base_assumptions = economic_validation.get("accepted_assumptions", base_assumptions)
     # Build and validate assumptions from unadjusted actuals. Apply the bridge only
     # after economic revisions, then test exactly the accepted valuation assumptions.
+    # The final consumed path is revalidated after the bridge (and after any revision it
+    # triggers), so valuation never consumes assumptions validated only on pre-bridge actuals.
     if accounting_bridge.get("applies_to_forecast"):
         profile["actuals"] = apply_accounting_bridge_to_actuals(profile["actuals"], accounting_bridge)
-    accounting_bridge, accounting_bridge_verification = _verify_or_revert_accounting_bridge(
+    accounting_bridge, accounting_bridge_verification, final_base_assumptions, economic_validation = _revalidate_final_forecast_after_bridge(
         profile,
-        accounting_bridge,
-        unadjusted_actuals=_pre_bridge_actuals,
-        assumptions=final_base_assumptions,
+        final_base_assumptions,
+        economic_validation,
+        history=history_rows,
+        peers=peers,
+        evidence=evidence,
+        conditions=acquisition["conditions_report"],
+        dependencies=dependencies,
         horizon=horizon,
-        interventions=interventions,
+        accounting_bridge=accounting_bridge,
+        unadjusted_actuals=_pre_bridge_actuals,
         evidence_by_id=evidence_by_id,
+        ai_validation=ai_validation,
+        interventions=interventions,
     )
+    if economic_validation.get("post_bridge_revalidations"):
+        interventions.append("post_bridge_forecast_revalidation:" + ",".join(str(row.get("bridge_status")) for row in economic_validation["post_bridge_revalidations"]))
     if accounting_bridge.get("applies_to_forecast"):
         interventions.append(f"accounting_bridge:{accounting_bridge['archetype']}")
     ai_validation["accounting_bridge_verification"] = accounting_bridge_verification
@@ -2643,11 +2835,32 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     progress.step("14/19 reliability, claim bounds and valuation freeze")
     # 12. Claim bounds, uncertainty and conditional/refusal handling.
     claims_bounds = _compute_claim_bounds(profile, peers, financial_package["company_inputs"].get("stale_metrics", {}), valuation)
+    economic_failures = [str(item) for item in (economic_validation.get("material_validation_failures") or [])]
+    point_estimate_refusal_reasons = list(claims_bounds.get("refusal_reasons", [])) + list(valuation_reliability.get("refusal_reasons", []))
+    if valuation.get("domain_signoff_outstanding"):
+        point_estimate_refusal_reasons.append("domain_signoff_outstanding")
+    for failure in economic_failures:
+        reason = f"economic_validation_failure:{failure}"
+        if reason not in point_estimate_refusal_reasons:
+            point_estimate_refusal_reasons.append(reason)
+    if valuation.get("refused") and valuation.get("refusal_reason") and valuation["refusal_reason"] not in point_estimate_refusal_reasons:
+        point_estimate_refusal_reasons.append(valuation["refusal_reason"])
+    point_estimate_justified = (
+        valuation.get("base_value_per_share") is not None
+        and not valuation.get("refused")
+        and not valuation.get("domain_signoff_outstanding")
+        and not claims_bounds.get("point_estimate_refused")
+        and not valuation_reliability.get("central_estimate_refused")
+        and not economic_failures
+    )
     if adv_high := [c for c in adversarial.get("material_challenges", []) if str(c.get("severity", "")).lower() == "high"]:
         interventions.append(f"adversarial_high_severity_challenges:{len(adv_high)}")
     # 13. Freeze internal valuation BEFORE external analyst data retrieval.
     if price_available:
-        frozen_payload = build_frozen_valuation_payload(profile, valuation, as_of, include_refused_methods=False)
+        frozen_payload = build_frozen_valuation_payload(
+            profile, valuation, as_of, include_refused_methods=False,
+            withhold_reasons=None if point_estimate_justified else (point_estimate_refusal_reasons or ["no_publishable_point"]),
+        )
         frozen = freeze_valuation(frozen_payload, as_of=as_of)
     else:
         frozen = {"fingerprint": None, "refused": True, "refusal_reasons": [valuation_reliability_refusal]}
@@ -2886,15 +3099,6 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             if url
         }
     )
-    economic_failures = [str(item) for item in (economic_validation.get("material_validation_failures") or [])]
-    point_estimate_justified = not valuation.get("refused") and not claims_bounds.get("point_estimate_refused") and not valuation_reliability.get("central_estimate_refused") and not economic_failures
-    point_estimate_refusal_reasons = list(claims_bounds.get("refusal_reasons", [])) + list(valuation_reliability.get("refusal_reasons", []))
-    for failure in economic_failures:
-        reason = f"economic_validation_failure:{failure}"
-        if reason not in point_estimate_refusal_reasons:
-            point_estimate_refusal_reasons.append(reason)
-    if valuation.get("refused") and valuation.get("refusal_reason") and valuation["refusal_reason"] not in point_estimate_refusal_reasons:
-        point_estimate_refusal_reasons.append(valuation["refusal_reason"])
     # R3: compare structured guidance against the internal model after valuation so absolute capex/revenue
     # levels are available; disagreements are surfaced (agree/differ/incomparable) and never force the model.
     annual_report_date = str(((financial_package.get("company_inputs") or {}).get("annual_filing") or {}).get("report_date") or "")
@@ -3169,6 +3373,18 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     )
     result["translation_treatment"] = translation_treatment
     _integrate_redflags(result)
+    # One deterministic adversarial validation serves both confidence scoring and eligibility
+    # (including cached legacy reviews lacking a validated result); never raw severity.
+    adversarial_validation = _deterministic_adversarial_validation(
+        adversarial,
+        evidence_by_id=evidence_by_id,
+        assumptions=final_base_assumptions,
+        actuals=profile.get("actuals"),
+        economic_validation=economic_validation,
+    )
+    if adversarial.get("validation") is not adversarial_validation:
+        adversarial["validation"] = adversarial_validation
+        interventions.append("adversarial_validation_computed_deterministically_once_for_scoring_and_eligibility")
     confidence = _confidence_and_uncertainty(
         profile=profile,
         financial_package=financial_package,
@@ -3210,6 +3426,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         assumptions=final_base_assumptions,
         actuals=profile.get("actuals"),
         forecast={"warnings": list(economic_validation.get("warnings") or [])},
+        adversarial_validation=adversarial_validation,
     )
     result["translation_treatment"] = translation_treatment
     result["accounting_bridge"] = accounting_bridge

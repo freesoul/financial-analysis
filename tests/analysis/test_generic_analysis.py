@@ -403,9 +403,9 @@ class EconomicValidationTests(unittest.TestCase):
 
     def _payload(self, *, with_mechanism: bool):
         history = [
-            {"period_end": "2022-12-31", "metrics": {"revenue": 800.0, "operating_income": 160.0, "capex": 40.0, "depreciation_amortization": 32.0}},
-            {"period_end": "2023-12-31", "metrics": {"revenue": 900.0, "operating_income": 180.0, "capex": 45.0, "depreciation_amortization": 36.0}},
-            {"period_end": "2024-12-31", "metrics": {"revenue": 1000.0, "operating_income": 200.0, "capex": 50.0, "depreciation_amortization": 40.0}},
+            {"period_end": "2022-12-31", "metrics": {"revenue": 800.0, "operating_income": 160.0, "capex": 40.0, "depreciation_amortization": 32.0, "receivables": 80.0, "inventory": 20.0, "payables": 84.0}},
+            {"period_end": "2023-12-31", "metrics": {"revenue": 900.0, "operating_income": 180.0, "capex": 45.0, "depreciation_amortization": 36.0, "receivables": 90.0, "inventory": 20.0, "payables": 92.0}},
+            {"period_end": "2024-12-31", "metrics": {"revenue": 1000.0, "operating_income": 200.0, "capex": 50.0, "depreciation_amortization": 40.0, "receivables": 100.0, "inventory": 22.0, "payables": 102.0}},
         ]
         profile = {
             "actuals": {

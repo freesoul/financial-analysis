@@ -34,7 +34,7 @@ from .context_builder import _apply_governance_block, _fetch_governance, build_p
 from .coverage import CATEGORY_LABELS, FULLY_ASSESSED, PARTIALLY_ASSESSED
 from .engine import summarise
 from .integration import consequence_model, issuer_assessment, portfolio_red_flag_summary
-from .issuer_identity import enrich_issuer_identity, normalise_symbol
+from .issuer_identity import _venue_compatible, enrich_issuer_identity, normalise_symbol
 from .issuer_identity import load_verified_identities as _load_verified_identities
 from .models import ClaimCategory, Confidence, EligibilityEffect, Finding, Materiality, Severity, Status
 from .research_eligibility import classify_research_eligibility, research_funnel
@@ -1257,6 +1257,160 @@ def _document_quality(document: dict | None) -> tuple[int, int, int]:
     return (outcome_rank, depth_rank, calculation)
 
 
+def _venue_mic_of(container: dict) -> str | None:
+    """MIC for a venue label/MIC carried on a position, identity record or analysis section."""
+    if not isinstance(container, dict):
+        return None
+    from .issuer_resolution import VENUE_MICS, normalise_venue_to_mic
+
+    known_mics = set(VENUE_MICS.values())
+    mic = as_text(container.get("mic")).upper()
+    if mic and mic in known_mics:
+        return mic
+    for field in ("exchange", "venue", "listing_exchange"):
+        mapped = normalise_venue_to_mic(container.get(field))
+        if mapped:
+            return mapped
+        raw = as_text(container.get(field)).upper()
+        if raw and raw in known_mics:
+            return raw
+    return None
+
+
+def _held_listing_facts(issuer: dict) -> dict:
+    """Listing facts stated on the held row itself (broker listing data).
+
+    Canonical identifiers copied from a verified-identity record are excluded
+    from the raw identifier sets: they are the mapping under test, not
+    independent corroboration for it.
+    """
+    issuer = issuer if isinstance(issuer, dict) else {}
+    listings = [item for item in (issuer.get("listings") or []) if isinstance(item, dict)] if isinstance(issuer.get("listings"), list) else []
+    instrument = issuer.get("instrument") if isinstance(issuer.get("instrument"), dict) else {}
+    classification = issuer.get("classification") if isinstance(issuer.get("classification"), dict) else {}
+    containers = [issuer, *listings, *([instrument] if instrument else [])]
+    venue_mics: set[str] = set()
+    trading_currencies: set[str] = set()
+    isins: set[str] = set()
+    for container in containers:
+        mic = _venue_mic_of(container)
+        if mic:
+            venue_mics.add(mic)
+        for field in ("trading_currency", "price_currency", "currency"):
+            currency = as_text(container.get(field)).upper()
+            if currency:
+                trading_currencies.add(currency)
+        isin = as_text(container.get("isin")).upper()
+        if isin:
+            isins.add(isin)
+    symbols: set[str] = set()
+    for value in (issuer.get("ticker"), issuer.get("symbol")):
+        symbol = _normalise_symbol(value)
+        if symbol:
+            symbols.add(symbol)
+    for item in listings:
+        symbol = _normalise_symbol(item.get("symbol") or item.get("ticker"))
+        if symbol:
+            symbols.add(symbol)
+    for value in issuer.get("broker_tickers") or []:
+        symbol = _normalise_symbol(value)
+        if symbol:
+            symbols.add(symbol)
+    names: set[str] = set()
+    for field in ("name", "issuer_name"):
+        name = _normalise_name(issuer.get(field))
+        if name:
+            names.add(name)
+    company_ids: set[str] = set()
+    for container in (issuer, classification):
+        company_id = as_text(container.get("company_id")).casefold()
+        if company_id:
+            company_ids.add(company_id)
+    ciks: set[str] = set()
+    for container in (issuer, classification, instrument):
+        cik = _normalise_cik(container.get("cik"))
+        if cik:
+            ciks.add(cik)
+    resolved = issuer.get("resolved_identity") if isinstance(issuer.get("resolved_identity"), dict) else {}
+    canonical_cik = _normalise_cik(issuer.get("canonical_cik") or resolved.get("canonical_cik"))
+    if canonical_cik:
+        ciks.discard(canonical_cik)
+    resolved_identities = issuer.get("resolved_identities") if isinstance(issuer.get("resolved_identities"), list) else []
+    records = [item for item in (issuer.get("resolved_identity"), *resolved_identities) if isinstance(item, dict)]
+    return {
+        "venue_mics": venue_mics,
+        "trading_currencies": trading_currencies,
+        "isins": isins,
+        "symbols": symbols,
+        "names": names,
+        "company_ids": company_ids,
+        "ciks": ciks,
+        "records": records,
+    }
+
+
+def _verified_record_corroborates(record: dict, held_facts: dict, known_symbols: set[str]) -> bool:
+    """Whether a validated identity record independently links the held listing.
+
+    A record corroborates when its venue evidence matches the held venue, its
+    listing symbol names the held local symbol (``MSF.DE``), or its canonical
+    company name is a real legal name rather than the ticker restated.  A bare
+    name/ticker lookup whose canonical name is just the held symbol does not.
+    """
+    if not isinstance(record, dict) or record.get("evidence_validated") is not True:
+        return False
+    mic = _venue_mic_of(record)
+    if mic and mic in held_facts["venue_mics"]:
+        return True
+    listing_symbol = as_text(record.get("listing_symbol")).upper()
+    if listing_symbol and any(listing_symbol.startswith(f"{symbol}.") for symbol in held_facts["symbols"] if symbol):
+        return True
+    canonical_name = _normalise_name(record.get("canonical_name"))
+    folded_symbols = {str(symbol).casefold() for symbol in known_symbols} | {str(symbol).casefold() for symbol in held_facts["symbols"]}
+    return bool(canonical_name and canonical_name.casefold() not in folded_symbols)
+
+
+def _listing_identity_corroborated(held_facts: dict, entry: dict | None = None) -> bool:
+    """Corroboration linking a held listing to a candidate (``entry``) or a bare SEC route.
+
+    With a candidate: a shared ISIN/CIK/company_id, a shared distinct legal
+    name, or a corroborating verified record whose canonical identity matches
+    the candidate.  Without a candidate (paid SEC-ticker routing): a
+    corroborating identifier stated on the held row, or a corroborating
+    verified record.  Circular canonical identifiers are excluded upstream
+    in :func:`_held_listing_facts`.
+    """
+    if entry is not None:
+        if held_facts["isins"] & set(entry.get("isins") or set()):
+            return True
+        if held_facts["company_ids"] & set(entry.get("company_ids") or set()):
+            return True
+        if held_facts["ciks"] & set(entry.get("ciks") or set()):
+            return True
+        entry_tickers = set(entry.get("tickers") or set())
+        entry_ciks = set(entry.get("ciks") or set())
+        known_symbols = held_facts["symbols"] | entry_tickers
+        folded_symbols = {str(symbol).casefold() for symbol in known_symbols}
+        shared_names = held_facts["names"] & set(entry.get("names") or set())
+        if any(name and name.casefold() not in folded_symbols for name in shared_names):
+            return True
+        for record in held_facts["records"]:
+            if record.get("evidence_validated") is not True:
+                continue
+            canonical_cik = _normalise_cik(record.get("canonical_cik"))
+            canonical_ticker = _normalise_symbol(record.get("canonical_ticker"))
+            if canonical_cik and entry_ciks and canonical_cik not in entry_ciks:
+                continue
+            if not ((canonical_cik and canonical_cik in entry_ciks) or (canonical_ticker and canonical_ticker in entry_tickers)):
+                continue
+            if _verified_record_corroborates(record, held_facts, known_symbols):
+                return True
+        return False
+    if held_facts["isins"] or held_facts["company_ids"] or held_facts["ciks"]:
+        return True
+    return any(_verified_record_corroborates(record, held_facts, held_facts["symbols"]) for record in held_facts["records"])
+
+
 def _entry_sort_key(entry: dict) -> tuple:
     # Compatible first, then the most complete research (not merely the export directory),
     # then newest as-of. Exported and cache-root copies use the same validity rules.
@@ -1345,6 +1499,25 @@ class _AnalysisLibrary:
         ticker = _analysis_ticker_of(document_for_keys)
         if not economic_key:
             economic_key = _normalise_symbol(ticker) or (_normalise_name(_analysis_names(document_for_keys)[0]) if _analysis_names(document_for_keys) else str(path))
+        lookup_keys = _analysis_lookup_keys(document_for_keys, path) if document_for_keys else set()
+        market = document_for_keys.get("market") if isinstance(document_for_keys.get("market"), dict) else {}
+        venue_mics: set[str] = set()
+        for container in (identity, market, profile):
+            mic = _venue_mic_of(container if isinstance(container, dict) else {})
+            if mic:
+                venue_mics.add(mic)
+        trading_currencies: set[str] = set()
+        for container, currency_fields in (
+            (market, ("price_currency", "trading_currency", "currency")),
+            (identity, ("price_currency", "trading_currency")),
+            (profile, ("price_currency", "trading_currency")),
+        ):
+            if not isinstance(container, dict):
+                continue
+            for field in currency_fields:
+                currency = as_text(container.get(field)).upper()
+                if currency:
+                    trading_currencies.add(currency)
         return {
             "path": path,
             "document": analysis,
@@ -1354,9 +1527,14 @@ class _AnalysisLibrary:
             "as_of_dt": _analysis_as_of_dt(document_for_keys),
             "as_of_text": _analysis_as_of_text(document_for_keys),
             "ticker": ticker,
-            "keys": _analysis_lookup_keys(document_for_keys, path) if document_for_keys else set(),
-            "ciks": {_normalise_cik(value) for kind, value in (_analysis_lookup_keys(document_for_keys, path) if document_for_keys else set()) if kind == "cik"},
-            "tickers": {value for kind, value in (_analysis_lookup_keys(document_for_keys, path) if document_for_keys else set()) if kind == "symbol"},
+            "keys": lookup_keys,
+            "ciks": {_normalise_cik(value) for kind, value in lookup_keys if kind == "cik"},
+            "tickers": {value for kind, value in lookup_keys if kind == "symbol"},
+            "isins": {value for kind, value in lookup_keys if kind == "isin"},
+            "company_ids": {value for kind, value in lookup_keys if kind == "company_id"},
+            "names": {value for kind, value in lookup_keys if kind == "name"},
+            "venue_mics": venue_mics,
+            "trading_currencies": trading_currencies,
             "name_tokens": tokens,
             "fund_like": _doc_is_fund_like(document_for_keys) if document_for_keys else False,
             "source_kind": source_kind,
@@ -1437,24 +1615,44 @@ class _AnalysisLibrary:
 
     @staticmethod
     def _identity_conflict(issuer: dict, entry: dict) -> bool:
-        """Reject a cache candidate whose issuer identifiers contradict verified identity."""
-        verified = issuer.get("identity_verified") is True
-        if not verified:
-            return False
-        resolved = issuer.get("resolved_identity") if isinstance(issuer.get("resolved_identity"), dict) else {}
-        canonical_cik = _normalise_cik(issuer.get("canonical_cik") or resolved.get("canonical_cik"))
-        canonical_ticker = _normalise_symbol(issuer.get("canonical_ticker") or resolved.get("canonical_ticker"))
-        candidate_ciks = entry.get("ciks") or set()
-        candidate_tickers = entry.get("tickers") or set()
-        if canonical_cik:
-            if candidate_ciks:
-                if canonical_cik not in candidate_ciks:
+        """Reject a cache candidate contradicting verified identity or the held listing.
+
+        Verified canonical CIK/ticker mismatches are conflicts (existing path).
+        Additionally, a ticker-only match whose listing venue or trading
+        currency demonstrably differs from the held listing is a conflict
+        unless a corroborating identifier (shared ISIN/CIK/company_id, a
+        distinct legal name, or a venue-backed verified record) links them.
+        Unverified issuers without such mismatch evidence are not rejected:
+        unknown venue/currency on either side never conflicts.
+        """
+        if issuer.get("identity_verified") is True:
+            resolved = issuer.get("resolved_identity") if isinstance(issuer.get("resolved_identity"), dict) else {}
+            canonical_cik = _normalise_cik(issuer.get("canonical_cik") or resolved.get("canonical_cik"))
+            canonical_ticker = _normalise_symbol(issuer.get("canonical_ticker") or resolved.get("canonical_ticker"))
+            candidate_ciks = entry.get("ciks") or set()
+            candidate_tickers = entry.get("tickers") or set()
+            if canonical_cik:
+                if candidate_ciks:
+                    if canonical_cik not in candidate_ciks:
+                        return True
+                elif canonical_ticker and candidate_tickers and canonical_ticker not in candidate_tickers:
                     return True
-            elif canonical_ticker and candidate_tickers and canonical_ticker not in candidate_tickers:
+            elif canonical_ticker and candidate_tickers and canonical_ticker not in candidate_tickers and not candidate_ciks:
                 return True
-        elif canonical_ticker and candidate_tickers and canonical_ticker not in candidate_tickers and not candidate_ciks:
-            return True
-        return False
+        held_facts = _held_listing_facts(issuer)
+        if not held_facts["venue_mics"] and not held_facts["trading_currencies"]:
+            return False
+        venue_mismatch = bool(
+            held_facts["venue_mics"] and entry.get("venue_mics") and held_facts["venue_mics"].isdisjoint(entry["venue_mics"])
+        )
+        currency_mismatch = bool(
+            held_facts["trading_currencies"]
+            and entry.get("trading_currencies")
+            and held_facts["trading_currencies"].isdisjoint(entry["trading_currencies"])
+        )
+        if not (venue_mismatch or currency_mismatch):
+            return False
+        return not _listing_identity_corroborated(held_facts, entry)
 
     def lookup(self, issuer: dict, as_of_dt: datetime | None = None) -> dict:
         """Resolve an issuer to a cached analysis with full match/rejection diagnostics."""
@@ -1487,7 +1685,12 @@ class _AnalysisLibrary:
                     "basis": candidates[0][1],
                     "fuzzy_score": None,
                     "matched": True,
-                    "detail": "identity_conflict: cached candidates belong to a different issuer than the verified holding identity",
+                    "detail": (
+                        "identity_conflict: cached candidates belong to a different issuer than the verified holding identity"
+                        if issuer.get("identity_verified") is True
+                        else "identity_conflict: ticker-only cached candidate(s) conflict with the held listing "
+                        "venue/trading currency and no corroborating identifier or verified issuer mapping links them"
+                    ),
                 }
                 return self._result(issuer, None, verdict, candidates)
             chosen, verdict = self._select(usable, as_of_dt)
@@ -1861,10 +2064,12 @@ def _acquire_one(
     )
     broker_ticker = as_text(issuer.get("ticker") or issuer.get("symbol") or issuer.get("issuer_id"))
     has_verified_canonical = bool(issuer.get("canonical_ticker") or (issuer.get("resolved_identity") or {}).get("canonical_ticker"))
+    ticker_resolved_by_callback = False
     if resolve_ticker is not None and broker_ticker and not has_verified_canonical:
         resolved_tick = resolve_ticker(broker_ticker)
         if resolved_tick:
             ticker = resolved_tick
+            ticker_resolved_by_callback = _normalise_symbol(resolved_tick) != _normalise_symbol(broker_ticker)
     exchange = as_text(issuer.get("exchange"))
     if not exchange:
         listings = issuer.get("listings") if isinstance(issuer.get("listings"), list) else []
@@ -1953,7 +2158,31 @@ def _acquire_one(
             errors.append("identifier not resolved to a verified SEC filer")
 
     # 2. Full unified analysis (adds valuation/peers/governance when an SEC ticker is usable).
-    if primary_ticker:
+    # An unqualified SEC ticker must not route paid research for a held listing
+    # whose identity is unresolved: a non-US venue (per the existing venue
+    # compatibility contract) with a ticker-only name and no corroborating
+    # identifier or venue-backed verified mapping stays unresolved here. The
+    # identifier-resolver step above may still resolve it first; US/unknown
+    # venues, distinct legal names and callback-resolved tickers are unaffected.
+    held_facts = _held_listing_facts(issuer)
+    folded_held_symbols = {str(symbol).casefold() for symbol in held_facts["symbols"]}
+    distinct_held_name = any(name and name.casefold() not in folded_held_symbols for name in held_facts["names"])
+    sec_route_corroborated = bool(
+        ticker_resolved_by_callback
+        or distinct_held_name
+        or _listing_identity_corroborated(held_facts)
+        or _venue_compatible(
+            {"exchange": exchange, "name": issuer.get("name"), "issuer_name": issuer.get("issuer_name")},
+            {"basis": "sec_ticker"},
+        )
+    )
+    if primary_ticker and not sec_route_corroborated:
+        errors.append(
+            f"listing identity unresolved: unqualified SEC ticker '{primary_ticker}' for the held listing "
+            f"(exchange={exchange or 'unknown'}) is not routed to paid acquisition without a corroborating "
+            "identifier or verified issuer mapping"
+        )
+    elif primary_ticker:
         try:
             from ..analysis.orchestrator import analyze_ticker
 

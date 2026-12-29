@@ -437,11 +437,23 @@ def _confidence_and_uncertainty(  # pylint: disable=too-many-branches,too-many-s
     if economic_validation.get("revisions"):
         model_score -= min(15.0, 5.0 * len(economic_validation["revisions"]))
         model_issues.append(f"{len(economic_validation['revisions'])} forecasts revised/rejected by economic validation")
-    # WP5 (Milestone 7.5.6): penalize validated blocking highs, not raw AI severity claims. When a
-    # deterministic validation (from the production adversarial pass) is present, the verdict
-    # penalty applies only when validated blocking challenges support a challenged verdict;
-    # "mostly_supported" is never penalized. Without validation, legacy raw behavior is preserved.
+    # Penalize validated blocking highs, not raw AI severity claims. Run the deterministic
+    # adversarial validator whenever an embedded validated result is absent (including cached
+    # legacy reviews), so scoring never falls back to raw severity. The production orchestrator
+    # precomputes this once and embeds it, so the validator still runs only once per analysis;
+    # this fallback covers direct/cached callers using the context available here.
     _validation = adversarial.get("validation") if isinstance(adversarial.get("validation"), dict) else None
+    _validation_source = "embedded_validation"
+    if not _validation or _validation.get("schema") != "adversarial_review_validation_v1":
+        from .economic_validation import validate_adversarial_review  # pylint: disable=import-outside-toplevel
+
+        _validation = validate_adversarial_review(
+            adversarial if isinstance(adversarial, dict) else {},
+            assumptions=(economic_validation.get("accepted_assumptions") if isinstance(economic_validation, dict) else None),
+            actuals=(profile.get("actuals") if isinstance(profile, dict) else None),
+            forecast={"warnings": list(economic_validation.get("warnings") or [])} if isinstance(economic_validation, dict) else None,
+        )
+        _validation_source = "computed_in_confidence_scoring"
     if _validation and _validation.get("schema") == "adversarial_review_validation_v1":
         _vrows = _validation.get("challenges") if isinstance(_validation.get("challenges"), list) else []
         _blocking_highs = [row for row in _vrows if isinstance(row, dict) and row.get("blocking")] if _vrows else []
@@ -550,6 +562,8 @@ def _confidence_and_uncertainty(  # pylint: disable=too-many-branches,too-many-s
                 "note": "Label reflects both assessed risk severity and how much of the risk taxonomy was actually assessed; insufficient coverage cannot read as low risk.",
             },
         },
+        "adversarial_validation": _validation,
+        "adversarial_validation_source": _validation_source,
         "dominant_uncertainty_inputs": drivers[:5],
         "terminal_value_share": terminal_share,
         "investment_attractiveness_is_separate": True,

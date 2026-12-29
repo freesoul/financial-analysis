@@ -200,7 +200,8 @@ class CorrectedRealValuationTests(unittest.TestCase):
             self.assertNotAlmostEqual(previous, corrected, places=2)
         self.assertAlmostEqual(old["vici"]["base_value_per_share"], new["vici"]["base_value_per_share"], places=2)
         self.assertAlmostEqual(old["vici"]["base_nav_per_share"], 28.6805, places=3)
-        self.assertAlmostEqual(new["vici"]["base_nav_per_share"], 27.4957, places=3)
+        self.assertIsNone(new["vici"]["base_nav_per_share"])
+        self.assertIn("actual_noi", new["vici"]["reit_leg_contract"]["nav_leg"]["missing_inputs"])
 
     def test_stale_facts_removed_and_current_facts_used(self):
         jpm = self.report["companies"]["jpmorgan"]
@@ -404,19 +405,17 @@ class CorrectedRealValuationTests(unittest.TestCase):
         self.assertTrue(check_names["original_frozen_valuations_preserved_and_pre_reveal"])
         self.assertTrue(check_names["corrected_valuations_disclosed_as_post_reveal"])
 
-    def test_reit_nav_sensitivity_and_affo_warning(self):
+    def test_reit_affo_sensitivity_without_proxy_nav(self):
         vici = self.report["companies"]["vici"]
         sens = vici["sensitivity"]
-        self.assertIn("nav_cap_rate", sens)
+        self.assertNotIn("nav_cap_rate", sens)
         self.assertIn("affo_multiple", sens)
         self.assertNotIn("cap_rate_vs_affo_multiple", sens)
-        nav_values = [row["cells"][0]["value"] for row in sens["nav_cap_rate"]["cells"]]
-        self.assertGreater(nav_values[0], nav_values[1])
-        self.assertGreater(nav_values[1], nav_values[2])
-        affo_check = next(check for check in vici["consistency_checks"] if check["name"] == "affo_vs_reported_input")
-        self.assertEqual(affo_check["status"], "warning")
-        self.assertFalse(affo_check["passed"])
-        self.assertTrue(vici["methods"][0]["calculations"]["ffo_affo"]["affo_override_applied"])
+        affo_values = [row["cells"][0]["value"] for row in sens["affo_multiple"]["cells"]]
+        self.assertLess(affo_values[0], affo_values[1])
+        self.assertLess(affo_values[1], affo_values[2])
+        self.assertTrue(vici["domain_signoff_outstanding"])
+        self.assertEqual(vici["external_crosscheck"]["comparison"]["status"], "withheld")
 
     def test_bank_break_even_roe_solves_five_year_model(self):
         jpm = self.report["companies"]["jpmorgan"]

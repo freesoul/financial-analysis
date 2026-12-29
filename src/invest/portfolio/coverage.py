@@ -22,6 +22,7 @@ Produces three complementary views over the *same* assessment set:
 from __future__ import annotations
 
 from ..coercion import as_text, to_float
+from .research_outcomes import OUTCOMES, assessment_outcome, depth_rank, identity_quarantine
 
 CAPABILITIES = (
     "identified",
@@ -820,6 +821,23 @@ def _funnel_economic_classification(stages, assessment, base_holding):
 
 def _funnel_issuer_identity(stages, assessment, identity_rows, issuer_id, ticker):
     # 3 issuer identity resolution
+    quarantine = identity_quarantine(assessment)
+    if quarantine.get("quarantined"):
+        # WP0: structured conflicts quarantine position-level reuse; company
+        # research may exist, but holding identity is unverified.
+        stages["issuer_identity_resolution"] = _stage(
+            "unavailable",
+            "identity_quarantine",
+            f"issuer identity quarantined ({quarantine.get('conflict_code') or 'identity_conflict'}); verify issuer, exchange, currency, class and ADR/ADS ratio against the held listing",
+            identity_status="conflict",
+            conflict_code=quarantine.get("conflict_code") or "identity_conflict",
+        )
+        return
+    # Explicit unverified identity is surfaced on the row/WP0 summary but
+    # does not by itself stage-block here: it is the upstream default for
+    # records without validated resolved identities.  Ticker-only
+    # cross-venue mappings must be marked upstream as conflicts (handled
+    # above) or an explicit unavailable identity stage (honoured below).
     stage = _explicit_stage(assessment, "issuer_identity_resolution", "identity_resolution", "resolved_issuer")
     if stage is None:
         has_name_or_ticker = bool(ticker or assessment.get("issuer_name") or any(r.get("symbol") or r.get("isin") for r in identity_rows))
@@ -1049,7 +1067,18 @@ def _funnel_publishable_valuation(stages, assessment, comp_state, eligibility, l
     explicit_publishable = _explicit_stage(assessment, "publishable_valuation", "point_estimate_publishable")
     intrinsic_status, _ = comp_state("intrinsic_valuation")
     has_base_value = intrinsic.get("base_value_per_share") is not None or assessment.get("base_value_per_share_published") is not None
-    if withheld:
+    quarantine = identity_quarantine(assessment)
+    if quarantine.get("quarantined"):
+        # WP0: a company-level publishable valuation is not position-level
+        # coverage until the held-listing identity is verified.
+        stage = _stage(
+            "unavailable",
+            "identity_quarantine",
+            f"issuer identity quarantined ({quarantine.get('conflict_code') or 'identity_conflict'}); publishable valuation not inferred for this position",
+            diagnostic_only=bool(diagnostic_only),
+            conditional=bool(intrinsic.get("conditional") or eligibility.get("conditional_valuation")),
+        )
+    elif withheld:
         stage = _stage(
             "unavailable",
             "publication_gate",
@@ -1123,6 +1152,16 @@ def _funnel_expected_return(stages, assessment, no_company_analysis):
     else:
         company_specific_return = stage["status"] == "available"
         baseline_only_return = stage["status"] == "baseline_only"
+    quarantine = identity_quarantine(assessment)
+    if quarantine.get("quarantined") and company_specific_return:
+        stage = _stage(
+            "unavailable",
+            "identity_quarantine",
+            "issuer identity quarantined; company-specific expected return not inferred at position level",
+            company_specific=False,
+            basis=bounded.get("basis") if bounded else stage.get("basis"),
+        )
+        company_specific_return = False
     stages["expected_return_availability"] = stage
     return baseline_only_return, bounded, company_specific_return
 
@@ -1293,7 +1332,7 @@ def _funnel_root_cause_candidates(stages, assessment, critical_red_flags, flags,
         )
     outcome = _text(assessment.get("research_outcome")).casefold()
     for category, condition in (
-        ("identity_conflict", bool(assessment.get("identity_conflict")) or outcome == "identity_conflict"),
+        ("identity_conflict", bool(identity_quarantine(assessment).get("quarantined")) or outcome == "identity_conflict"),
         ("statement_acquisition_only", outcome == "statements_only"),
         ("valuation_inputs_missing", outcome == "refused"),
         ("publication_evidence_required", outcome == "diagnostic" or _text((assessment.get("publication_evidence") or {}).get("status")).casefold() == "withheld"),
@@ -1487,6 +1526,24 @@ def _funnel_assemble_row(
     covered_stages = [name for name in FUNNEL_STAGES if stage_statuses[name] in {"available", "partial"}]
     gap_stages = [name for name in FUNNEL_STAGES if stage_statuses[name] not in {"available", "partial", "not_applicable"}]
 
+    # WP0 typed outcome fields propagated verbatim (no prose inference):
+    # research outcome, achieved/target depth, publication calculation
+    # status and identity quarantine drive the counts+NAV stage summary.
+    _quarantine = identity_quarantine(assessment)
+    _stored_outcome = _text(assessment.get("research_outcome")).casefold()
+    _research_outcome = _stored_outcome if _stored_outcome in OUTCOMES else assessment_outcome(assessment).get("outcome")
+    _publication = assessment.get("publication_evidence") if isinstance(assessment.get("publication_evidence"), dict) else {}
+    _calculation_status = _publication.get("calculation_status") or (
+        "published_point" if publishable else ("diagnostic_calculation" if diagnostic_only else "no_calculation")
+    )
+    if _quarantine.get("quarantined") and _calculation_status == "published_point":
+        # Company-level point may exist, but position-level coverage is
+        # quarantined: never counted as published at position level.
+        _calculation_status = "diagnostic_calculation" if diagnostic_only else "no_calculation"
+        _intrinsic_row = _comp(assessment, "intrinsic_valuation") or {}
+        if _intrinsic_row.get("base_value_per_share") is not None or _intrinsic_row.get("diagnostic_value_per_share") is not None:
+            _calculation_status = "diagnostic_calculation"
+
     row = {
         "issuer_id": issuer_id,
         "ticker": ticker,
@@ -1518,6 +1575,22 @@ def _funnel_assemble_row(
         "expected_return_company_specific": bool(company_specific_return),
         "publishable_valuation": bool(publishable),
         "diagnostic_only_valuation": bool(diagnostic_only and not publishable),
+        "research_outcome": _research_outcome,
+        "target_depth": assessment.get("target_depth"),
+        "achieved_depth": assessment.get("achieved_depth"),
+        "coverage_status": assessment.get("coverage_status"),
+        "coverage_action": assessment.get("coverage_action"),
+        "identity_status": _quarantine.get("identity_status") or assessment.get("identity_status"),
+        "identity_quarantined": bool(_quarantine.get("quarantined") or assessment.get("identity_quarantined") is True),
+        "identity_unverified": bool(_quarantine.get("unverified") or assessment.get("identity_unverified") is True),
+        "identity_conflict_code": _quarantine.get("conflict_code"),
+        "publication_status": _publication.get("status"),
+        "publication_reason": _publication.get("reason"),
+        "publication_typed_reasons": list(_publication.get("typed_reasons") or []),
+        "calculation_status": _calculation_status,
+        "bounded_range": _publication.get("bounded_range"),
+        "bounded_range_supported": bool(_publication.get("bounded_range_supported")),
+        "decision_ready": bool(publishable and stage_statuses.get("allocation_eligibility") == "available"),
         "manual_review_required": manual_review,
         "critical_red_flags": bool(critical_red_flags),
         "unresolved_claims": unresolved_claims,
@@ -1837,6 +1910,110 @@ def _readiness(per_issuer_rows, stage_summaries, supplied_readiness):
     return ordered
 
 
+#: WP0 outcome-stage order (counts + NAV at every stage).
+OUTCOME_STAGE_KEYS = (
+    "assessed",
+    "research_eligible",
+    "statements_or_better",
+    "achieved_any_depth",
+    "achieved_target_depth",
+    "published_valuation",
+    "diagnostic_valuation",
+    "refused_valuation",
+    "decision_ready",
+    "manual_review_required",
+)
+_CALCULATION_STATUSES = ("published_point", "defensible_range", "diagnostic_calculation", "no_calculation")
+
+
+def _outcome_stage_summary(per_issuer_rows, denominators_flat):
+    """WP0 counts + NAV by outcome stage (61 -> 47 -> 37 -> 35 -> 11 semantics).
+
+    Every predicate reads only typed per-issuer fields produced upstream
+    (research_eligible, funnel stage statuses, research_outcome,
+    achieved/target depth, publication calculation status).  Diagnostic
+    valuations are never counted as published, statements-only results are
+    never counted as achieved depth, and manual review / allocation
+    readiness are reported separately from publication.
+    """
+
+    def eligible(row):
+        return row.get("research_eligible") is True
+
+    def stage_entry(key, predicate):
+        chosen = [row for row in per_issuer_rows if predicate(row)]
+        nav_amount = round(sum(row.get("value_base") or 0.0 for row in chosen), 2)
+        return {
+            "stage": key,
+            "issuers": len(chosen),
+            "issuer_ids": [row.get("issuer_id") for row in chosen],
+            "nav": nav_amount,
+            "nav_fraction_of_total_accounting_nav": _frac(nav_amount, denominators_flat.get("total_accounting_nav")),
+            "nav_fraction_of_research_eligible_nav": _frac(nav_amount, denominators_flat.get("research_eligible_nav")),
+        }
+
+    def achieved_any(row):
+        return _text(row.get("achieved_depth")).casefold() in {"quick", "standard", "deep"}
+
+    def achieved_target(row):
+        if not achieved_any(row):
+            return False
+        target = _text(row.get("target_depth")).casefold()
+        if not target:
+            return True
+        return depth_rank(row.get("achieved_depth")) >= depth_rank(target)
+
+    predicates = {
+        "assessed": lambda row: True,
+        "research_eligible": eligible,
+        "statements_or_better": lambda row: eligible(row) and row.get("stages", {}).get("financial_statement_availability") in {"available", "partial"},
+        "achieved_any_depth": lambda row: eligible(row) and achieved_any(row),
+        "achieved_target_depth": lambda row: eligible(row) and achieved_target(row),
+        "published_valuation": lambda row: eligible(row) and row.get("publishable_valuation") is True,
+        "diagnostic_valuation": lambda row: eligible(row) and row.get("diagnostic_only_valuation") is True and row.get("publishable_valuation") is not True,
+        "refused_valuation": lambda row: eligible(row) and row.get("research_outcome") == "refused",
+        "decision_ready": lambda row: eligible(row) and row.get("decision_ready") is True,
+        "manual_review_required": lambda row: eligible(row) and row.get("manual_review_required") is True,
+    }
+    stages = {key: stage_entry(key, predicates[key]) for key in OUTCOME_STAGE_KEYS}
+
+    def breakdown(key_fn, keys):
+        return {
+            key: stage_entry(key, lambda row, _key=key: eligible(row) and key_fn(row) == _key)
+            for key in keys
+        }
+
+    by_outcome = breakdown(lambda row: row.get("research_outcome") or "missing", OUTCOMES)
+    by_depth = {
+        **breakdown(lambda row: (_text(row.get("achieved_depth")).casefold() or "none"), ("quick", "standard", "deep")),
+        "none": stage_entry("none", lambda row: eligible(row) and not achieved_any(row)),
+    }
+    by_calculation = breakdown(lambda row: row.get("calculation_status") or "no_calculation", _CALCULATION_STATUSES)
+    return {
+        "stages": stages,
+        "order": list(OUTCOME_STAGE_KEYS),
+        "by_research_outcome": by_outcome,
+        "by_achieved_depth": by_depth,
+        "by_calculation_status": by_calculation,
+        "denominators": {
+            "total_accounting_nav": denominators_flat.get("total_accounting_nav"),
+            "research_eligible_nav": denominators_flat.get("research_eligible_nav"),
+        },
+        "identity_quarantined": stage_entry(
+            "identity_quarantined", lambda row: eligible(row) and row.get("identity_quarantined") is True
+        ),
+        "identity_unverified": stage_entry(
+            "identity_unverified", lambda row: eligible(row) and row.get("identity_unverified") is True
+        ),
+        "note": (
+            "Counts and NAV are shown at every stage: assessed -> research-eligible -> statements-or-better -> "
+            "achieved depth -> published valuation -> decision-ready. Diagnostic valuations are not published values, "
+            "statements-only results are not complete research, and manual review / allocation readiness are separate "
+            "from publication. Identity-quarantined positions are excluded from published/decision-ready counts."
+        ),
+    }
+
+
 def coverage_report(
     assessments: list[dict],
     *,
@@ -2063,6 +2240,12 @@ def coverage_report(
                 "quantity": _num(listing.get("quantity")),
                 "nontradable": listing.get("nontradable"),
                 "adr_ratio": listing.get("adr_ratio"),
+                "valuation_comparison_withheld": bool(listing.get("valuation_comparison_withheld")),
+                "valuation_comparison_reason": listing.get("valuation_comparison_reason"),
+                "identity_quarantined": bool(row.get("identity_quarantined")),
+                "identity_status": row.get("identity_status"),
+                "research_outcome": row.get("research_outcome"),
+                "calculation_status": row.get("calculation_status"),
                 "value_base": round(float(listing_value), 2) if listing_value is not None else None,
                 "market_value_base": round(float(listing_value), 2) if listing_value is not None else None,
                 "nav_fraction_of_total_accounting_nav": _frac(listing_value, denominators_flat.get("total_accounting_nav")),
@@ -2121,6 +2304,7 @@ def coverage_report(
     secondary_root_causes = _root_cause_table(per_issuer_rows, denominators_flat, primary=False)
     unresolved_holdings = [r for r in per_issuer_rows if r.get("unresolved")]
     capability_readiness = _readiness(per_issuer_rows, stage_summaries, supplied_readiness)
+    outcome_stage_summary = _outcome_stage_summary(per_issuer_rows, denominators_flat)
 
     funnel = {
         "stages": stage_summaries,
@@ -2132,6 +2316,7 @@ def coverage_report(
         "instruments": per_instrument_rows,
         "issuers_assessed": len(per_issuer_rows),
         "unresolved_issuers": len(unresolved_holdings),
+        "outcome_stage_summary": outcome_stage_summary,
         "note": (
             "Financial-statement coverage is not valuation coverage; valuation coverage is not allocation eligibility; "
             "a generic baseline return is not company-specific research and never counts toward research/expected-return "
@@ -2185,6 +2370,7 @@ def coverage_report(
             ),
         },
         "unresolved_holdings": unresolved_holdings,
+        "outcome_stage_summary": outcome_stage_summary,
         "capability_readiness": capability_readiness,
         "readiness_statuses": {key: row["status"] for key, row in capability_readiness.items()},
         "as_of": _text(as_of) or None,
@@ -2268,6 +2454,7 @@ __all__ = [
     "CAPABILITY_READINESS_KEYS",
     "DENOMINATOR_KEYS",
     "FUNNEL_STAGES",
+    "OUTCOME_STAGE_KEYS",
     "ROOT_CAUSE_CATEGORIES",
     "UNSPECIFIED_ROOT_CAUSE",
     "coverage_report",

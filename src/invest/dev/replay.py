@@ -146,8 +146,11 @@ def load_checkpoint(
 
 
 def load_analysis_report(path: Path | str) -> dict:
-    """Load a frozen ``analyze`` report (the JSON written by ``invest analyze --output``)."""
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    """Load an exported report or the single result stored in a company cache."""
+    report = json.loads(Path(path).read_text(encoding="utf-8"))
+    if "results" not in report and isinstance(report.get("ticker"), str) and "financial_package" in report:
+        return {"as_of": report.get("as_of"), "results": [report]}
+    return report
 
 
 def select_result(report: dict, ticker: str | None = None) -> dict:

@@ -14,7 +14,11 @@
     "known_disclosure_limitation",
     "unresolved_contradiction",
     "low_expected_incremental_value",
-    "provider_restriction"
+    "provider_restriction",
+    "provider_quota",
+    "not_disclosed",
+    "insufficient_evidence",
+    "budget_deferred"
   ],
   "stage_materiality_priors": {
     "classification": 0.05,
@@ -47,6 +51,13 @@
     "unresolved_contradiction": "unresolved_contradiction",
     "low_expected_incremental_value": "low_expected_incremental_value",
     "deferred_no_callback": "deferred_no_route",
-    "deferred_no_route": "deferred_no_route"
+    "deferred_no_route": "deferred_no_route",
+    "provider_quota": "provider_quota",
+    "quota_exceeded": "provider_quota",
+    "not_disclosed": "not_disclosed",
+    "insufficient_evidence": "insufficient_evidence",
+    "malformed_evidence": "insufficient_evidence",
+    "budget_deferred": "budget_deferred",
+    "no_route": "no_route"
   }
 }

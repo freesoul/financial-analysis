@@ -31,6 +31,7 @@ import hashlib
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from statistics import median
 
 from ..ai.cli import _DEFAULT_DEPTH_PROFILE
 from ..ai.pricing import compute_cost_usd, pricing_for, usd_to_eur
@@ -55,13 +56,13 @@ from ..redflags.portfolio_service import (
 from .research_outcomes import (
     DEPTHS,
     POLICY_CONTRACT_VERSION,
-    STAGE_NAMES as _STAGE_NAMES,
     coverage_contract,
     depth_rank,
     derive_outcome,
     outcome_fields,
     stage_presence,
 )
+from .research_outcomes import STAGE_NAMES as _STAGE_NAMES
 from .research_policy import POLICY_VERSION, SEVERITY_VALUES, select_target_depth
 from .research_signals import news_signal_from_assessment
 
@@ -113,8 +114,14 @@ def _stage_presence(analysis: dict | None) -> tuple[list[str], list[str]]:
     return stage_presence(analysis)
 
 
-def _estimate(depth: str | None, *, model: str, reuse_discount: bool) -> dict:
-    """Deterministic per-issuer cost estimate for a planned research depth (no paid calls)."""
+def _estimate(depth: str | None, *, model: str, reuse_discount: bool = False, calibrated_cost_eur: float | None = None, calibration_key: str | None = None) -> dict:
+    """Deterministic per-issuer *predicted* cost for a planned research depth (no paid calls).
+
+    WP5: a settled-cost calibration (median actual spend for the same depth/cache
+    bucket) supersedes the depth default and is labelled as such; a reuse discount is
+    only ever applied by the caller for a genuine incremental upgrade over a current
+    cache — never for a forced refresh (see :func:`_shared_cache_decision`).
+    """
     empty = {
         "provider_requests": 0,
         "ai_calls": 0,
@@ -123,15 +130,19 @@ def _estimate(depth: str | None, *, model: str, reuse_discount: bool) -> dict:
         "total_tokens": 0,
         "cost_usd": 0.0,
         "cost_eur": 0.0,
+        "predicted_cost_eur": 0.0,
+        "spend_type": "predicted",
         "model": model,
         "basis": "cached_no_research",
         "reuse_discount": 0.0,
+        "calibration_key": None,
     }
     if depth not in _DEPTHS:
         return empty
     profile = dict(_DEFAULT_DEPTH_PROFILE.get(depth, _DEFAULT_DEPTH_PROFILE["standard"]))
-    factor = 0.5 if reuse_discount else 1.0
-    calls = max(1, round(profile["calls"] * factor)) if reuse_discount else profile["calls"]
+    calibrated = calibrated_cost_eur is not None and float(calibrated_cost_eur) >= 0
+    factor = 0.5 if (reuse_discount and not calibrated) else 1.0
+    calls = max(1, round(profile["calls"] * factor)) if factor != 1.0 else profile["calls"]
     input_tokens = round(profile["input_tokens"] * factor)
     output_tokens = round(profile["output_tokens"] * factor)
     cached_tokens = round(profile.get("cached_input_tokens", 0) * factor)
@@ -141,17 +152,25 @@ def _estimate(depth: str | None, *, model: str, reuse_discount: bool) -> dict:
     except Exception:
         cost_usd = compute_cost_usd(DEFAULT_MODEL, input_tokens=input_tokens, cached_input_tokens=cached_tokens, output_tokens=output_tokens)
         effective_model = DEFAULT_MODEL
+    cost_eur = round(usd_to_eur(cost_usd), 6)
+    if calibrated:
+        cost_eur = round(float(calibrated_cost_eur), 6)
+        eur_per_usd = float(usd_to_eur(1.0) or 0.0)
+        cost_usd = round(cost_eur / eur_per_usd, 6) if eur_per_usd > 0 else cost_usd
     return {
-        "provider_requests": round(_PROVIDER_REQUESTS[depth] * (0.7 if reuse_discount else 1.0)),
+        "provider_requests": round(_PROVIDER_REQUESTS[depth] * (0.7 if factor != 1.0 else 1.0)),
         "ai_calls": calls,
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,
         "total_tokens": input_tokens + output_tokens,
         "cost_usd": round(cost_usd, 6),
-        "cost_eur": round(usd_to_eur(cost_usd), 6),
+        "cost_eur": cost_eur,
+        "predicted_cost_eur": cost_eur,
+        "spend_type": "predicted",
         "model": effective_model,
-        "basis": "depth_default_with_reuse_discount" if reuse_discount else "depth_default",
-        "reuse_discount": 0.5 if reuse_discount else 0.0,
+        "basis": "settled_cost_calibration" if calibrated else ("depth_default_with_reuse_discount" if reuse_discount else "depth_default"),
+        "reuse_discount": 0.5 if (reuse_discount and not calibrated) else 0.0,
+        "calibration_key": calibration_key if calibrated else None,
     }
 
 
@@ -161,6 +180,159 @@ def _known_model(model: str) -> bool:
         return True
     except Exception:
         return False
+
+
+def _shared_cache_decision(
+    *,
+    cache_status: str | None = None,
+    planned_depth: str | None = None,
+    coverage_action: str | None = None,
+    refresh_selected: bool = False,
+    full_refresh: bool = False,
+    event_gap: bool = False,
+    needs_refresh: bool = False,
+    identity_status: str | None = None,
+    achieved_depth: str | None = None,
+    effective_mode: str | None = None,
+) -> dict:
+    """Single cache/refresh decision shared by planning (estimates) and execution.
+
+    Forced refreshes — explicit selection/full refresh, stale cache, unaddressed
+    material events, or a ``refresh`` coverage action — are never discount-eligible.
+    Only a genuine incremental upgrade over an available-current cache may reuse at a
+    discount, and even then only when no settled-cost calibration supersedes it.
+    """
+    forced = bool(refresh_selected or full_refresh or event_gap or cache_status == "available_stale" or coverage_action == "refresh")
+    if identity_status == "conflict":
+        action, reason = "identity_blocked", "identity conflict: resolve before cache reuse or paid research"
+    elif effective_mode == "cached_only":
+        action, reason = "cached_only", "cached-only mode: no new research expenditure"
+    elif planned_depth not in _DEPTHS:
+        action = "reuse_cached" if achieved_depth else "defer"
+        reason = "cached research meets target; no new spend predicted" if achieved_depth else "no research planned"
+    elif forced:
+        action = "forced_refresh"
+        reason = "explicit/full/stale/event refresh bypasses the cached research"
+    elif coverage_action == "upgrade" and cache_status == "available_current" and achieved_depth:
+        action, reason = "incremental_upgrade", "deeper target over a current cache; incremental reuse only"
+    elif coverage_action == "first_analysis" or achieved_depth is None:
+        action, reason = "first_analysis", "no achieved baseline to reuse"
+    elif needs_refresh:
+        action, reason = "forced_refresh", "needs_refresh with planned research bypasses the cached research"
+    else:
+        action, reason = "full", "planned research without a reusable current-cache increment"
+    bucket = {"forced_refresh": "forced_refresh", "incremental_upgrade": "incremental_upgrade", "first_analysis": "first_analysis"}.get(action, "full")
+    return {
+        "action": action,
+        "bucket": bucket,
+        "forced_refresh": bool(action == "forced_refresh"),
+        "reuse_discount_eligible": bool(action == "incremental_upgrade"),
+        "bypass_cache_on_execute": bool(action in {"forced_refresh", "incremental_upgrade", "first_analysis"}),
+        "planned_depth": planned_depth,
+        "coverage_action": coverage_action,
+        "cache_status": cache_status,
+        "refresh_selected": bool(refresh_selected),
+        "full_refresh": bool(full_refresh),
+        "event_gap": bool(event_gap),
+        "reason": reason,
+    }
+
+
+def _calibration_bucket(hint) -> str:
+    if isinstance(hint, dict):
+        action = _text(hint.get("action") or hint.get("bucket"))
+        if action in {"forced_refresh", "refresh"}:
+            return "forced_refresh"
+        if action in {"incremental_upgrade", "upgrade"}:
+            return "incremental_upgrade"
+        if action == "first_analysis":
+            return "first_analysis"
+        if hint.get("forced_refresh") is True:
+            return "forced_refresh"
+        return "full"
+    text = _text(hint).casefold()
+    if text in {"forced_refresh", "refresh"}:
+        return "forced_refresh"
+    if text in {"incremental_upgrade", "upgrade"}:
+        return "incremental_upgrade"
+    if text == "first_analysis":
+        return "first_analysis"
+    return "full" if text in {"full", ""} else text
+
+
+def _settled_cost_calibration(settled_costs=None, resume_state: dict | None = None) -> dict:
+    """Median settled EUR cost per ``depth:bucket`` from explicit costs and resume records.
+
+    Only records whose ``cost_basis`` is an actual settled/reported spend count as
+    calibration samples (estimated fallbacks never calibrate themselves). Explicit
+    ``settled_costs`` may be ``{depth_or_key: eur | {"cost_eur": eur, "samples": n}}``
+    or a list of settled records.
+    """
+    grouped: dict[str, list[float]] = {}
+    direct: dict[str, dict] = {}
+
+    def add(depth, cost, hint, source):
+        if depth not in _DEPTHS:
+            return
+        value = _num(cost)
+        if value is None or value < 0:
+            return
+        bucket = _calibration_bucket(hint)
+        grouped.setdefault(f"{depth}:{bucket}", []).append(float(value))
+        grouped.setdefault(str(depth), []).append(float(value))
+        direct.setdefault(f"{depth}:{bucket}", {"source": source})
+        direct.setdefault(str(depth), {"source": source})
+
+    if isinstance(settled_costs, dict):
+        for key, value in settled_costs.items():
+            text = _text(key)
+            if isinstance(value, dict):
+                cost = value.get("cost_eur", value.get("actual_cost_eur", value.get("median_cost_eur")))
+                if cost is not None and _num(cost) is not None:
+                    direct[text] = {"median_cost_eur": round(float(cost), 6), "samples": int(_num(value.get("samples")) or 1), "source": "provided_settled_costs"}
+            elif _num(value) is not None:
+                add(text.split(":")[0], value, text.split(":", 1)[1] if ":" in text else "full", "provided_settled_costs")
+    elif isinstance(settled_costs, (list, tuple)):
+        for record in settled_costs:
+            if not isinstance(record, dict):
+                continue
+            depth = _text(record.get("depth") or record.get("planned_depth") or record.get("research_depth"))
+            add(depth, record.get("actual_cost_eur", record.get("cost_eur")), record.get("cache_decision") or record.get("coverage_action") or record.get("bucket"), "provided_settled_records")
+    for section in (_resume_attempts(resume_state), _resume_completed(resume_state)):
+        for record in section.values():
+            if record.get("cost_basis") not in {"actual_ai_settled", "actual_reported"}:
+                continue
+            depth = _text(record.get("research_depth") or record.get("planned_depth"))
+            # Statements-only acquisitions run no AI research; their zero is not a depth cost.
+            if record.get("acquisition_kind") == "statements_only":
+                continue
+            add(depth, record.get("actual_cost_eur"), record.get("cache_decision") or record.get("coverage_action"), "resume_settled_records")
+    result: dict[str, dict] = {}
+    for key, values in grouped.items():
+        result[key] = {"median_cost_eur": round(float(median(values)), 6), "samples": len(values), "source": (direct.get(key) or {}).get("source", "settled_records")}
+    for key, entry in direct.items():
+        if "median_cost_eur" in entry:
+            result[key] = entry
+    return result
+
+
+def _calibrated_cost(calibration: dict | None, depth: str | None, decision: dict | None) -> tuple[float | None, str | None]:
+    """Calibrated predicted cost for ``depth`` under ``decision`` (bucket, action, then depth)."""
+    if not calibration or depth not in _DEPTHS:
+        return None, None
+    keys = []
+    if decision:
+        keys.append(f"{depth}:{decision.get('bucket')}")
+        keys.append(f"{depth}:{decision.get('action')}")
+    keys.append(f"{depth}:full")
+    keys.append(str(depth))
+    for key in dict.fromkeys(keys):
+        entry = calibration.get(key)
+        if isinstance(entry, dict) and _num(entry.get("median_cost_eur")) is not None:
+            return float(entry["median_cost_eur"]), key
+        if _num(entry) is not None:
+            return float(entry), key
+    return None, None
 
 
 # --------------------------------------------------------------------------------------
@@ -372,6 +544,7 @@ def _normalise_unique_issuers(source, *, base_total: float | None, as_of_text: s
                 "resolved_identities": resolved_records,
                 "identity_conflict": next((row.get("identity_conflict") for row in group if isinstance(row.get("identity_conflict"), dict)), None),
                 "identity_status": next((row.get("identity_status") for row in group if row.get("identity_status") in {"conflict", "verified"}), None) or "unverified",
+                "identity_quarantined": any(row.get("identity_quarantined") is True for row in group),
                 "identity_verified": bool(resolved_records and all(record.get("evidence_validated") is True for record in resolved_records)),
                 "listings": [listing for row in group for listing in (row.get("listings") or []) if isinstance(listing, dict)],
                 "exchanges": sorted({_text(listing.get("exchange")) for row in group for listing in (row.get("listings") or []) if isinstance(listing, dict) and _text(listing.get("exchange"))}),
@@ -603,6 +776,8 @@ def build_research_plan(
     base_currency: str | None = None,
     full_refresh: bool = False,
     refresh_missing: bool = False,
+    settled_costs=None,
+    cost_calibration=None,
     resume_state: dict | None = None,
     state_path: str | Path | None = None,
     preview: bool = False,
@@ -648,6 +823,7 @@ def build_research_plan(
     effective_mode = _normalise_mode(mode, depth)
     queue_state = _resume_queue(resume_state)
     queue_meta = _resume_state_meta(resume_state)
+    calibration = _settled_cost_calibration(settled_costs if settled_costs is not None else cost_calibration, resume_state)
     queue_sequence_input = queue_meta["queue_sequence"]
     queue_sequence = queue_sequence_input
     max_risk = max((float(_context_for(context, row).get("risk_contribution") or 0.0) for row in eligible), default=0.0)
@@ -666,6 +842,19 @@ def build_research_plan(
             age_days = max(0, (as_of_dt.date() - analysis_as_of_dt.date()).days)
         reason_code = lookup.get("reason_code")
         identity_status = issuer.get("identity_status") or ("conflict" if isinstance(issuer.get("identity_conflict"), dict) else "unverified")
+        # WP0/WP5 shared structured quarantine flag (generic; no issuer-specific rules):
+        # an explicit identity_quarantined=True blocks cache reuse and paid research
+        # exactly like a conflict, whatever venue/symbol produced it.
+        identity_quarantined = issuer.get("identity_quarantined") is True
+        if identity_quarantined:
+            identity_status = "conflict"
+        # Listing-identity safety (WP0/WP5): a library identity_conflict verdict
+        # (e.g. ticker-only cross-venue/trading-currency mismatch with no
+        # corroborating identifier) quarantines the holding for planning too,
+        # so it is never planned or budgeted as paid research.
+        if reason_code == "identity_conflict":
+            identity_status = "conflict"
+            identity_quarantined = True
         if analysis is not None:
             cache_status = "available_stale" if age_days is not None and age_days > stale_after_days else "available_current"
         elif reason_code == "identity_conflict" or identity_status == "conflict":
@@ -679,6 +868,9 @@ def build_research_plan(
         else:
             cache_status = "missing"
         outcome_info = derive_outcome(analysis, identity_status=identity_status, limitation=lookup.get("reason"))
+        identity_quarantined = identity_quarantined or outcome_info.get("identity_quarantined") is True
+        if identity_quarantined:
+            identity_status = "conflict"
         refresh_selected = bool(full_refresh) or _refresh_selected(refresh_tickers, issuer)
         relative_weight = (float(issuer.get("nav_weight") or 0.0) / eligible_total) if eligible_total > 0 else float(issuer.get("nav_weight") or 0.0)
         weight_available = issuer.get("weight_available", issuer.get("nav_weight") is not None) is not False
@@ -799,17 +991,39 @@ def build_research_plan(
             depth_reasons.append("selected refresh requested")
 
         existing_depth = existing_depth_raw if existing_depth_raw in _DEPTHS else (existing_depth_raw or None)
-        reuse_discount = bool(
-            analysis is not None
-            and planned_depth in _DEPTHS
-            and not refresh_selected
-            and not full_refresh
-            and cache_status == "available_current"
+        # WP5: one shared cache/refresh decision drives the estimate here and the
+        # bypass/discount behaviour at execution. Forced refreshes (selected/full,
+        # stale, event-gap, refresh action) are never discount-eligible.
+        cache_decision = _shared_cache_decision(
+            cache_status=cache_status,
+            planned_depth=planned_depth if planned_depth in _DEPTHS else None,
+            coverage_action=coverage_action,
+            refresh_selected=refresh_selected,
+            full_refresh=bool(full_refresh),
+            event_gap=event_gap,
+            needs_refresh=needs_refresh,
+            identity_status=identity_status,
+            achieved_depth=achieved_depth,
+            effective_mode=effective_mode,
         )
-        estimate = _estimate(planned_depth if planned_depth in _DEPTHS else None, model=model, reuse_discount=reuse_discount)
+        calibrated_cost, calibration_key = _calibrated_cost(calibration, planned_depth if planned_depth in _DEPTHS else None, cache_decision)
+        estimate = _estimate(
+            planned_depth if planned_depth in _DEPTHS else None,
+            model=model,
+            reuse_discount=cache_decision["reuse_discount_eligible"],
+            calibrated_cost_eur=calibrated_cost,
+            calibration_key=calibration_key,
+        )
         quick_estimate = estimate
         if planned_depth in _DEPTHS and planned_depth != "quick":
-            quick_estimate = _estimate("quick", model=model, reuse_discount=reuse_discount)
+            quick_cal_cost, quick_cal_key = _calibrated_cost(calibration, "quick", cache_decision)
+            quick_estimate = _estimate(
+                "quick",
+                model=model,
+                reuse_discount=cache_decision["reuse_discount_eligible"],
+                calibrated_cost_eur=quick_cal_cost,
+                calibration_key=quick_cal_key,
+            )
         is_resume_hint = _text(issuer.get("issuer_id")) in _resume_completed(resume_state)
         queue_entry = queue_state.get(_text(issuer.get("issuer_id"))) or {}
         existing_queue_seq = int(_num(queue_entry.get("first_deferred_seq")) or 0)
@@ -904,8 +1118,14 @@ def build_research_plan(
                 "canonical_cik": issuer.get("canonical_cik"),
                 "canonical_name": issuer.get("canonical_name"),
                 "identity_status": identity_status,
+                "identity_quarantined": bool(identity_quarantined),
                 "identity_verified": issuer.get("identity_verified") is True,
-                "identity_conflict": issuer.get("identity_conflict"),
+                "identity_conflict": issuer.get("identity_conflict")
+                or (
+                    {"code": "identity_conflict", "detail": lookup.get("reason")}
+                    if lookup.get("reason_code") == "identity_conflict"
+                    else None
+                ),
                 "exchange": (issuer.get("listings") or [{}])[0].get("exchange") if isinstance((issuer.get("listings") or [{}])[0], dict) else issuer.get("exchange"),
                 "listings": issuer.get("listings") or [],
                 "broker_tickers": issuer.get("broker_tickers") or [],
@@ -967,6 +1187,10 @@ def build_research_plan(
                     "queue_bonus": queue_bonus,
                 },
                 "estimated": estimate,
+                "cache_decision": cache_decision,
+                "forced_refresh": bool(cache_decision["forced_refresh"]),
+                "predicted_cost_eur": float(estimate.get("cost_eur") or 0.0),
+                "spend_type": "predicted",
             }
         )
 
@@ -1053,6 +1277,7 @@ def build_research_plan(
             budget_exhausted = True
 
     for row in rows:
+        row["predicted_cost_eur"] = float((row.get("estimated") or {}).get("cost_eur") or 0.0)
         if row.get("_quick_reserved") and row["planned_depth"] != row.get("target_depth") and row.get("target_depth") in _DEPTHS:
             row["upgrade_deferred"] = True
             row["upgrade_deferred_reason"] = "budget_or_policy"
@@ -1221,7 +1446,14 @@ def build_research_plan(
         "estimated_output_tokens": sum(int(row["estimated"]["output_tokens"]) for row in planned_rows),
         "estimated_total_tokens": sum(int(row["estimated"]["total_tokens"]) for row in planned_rows),
         "estimated_expenditure_eur": round(sum(float(row["estimated"]["cost_eur"]) for row in planned_rows), 6),
+        "predicted_expenditure_eur": round(sum(float(row["estimated"]["cost_eur"]) for row in planned_rows), 6),
         "estimated_expenditure_within_budget_eur": round(sum(float(row["estimated"]["cost_eur"]) for row in within_rows), 6),
+        "cache_decision_counts": {
+            action: sum(1 for row in rows if (row.get("cache_decision") or {}).get("action") == action)
+            for action in sorted({(row.get("cache_decision") or {}).get("action") for row in rows if (row.get("cache_decision") or {}).get("action")})
+        },
+        "forced_refresh_count": sum(1 for row in rows if row.get("forced_refresh")),
+        "cost_calibration": calibration,
         "library_diagnostics": library.diagnostics(),
         "queue_sequence": queue_sequence,
     }
@@ -1314,6 +1546,7 @@ def _issuer_stub_from_plan_row(row: dict) -> dict:
         "canonical_name": row.get("canonical_name"),
         "identity_status": row.get("identity_status"),
         "identity_verified": row.get("identity_verified") is True,
+        "identity_quarantined": row.get("identity_quarantined") is True,
         "identity_conflict": row.get("identity_conflict"),
         "resolved_identity": row.get("resolved_identity"),
         "issuer_identifiers": row.get("issuer_identifiers"),
@@ -1339,6 +1572,68 @@ def _client_spend(client) -> float | None:
         return float(value) if value is not None else None
     except Exception:
         return None
+
+
+def _execution_limitation_kind(limitation, outcome: dict | None = None) -> str | None:
+    """Typed WP5 limitation kind for an execution row (provider quota / no route / …)."""
+    explicit = _text((outcome or {}).get("limitation_kind") if isinstance(outcome, dict) else "")
+    if explicit in {"provider_quota", "no_route", "not_disclosed", "insufficient_evidence", "budget_deferred", "provider_restriction", "source_unavailable"}:
+        return explicit
+    text = " ".join(
+        [
+            _text(limitation),
+            _text((outcome or {}).get("error") if isinstance(outcome, dict) else ""),
+            _text((outcome or {}).get("rejection_reason") if isinstance(outcome, dict) else ""),
+        ]
+    ).casefold()
+    if "quota" in text and ("exceed" in text or "rate limit" in text or "provider" in text or text.strip().startswith("provider_quota")):
+        return "provider_quota"
+    if "no_adapter" in text or "no route" in text or "no_route" in text:
+        return "no_route"
+    if "not disclosed" in text or "undisclosed" in text:
+        return "not_disclosed"
+    if "budget" in text and ("defer" in text or "does not fit" in text or "exhaust" in text):
+        return "budget_deferred"
+    return None
+
+
+def _execution_cache_decision(item: dict) -> dict:
+    """Shared cache/refresh decision for one plan row (planner decision wins when consistent)."""
+    stored = item.get("cache_decision") if isinstance(item.get("cache_decision"), dict) else {}
+    derived = _shared_cache_decision(
+        cache_status=item.get("cache_status"),
+        planned_depth=item.get("planned_depth") if _text(item.get("planned_depth")) in _DEPTHS else None,
+        coverage_action=item.get("coverage_action"),
+        refresh_selected=bool(item.get("refresh_selected")),
+        full_refresh=bool(stored.get("full_refresh")),
+        event_gap=bool(item.get("event_gap")),
+        needs_refresh=bool(item.get("needs_refresh")),
+        identity_status=item.get("identity_status"),
+        achieved_depth=item.get("achieved_depth"),
+    )
+    if not stored:
+        return derived
+    merged = {**derived, **{key: value for key, value in stored.items() if value is not None}}
+    # Hand-built/mutated plan rows may tighten needs_refresh/refresh after planning;
+    # an explicit tightening always wins over the stored planner decision.
+    if item.get("refresh_selected") or item.get("cache_status") == "available_stale" or item.get("event_gap") or item.get("coverage_action") == "refresh":
+        merged["action"] = "forced_refresh"
+        merged["bucket"] = "forced_refresh"
+        merged["forced_refresh"] = True
+        merged["reuse_discount_eligible"] = False
+        merged["bypass_cache_on_execute"] = True
+    elif item.get("needs_refresh") and _text(item.get("planned_depth")) in _DEPTHS and derived["action"] == "forced_refresh":
+        merged.update(derived)
+    return merged
+
+
+def _mark_no_spend(row: dict, cost_basis: str, limitation_kind: str | None = None) -> None:
+    """Record an honestly zero spend for a row that attempted no paid call."""
+    row["actual_cost_eur"] = 0.0
+    row["cost_basis"] = cost_basis
+    row["spend_type"] = "no_spend"
+    if limitation_kind is not None:
+        row["limitation_kind"] = limitation_kind
 
 
 def _auth_failed(client, outcome: dict | None = None) -> bool:
@@ -1445,6 +1740,7 @@ def execute_research_plan(
         # standard for auto/cached-only plans.
         effective_research_depth = original_planned_depth if original_planned_depth in _DEPTHS else _fallback_research_depth(item, plan)
         estimated_cost = float((item.get("estimated") or {}).get("cost_eur") or 0.0)
+        cache_decision = _execution_cache_decision(item)
         row: dict = {
             "issuer_id": issuer_id,
             "ticker": item.get("ticker"),
@@ -1452,8 +1748,14 @@ def execute_research_plan(
             "planned_depth": planned_depth,
             "research_depth": planned_depth if planned_depth in _DEPTHS else None,
             "estimated_cost_eur": round(estimated_cost, 6),
+            "predicted_cost_eur": round(estimated_cost, 6),
             "actual_cost_eur": None,
             "cost_basis": None,
+            "spend_type": "predicted",
+            "limitation_kind": None,
+            "cache_decision": cache_decision,
+            "forced_refresh": bool(cache_decision.get("forced_refresh")),
+            "estimated": item.get("estimated"),
             "budget_status": None,
             "source_label": item.get("cache_source_label"),
             "cache_match_basis": item.get("cache_match_basis"),
@@ -1472,7 +1774,8 @@ def execute_research_plan(
             "first_deferred_seq": item.get("first_deferred_seq"),
             "deferral_count": item.get("deferral_count"),
         }
-        if row.get("identity_status") == "conflict":
+        if row.get("identity_status") == "conflict" or item.get("identity_quarantined") is True:
+            row["identity_quarantined"] = True
             row.update(
                 {
                     "status": "blocked_identity",
@@ -1481,6 +1784,7 @@ def execute_research_plan(
                 }
             )
             _apply_outcome_fields(row, None, identity_status="conflict", limitation=row["limitation"])
+            _mark_no_spend(row, "blocked_before_research_no_spend")
             rows.append(row)
             outcomes[issuer_id] = {
                 "status": row["status"],
@@ -1488,6 +1792,12 @@ def execute_research_plan(
                 "identity_status": "conflict",
                 "limitation": row["limitation"],
                 "research_outcome": row["research_outcome"],
+                "predicted_cost_eur": row["predicted_cost_eur"],
+                "actual_cost_eur": row["actual_cost_eur"],
+                "cost_basis": row["cost_basis"],
+                "spend_type": row["spend_type"],
+                "cache_decision": row["cache_decision"],
+                "limitation_kind": row["limitation_kind"],
             }
             continue
         try:
@@ -1507,6 +1817,7 @@ def execute_research_plan(
                     derived = _apply_outcome_fields(row, lookup.get("analysis"), identity_status=row.get("identity_status"))
                     _apply_coverage_fields(row, item, lookup.get("analysis"), derived)
                     row["budget_status"] = "not_required_cached"
+                    _mark_no_spend(row, "cache_hit_no_spend")
                     completed[issuer_id] = {
                         "status": "cached",
                         "artifact_ref": _source_label(lookup.get("source")),
@@ -1518,11 +1829,18 @@ def execute_research_plan(
                         "cache_match_basis": row["cache_match_basis"],
                         "schema_status": row["schema_status"],
                         "analysis_as_of": row["analysis_as_of"],
+                        "actual_cost_eur": 0.0,
+                        "predicted_cost_eur": row["predicted_cost_eur"],
+                        "cost_basis": row["cost_basis"],
+                        "cache_decision": row["cache_decision"],
+                        "forced_refresh": bool(row["forced_refresh"]),
                     }
                 elif planned_depth == "cached_only":
                     row.update({"status": "deferred_cached_only", "limitation": lookup.get("reason") or "cached-only mode: no compatible cached research available", "coverage_action": "first_analysis"})
+                    _mark_no_spend(row, "cached_only_no_spend")
                 elif offline:
                     row.update({"status": "deferred_offline", "limitation": lookup.get("reason") or "offline mode: no current cached company analysis was available", "coverage_action": "defer"})
+                    _mark_no_spend(row, "offline_no_spend")
                 else:
                     # Cache changed since planning: fall through to live acquisition below.
                     # Use the originally requested plan depth when derivable (an explicit
@@ -1535,10 +1853,23 @@ def execute_research_plan(
                     # Cache disappeared after planning: the row was costed as cached
                     # (0.0), so recompute the live-research estimate before the budget
                     # check below can (or cannot) defer this issuer.
-                    fallback_estimate = _estimate(planned_depth, model=plan.get("model") or DEFAULT_MODEL, reuse_discount=False)
+                    plan_calibration = (plan.get("summary") or {}).get("cost_calibration") if isinstance(plan.get("summary"), dict) else None
+                    fallback_decision = _shared_cache_decision(planned_depth=planned_depth, coverage_action="first_analysis", achieved_depth=None)
+                    fallback_cal_cost, fallback_cal_key = _calibrated_cost(plan_calibration if isinstance(plan_calibration, dict) else None, planned_depth, fallback_decision)
+                    fallback_estimate = _estimate(
+                        planned_depth,
+                        model=plan.get("model") or DEFAULT_MODEL,
+                        reuse_discount=False,
+                        calibrated_cost_eur=fallback_cal_cost,
+                        calibration_key=fallback_cal_key,
+                    )
                     estimated_cost = float(fallback_estimate.get("cost_eur") or 0.0)
                     row["estimated_cost_eur"] = round(estimated_cost, 6)
+                    row["predicted_cost_eur"] = round(estimated_cost, 6)
                     row["estimated"] = fallback_estimate
+                    row["cache_decision"] = fallback_decision
+                    row["forced_refresh"] = bool(fallback_decision["forced_refresh"])
+                    cache_decision = fallback_decision
                     raise _ResearchNeeded()
                 if planned_depth == "cached_only":
                     _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row.get("limitation"))
@@ -1561,6 +1892,13 @@ def execute_research_plan(
                     "achieved_depth": row.get("achieved_depth"),
                     "coverage_status": row.get("coverage_status"),
                     "coverage_action": row.get("coverage_action"),
+                    "predicted_cost_eur": row.get("predicted_cost_eur"),
+                    "actual_cost_eur": row.get("actual_cost_eur"),
+                    "cost_basis": row.get("cost_basis"),
+                    "spend_type": row.get("spend_type"),
+                    "cache_decision": row.get("cache_decision"),
+                    "forced_refresh": row.get("forced_refresh"),
+                    "limitation_kind": row.get("limitation_kind"),
                 }
                 continue
             if planned_depth in _DEPTHS:
@@ -1569,8 +1907,19 @@ def execute_research_plan(
             pass
         except Exception as exc:  # per-issuer isolation for the cached path
             row.update({"status": "failed", "limitation": f"{type(exc).__name__}: {exc}"})
+            row["limitation_kind"] = _execution_limitation_kind(row["limitation"])
             rows.append(row)
-            outcomes[issuer_id] = {"status": "failed", "analysis_available": False, "research_depth": row.get("research_depth"), "limitation": row["limitation"]}
+            outcomes[issuer_id] = {
+                "status": "failed",
+                "analysis_available": False,
+                "research_depth": row.get("research_depth"),
+                "limitation": row["limitation"],
+                "limitation_kind": row["limitation_kind"],
+                "predicted_cost_eur": row.get("predicted_cost_eur"),
+                "actual_cost_eur": row.get("actual_cost_eur"),
+                "cost_basis": row.get("cost_basis"),
+                "cache_decision": row.get("cache_decision"),
+            }
             continue
 
         # --- research path (planned quick/standard/deep, or cache disappeared) ---
@@ -1586,15 +1935,41 @@ def execute_research_plan(
             )
             _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
             row["coverage_action"] = "defer"
+            _mark_no_spend(row, "skipped_repeat_failure_no_spend")
             rows.append(row)
-            outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "limitation": row["limitation"], "research_outcome": row["research_outcome"], "skipped_repeat_failure": True}
+            outcomes[issuer_id] = {
+                "status": row["status"],
+                "analysis_available": False,
+                "limitation": row["limitation"],
+                "research_outcome": row["research_outcome"],
+                "skipped_repeat_failure": True,
+                "predicted_cost_eur": row["predicted_cost_eur"],
+                "actual_cost_eur": row["actual_cost_eur"],
+                "cost_basis": row["cost_basis"],
+                "spend_type": row["spend_type"],
+                "cache_decision": row["cache_decision"],
+                "limitation_kind": row["limitation_kind"],
+            }
             continue
         if offline:
             row.update({"status": "deferred_offline", "budget_status": "deferred_offline", "coverage_action": "defer", "limitation": "offline mode: planned research not executed; issuer remains explicitly unassessed for the missing/stale stages"})
             _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
             row["coverage_action"] = "defer"
+            _mark_no_spend(row, "offline_no_spend")
             rows.append(row)
-            outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "research_depth": row.get("research_depth"), "limitation": row["limitation"], "research_outcome": row["research_outcome"]}
+            outcomes[issuer_id] = {
+                "status": row["status"],
+                "analysis_available": False,
+                "research_depth": row.get("research_depth"),
+                "limitation": row["limitation"],
+                "research_outcome": row["research_outcome"],
+                "predicted_cost_eur": row["predicted_cost_eur"],
+                "actual_cost_eur": row["actual_cost_eur"],
+                "cost_basis": row["cost_basis"],
+                "spend_type": row["spend_type"],
+                "cache_decision": row["cache_decision"],
+                "limitation_kind": row["limitation_kind"],
+            }
             continue
         if auth_blocked:
             row.update(
@@ -1607,8 +1982,9 @@ def execute_research_plan(
             )
             _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
             row["coverage_action"] = "defer"
+            _mark_no_spend(row, "auth_denied_no_spend")
             rows.append(row)
-            outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "limitation": row["limitation"], "research_outcome": row["research_outcome"]}
+            outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "limitation": row["limitation"], "research_outcome": row["research_outcome"], "predicted_cost_eur": row["predicted_cost_eur"], "actual_cost_eur": row["actual_cost_eur"], "cost_basis": row["cost_basis"], "spend_type": row["spend_type"], "cache_decision": row["cache_decision"], "limitation_kind": row["limitation_kind"]}
             continue
         accounted_spend = spent_actual if actual_known else spent_estimate
         if accounted_spend + estimated_cost > effective_budget + 1e-9:
@@ -1622,8 +1998,21 @@ def execute_research_plan(
             )
             _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
             row["coverage_action"] = "defer"
+            _mark_no_spend(row, "budget_denied_no_spend", "budget_deferred")
             rows.append(row)
-            outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "research_depth": row.get("research_depth"), "limitation": row["limitation"], "research_outcome": row["research_outcome"]}
+            outcomes[issuer_id] = {
+                "status": row["status"],
+                "analysis_available": False,
+                "research_depth": row.get("research_depth"),
+                "limitation": row["limitation"],
+                "research_outcome": row["research_outcome"],
+                "predicted_cost_eur": row["predicted_cost_eur"],
+                "actual_cost_eur": row["actual_cost_eur"],
+                "cost_basis": row["cost_basis"],
+                "spend_type": row["spend_type"],
+                "cache_decision": row["cache_decision"],
+                "limitation_kind": row["limitation_kind"],
+            }
             continue
         attempt_before = _client_spend(ai_client)
         try:
@@ -1642,8 +2031,14 @@ def execute_research_plan(
                     max_workers=1,
                     resolve_ticker=resolve_ticker,
                     issuer_resolver=issuer_resolver,
+                    # WP5: execution bypass follows the same shared cache/refresh
+                    # decision the planner used for its estimate (plus explicit
+                    # row tightening), never a separately re-derived rule.
                     force_refresh=bool(
-                        item.get("needs_refresh") or item.get("refresh_selected") or item.get("cache_status") == "available_stale"
+                        cache_decision.get("bypass_cache_on_execute")
+                        or item.get("needs_refresh")
+                        or item.get("refresh_selected")
+                        or item.get("cache_status") == "available_stale"
                     ),
                     research_depth=planned_depth if planned_depth in _DEPTHS else effective_research_depth,
                 )
@@ -1669,6 +2064,8 @@ def execute_research_plan(
             spent_actual += actual_cost
             row["actual_cost_eur"] = round(actual_cost, 6)
             row["cost_basis"] = cost_basis
+            row["spend_type"] = "actual" if cost_basis in {"actual_ai_settled", "actual_reported"} else "estimated_fallback"
+            row["limitation_kind"] = _execution_limitation_kind(outcome.get("limitation"), outcome)
             row["budget_status"] = "executed_within_budget"
         except Exception as exc:
             attempt_after = _client_spend(ai_client)
@@ -1683,20 +2080,45 @@ def execute_research_plan(
             spent_actual += actual_cost
             row["actual_cost_eur"] = round(actual_cost, 6)
             row["cost_basis"] = cost_basis
+            row["spend_type"] = "actual" if cost_basis in {"actual_ai_settled", "actual_reported"} else "estimated_fallback"
             row.update({"status": "failed", "coverage_action": "defer", "limitation": f"{type(exc).__name__}: {exc}; issuer is unassessed, not healthy"})
+            row["limitation_kind"] = _execution_limitation_kind(row["limitation"])
             if _auth_failed(ai_client, {"limitation": row["limitation"]}):
                 auth_blocked = True
             attempts[issuer_id] = {
                 "status": "failed",
                 "fingerprint": row.get("attempt_fingerprint"),
                 "limitation": row["limitation"],
+                "limitation_kind": row["limitation_kind"],
                 "research_outcome": "failed",
+                "planned_depth": planned_depth,
+                "research_depth": row.get("research_depth"),
+                "actual_cost_eur": row["actual_cost_eur"],
+                "predicted_cost_eur": row["predicted_cost_eur"],
+                "estimated_cost_eur": row["estimated_cost_eur"],
+                "cost_basis": cost_basis,
+                "spend_type": row["spend_type"],
+                "cache_decision": row["cache_decision"],
+                "forced_refresh": bool(row["forced_refresh"]),
+                "coverage_action": item.get("coverage_action"),
                 "at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
             }
             _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
             row["coverage_action"] = "defer"
             rows.append(row)
-            outcomes[issuer_id] = {"status": "failed", "analysis_available": False, "research_depth": row.get("research_depth"), "limitation": row["limitation"], "research_outcome": row["research_outcome"], "actual_cost_eur": row["actual_cost_eur"], "cost_basis": cost_basis}
+            outcomes[issuer_id] = {
+                "status": "failed",
+                "analysis_available": False,
+                "research_depth": row.get("research_depth"),
+                "limitation": row["limitation"],
+                "limitation_kind": row["limitation_kind"],
+                "research_outcome": row["research_outcome"],
+                "actual_cost_eur": row["actual_cost_eur"],
+                "predicted_cost_eur": row["predicted_cost_eur"],
+                "cost_basis": cost_basis,
+                "spend_type": row["spend_type"],
+                "cache_decision": row["cache_decision"],
+            }
             continue
         if _auth_failed(ai_client, outcome):
             auth_blocked = True
@@ -1767,6 +2189,15 @@ def execute_research_plan(
                 "cache_match_basis": row["cache_match_basis"],
                 "schema_status": row["schema_status"],
                 "analysis_as_of": row["analysis_as_of"],
+                "actual_cost_eur": row.get("actual_cost_eur"),
+                "predicted_cost_eur": row.get("predicted_cost_eur"),
+                "estimated_cost_eur": row.get("estimated_cost_eur"),
+                "cost_basis": row.get("cost_basis"),
+                "spend_type": row.get("spend_type"),
+                "limitation_kind": row.get("limitation_kind"),
+                "cache_decision": row.get("cache_decision"),
+                "forced_refresh": bool(row.get("forced_refresh")),
+                "coverage_action": item.get("coverage_action"),
             }
         else:
             row.update(
@@ -1779,13 +2210,25 @@ def execute_research_plan(
                     "schema_status": (outcome.get("schema_status") if isinstance(outcome, dict) else None) or row.get("schema_status"),
                 }
             )
+            row["limitation_kind"] = _execution_limitation_kind(row["limitation"], outcome if isinstance(outcome, dict) else None)
             _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
             row["coverage_action"] = "defer"
             attempts[issuer_id] = {
                 "status": "failed",
                 "fingerprint": row.get("attempt_fingerprint"),
                 "limitation": row["limitation"],
+                "limitation_kind": row["limitation_kind"],
                 "research_outcome": row.get("research_outcome") or "failed",
+                "planned_depth": planned_depth,
+                "research_depth": row.get("research_depth"),
+                "actual_cost_eur": row.get("actual_cost_eur"),
+                "predicted_cost_eur": row.get("predicted_cost_eur"),
+                "estimated_cost_eur": row.get("estimated_cost_eur"),
+                "cost_basis": row.get("cost_basis"),
+                "spend_type": row.get("spend_type"),
+                "cache_decision": row.get("cache_decision"),
+                "forced_refresh": bool(row.get("forced_refresh")),
+                "coverage_action": item.get("coverage_action"),
                 "at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
             }
         rows.append(row)
@@ -1807,7 +2250,13 @@ def execute_research_plan(
             "publication_reason": row.get("publication_reason"),
             "publication_evidence": row.get("publication_evidence"),
             "actual_cost_eur": row.get("actual_cost_eur"),
+            "predicted_cost_eur": row.get("predicted_cost_eur"),
+            "estimated_cost_eur": row.get("estimated_cost_eur"),
             "cost_basis": row.get("cost_basis"),
+            "spend_type": row.get("spend_type"),
+            "limitation_kind": row.get("limitation_kind"),
+            "cache_decision": row.get("cache_decision"),
+            "forced_refresh": row.get("forced_refresh"),
             "target_depth": row.get("target_depth"),
             "achieved_depth": row.get("achieved_depth"),
             "coverage_status": row.get("coverage_status"),
@@ -1898,6 +2347,34 @@ def execute_research_plan(
     if state_path:
         save_research_state(resume_out, state_path)
     actual_spent_value = round(spent_actual, 6) if actual_known else None
+    # WP5 spend accounting: predicted vs actual by role/depth, cache use, skipped
+    # calls and budget/provider denials — never collapsed into one spend number.
+    by_role: dict[str, dict] = {}
+    for row in rows:
+        role = _text(row.get("research_depth")) if _text(row.get("research_depth")) in _DEPTHS else (
+            _text(row.get("planned_depth")) if _text(row.get("planned_depth")) in _DEPTHS else (_text(row.get("acquisition_kind")) or "cached")
+        )
+        bucket = by_role.setdefault(role, {"issuers": 0, "predicted_cost_eur": 0.0, "actual_cost_eur": 0.0, "researched": 0, "failed": 0, "deferred_budget": 0, "cache_hits": 0, "provider_quota": 0})
+        bucket["issuers"] += 1
+        bucket["predicted_cost_eur"] = round(bucket["predicted_cost_eur"] + float(_num(row.get("predicted_cost_eur")) or 0.0), 6)
+        bucket["actual_cost_eur"] = round(bucket["actual_cost_eur"] + float(_num(row.get("actual_cost_eur")) or 0.0), 6)
+        if row.get("status") in {"researched", "cached_reused"}:
+            bucket["researched"] += 1
+        if row.get("status") == "failed":
+            bucket["failed"] += 1
+        if row.get("status") == "deferred_budget":
+            bucket["deferred_budget"] += 1
+        if row.get("cost_basis") == "cache_hit_no_spend":
+            bucket["cache_hits"] += 1
+        if row.get("limitation_kind") == "provider_quota":
+            bucket["provider_quota"] += 1
+    provider_usage_by_role = {}
+    try:
+        client_usage = ai_client.usage_summary() if ai_client is not None and hasattr(ai_client, "usage_summary") else None
+        if isinstance(client_usage, dict) and isinstance(client_usage.get("by_role"), dict):
+            provider_usage_by_role = client_usage["by_role"]
+    except Exception:
+        provider_usage_by_role = {}
     return {
         "schema": EXECUTION_SCHEMA,
         "version": 1,
@@ -1907,6 +2384,7 @@ def execute_research_plan(
         "as_of": as_of_text,
         "budget_eur": round(effective_budget, 6),
         "estimated_spent_eur": round(spent_estimate, 6),
+        "predicted_spent_eur": round(spent_estimate, 6),
         "actual_spent_eur": actual_spent_value,
         "actual_spent_complete": bool(actual_known),
         "remaining_budget_eur": round(max(0.0, effective_budget - (spent_actual if actual_known else spent_estimate)), 6),
@@ -1944,6 +2422,31 @@ def execute_research_plan(
             "requires_targeted_evidence": len(triage),
             "by_status": counts,
             "by_research_outcome": {key: sum(1 for row in rows if row.get("research_outcome") == key) for key in sorted({row.get("research_outcome") for row in rows if row.get("research_outcome")})},
+            "predicted_spent_eur": round(spent_estimate, 6),
+            "by_cost_basis": {key: sum(1 for row in rows if row.get("cost_basis") == key) for key in sorted({row.get("cost_basis") for row in rows if row.get("cost_basis")})},
+            "by_cache_decision": {
+                key: sum(1 for row in rows if (row.get("cache_decision") or {}).get("action") == key)
+                for key in sorted({(row.get("cache_decision") or {}).get("action") for row in rows if (row.get("cache_decision") or {}).get("action")})
+            },
+            "by_limitation_kind": {key: sum(1 for row in rows if row.get("limitation_kind") == key) for key in sorted({row.get("limitation_kind") for row in rows if row.get("limitation_kind")})},
+            "no_spend": {
+                "cache_hits": sum(1 for row in rows if row.get("cost_basis") == "cache_hit_no_spend"),
+                "budget_denied": sum(1 for row in rows if row.get("cost_basis") == "budget_denied_no_spend"),
+                "offline": sum(1 for row in rows if row.get("cost_basis") == "offline_no_spend"),
+                "auth_denied": sum(1 for row in rows if row.get("cost_basis") == "auth_denied_no_spend"),
+                "skipped_repeat_failure": sum(1 for row in rows if row.get("cost_basis") == "skipped_repeat_failure_no_spend"),
+                "blocked_identity": sum(1 for row in rows if row.get("cost_basis") == "blocked_before_research_no_spend"),
+                "cached_only": sum(1 for row in rows if row.get("cost_basis") == "cached_only_no_spend"),
+                "provider_quota_zero_spend": sum(1 for row in rows if row.get("limitation_kind") == "provider_quota" and float(_num(row.get("actual_cost_eur")) or 0.0) == 0.0),
+            },
+            "by_role": by_role,
+            "provider_usage_by_role": provider_usage_by_role,
+            "value_metrics": {
+                "researched": counts.get("researched", 0),
+                "target_met": sum(1 for row in rows if row.get("target_depth") and depth_rank(row.get("achieved_depth")) >= depth_rank(row.get("target_depth"))),
+                "actual_spent_eur": actual_spent_value,
+                "researched_per_actual_eur": round(counts.get("researched", 0) / spent_actual, 6) if actual_known and spent_actual > 0 else None,
+            },
         },
         "issuers": rows,
         "remaining_priorities": remaining,

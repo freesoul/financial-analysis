@@ -9,7 +9,9 @@ from pathlib import Path
 from invest.dev.stages import run_stage, stage_expected_return
 
 ROOT = Path(__file__).resolve().parents[2]
-CACHED_ASML = ROOT / ".cache" / "reports" / "research" / "asml.json"
+# Versioned frozen evidence, not the mutable .cache/reports/research/asml.json
+# (which a failed run can overwrite with an empty-results report).
+FROZEN_ASML = ROOT / "fixtures" / "real" / "research" / "m7_3_6_1_regression_ASML.json"
 CACHED_NFLX = ROOT / ".cache" / "reports" / "research" / "NFLX_72g2.json"
 
 
@@ -83,7 +85,7 @@ class ComponentStageTests(unittest.TestCase):
         self.assertLess(payload["elapsed_seconds"], 5.0)
 
     def test_recorded_valuation_eligibility_assessment_independently(self):
-        payload = run_stage("valuation_eligibility", ticker="ASML", evidence=CACHED_ASML, offline=True)
+        payload = run_stage("valuation_eligibility", ticker="ASML", evidence=FROZEN_ASML, offline=True)
         self._assert_contract(payload)
         output = payload["outputs"]
         self.assertTrue(output["financial_inputs_compatibility"]["compatible"])
@@ -103,7 +105,7 @@ class ComponentStageTests(unittest.TestCase):
         self.assertLess(payload["elapsed_seconds"], 5.0)
 
     def test_expected_return_derivation_authoritative_for_verified_ordinary_share(self):
-        authoritative = run_stage("expected_return", ticker="ASML", evidence=CACHED_ASML, offline=True)
+        authoritative = run_stage("expected_return", ticker="ASML", evidence=FROZEN_ASML, offline=True)
         self._assert_contract(authoritative)
         # ASML's authoritative return is withheld after peer-only claim bounds were corrected;
         # diagnostic expected return remains available and clearly excluded from coverage.

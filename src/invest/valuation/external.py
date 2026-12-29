@@ -400,6 +400,16 @@ def compare_frozen_to_external(*, frozen_valuation: dict, external: dict, curren
     if not verify_frozen_valuation(frozen_valuation):
         raise ProviderError("frozen valuation fingerprint verification failed before external comparison")
     payload = frozen_valuation.get("payload", {})
+    if payload.get("authoritative") is False:
+        return {
+            "frozen_fingerprint": frozen_valuation["fingerprint"],
+            "frozen_verification": True,
+            "currency": currency,
+            "status": "withheld",
+            "difference": {"external_target_consensus": (external.get("analyst_targets") or {}).get("targetConsensus")},
+            "withhold_reasons": payload.get("withhold_reasons", []),
+            "external_sources": external.get("sources", []),
+        }
     internal_value = payload.get("base_value_per_share", payload.get("value_per_share"))
     if internal_value is None:
         raise ProviderError("frozen valuation payload lacks value_per_share/base_value_per_share")

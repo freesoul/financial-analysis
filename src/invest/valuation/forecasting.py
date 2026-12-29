@@ -6,7 +6,9 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
+from itertools import pairwise
 
+from ..coercion import median, strict_float
 from ..company.ai import evidence_supports_claim, evidence_supports_numbers
 from ..errors import ModelValidationError, ValidationError
 from .common import expand_path
@@ -67,6 +69,151 @@ RATE_LIKE_METRICS = {
     "terminal_roi",
     "terminal_margin",
 }
+
+
+def _history_metric_number(value) -> float | None:
+    """Numeric metric from a history row (plain float or ``{"value": ...}`` record)."""
+    if isinstance(value, dict):
+        return strict_float(value.get("value"))
+    return strict_float(value)
+
+
+def _nwc_period_components(metrics: dict) -> dict | None:
+    """Matched operating-NWC components for one period, or None when core components are undisclosed.
+
+    Operating components only: receivables and inventory (assets) less payables and contract
+    liabilities (deferred revenue). Cash, debt, leases and other current assets/liabilities are
+    non-operating for this purpose and are never swept in via a working-capital total. Absent
+    optional components are reported as undisclosed, never as zero or not-applicable.
+    """
+    receivables = _history_metric_number(metrics.get("receivables"))
+    payables = _history_metric_number(metrics.get("payables"))
+    if receivables is None or payables is None:
+        return None
+    components = {"receivables": receivables, "payables": payables}
+    inventory = _history_metric_number(metrics.get("inventory"))
+    if inventory is not None:
+        components["inventory"] = inventory
+    contract = None
+    contract_scope = None
+    deferred_total = _history_metric_number(metrics.get("deferred_revenue"))
+    if deferred_total is None:
+        deferred_total = _history_metric_number(metrics.get("contract_liabilities"))
+    deferred_current = _history_metric_number(metrics.get("deferred_revenue_current"))
+    deferred_noncurrent = _history_metric_number(metrics.get("deferred_revenue_noncurrent"))
+    if deferred_total is not None:
+        contract, contract_scope = deferred_total, "total"
+    elif deferred_current is not None and deferred_noncurrent is not None:
+        contract, contract_scope = deferred_current + deferred_noncurrent, "current_plus_noncurrent"
+    elif deferred_current is not None:
+        contract, contract_scope = deferred_current, "current_only"
+    if contract is not None:
+        components["contract_liabilities"] = contract
+    nwc = components["receivables"] + components.get("inventory", 0.0) - components["payables"] - components.get("contract_liabilities", 0.0)
+    return {
+        "components": components,
+        "nwc": nwc,
+        "optional_present": sorted(set(components) & {"inventory", "contract_liabilities"}),
+        "contract_scope": contract_scope,
+        "observed_zero_components": sorted(key for key, val in components.items() if val == 0.0),
+    }
+
+
+def historical_incremental_nwc(history: list[dict]) -> dict:
+    """Comparable incremental NWC estimate: median Δoperating-NWC / Δrevenue over matched periods.
+
+    ``nwc_pct_incremental_revenue`` in the forecast is a change/change ratio, so its historical
+    comparator must be the same change/change quantity — not a balance/revenue level ratio. A pair
+    is eligible only when both periods share the same operating component scope (same optional
+    components present and same contract-liability scope) and revenue moved materially. Pairs that
+    fail this are recorded as excluded with reasons; missing components are undisclosed, not zero.
+    Instability (range/sign mix across pair ratios) is reported for sensitivity, never used to pick
+    a passing ratio.
+    """
+    rows = []
+    for row in history or []:
+        if not isinstance(row, dict):
+            continue
+        rows.append((str(row.get("period_end") or ""), row.get("metrics") if isinstance(row.get("metrics"), dict) else {}))
+    rows.sort(key=lambda item: item[0])
+    periods = []
+    undisclosed: set[str] = set()
+    for period_end, metrics in rows:
+        revenue = _history_metric_number(metrics.get("revenue"))
+        comps = _nwc_period_components(metrics)
+        present = set(comps["components"]) if comps else set()
+        for key in ("receivables", "inventory", "payables", "contract_liabilities"):
+            if key not in present:
+                undisclosed.add(key)
+        periods.append({"period_end": period_end, "revenue": revenue, "components": comps, "metrics": metrics})
+    pairs: list[dict] = []
+    excluded: list[dict] = []
+    for prev, curr in pairwise(periods):
+        label = {"period_from": prev["period_end"], "period_to": curr["period_end"]}
+        if prev["components"] is None or curr["components"] is None:
+            present_keys = set((prev["components"] or {}).get("components", {})) | set((curr["components"] or {}).get("components", {}))
+            missing = [key for key in ("receivables", "inventory", "payables", "contract_liabilities") if key not in present_keys]
+            excluded.append({**label, "reason": "core_component_undisclosed", "missing_components": missing or sorted(undisclosed)})
+            continue
+        if prev["components"]["optional_present"] != curr["components"]["optional_present"] or prev["components"]["contract_scope"] != curr["components"]["contract_scope"]:
+            excluded.append(
+                {
+                    **label,
+                    "reason": "component_scope_mismatch",
+                    "missing_components": sorted(set(prev["components"]["components"]) ^ set(curr["components"]["components"])),
+                }
+            )
+            continue
+        if prev["revenue"] is None or curr["revenue"] is None:
+            excluded.append({**label, "reason": "revenue_undisclosed"})
+            continue
+        delta_revenue = float(curr["revenue"]) - float(prev["revenue"])
+        if abs(delta_revenue) <= 0.01 * max(abs(float(curr["revenue"])), abs(float(prev["revenue"]))):
+            excluded.append({**label, "reason": "immaterial_revenue_change_denominator", "delta_revenue": delta_revenue})
+            continue
+        delta_nwc = float(curr["components"]["nwc"]) - float(prev["components"]["nwc"])
+        delta_by_component = {
+            key: float(curr["components"]["components"].get(key, 0.0)) - float(prev["components"]["components"].get(key, 0.0))
+            for key in sorted(set(prev["components"]["components"]) | set(curr["components"]["components"]))
+        }
+        pairs.append(
+            {
+                **label,
+                "delta_revenue": delta_revenue,
+                "delta_nwc": delta_nwc,
+                "delta_by_component": delta_by_component,
+                "components": sorted(curr["components"]["components"]),
+                "contract_scope": curr["components"]["contract_scope"],
+                "ratio": delta_nwc / delta_revenue,
+            }
+        )
+    ratios = [float(pair["ratio"]) for pair in pairs]
+    pooled = (sum(float(pair["delta_nwc"]) for pair in pairs) / sum(float(pair["delta_revenue"]) for pair in pairs)) if pairs and sum(float(pair["delta_revenue"]) for pair in pairs) != 0 else None
+    span = (max(ratios) - min(ratios)) if len(ratios) >= 2 else 0.0
+    instability = {
+        "pair_ratio_range": span if ratios else None,
+        "sign_mixed": bool(any(ratio > 0 for ratio in ratios) and any(ratio < 0 for ratio in ratios)),
+        "unstable": bool(len(ratios) >= 2 and span > 0.20),
+        "note": "pair ratios span more than 20pp" if len(ratios) >= 2 and span > 0.20 else "pair ratios span within 20pp" if ratios else "no eligible pairs",
+    }
+    included = sorted({key for pair in pairs for key in pair["components"]})
+    return {
+        "basis": (
+            "matched incremental delta operating NWC / delta revenue over comparable annual periods; "
+            "operating components only (receivables, inventory, payables, contract liabilities); "
+            "undisclosed components are neither zero nor not-applicable"
+        ),
+        "estimate": median(ratios),
+        "median_incremental": median(ratios),
+        "pooled_estimate": pooled,
+        "pair_count": len(pairs),
+        "pairs": pairs,
+        "excluded_pairs": excluded,
+        "components_included": included,
+        "component_status": "matched" if pairs else "insufficient_matched_pairs",
+        "undisclosed_components": sorted(undisclosed - set(included)) if pairs else sorted(undisclosed),
+        "instability": instability,
+    }
 
 
 @dataclass

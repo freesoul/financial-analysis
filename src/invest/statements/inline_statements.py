@@ -280,6 +280,15 @@ def extract_inline_statements(
         actuals[metric] = chosen["value_m"]
         periods[metric] = "annual" if chosen["kind"] == "duration" else "instant"
         observation_detail[metric] = _compact_obs(chosen)
+        if chosen["kind"] == "duration":
+            chosen_days = int(chosen.get("days") or 0)
+            observation_detail[metric]["duration_days"] = chosen_days
+            if chosen_days and not 300 <= chosen_days <= 400:
+                # A flow tagged with a non-annual duration at the annual anchor is kept
+                # visible as unverified duration rather than silently labelled annual;
+                # corroboration by an audited statement is handled in the SEC path.
+                periods[metric] = "duration_unverified"
+                observation_detail[metric]["duration_status"] = "suspicious_duration_unverified"
 
     # Derived observations only when accounting definitions are compatible and both inputs exist.
     derived_metrics: dict[str, str] = {}
@@ -289,14 +298,15 @@ def extract_inline_statements(
         derived_metrics["gross_profit"] = "revenue - cost_of_revenue"
         observation_detail["gross_profit"] = {"derived": "revenue - cost_of_revenue", "value_m": actuals["gross_profit"]}
     if actuals.get("total_debt") is None:
-        parts = [actuals.get(key) for key in ("current_debt_and_leases", "noncurrent_debt_and_leases") if actuals.get(key) is not None]
-        if parts:
-            actuals["total_debt"] = sum(parts)
+        # Both mutually exclusive components must be observed at the anchor date;
+        # a single component is never promoted to a total (missing is not zero).
+        if actuals.get("current_debt_and_leases") is not None and actuals.get("noncurrent_debt_and_leases") is not None:
+            actuals["total_debt"] = float(actuals["current_debt_and_leases"]) + float(actuals["noncurrent_debt_and_leases"])
             periods["total_debt"] = "instant"
             derived_metrics["total_debt"] = "current_debt_and_leases + noncurrent_debt_and_leases"
             observation_detail["total_debt"] = {"derived": "current_debt_and_leases + noncurrent_debt_and_leases", "value_m": actuals["total_debt"]}
-        elif actuals.get("debt_securities") is not None:
-            bank_debt_parts = [actuals.get("debt_securities") or 0.0, actuals.get("subordinated_debt") or 0.0]
+        elif actuals.get("debt_securities") is not None and actuals.get("subordinated_debt") is not None:
+            bank_debt_parts = [float(actuals.get("debt_securities")), float(actuals.get("subordinated_debt"))]
             actuals["total_debt"] = sum(bank_debt_parts)
             periods["total_debt"] = "instant"
             derived_metrics["total_debt"] = "debt_securities + subordinated_debt (bank disclosure)"

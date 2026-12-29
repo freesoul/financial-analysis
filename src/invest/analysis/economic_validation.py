@@ -10,7 +10,7 @@ from ..coercion import median, to_float
 from ..company.ai import OpenAIClient
 from ..errors import ProviderError, ValidationError
 from ..resources import data_json
-from ..valuation.forecasting import OPERATING_FORECAST_METRICS, build_fcff_forecast
+from ..valuation.forecasting import OPERATING_FORECAST_METRICS, build_fcff_forecast, historical_incremental_nwc
 from .support import containment
 
 _ECONOMIC_VALIDATION_RULES = data_json("analysis/economic_validation_rules.json")
@@ -60,6 +60,10 @@ def _history_anchors(history: list[dict], actuals: dict) -> dict:
         if m.get("revenue") and m.get("receivables") is not None and m.get("payables") is not None:
             inv = float(m.get("inventory") or 0.0)
             nwc_ratios.append((float(m["receivables"]) + inv - float(m["payables"])) / float(m["revenue"]))
+    # Comparable comparator for nwc_pct_incremental_revenue (a delta/delta forecast): matched
+    # historical Δoperating-NWC/Δrevenue. The balance/revenue level above is retained only as an
+    # explicitly labelled non-comparable diagnostic and is never used for the departure check.
+    nwc_incremental = historical_incremental_nwc(rows)
     return {
         "revenue_cagr": growth,
         "operating_margin_avg": median(margins),
@@ -68,7 +72,11 @@ def _history_anchors(history: list[dict], actuals: dict) -> dict:
         "da_pct_revenue_median": median(da_ratios),
         "da_ex_acq_intangibles_pct_revenue_median": median(maintenance_da_ratios),
         "rd_pct_revenue_median": median(rd_ratios),
-        "nwc_pct_revenue_median": median(nwc_ratios),
+        "nwc_pct_incremental_revenue_median": nwc_incremental.get("estimate"),
+        "nwc_pooled_incremental": nwc_incremental.get("pooled_estimate"),
+        "nwc_incremental_pair_count": nwc_incremental.get("pair_count", 0),
+        "nwc_incremental_evidence": nwc_incremental,
+        "nwc_balance_pct_revenue_median": median(nwc_ratios),
         "current_roic": roic,
         "roic_median": median(roics),
         "history_years": len(rows),
@@ -88,6 +96,67 @@ def _mechanism_ok(row: dict) -> bool:
     rationale = str(row.get("rationale") or "").strip()
     mechanism = str(row.get("mechanism") or row.get("economic_mechanism") or "").strip()
     return len(rationale) >= 25 and len(mechanism) >= 25
+
+
+_METRIC_EVIDENCE_KEYWORDS = {
+    "capex_pct_revenue": ("capex", "capital expenditure", "capital expenditures", "property and equipment", "purchases of property", "investment in property"),
+    "dep_amort_pct_revenue": ("depreciation", "amortization", "amortisation", "d&a"),
+    "nwc_pct_incremental_revenue": ("working capital", "receivables", "inventory", "payables", "deferred revenue", "contract liabilit"),
+    "revenue_growth": ("backlog", "capacity", "guidance", "outlook", "demand", "subscriber", "customer", "volume", "shipment", "market share", "production"),
+    "ebit_margin": ("margin", "pricing", "mix", "operating leverage", "gross profit", "cost pressure", "costs"),
+    "cash_tax_rate": ("tax",),
+}
+
+
+_QUANTITATIVE_EVIDENCE_METRICS = {"capex_pct_revenue", "dep_amort_pct_revenue", "nwc_pct_incremental_revenue"}
+_NEGATION_TOKENS = {"not", "no", "never", "without", "none", "n't"}
+
+
+def _sentence_supports_metric(sentence: str, keywords, *, quantitative: bool) -> bool:
+    """One sentence supports a metric only affirmatively (and quantitatively where required).
+
+    A keyword-only mention never counts: negated/non-disclosure sentences ("we do not disclose
+    forward capex") are excluded by a negation token shortly before the keyword (or anywhere in
+    a disclosure sentence), and reinvestment/working-capital support must carry a number.
+    """
+    if quantitative and not re.search(r"\d", sentence):
+        return False
+    words = re.findall(r"[a-z']+", sentence)
+    for keyword in keywords:
+        start = sentence.find(keyword)
+        if start < 0:
+            continue
+        preceding = re.findall(r"[a-z']+", sentence[:start])[-4:]
+        if any(word in _NEGATION_TOKENS for word in preceding):
+            continue
+        if "disclos" in sentence and any(word in _NEGATION_TOKENS for word in words):
+            continue
+        return True
+    return False
+
+
+def _metric_specific_evidence_ids(row: dict, evidence: list[dict]) -> list[str]:
+    """Cited ids whose records affirmatively support this metric in at least one sentence.
+
+    Unknown ids, generic citations, keyword-only mentions, and negated non-disclosure sentences
+    never corroborate. Reinvestment/working-capital metrics additionally require a quantitative
+    sentence. For revenue/margin replacements only these ids are carried forward.
+    """
+    metric = str(row.get("metric") or "")
+    keywords = _METRIC_EVIDENCE_KEYWORDS.get(metric, ())
+    if not keywords:
+        return [str(item) for item in (row.get("evidence_ids") or []) if str(item)]
+    registry = _evidence_registry(evidence) or {}
+    specific: list[str] = []
+    for eid in row.get("evidence_ids") or []:
+        record = registry.get(str(eid))
+        if record is None:
+            continue
+        haystack = " ".join(str(record.get(key) or "") for key in ("text", "title", "summary", "excerpt", "body", "description", "content")).lower()
+        sentences = [part.strip() for part in re.split(r"[.;\n]+", haystack) if part.strip()]
+        if any(_sentence_supports_metric(sentence, keywords, quantitative=metric in _QUANTITATIVE_EVIDENCE_METRICS) for sentence in sentences):
+            specific.append(str(eid))
+    return specific
 
 
 def _peer_medians(peers: dict) -> dict:
@@ -150,11 +219,15 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
             continue
         values = [float(v) for v in row.get("values", [])]
         material_reasons = []
+        comparator_missing = False
         if metric == "revenue_growth":
             start = values[0] if values else 0.0
             hist = anchors.get("revenue_cagr")
+            comparator_missing = hist is None
             if hist is not None and abs(start - hist) > 0.08:
                 material_reasons.append(f"start_growth_{start:.1%}_vs_historical_cagr_{hist:.1%}")
+            elif hist is None:
+                material_reasons.append("revenue_growth_no_historical_comparator")
             if peer_med.get("revenue_cagr") is not None and abs(start - peer_med["revenue_cagr"]) > 0.12:
                 material_reasons.append(f"start_growth_{start:.1%}_vs_peer_median_{peer_med['revenue_cagr']:.1%}")
             if max(values, default=0.0) > 0.35:
@@ -162,15 +235,21 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
         elif metric == "ebit_margin":
             max_margin = max(values) if values else 0.0
             hist = anchors.get("operating_margin_avg")
+            comparator_missing = hist is None
             if hist is not None and abs(max_margin - hist) > 0.06:
                 material_reasons.append(f"margin_{max_margin:.1%}_vs_historical_{hist:.1%}")
+            elif hist is None:
+                material_reasons.append("margin_no_historical_comparator")
             if peer_med.get("operating_margin") is not None and abs(max_margin - peer_med["operating_margin"]) > 0.12:
                 material_reasons.append(f"margin_{max_margin:.1%}_vs_peer_median_{peer_med['operating_margin']:.1%}")
         elif metric == "capex_pct_revenue":
             hist = anchors.get("capex_pct_revenue_median")
+            comparator_missing = hist is None
             mean_capex = sum(values) / len(values) if values else 0.0
             if hist is not None and abs(mean_capex - hist) > 0.10:
                 material_reasons.append(f"capex_{mean_capex:.1%}_vs_historical_{hist:.1%}")
+            elif hist is None:
+                material_reasons.append("capex_no_historical_comparator")
             da = anchors.get("da_pct_revenue_median")
             maintenance_da = anchors.get("da_ex_acq_intangibles_pct_revenue_median")
             rd_intensity = anchors.get("rd_pct_revenue_median") or 0.0
@@ -189,20 +268,41 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
             if values and (min(values) < 0.05 or max(values) > 0.40):
                 material_reasons.append(f"tax_rate_outside_5_40pct:{min(values):.1%}-{max(values):.1%}")
         elif metric == "nwc_pct_incremental_revenue":
-            hist = anchors.get("nwc_pct_revenue_median")
+            # Like-for-like: forecast is ΔNWC/Δrevenue, so compare with matched historical
+            # Δoperating-NWC/Δrevenue (never a balance/revenue level proxy).
+            hist = anchors.get("nwc_pct_incremental_revenue_median")
+            comparator_missing = hist is None
             mean_nwc = sum(values) / len(values) if values else 0.0
+            # Fail closed on a missing comparator: with zero matched historical pairs a material
+            # incremental path (e.g. 27.7%) is never "within envelope"; it departs and can only be
+            # accepted via mechanism plus metric-specific evidence below.
             if hist is not None and abs(mean_nwc - hist) > 0.10:
-                material_reasons.append(f"nwc_{mean_nwc:.1%}_vs_historical_{hist:.1%}")
+                material_reasons.append(f"nwc_incremental_{mean_nwc:.1%}_vs_historical_incremental_{hist:.1%}")
+                instability = (anchors.get("nwc_incremental_evidence") or {}).get("instability") or {}
+                if instability.get("unstable"):
+                    material_reasons.append("nwc_incremental_history_unstable")
+            elif hist is None:
+                material_reasons.append("nwc_incremental_no_matched_historical_pairs")
         elif metric == "dep_amort_pct_revenue":
             hist = anchors.get("da_pct_revenue_median")
+            comparator_missing = hist is None
             mean_da = sum(values) / len(values) if values else 0.0
             if hist is not None and abs(mean_da - hist) > 0.08:
                 material_reasons.append(f"da_{mean_da:.1%}_vs_historical_{hist:.1%}")
+            elif hist is None:
+                material_reasons.append("da_no_historical_comparator")
         # Terminal assumptions are validated separately from operating rows.
         if material_reasons:
             mechanism_ok = _mechanism_ok(row)
+            specific_evidence_ids = _metric_specific_evidence_ids(row, evidence)
             if metric in {"capex_pct_revenue", "dep_amort_pct_revenue", "nwc_pct_incremental_revenue"}:
-                mechanism_ok = mechanism_ok and bool(row.get("evidence_ids"))
+                # Reinvestment/working-capital departures need citations that exist in the
+                # registry and affirmatively (quantitatively) support this metric.
+                mechanism_ok = mechanism_ok and bool(specific_evidence_ids)
+            elif comparator_missing:
+                # No historical comparator: mechanism prose alone cannot justify the path;
+                # preserved only when metric-specific evidence actually supports it.
+                mechanism_ok = mechanism_ok and bool(specific_evidence_ids)
             has_capacity = bool(capacity_evidence or pricing_evidence or competitive_evidence or guidance_evidence)
             record = {
                 "metric": metric,
@@ -213,44 +313,82 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
                 "rationale": row.get("rationale"),
                 "mechanism": row.get("mechanism"),
                 "evidence_ids": row.get("evidence_ids", []),
+                "metric_specific_evidence_ids": specific_evidence_ids,
+                "comparator_missing": comparator_missing,
+                "generic_evidence_ids_only": bool(row.get("evidence_ids")) and not specific_evidence_ids,
                 "supporting_evidence_found": has_capacity,
             }
             departures.append(record)
             if not mechanism_ok:
                 # Require explicit evidence/justification for material departures; fall back to
                 # historical anchors for the departing metric rather than trusting an unexplained jump.
-                if metric == "revenue_growth" and anchors.get("revenue_cagr") is not None:
-                    fallback_value = max(-0.05, min(0.25, float(anchors["revenue_cagr"])))
+                # Replacement is consumed only when it is the unmodified historical anchor:
+                # a clamped value different from the anchor has no path-specific support.
+                if metric == "revenue_growth" and anchors.get("revenue_cagr") is not None and -0.05 <= float(anchors["revenue_cagr"]) <= 0.25:
+                    fallback_value = float(anchors["revenue_cagr"])
                     revised = {
                         **row,
                         "values": [fallback_value] * horizon,
                         "provenance": "derived_calculation",
                         "rationale": "Economic validation fallback: unexplained material departure from historical revenue growth; anchored to historical CAGR.",
                         "mechanism": "Historical growth anchor after rejecting unsupported departure.",
-                        "evidence_ids": row.get("evidence_ids", []),
+                        "evidence_ids": specific_evidence_ids,
                     }
-                elif metric == "ebit_margin" and anchors.get("operating_margin_avg") is not None:
-                    fallback_value = max(0.0, min(0.65, float(anchors["operating_margin_avg"])))
+                elif metric == "ebit_margin" and anchors.get("operating_margin_avg") is not None and 0.0 <= float(anchors["operating_margin_avg"]) <= 0.65:
+                    fallback_value = float(anchors["operating_margin_avg"])
                     revised = {
                         **row,
                         "values": [fallback_value] * horizon,
                         "provenance": "derived_calculation",
                         "rationale": "Economic validation fallback: unexplained material departure from historical margin; anchored to historical median margin.",
                         "mechanism": "Historical margin anchor after rejecting unsupported departure.",
-                        "evidence_ids": row.get("evidence_ids", []),
+                        "evidence_ids": specific_evidence_ids,
                     }
                 else:
                     revised = None
                 if revised is not None:
-                    revisions.append({"metric": metric, "action": "replaced_with_historical_anchor", "original_values": values, "revised_values": revised["values"], "reasons": material_reasons})
+                    revisions.append(
+                        {
+                            "metric": metric,
+                            "action": "replaced_with_historical_anchor",
+                            "original_values": values,
+                            "revised_values": revised["values"],
+                            "reasons": material_reasons,
+                            "metric_specific_evidence_ids": specific_evidence_ids,
+                            "anchor_replacement_support": {"anchor_value": revised["values"][0] if revised["values"] else None, "basis": "unmodified_historical_anchor"},
+                        }
+                    )
                     accepted.append(revised)
                 else:
-                    revisions.append({"metric": metric, "action": "kept_but_flagged_unsubstantiated", "original_values": values, "reasons": material_reasons})
+                    # One bounded anchor replacement is recorded as a sensitivity for traceability.
+                    # It is NOT consumed by valuation and does not clear the material failure: an
+                    # unsubstantiated reinvestment/working-capital departure stays withheld until
+                    # metric-specific evidence supports a path (no gate weakening).
+                    _anchor_values = {
+                        "capex_pct_revenue": anchors.get("capex_pct_revenue_median"),
+                        "dep_amort_pct_revenue": anchors.get("da_pct_revenue_median"),
+                        "nwc_pct_incremental_revenue": anchors.get("nwc_pct_incremental_revenue_median"),
+                    }
+                    _anchor = _anchor_values.get(metric)
+                    _revision = {
+                        "metric": metric,
+                        "action": "kept_but_flagged_unsubstantiated",
+                        "original_values": values,
+                        "reasons": material_reasons,
+                        "metric_specific_evidence_ids": specific_evidence_ids,
+                    }
+                    if _anchor is not None:
+                        _revision["anchor_replacement_sensitivity"] = {
+                            "values": [float(_anchor)] * horizon,
+                            "basis": "historical_anchor_sensitivity_only_not_consumed",
+                            "consumed_in_valuation": False,
+                            "original_values": values,
+                        }
+                    revisions.append(_revision)
                     accepted.append({**row, "economic_validation_flag": "unsubstantiated_material_departure"})
-                    if metric in {"capex_pct_revenue", "dep_amort_pct_revenue", "nwc_pct_incremental_revenue"}:
-                        # Reinvestment/working-capital inputs with no evidence-backed mechanism are material
-                        # economic inconsistencies: do not publish an authoritative central valuation.
-                        material_validation_failures.append(f"unsubstantiated_{metric}_departure")
+                    # Any operating departure kept without mechanism/evidence support or a
+                    # supported anchor replacement is withheld: no publishable central path.
+                    material_validation_failures.append(f"unsubstantiated_{metric}_departure")
             else:
                 accepted.append({**row, "economic_validation_flag": "justified_with_mechanism"})
         else:
@@ -267,32 +405,106 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
             forecast = build_fcff_forecast(profile["actuals"], accepted, horizon=horizon, evidence_by_id=evidence_by_id)
             rows = forecast["rows"]
             implied_roics = []
+            roic_years: list[dict] = []
+            excluded_roic_years: list[dict] = []
             prev_nopat = float(profile["actuals"].get("operating_income") or 0.0) * (1.0 - float(profile["actuals"].get("cash_tax_rate") or 0.21))
             prev_revenue = float(profile["actuals"].get("revenue") or 0.0)
             # Reinvestment base must include intangible/content investment, not just tangible capex, or a
             # capital-light business (e.g. streaming content expensed via amortization) shows an
             # implausibility-high incremental ROIC because invested capital is understated.
             content_base = float(profile["actuals"].get("capex_intangible") or 0.0) + float(profile["actuals"].get("content_additions") or 0.0) + float(profile["actuals"].get("content_cash") or 0.0)
+            intangible_included = content_base > 0.0
             for row in rows:
                 intangible = float(row.get("capex_intangible") or 0.0) + float(row.get("content_additions") or 0.0)
+                if intangible > 0.0:
+                    intangible_included = True
                 invested_increment = float(row.get("capex", 0.0)) + intangible - float(row.get("depreciation_amortization", 0.0)) + float(row.get("nwc_change", 0.0))
                 nopat = float(row.get("ebit", 0.0)) * (1.0 - float(row.get("cash_tax_rate", 0.21)))
-                if invested_increment > 0 and nopat > prev_nopat:
-                    implied_roics.append((nopat - prev_nopat) / invested_increment)
+                delta_nopat = nopat - prev_nopat
+                revenue_year = float(row.get("adjusted_revenue") or row.get("revenue") or prev_revenue)
+                # A quotient is only comparable when net reinvestment is materially positive
+                # relative to the scale of the business. Immaterial/negative denominators are
+                # diagnosed per-year below — neither proof of extreme returns nor a pass.
+                denominator_threshold = 0.005 * max(revenue_year, prev_revenue, 0.0)
+                year_record = {
+                    "year": row.get("year"),
+                    "delta_nopat": delta_nopat,
+                    "net_reinvestment": invested_increment,
+                    "included_components": {
+                        "capex": float(row.get("capex", 0.0)),
+                        "intangible_investment": intangible,
+                        "depreciation_amortization": float(row.get("depreciation_amortization", 0.0)),
+                        "nwc_change": float(row.get("nwc_change", 0.0)),
+                    },
+                    "revenue": revenue_year,
+                    "denominator_pct_revenue": (invested_increment / revenue_year) if revenue_year else None,
+                    "materiality_threshold": denominator_threshold,
+                }
+                if invested_increment <= 0:
+                    excluded_roic_years.append({**year_record, "exclusion_reason": "nonpositive_net_reinvestment"})
+                elif invested_increment <= denominator_threshold:
+                    excluded_roic_years.append({**year_record, "exclusion_reason": "immaterial_positive_net_reinvestment"})
+                elif delta_nopat <= 0:
+                    excluded_roic_years.append({**year_record, "exclusion_reason": "nonpositive_delta_nopat"})
+                else:
+                    ratio = delta_nopat / invested_increment
+                    implied_roics.append(ratio)
+                    roic_years.append({**year_record, "incremental_roic": ratio})
                 prev_nopat, prev_revenue = nopat, float(row.get("revenue", prev_revenue))
             avg_roic = median(implied_roics)
+            pooled_roic = None
+            if roic_years:
+                _denom_total = sum(float(y["net_reinvestment"]) for y in roic_years)
+                if _denom_total > 0:
+                    pooled_roic = sum(float(y["delta_nopat"]) for y in roic_years) / _denom_total
             historical_roic = anchors.get("current_roic") or anchors.get("roic_median")
-            if avg_roic is not None:
-                implausibly_high = avg_roic > 1.0 and content_base == 0.0
+            # Direct economics behind the quotient (margin path, WC release/build, maintenance
+            # investment) are reported alongside so an immaterial denominator cannot hide them.
+            _margin_values = [float(v) for v in (fc_validation.get("ebit_margin") or {}).get("values") or []]
+            roic_diagnostics = {
+                "eligible_years": len(roic_years),
+                "excluded_years": excluded_roic_years,
+                "year_details": roic_years,
+                "pooled_value": pooled_roic,
+                "included_investment_components": ["capex", "depreciation_amortization", "nwc_change"] + (["intangible_investment"] if intangible_included else []),
+                "intangible_investment_included": bool(intangible_included),
+                "average_forecast_ebit_margin": (sum(_margin_values) / len(_margin_values)) if _margin_values else None,
+                "historical_operating_margin_average": anchors.get("operating_margin_avg"),
+                "historical_operating_margin_latest": anchors.get("operating_margin_latest"),
+                "forecast_nwc_change_total": sum(float(r.get("nwc_change", 0.0)) for r in rows),
+                "forecast_capex_total": sum(float(r.get("capex", 0.0)) for r in rows),
+                "forecast_depreciation_amortization_total": sum(float(r.get("depreciation_amortization", 0.0)) for r in rows),
+                "denominator_materiality": "net reinvestment must exceed 0.5% of revenue to enter incremental ROIC",
+            }
+            if avg_roic is None:
+                _immaterial = [y for y in excluded_roic_years if y["exclusion_reason"] == "immaterial_positive_net_reinvestment"]
+                check = {
+                    "name": "implied_incremental_roic",
+                    "value": None,
+                    "historical_roic": historical_roic,
+                    "status": "denominator_immaterial_not_comparable" if _immaterial else "no_eligible_reinvestment_denominator",
+                    "reinvestment_base_reliable": False,
+                    "note": (
+                        "No forecast year has materially positive net reinvestment, so incremental ROIC is not comparable: "
+                        "the quotient is diagnosed from numerator/denominator per year and is neither proof of extreme returns "
+                        "nor evidence of plausibility. Margin, working-capital and maintenance-investment checks apply directly."
+                    ),
+                    **roic_diagnostics,
+                }
+                forecast_checks.append(check)
+            else:
+                implausibly_high = avg_roic > 1.0 and not intangible_included
                 check = {
                     "name": "implied_incremental_roic",
                     "value": avg_roic,
                     "historical_roic": historical_roic,
                     "status": "warning" if historical_roic is not None and abs(avg_roic - historical_roic) > 0.12 else "pass",
+                    **roic_diagnostics,
                 }
                 if implausibly_high:
                     # The reinvestment base omits expensed content/intangible investment; do not present
-                    # the inflated figure as a normal ROIC signal.
+                    # the inflated figure as a normal ROIC signal. This applies only to materially
+                    # positive denominators — immaterial denominators are diagnosed above.
                     check["status"] = "reinvestment_base_incomplete"
                     check["note"] = (
                         "Implied incremental ROIC exceeds 100% because expensed content/intangible investment is not in the tangible-capital base; treat as not comparable to historical ROIC."
@@ -319,7 +531,9 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
                     f"forecast growth {avg_growth:.1%} with capex {avg_capex_intensity:.1%} of revenue below 60% of "
                     f"D&A {avg_da_intensity:.1%}; capital intensity is not economically consistent without a documented mechanism"
                 )
-            if avg_roic is not None and avg_roic > 1.0 and content_base == 0.0:
+            if avg_roic is not None and avg_roic > 1.0 and not intangible_included:
+                # Only materially positive denominators reach avg_roic; immaterial-denominator
+                # years are excluded above and never trigger this extreme-return failure.
                 consistency_status = "implied_incremental_roic_extreme"
                 consistency_note = f"implied incremental ROIC {avg_roic:.1%} is implausibly high relative to historical {historical_roic}; verify reinvestment base and growth mechanism"
             reinvestment_check = {
@@ -334,18 +548,20 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
             }
             forecast_checks.append(reinvestment_check)
             if consistency_status == "reinvestment_below_depreciation_while_growing":
+                _capex_row = fc_validation.get("capex_pct_revenue") or {}
                 evidence_backed = bool(
-                    (fc_validation.get("capex_pct_revenue") or {}).get("mechanism")
-                    and len(str((fc_validation.get("capex_pct_revenue") or {}).get("mechanism") or "")) >= 25
-                    and (fc_validation.get("capex_pct_revenue") or {}).get("evidence_ids")
+                    _capex_row.get("mechanism")
+                    and len(str(_capex_row.get("mechanism") or "")) >= 25
+                    and _metric_specific_evidence_ids(_capex_row, evidence)
                 )
                 if not evidence_backed:
                     material_validation_failures.append("reinvestment_below_depreciation_while_growing")
             if consistency_status == "implied_incremental_roic_extreme":
+                _growth_row = fc_validation.get("revenue_growth") or {}
                 evidence_backed = bool(
-                    (fc_validation.get("revenue_growth") or {}).get("mechanism")
-                    and len(str((fc_validation.get("revenue_growth") or {}).get("mechanism") or "")) >= 25
-                    and (fc_validation.get("revenue_growth") or {}).get("evidence_ids")
+                    _growth_row.get("mechanism")
+                    and len(str(_growth_row.get("mechanism") or "")) >= 25
+                    and _metric_specific_evidence_ids(_growth_row, evidence)
                 )
                 if not evidence_backed:
                     material_validation_failures.append("implied_incremental_roic_extreme")
@@ -1958,7 +2174,9 @@ def _build_adversarial_prompt_context(
         "operating_margin_latest",
         "capex_pct_revenue_median",
         "da_pct_revenue_median",
-        "nwc_pct_revenue_median",
+        "nwc_pct_incremental_revenue_median",
+        "nwc_pooled_incremental",
+        "nwc_incremental_pair_count",
         "current_roic",
         "roic_median",
         "history_years",

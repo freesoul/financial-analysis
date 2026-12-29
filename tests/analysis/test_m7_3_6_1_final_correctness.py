@@ -333,7 +333,8 @@ class ReitProductionPathTests(unittest.TestCase):
         self.assertTrue(result.get("refused"))
         self.assertIsNone(result.get("base_value_per_share"))
         reason = str(result.get("refusal_reason") or result.get("refusal_reasons"))
-        self.assertIn("requires", reason.lower())
+        self.assertTrue(reason.startswith("template_refused:reit_nav_affo:missing_inputs:"), reason)
+        self.assertIn("recurring_capex", result["missing_inputs"])
         self.assertTrue(result.get("methodology_audit"))
         report = render_company_report(
             {
@@ -362,7 +363,7 @@ class ReitProductionPathTests(unittest.TestCase):
         self.assertTrue(result.get("methodology_audit"))
         self.assertNotIn("KeyError", reason)
 
-    def test_vici_success_path_has_scenarios_sensitivity_and_renders(self):
+    def test_vici_affo_only_path_has_scenarios_sensitivity_and_renders(self):
         profile = self._profile("VICI")
         result = self._value(profile, {"affo_multiple": [12.0], "noi_cap_rate": [0.07]})
         self.assertFalse(result.get("refused"))
@@ -370,7 +371,8 @@ class ReitProductionPathTests(unittest.TestCase):
         self.assertTrue(result.get("methods"))
         self.assertIn("base", result.get("scenarios") or {})
         self.assertIn("affo_multiple", result.get("sensitivity") or {})
-        self.assertIn("nav_cap_rate", result.get("sensitivity") or {})
+        self.assertNotIn("nav_cap_rate", result.get("sensitivity") or {})
+        self.assertIn("actual_noi", result["reit_leg_contract"]["nav_leg"]["missing_inputs"])
         self.assertTrue(result.get("methodology_audit"))
         report = render_company_report(
             {

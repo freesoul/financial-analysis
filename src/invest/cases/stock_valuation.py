@@ -31,6 +31,7 @@ from ..valuation.data import (
 from ..valuation.decision import freeze_valuation
 from ..valuation.engine import value_company
 from ..valuation.forecast_ai import build_valuation_evidence, propose_forecast_assumptions
+from ..valuation.forecasting import historical_incremental_nwc
 from ..valuation.inputs import build_cost_of_capital, build_profile
 from ..valuation.library import build_template_registry
 from ..valuation.methods import build_base_assumptions, build_frozen_valuation_payload
@@ -174,16 +175,37 @@ def _fallback_assumptions(history: list[dict], actuals: dict, horizon: int) -> d
         else:
             capex_ratio = 0.05
             fallback_notes.append("capex ratio fallback 5% of revenue")
-    receivables = actuals.get("receivables")
-    inventory = actuals.get("inventory")
-    payables = actuals.get("payables")
-    if receivables is not None and inventory is not None and payables is not None:
-        nwc_ratio = max(0.0, (float(receivables) + float(inventory) - float(payables)) / revenue)
-        fallback_notes.append("incremental NWC ratio anchored to reported working-capital balances")
-        nwc_ratio = clamp(nwc_ratio, 0.0, 0.40)
+    # Comparable incremental comparator: matched historical Δoperating-NWC/Δrevenue, the same
+    # change/change quantity the forecast consumes. A balance/revenue level is NOT a comparator
+    # for that quantity: with no matched pairs it is reported as a diagnostic only and never
+    # consumed as the incremental ratio (fail closed at 0% incremental NWC).
+    nwc_incremental = historical_incremental_nwc(history)
+    if nwc_incremental.get("estimate") is not None:
+        nwc_ratio = clamp(float(nwc_incremental["estimate"]), -0.50, 0.50)
+        fallback_notes.append(
+            f"incremental NWC ratio anchored to matched historical delta NWC/delta revenue "
+            f"(median {float(nwc_incremental['estimate']):.1%} over {nwc_incremental.get('pair_count', 0)} comparable pairs; "
+            f"components {', '.join(nwc_incremental.get('components_included') or [])})"
+        )
     else:
-        nwc_ratio = 0.02
-        fallback_notes.append("incremental NWC ratio fallback 2% of incremental revenue (working-capital components unavailable)")
+        nwc_ratio = 0.0
+        receivables = actuals.get("receivables")
+        inventory = actuals.get("inventory")
+        payables = actuals.get("payables")
+        contract_liabilities = actuals.get("deferred_revenue")
+        if contract_liabilities is None and actuals.get("deferred_revenue_current") is not None and actuals.get("deferred_revenue_noncurrent") is not None:
+            contract_liabilities = float(actuals["deferred_revenue_current"]) + float(actuals["deferred_revenue_noncurrent"])
+        if receivables is not None and inventory is not None and payables is not None:
+            diagnostic = (float(receivables) + float(inventory) - float(payables) - float(contract_liabilities or 0.0)) / revenue
+            fallback_notes.append(
+                f"incremental NWC ratio 0% consumed: no matched historical delta NWC/delta revenue pairs available; "
+                f"balance/revenue level {diagnostic:.1%} is diagnostic only and not consumed"
+            )
+        else:
+            fallback_notes.append(
+                "incremental NWC ratio 0% consumed: working-capital components unavailable and no matched historical delta pairs; "
+                "balance/revenue proxy not consumed"
+            )
     sbc = actuals.get("sbc")
     sbc_ratio = max(0.0, float(sbc) / revenue) if sbc is not None else 0.0
     if sbc is None:
@@ -539,6 +561,17 @@ def run_stock_valuation(  # pylint: disable=too-many-locals,too-many-statements,
     frozen_payload = build_frozen_valuation_payload(profile, valuation, as_of, include_refused_methods=False)
     frozen = freeze_valuation(frozen_payload, as_of=as_of)
     missing_information = list(dict.fromkeys(list(valuation.get("missing_information", [])) + list(inputs.get("missing_metrics", [])) + list(inputs.get("stale_metrics", {}).keys())))
+    diagnostic_valuation = None
+    if frozen_payload.get("authoritative") is False:
+        diagnostic_valuation = valuation
+        valuation = {
+            "base_value_per_share": None,
+            "base_upside_downside_pct": None,
+            "status": "diagnostic_pending_domain_signoff",
+            "domain_signoff_outstanding": True,
+            "missing_inputs": diagnostic_valuation.get("missing_inputs", []),
+            "diagnostic_reference": "diagnostic_valuation",
+        }
     cache_metrics = http.metrics()
     result = {
         "mode": "generic_cold_cache_stock_valuation",
@@ -577,6 +610,7 @@ def run_stock_valuation(  # pylint: disable=too-many-locals,too-many-statements,
         },
         "cost_of_capital": cost_cap,
         "valuation": valuation,
+        **({"diagnostic_valuation": diagnostic_valuation} if diagnostic_valuation is not None else {}),
         "claim_bridge_status": profile["claims"].get("valuation_status"),
         "unresolved_claims": profile["claims"].get("unresolved_claims", []),
         "frozen_valuation": frozen,

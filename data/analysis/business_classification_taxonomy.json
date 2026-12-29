@@ -622,7 +622,9 @@
     "insurer": "insurer",
     "reit": "reit",
     "utility": "utility",
-    "commodity_producer": "commodity"
+    "commodity_producer": "commodity",
+    "managed_care": "managed_care",
+    "diversified": "mixed_holding"
   },
   "template_valuation_family": {
     "bank_residual_income": "bank",

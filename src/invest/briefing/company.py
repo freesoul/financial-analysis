@@ -507,7 +507,25 @@ def _valuation_block(analysis: dict) -> dict:
             "withheld": withheld,
             "diagnostic_only": bool(publication.get("diagnostic_only", withheld)),
             "reason": bounded_text(publication.get("reason"), limit=200),
+            # WP0: typed blockers + resolution route; calculation is
+            # independent of publication (diagnostic != published).
+            "calculation_status": bounded_text(publication.get("calculation_status"), limit=40),
+            "typed_reasons": compact_value(as_list(publication.get("typed_reasons")), limit=10),
+            "publication_blockers": [
+                {
+                    "code": bounded_text(row.get("code"), limit=120),
+                    "category": bounded_text(row.get("category"), limit=80),
+                    "minimum_additional_evidence": compact_value(as_list(row.get("minimum_additional_evidence")), limit=4),
+                }
+                for row in as_list(publication.get("publication_blockers"))[:10]
+                if isinstance(row, dict)
+            ],
+            "bounded_range": compact_value(publication.get("bounded_range"), limit=6),
+            "bounded_range_supported": bool(publication.get("bounded_range_supported")),
         },
+        "calculation_status": bounded_text(publication.get("calculation_status"), limit=40),
+        "publication_typed_reasons": compact_value(as_list(publication.get("typed_reasons")), limit=10),
+        "bounded_range": compact_value(publication.get("bounded_range"), limit=6),
         "publishable": bool(publication.get("publishable")),
         "methodology_fingerprint": bounded_text(valuation.get("methodology_fingerprint") or valuation.get("fingerprint"), limit=80),
         "key_driver_contributions": compact_value(first_present(valuation, "key_driver_contributions", "driver_contributions", "attribution"), limit=10),
@@ -533,6 +551,8 @@ def _eligibility_block(analysis: dict, valuation: dict) -> dict:
         "flags": compact_value(as_list(eligibility.get("flags")), limit=10),
         "publishable": bool(valuation.get("publication", {}).get("publishable")),
         "point_estimate_publishable": bool(valuation.get("publication", {}).get("publishable")),
+        "calculation_status": bounded_text(valuation.get("calculation_status") or (valuation.get("publication") or {}).get("calculation_status"), limit=40),
+        "publication_typed_reasons": valuation.get("publication_typed_reasons") or (valuation.get("publication") or {}).get("typed_reasons") or [],
         "valuation_available": bool(eligibility.get("valuation_available")) or valuation.get("base_value_per_share") is not None,
         "allocation_eligible": eligibility.get("eligible_for_valuation_driven_allocation"),
         "eligible_for_portfolio_risk_analysis": eligibility.get("eligible_for_portfolio_risk_analysis"),
@@ -796,6 +816,10 @@ def extract_company_summary(analysis: dict) -> dict:
     else:
         expected_block = {"available": False, "status": "unavailable", "reason": "not_present_in_analysis", "source": None}
     event_intel = as_dict(analysis.get("event_intelligence"))
+    _identity_status = bounded_text(
+        first_present(analysis, "identity_status", default=first_present(identity, "identity_status")), limit=40
+    )
+    _identity_conflict = first_present(analysis, "identity_conflict", default=first_present(identity, "identity_conflict"))
     identity_block = {
         "ticker": bounded_text(_analysis_ticker_of(analysis), limit=20),
         "name": bounded_text(first_present(identity, "name", default=first_present(profile, "name", "company_name")), limit=160),
@@ -803,6 +827,9 @@ def extract_company_summary(analysis: dict) -> dict:
         "sector": bounded_text(first_present(identity, "sector", default=first_present(profile, "sector")), limit=80),
         "country": bounded_text(first_present(identity, "country", default=first_present(profile, "country")), limit=80),
         "issuer_id": bounded_text(first_present(analysis, "issuer_id", default=identity.get("issuer_id")), limit=80),
+        # WP0: structured identity signals only (no prose inference).
+        "identity_status": _identity_status or None,
+        "identity_quarantined": bool(_identity_status == "conflict" or (isinstance(_identity_conflict, dict) and _identity_conflict)),
     }
     core = {
         "identity": identity_block,
@@ -1050,6 +1077,15 @@ def build_research_inventory(
                     "as_of": entry["source"].get("as_of"),
                     "source": entry["source"],
                     "summary": entry["summary"],
+                    # WP0: position-level identity quarantine is surfaced on
+                    # the inventory row; company research remains available
+                    # at company level but is not position coverage.
+                    "identity_status": bounded_text(issuer.get("identity_status"), limit=40) or None,
+                    "identity_quarantined": bool(
+                        issuer.get("identity_status") == "conflict"
+                        or (isinstance(issuer.get("identity_conflict"), dict) and issuer.get("identity_conflict"))
+                        or (as_dict(entry["summary"].get("identity"))).get("identity_quarantined")
+                    ),
                 }
             )
             sources.append(entry["source"])
@@ -1236,6 +1272,9 @@ def build_company_state_payload(inventory: dict) -> dict:
                 "range": valuation.get("scenarios"),
                 "gap": valuation.get("upside_downside"),
                 "publication": valuation.get("publication"),
+                "calculation_status": valuation.get("calculation_status") or as_dict(valuation.get("publication")).get("calculation_status"),
+                "publication_typed_reasons": valuation.get("publication_typed_reasons") or as_dict(valuation.get("publication")).get("typed_reasons") or [],
+                "bounded_range": valuation.get("bounded_range"),
                 "method": valuation.get("method"),
                 "template": valuation.get("template"),
                 "methodology_fingerprint": valuation.get("methodology_fingerprint"),
