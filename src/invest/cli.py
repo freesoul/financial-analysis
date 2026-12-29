@@ -342,6 +342,8 @@ def _add_security_options(sub: argparse.ArgumentParser, *, analyze: bool = False
         sub.add_argument("--report", default=None, help="Optional explicit path for the private integrated report (format follows the suffix, then --format)")
         sub.add_argument("--html", default=None, help="Optional explicit path for the interactive HTML report (default: <report-dir> sibling or --out-dir)")
         sub.add_argument("--plan-only", "--estimate-only", dest="estimate_only", action="store_true", default=False, help="Produce the research plan/estimates without executing new research or AI")
+        sub.add_argument("--no-news", dest="portfolio_news", action="store_false", default=True, help="Skip the automatic portfolio news pipeline refresh (enabled by default in online runs)")
+        sub.add_argument("--no-events", dest="portfolio_events", action="store_false", default=True, help="Skip the automatic portfolio events pipeline refresh (enabled by default in online runs)")
         sub.add_argument("--scenario", action="append", default=None, help="Stress scenario name (repeatable; defaults to the integrated scenario set)")
         sub.add_argument("--risk-config", default=None, help="Optional risk/stress configuration JSON")
         sub.add_argument("--refresh-missing", action="store_true", default=False, help="Refresh current files with missing required research outcomes at the requested depth (statements-only, incomplete or shallower depth); evidence-blocked/refused cases stay in triage unless explicitly refreshed")
@@ -1981,6 +1983,29 @@ def _handle_portfolio_analyze(args) -> None:  # pylint: disable=too-many-locals,
     research_budget = getattr(args, "research_budget_eur", None)
     if research_budget is None:
         research_budget = budget if budget > 0 and not offline else 0.0
+    news_events_summary = None
+    include_news = bool(getattr(args, "portfolio_news", True))
+    include_events = bool(getattr(args, "portfolio_events", True))
+    if (include_news or include_events) and not bool(getattr(args, "estimate_only", False)):
+        from .analysis.news_events import refresh_portfolio_news_events  # pylint: disable=import-outside-toplevel
+        from .redflags.portfolio_service import resolve_positions  # pylint: disable=import-outside-toplevel
+
+        research_depth = str(getattr(args, "research_depth", "auto") or "auto").casefold()
+        news_depth = research_depth if research_depth in {"quick", "standard", "deep"} else "standard"
+        cache_only = offline or research_depth in {"cached", "cached_only", "cached-only"}
+        as_of_text = str(as_of or date.today().isoformat())[:10]
+        progress.step("refreshing portfolio news and events")
+        news_events_summary = refresh_portfolio_news_events(
+            resolve_positions(computed),
+            as_of=as_of_text,
+            offline=cache_only,
+            depth=news_depth,
+            event_cache_dir=_events_cache_root(None),
+            include_news=include_news,
+            include_events=include_events,
+            analyses_dir=Path(args.analyses_dir),
+            cache_root=Path(args.cache_dir) if getattr(args, "cache_dir", None) else None,
+        )
     progress.step("building integrated analysis")
     report = build_integrated_analysis(
         portfolio,
@@ -2019,6 +2044,8 @@ def _handle_portfolio_analyze(args) -> None:  # pylint: disable=too-many-locals,
         stress_correlation=getattr(args, "stress_correlation", None),
         user_target=user_target,
     )
+    if news_events_summary is not None and isinstance(report, dict):
+        report.setdefault("integrated", {})["news_events_refresh"] = news_events_summary
     progress.step("writing private integrated reports")
     output_format = str(getattr(args, "portfolio_format", "text") or "text").casefold()
     written: list[tuple[str, Path]] = []
@@ -2660,137 +2687,33 @@ def _load_event_document(args, ticker: str) -> dict:
         return {"ticker": ticker, "research": {}, "news_items": [], "_items_from_document": bool(_items_from_document)}
 
 
-def _event_requests_for(ticker: str, queries: list[str], *, cik: str | None, as_of: str, days: int = 30, max_records: int = 20) -> list[dict]:
-    from datetime import timedelta  # pylint: disable=import-outside-toplevel
-
-    requests: list[dict] = []
-    for query in queries[:2] or [f'"{ticker}" regulator OR tariff OR export controls OR supply OR competition']:
-        requests.append({"source_id": "gdelt", "query": query, "days": days, "max_records": max_records})
-        requests.append({"source_id": "google_news_rss", "query": query, "max_items": max_records})
-        requests.append({"source_id": "federal_register", "query": query, "days": max(days, 30), "per_page": min(max_records, 20)})
-    requests.append({"source_id": "federal_reserve", "limit": 10})
-    requests.append({"source_id": "ecb", "limit": 10})
-    requests.append({"source_id": "finnhub", "symbol": ticker.upper(), "from_date": (date.fromisoformat(as_of[:10]) - timedelta(days=days)).isoformat(), "to_date": as_of[:10]})
-    if cik:
-        requests.append({"source_id": "sec_edgar", "cik": cik, "days": max(days, 90), "max_filings": min(max_records, 20)})
-    return requests
-
-
-def _live_event_bundle(args, ticker: str, queries: list[str], cache: Path, as_of: str) -> dict:
-    from .analysis.event_sources import acquire_source_bundle  # pylint: disable=import-outside-toplevel
-    from .data.policies import DEFAULT_PROVIDER_POLICIES  # pylint: disable=import-outside-toplevel
-
-    document = _load_event_document(args, ticker)
-    cik = getattr(args, "cik", None)
-    if not cik:
-        identity = document.get("identity") if isinstance(document.get("identity"), dict) else {}
-        cik = identity.get("cik") or identity.get("canonical_cik")
-    os.environ.pop("INVEST_OFFLINE", None)
-    user_agent = "PersonalResearchInvest/0.1"
-    contact = env("SEC_USER_AGENT_CONTACT")
-    if contact and "@" in contact:
-        user_agent = f"PersonalResearchInvest/0.1 (contact: {contact})"
-    http = CachedHttpClient(cache_dir=cache, user_agent=user_agent, min_interval_seconds=0.2, policies=DEFAULT_PROVIDER_POLICIES)
-    bundle = acquire_source_bundle(http=http, requests=_event_requests_for(ticker, queries, cik=str(cik) if cik else None, as_of=as_of), as_of=as_of)
-    cache.mkdir(parents=True, exist_ok=True)
-    acquisition_payload = {
-        "schema": "m7_5_4b_news_acquisition_command_v1",
-        "mode": "ACQUIRE_LIVE",
-        "ticker": ticker.upper(),
-        "as_of": as_of,
-        "cache_dir": str(cache),
-        "source_acquisition": bundle,
-    }
-    (cache / f"{ticker.lower()}_news_acquisition.json").write_text(
-        json.dumps(acquisition_payload, indent=2, default=str) + "\n",
-        encoding="utf-8",
-    )
-    return bundle
-
-
-def _cached_event_bundle(_args, ticker: str, cache: Path) -> dict | None:
-    path = cache / f"{ticker.lower()}_news_acquisition.json"
-    if path.exists():
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        acquisition = payload.get("source_acquisition") if isinstance(payload, dict) else None
-        if isinstance(acquisition, dict):
-            return {"as_of": payload.get("as_of") or acquisition.get("as_of"), "source_acquisition": acquisition, "documents": acquisition.get("items") or []}
-    events_path = cache / f"{ticker.lower()}_events.json"
-    if events_path.exists():
-        payload = json.loads(events_path.read_text(encoding="utf-8"))
-        if isinstance(payload, dict) and isinstance(payload.get("events"), list):
-            return {"as_of": payload.get("as_of"), "events": payload.get("events"), "source_acquisition": payload.get("source_acquisition")}
-    return None
-
-
 def _handle_news(args) -> None:
     """Event/news research entry point: dynamic agenda, source routing and bounded acquisition."""
-    from .analysis.event_intelligence import build_research_agenda, company_context  # pylint: disable=import-outside-toplevel
+    from .analysis.news_events import build_news_payload  # pylint: disable=import-outside-toplevel
 
     ticker = str(args.ticker).strip().upper()
     cache = _events_cache_root(args)
     as_of = getattr(args, "as_of", None) or "2026-12-25"
     document = _load_event_document(args, ticker)
-    context = company_context(document)
-    context.setdefault("company_id", ticker)
-    progress.step("building news research agenda")
-    agenda = build_research_agenda(context, depth=getattr(args, "depth", "standard"), max_questions=int(getattr(args, "max_questions", 8) or 8))
-    queries = [question["query"] for question in agenda["questions"][:3]]
-    progress.step("acquiring live public news evidence" if getattr(args, "live", False) else "loading cached news evidence")
-    bundle = _live_event_bundle(args, ticker, queries, cache, as_of) if getattr(args, "live", False) else _cached_event_bundle(args, ticker, cache)
+    live = bool(getattr(args, "live", False))
+    payload = build_news_payload(
+        ticker,
+        as_of=as_of,
+        depth=getattr(args, "depth", "standard"),
+        max_questions=int(getattr(args, "max_questions", 8) or 8),
+        document=document,
+        cache_dir=cache,
+        live=live,
+        clear_offline_env=live,
+    )
     progress.step("formatting news report")
-    items = (bundle or {}).get("documents") or (bundle or {}).get("items") or []
-    acquisition = (bundle or {}).get("source_acquisition") or {}
-    source_results = []
-    for result in acquisition.get("results") or []:
-        if not isinstance(result, dict):
-            continue
-        source_results.append(
-            {
-                "source_id": result.get("source_id"),
-                "status": result.get("status"),
-                "request": result.get("query") or result.get("symbol") or result.get("cik") or result.get("series_id"),
-                "request_url": result.get("request_url"),
-                "http_status": result.get("http_status"),
-                "http_attempts": result.get("http_attempts"),
-                "http_successes": result.get("http_successes"),
-                "item_count": len(result.get("items") or []),
-                "limitations": result.get("limitations"),
-                "error": result.get("error"),
-            }
-        )
-    payload = {
-        "schema": "m7_5_4b_news_command_v1",
-        "ticker": ticker,
-        "mode": "ACQUIRE_LIVE" if getattr(args, "live", False) else "ACQUIRE_CACHE_ONLY",
-        "as_of": as_of,
-        "cache_dir": str(cache),
-        "research_agenda": agenda,
-        "source_acquisition_summary": acquisition.get("summary"),
-        "source_results": source_results,
-        "item_count": len(items),
-        "items": [
-            {
-                "title": item.get("title"),
-                "source_id": item.get("source_id"),
-                "source_tier": item.get("source_tier"),
-                "publisher": item.get("publisher"),
-                "published_at": item.get("published_at"),
-                "discovery_only": item.get("discovery_only"),
-                "url": item.get("url"),
-                "claim_type": (item.get("quality") or {}).get("claim_type"),
-                "evidence_status": (item.get("quality") or {}).get("evidence_status"),
-            }
-            for item in items[:50]
-        ],
-        "ai_calls": 0,
-        "ai_eur": 0.0,
-        "limitations": ["news is discovery/qualitative evidence until underlying primary documents establish a claim", "absence of acquired news is not evidence of absence of risk"],
-    }
+    agenda = payload.get("research_agenda") or {}
+    source_results = payload.get("source_results") or []
+    item_count = int(payload.get("item_count") or 0)
     if getattr(args, "output_format", "text") == "json":
         text = json.dumps(payload, indent=2, default=str) + "\n"
     elif getattr(args, "output_format", "text") == "markdown":
-        lines = [f"# News research agenda — {ticker}", "", f"Mode: {payload['mode']}; as of {as_of}; items: {len(items)}.", "", "## Sources fetched"]
+        lines = [f"# News research agenda — {ticker}", "", f"Mode: {payload['mode']}; as of {as_of}; items: {item_count}.", "", "## Sources fetched"]
         if source_results:
             for row in source_results:
                 detail_parts = []
@@ -2799,12 +2722,12 @@ def _handle_news(args) -> None:
                 if row.get("error"):
                     detail_parts.append(f"error: {row['error']}")
                 detail = f" ({'; '.join(detail_parts)})" if detail_parts else ""
-                item_count = int(row.get("item_count") or 0)
-                lines.append(f"- {row.get('source_id')}: {row.get('status')} — {item_count} item{'s' if item_count != 1 else ''}{detail}")
+                row_count = int(row.get("item_count") or 0)
+                lines.append(f"- {row.get('source_id')}: {row.get('status')} — {row_count} item{'s' if row_count != 1 else ''}{detail}")
         else:
             lines.append("- no source acquisition metadata available (cache-only run without acquisition file)")
         lines.extend(["", "## Prioritized questions"])
-        lines.extend(f"- [{q['priority']}] {q['dimension']}: {q['query']}" for q in agenda["questions"][:10])
+        lines.extend(f"- [{q['priority']}] {q['dimension']}: {q['query']}" for q in agenda.get("questions", [])[:10])
         lines.extend(["", "## Acquired items"])
         for row in payload["items"]:
             if not row.get("title"):
@@ -2814,108 +2737,48 @@ def _handle_news(args) -> None:
                 label = f"[{label}]({row['url']})"
             meta = ", ".join(str(part) for part in (row.get("source_id"), row.get("source_tier"), row.get("evidence_status"), row.get("published_at")) if part)
             lines.append(f"- {label}" + (f" — {meta}" if meta else ""))
-        if len(items) > len(payload["items"]):
-            lines.append(f"- ... {len(items) - len(payload['items'])} more items in {cache / (ticker.lower() + '_news_acquisition.json')}")
+        if item_count > len(payload["items"]):
+            lines.append(f"- ... {item_count - len(payload['items'])} more items in {cache / (ticker.lower() + '_news_acquisition.json')}")
         text = "\n".join(lines) + "\n"
     else:
         sources = ", ".join(f"{row['source_id']}={row['status']}({row['item_count']})" for row in source_results) or "no source metadata"
-        text = f"News {ticker}: {len(items)} acquired items, {len(agenda['questions'])} prioritized questions; mode={payload['mode']}; sources: {sources}; ai_calls=0\n"
+        text = f"News {ticker}: {item_count} acquired items, {len(agenda.get('questions', []))} prioritized questions; mode={payload['mode']}; sources: {sources}; ai_calls=0\n"
     _write_output(text, getattr(args, "output", None))
 
 
 def _handle_events(args) -> None:
     """Event intelligence entry point: canonical events, verification, duration, exposure and thesis relevance."""
-    from .analysis.event_pipeline import (  # pylint: disable=import-outside-toplevel
-        economic_transmission_stage,
-        event_deduplication_stage,
-        event_duration_stage,
-        event_extraction_stage,
-        event_timeline_stage,
-        event_verification_stage,
-        geopolitical_exposure_stage,
-        news_relevance_stage,
-        thesis_changes_stage,
-    )
+    from .analysis.news_events import build_events_payload  # pylint: disable=import-outside-toplevel
 
     ticker = str(args.ticker).strip().upper()
     cache = _events_cache_root(args)
     as_of = getattr(args, "as_of", None) or "2026-12-25"
     document = _load_event_document(args, ticker)
-    document = {**document, "ticker": ticker}
-    bundle = None
-    if getattr(args, "live", False):
-        from .analysis.event_intelligence import build_research_agenda, company_context  # pylint: disable=import-outside-toplevel
-
-        progress.step("building event research agenda")
-        agenda = build_research_agenda(company_context(document), depth=getattr(args, "depth", "standard"), max_questions=6)
-        progress.step("acquiring live public event evidence")
-        _live_event_bundle(args, ticker, [q["query"] for q in agenda["questions"][:3]], cache, as_of)
-    progress.step("loading cached event evidence")
-    bundle = _cached_event_bundle(args, ticker, cache) or {"as_of": as_of}
-    stage_document = {**document, "event_bundle": bundle}
-    progress.step("extracting and deduplicating events")
-    extraction = event_extraction_stage(stage_document)
-    dedup = event_deduplication_stage(stage_document)
-    events = dedup["outputs"]["events"]
-    stage_document = {**stage_document, "event_bundle": {**bundle, "events": events}}
-    progress.step("verifying events, timelines and duration")
-    verification = event_verification_stage(stage_document)
-    timeline = event_timeline_stage(stage_document)
-    duration = event_duration_stage(stage_document)
-    progress.step("assessing geopolitical exposure, transmission and thesis relevance")
-    geography = geopolitical_exposure_stage(stage_document)
-    relevance = news_relevance_stage(stage_document)
-    transmission = economic_transmission_stage(stage_document)
-    thesis = thesis_changes_stage(stage_document)
+    live = bool(getattr(args, "live", False))
+    payload = build_events_payload(
+        ticker,
+        as_of=as_of,
+        depth=getattr(args, "depth", "standard"),
+        document=document,
+        cache_dir=cache,
+        live=live,
+        clear_offline_env=live,
+    )
     progress.step("rendering event report")
-    payload = {
-        "schema": "m7_5_4b_events_command_v1",
-        "ticker": ticker,
-        "as_of": as_of,
-        "mode": "ACQUIRE_LIVE" if getattr(args, "live", False) else "ACQUIRE_CACHE_ONLY",
-        "event_count": len(events),
-        "events": [
-            {
-                "event_id": event.get("canonical_event_id"),
-                "event_category": event.get("event_category"),
-                "lifecycle_status": event.get("lifecycle_status"),
-                "summary": (event.get("claims") or [{}])[0].get("title"),
-                "independent_source_count": event.get("independent_source_count"),
-                "versions": len(event.get("versions") or []),
-            }
-            for event in events
-        ],
-        "extraction": extraction["outputs"],
-        "deduplication": dedup["outputs"]["deduplication"],
-        "verification": verification["outputs"],
-        "timeline": timeline["outputs"],
-        "duration": duration["outputs"],
-        "geopolitical_exposure": geography["outputs"],
-        "relevance": relevance["outputs"],
-        "economic_transmission": {"relationships": len(transmission["outputs"]["relationships"]), "graphs": len(transmission["outputs"]["transmission_graphs"])},
-        "thesis_changes": thesis["outputs"],
-        "ai_calls": 0,
-        "ai_eur": 0.0,
-        "limitations": [
-            "events are conditional on acquired/cached evidence",
-            "discovery-only headlines cannot establish material quantitative claims",
-            "duration scenarios are unweighted unless explicitly supported",
-        ],
-    }
     text = ""
     if getattr(args, "output_format", "json") == "json":
         text = json.dumps(payload, indent=2, default=str) + "\n"
     if getattr(args, "output_format", "json") != "json":
-        lines = [f"# Events — {ticker}", "", f"As of {as_of}; canonical events: {len(events)}; mode={payload['mode']}.", ""]
+        lines = [f"# Events — {ticker}", "", f"As of {as_of}; canonical events: {payload.get('event_count', 0)}; mode={payload['mode']}.", ""]
         for row in payload["events"][:15]:
             lines.append(f"- [{row['lifecycle_status']}] {row['event_category']}: {row['summary']} (independent sources: {row['independent_source_count']})")
         duration_lines = []
-        for row in duration["outputs"]["duration_assessments"][:10]:
+        for row in (payload.get("duration") or {}).get("duration_assessments", [])[:10]:
             median = (row.get("duration_model") or {}).get("median_duration_months")
             basis = (row.get("probability_basis") or {}).get("type")
             duration_lines.append(f"- {row.get('event_id')}: median {median if median is not None else 'unavailable'} months; basis {basis}")
         lines.extend(["", "## Duration", *duration_lines])
-        geography_lines = [f"- {row.get('event_id')}: {row.get('applicability_status')}" for row in geography["outputs"]["exposures"][:10]]
+        geography_lines = [f"- {row.get('event_id')}: {row.get('applicability_status')}" for row in (payload.get("geopolitical_exposure") or {}).get("exposures", [])[:10]]
         lines.extend(["", "## Geopolitical applicability", *geography_lines])
         text = "\n".join(lines) + "\n"
     _write_output(text, getattr(args, "output", None))
