@@ -118,27 +118,36 @@ def acquire_live_event_bundle(
 
 
 def load_cached_event_bundle(ticker: str, cache_dir: str | Path) -> dict | None:
-    """Load a previously persisted per-ticker news acquisition or events cache."""
+    """Load a previously persisted per-ticker news acquisition and/or events cache."""
     cache = Path(cache_dir)
+    events_payload: dict | None = None
+    events_path = cache / f"{ticker.lower()}_events.json"
+    if events_path.exists():
+        parsed = json.loads(events_path.read_text(encoding="utf-8"))
+        if isinstance(parsed, dict) and isinstance(parsed.get("events"), list):
+            events_payload = parsed
     path = cache / f"{ticker.lower()}_news_acquisition.json"
     if path.exists():
         payload = json.loads(path.read_text(encoding="utf-8"))
         acquisition = payload.get("source_acquisition") if isinstance(payload, dict) else None
         if isinstance(acquisition, dict):
-            return {
+            result = {
                 "as_of": payload.get("as_of") or acquisition.get("as_of"),
                 "source_acquisition": acquisition,
                 "documents": acquisition.get("items") or [],
             }
-    events_path = cache / f"{ticker.lower()}_events.json"
-    if events_path.exists():
-        payload = json.loads(events_path.read_text(encoding="utf-8"))
-        if isinstance(payload, dict) and isinstance(payload.get("events"), list):
-            return {
-                "as_of": payload.get("as_of"),
-                "events": payload.get("events"),
-                "source_acquisition": payload.get("source_acquisition"),
-            }
+            if events_payload is not None:
+                result["events"] = events_payload.get("events")
+                result["thesis_changes"] = events_payload.get("thesis_changes")
+                result["events_as_of"] = events_payload.get("as_of")
+            return result
+    if events_payload is not None:
+        return {
+            "as_of": events_payload.get("as_of"),
+            "events": events_payload.get("events"),
+            "thesis_changes": events_payload.get("thesis_changes"),
+            "source_acquisition": events_payload.get("source_acquisition"),
+        }
     return None
 
 
@@ -381,7 +390,7 @@ def build_events_payload(
     return payload
 
 
-def _event_document_for_issuer(issuer: dict, *, ticker: str, as_of: str, analysis: dict | None = None) -> dict:
+def event_document_for_issuer(issuer: dict, *, ticker: str, as_of: str, analysis: dict | None = None) -> dict:
     identity_source = issuer.get("resolved_identity") if isinstance(issuer.get("resolved_identity"), dict) else {}
     tickers = sorted(
         {
@@ -419,10 +428,18 @@ def _analysis_library(analyses_dir, cache_root):
     return _AnalysisLibrary(Path(analyses_dir) if analyses_dir else None, cache_root=Path(cache_root) if cache_root else None)
 
 
-def _analysis_for_issuer(library, issuer: dict, ticker: str) -> dict | None:
+def _analysis_for_issuer(library, issuer: dict, ticker: str, *, as_of: str | None = None) -> dict | None:
     if library is None:
         return None
-    lookup = library.lookup(issuer, as_of_dt=None)
+    as_of_dt = None
+    if as_of:
+        try:
+            from datetime import datetime  # pylint: disable=import-outside-toplevel
+
+            as_of_dt = datetime.fromisoformat(as_of)
+        except ValueError:
+            as_of_dt = None
+    lookup = library.lookup(issuer, as_of_dt=as_of_dt)
     analysis = lookup.get("analysis") if isinstance(lookup, dict) else None
     return analysis if isinstance(analysis, dict) else None
 
@@ -491,8 +508,8 @@ def refresh_portfolio_news_events(
         if not live and offline_bundle is None:
             skipped.append({"ticker": ticker, "reason": "no_cached_news_events"})
             continue
-        analysis = _analysis_for_issuer(library, issuer, ticker) if live else None
-        document = _event_document_for_issuer(issuer, ticker=ticker, as_of=as_of, analysis=analysis)
+        analysis = _analysis_for_issuer(library, issuer, ticker, as_of=as_of) if live else None
+        document = event_document_for_issuer(issuer, ticker=ticker, as_of=as_of, analysis=analysis)
         row: dict = {"ticker": ticker, "issuer_id": issuer.get("issuer_id")}
         try:
             progress.step(f"refreshing news and events for {ticker}")

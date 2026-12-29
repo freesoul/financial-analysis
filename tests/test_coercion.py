@@ -10,6 +10,7 @@ from invest.coercion import (
     clamp,
     clamp01,
     float_or_default,
+    non_negative_float,
     parse_date,
     require_date,
     safe_divide,
@@ -32,6 +33,27 @@ class CoercionTests(unittest.TestCase):
         self.assertIsNone(strict_float("2"))
         self.assertIsNone(strict_float(False))
         self.assertIsNone(strict_float(math.inf))
+
+    def test_non_negative_float(self):
+        self.assertEqual(non_negative_float(2), 2.0)
+        self.assertEqual(non_negative_float(0), 0.0)
+        self.assertEqual(non_negative_float(1.23456789), 1.234568)
+        self.assertIsNone(non_negative_float(-1))
+        self.assertIsNone(non_negative_float(-0.5, strict=True))
+        self.assertIsNone(non_negative_float(True))
+        self.assertIsNone(non_negative_float(True, strict=True))
+        self.assertIsNone(non_negative_float(math.nan))
+        self.assertIsNone(non_negative_float(math.inf))
+        self.assertIsNone(non_negative_float(math.nan, strict=True))
+        self.assertIsNone(non_negative_float(math.inf, strict=True))
+        self.assertIsNone(non_negative_float(None))
+        # Numeric strings tolerated non-strict, rejected strict.
+        self.assertEqual(non_negative_float("123.5"), 123.5)
+        self.assertIsNone(non_negative_float("123.5", strict=True))
+        self.assertIsNone(non_negative_float("-1"))
+        self.assertIsNone(non_negative_float("nan"))
+        self.assertIsNone(non_negative_float("inf"))
+        self.assertEqual(non_negative_float(1.23456789, precision=2), 1.23)
 
     def test_float_or_default_raises_on_malformed_values(self):
         self.assertEqual(float_or_default(None, 2.0), 2.0)

@@ -48,6 +48,42 @@ def _number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def _dependency_review_present(value) -> bool:
+    """Structured dependency review output, not a bare container/flag."""
+    if isinstance(value, list):
+        return bool(value)
+    if not isinstance(value, dict):
+        return False
+    for key in ("dependencies", "dependency_rows", "edges", "accepted_edges"):
+        if isinstance(value.get(key), list):
+            return True
+    coverage = value.get("coverage")
+    if isinstance(coverage, dict) and coverage:
+        return True
+    deep_review = value.get("deep_review")
+    if isinstance(deep_review, dict) and deep_review:
+        return True
+    review = value.get("review") or value.get("assessment")
+    return isinstance(review, dict) and bool(review)
+
+
+def _red_flag_assessment_present(value) -> bool:
+    """Recognised red-flag assessment structure; empty findings still count as assessed."""
+    if isinstance(value, list):
+        return True
+    if not isinstance(value, dict):
+        return False
+    return any(key in value for key in ("items", "flags", "red_flags", "findings", "claims", "assessment", "status", "reviewed"))
+
+
+def _business_assessment_present(value) -> bool:
+    if isinstance(value, list):
+        return bool(value)
+    if not isinstance(value, dict):
+        return False
+    return any(as_text(item) for item in value.values())
+
+
 def stage_presence(analysis: dict | None) -> tuple[list[str], list[str]]:
     """Return substantive stage presence, not merely non-empty metadata containers."""
     if not isinstance(analysis, dict):
@@ -75,9 +111,9 @@ def stage_presence(analysis: dict | None) -> tuple[list[str], list[str]]:
         "financial_statements": has_statements,
         "research": bool(research) and any(key not in {"red_flags", "ai_red_flag_claims"} and bool(value) for key, value in research.items()),
         "valuation": has_valuation,
-        "red_flags": bool(analysis.get("red_flags") or research.get("red_flags") or research.get("ai_red_flag_claims")),
+        "red_flags": _red_flag_assessment_present(analysis.get("red_flags") or research.get("red_flags") or research.get("ai_red_flag_claims")),
         "peers": bool(analysis.get("peers") or analysis.get("peer_metrics_for_engine")),
-        "dependencies": bool(analysis.get("dependencies") or analysis.get("dependency_summary")),
+        "dependencies": _dependency_review_present(analysis.get("dependencies")) or _dependency_review_present(analysis.get("dependency_summary")),
         "management_governance": bool(research.get("management_and_governance")),
         "guidance": bool(research.get("management_guidance_and_accuracy") or analysis.get("guidance")),
     }
@@ -256,6 +292,109 @@ OUTCOME_FIELDS = (
     "triage_required",
 )
 
+DEPTHS = ("quick", "standard", "deep")
+DEPTH_LEVELS = {depth: index for index, depth in enumerate(DEPTHS, start=1)}
+POLICY_CONTRACT_VERSION = "research_coverage_contract_v2"
+
+
+def depth_rank(value: str | None) -> int:
+    """Numeric ordering for quick/standard/deep; empty/unknown ranks zero."""
+    return DEPTH_LEVELS.get(as_text(value).casefold(), 0)
+
+
+def _quick_baseline(analysis: dict, publication: dict) -> tuple[bool, list[str]]:
+    """Minimum useful company-research package; a requested tier is never proof it exists."""
+    missing: list[str] = []
+    identity = _mapping(analysis.get("identity"))
+    if not (as_text(identity.get("name") or identity.get("legal_name") or identity.get("company_name")) and as_text(identity.get("ticker") or analysis.get("ticker"))):
+        missing.append("identified_company")
+    package = _mapping(analysis.get("financial_package"))
+    inputs = _mapping(package.get("company_inputs")) or _mapping(analysis.get("company_inputs"))
+    actuals = _mapping(inputs.get("actuals"))
+    if not (actuals or _list(inputs.get("history")) or inputs.get("facts") or package.get("actuals")):
+        missing.append("usable_financials")
+    research = _mapping(analysis.get("research"))
+    has_business = _business_assessment_present(research.get("business") or research.get("business_model"))
+    has_risk = _red_flag_assessment_present(analysis.get("red_flags") or research.get("red_flags") or research.get("ai_red_flag_claims"))
+    if not (has_business and has_risk):
+        missing.append("business_and_risk_assessment")
+    if not (_dependency_review_present(analysis.get("dependencies")) or _dependency_review_present(analysis.get("dependency_summary"))):
+        missing.append("direct_dependency_review")
+    valuation = _mapping(analysis.get("valuation"))
+    has_attempt = bool(
+        publication.get("has_valuation_calculation")
+        or publication.get("status") in {"publishable", "withheld"}
+        or any(valuation.get(key) for key in ("missing_information", "unresolved_claims", "missing_inputs", "refusal_reason", "valuation_status"))
+    )
+    if not has_attempt:
+        missing.append("valuation_attempt_or_supported_refusal")
+    if as_text(analysis.get("mode")).casefold() == "statements_only":
+        missing.append("statements_only_is_not_company_research")
+    return not missing, missing
+
+
+def achieved_depth(analysis: dict | None) -> dict:
+    """Evidence-based achieved depth; metadata/debug fields cannot satisfy it."""
+    if not isinstance(analysis, dict):
+        return {"achieved_depth": None, "missing_requirements": ["identified_company", "usable_financials", "business_and_risk_assessment", "direct_dependency_review", "valuation_attempt_or_supported_refusal"], "evidence": {}}
+    from .expected_returns import valuation_publication
+
+    publication = valuation_publication(analysis)
+    quick_ok, missing = _quick_baseline(analysis, publication)
+    if not quick_ok:
+        return {"achieved_depth": None, "missing_requirements": missing, "evidence": {"valuation_attempt": bool(publication.get("has_valuation_calculation"))}}
+    present, _ = stage_presence(analysis)
+    broader = [stage for stage in ("peers", "management_governance", "guidance") if stage in present]
+    standard_ok = len(broader) >= 2 and (
+        as_text(analysis.get("research_depth")).casefold() in {"standard", "deep"} or len(broader) == 3
+    )
+    if not standard_ok:
+        return {"achieved_depth": "quick", "missing_requirements": ["broader_evidence", *[stage for stage in ("peers", "management_governance", "guidance") if stage not in present]], "evidence": {"broader_stages": broader}}
+    dependencies = _mapping(analysis.get("dependencies"))
+    deep_review = _mapping(dependencies.get("deep_review")) or _mapping(analysis.get("dependency_deep_review"))
+    deep_ok = bool(deep_review.get("performed") is True and isinstance(deep_review.get("stopping_reasons"), list) and deep_review["stopping_reasons"])
+    if not deep_ok:
+        return {"achieved_depth": "standard", "missing_requirements": ["dependency_deep_review", "stopping_reasons"], "evidence": {"broader_stages": broader}}
+    return {"achieved_depth": "deep", "missing_requirements": [], "evidence": {"broader_stages": broader, "dependency_deep_review": deep_review}}
+
+
+def coverage_contract(
+    analysis: dict | None,
+    *,
+    target_depth: str,
+    identity_status: str | None = None,
+    outcome_info: dict | None = None,
+) -> dict:
+    """Return achieved depth, target, independent coverage status and default coverage action."""
+    achieved_info = achieved_depth(analysis)
+    achieved = achieved_info["achieved_depth"]
+    outcome = (outcome_info or {}).get("outcome") if isinstance(outcome_info, dict) else None
+    if not outcome:
+        outcome = derive_outcome(analysis, identity_status=identity_status).get("outcome")
+    blocked = identity_status == "conflict"
+    if blocked:
+        status, action = "blocked", "resolve_blocker"
+    elif target_depth is None:
+        status, action = ("uncovered", "first_analysis") if achieved is None else ("target_met", "reuse")
+    elif achieved is None:
+        status, action = "uncovered", ("resolve_blocker" if outcome == "excluded" else "first_analysis")
+    elif depth_rank(achieved) < depth_rank(target_depth):
+        if outcome in {"refused", "diagnostic"}:
+            status, action = "baseline_complete_upgrade_pending", "resolve_blocker"
+        else:
+            status, action = "baseline_complete_upgrade_pending", "upgrade"
+    else:
+        status, action = "target_met", "reuse"
+    return {
+        "coverage_contract_version": POLICY_CONTRACT_VERSION,
+        "target_depth": target_depth,
+        "achieved_depth": achieved,
+        "coverage_status": status,
+        "coverage_action": action,
+        "missing_requirements": achieved_info.get("missing_requirements") or [],
+        "evidence": achieved_info.get("evidence") or {},
+    }
+
 
 def outcome_fields(derived: dict) -> dict:
     """Stable flattening used by plan rows, execution rows and reports."""
@@ -263,4 +402,18 @@ def outcome_fields(derived: dict) -> dict:
     return fields
 
 
-__all__ = ["OUTCOMES", "STAGE_NAMES", "TRIAGE_OUTCOMES", "assessment_outcome", "derive_outcome", "outcome_fields", "stage_presence"]
+__all__ = [
+    "DEPTHS",
+    "DEPTH_LEVELS",
+    "OUTCOMES",
+    "POLICY_CONTRACT_VERSION",
+    "STAGE_NAMES",
+    "TRIAGE_OUTCOMES",
+    "achieved_depth",
+    "assessment_outcome",
+    "coverage_contract",
+    "depth_rank",
+    "derive_outcome",
+    "outcome_fields",
+    "stage_presence",
+]

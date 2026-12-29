@@ -364,7 +364,7 @@ class DependencyDiscoveryEngine:
                 result.stop_reasons.append({"node_id": node_id, "reason": "duplicate_node_reused", "depth": depth})
                 continue
             visited.add(node_id)
-            if node_id in {factor.factor_id for factor in self.registry.factors() if self.registry.latest(factor.factor_id)}:
+            if reusable_observed_series(self.registry, node_id):
                 result.factor_reuse.append({"node_id": node_id, "factor_id": node_id, "reused": True, "reason": "existing_shared_observation"})
                 result.visited_nodes.append({"node_id": node_id, "depth": depth, "status": "stopped_existing_shared_series"})
                 result.stop_reasons.append({"node_id": node_id, "reason": "validated_external_series_reused", "depth": depth})
@@ -382,8 +382,9 @@ class DependencyDiscoveryEngine:
                 continue
             if self.ai_client is not None:
                 usage = self.ai_client.usage_summary()
-                if float(usage.get("estimated_cost_eur", 0.0)) >= self.config.max_cost_eur:
-                    result.stop_reasons.append({"node_id": node_id, "reason": "cost_budget_exhausted", "depth": depth})
+                spent_this_run = float(usage.get("estimated_cost_eur", 0.0)) - float(self._usage_start.get("estimated_cost_eur", 0.0))
+                if spent_this_run >= self.config.max_cost_eur:
+                    result.stop_reasons.append({"node_id": node_id, "reason": "cost_budget_exhausted", "depth": depth, "spent_this_run_eur": spent_this_run})
                     result.unresolved.append({"node_id": node_id, "depth": depth, "reason": "cost_budget_exhausted", "material": True})
                     continue
             node_with_depth = {**node, "depth": depth}
@@ -439,13 +440,20 @@ class DependencyDiscoveryEngine:
                     }
                 )
             # Enqueue upstream factors that are not already observable shared factors.
+            children_added = 0
             for edge in edges:
                 if edge.status != "validated_ai":
                     continue
                 factor_id = edge.cause_id
                 factor = self.registry.factor(factor_id)
-                if self.registry.latest(factor_id) is not None:
+                if reusable_observed_series(self.registry, factor_id):
                     result.factor_reuse.append({"node_id": node_id, "factor_id": factor_id, "reused": True, "reason": "existing_observation_available"})
+                    continue
+                if children_added >= self.config.max_branches_per_node:
+                    result.stop_reasons.append({"node_id": factor_id, "parent_node": node_id, "reason": "branch_budget_exhausted", "depth": depth + 1})
+                    result.unresolved.append(
+                        {"company_id": company.company_id, "node_id": factor_id, "parent_node": node_id, "depth": depth + 1, "reason": "branch_budget_exhausted", "material": True}
+                    )
                     continue
                 if depth + 1 >= self.config.max_depth:
                     result.stop_reasons.append({"node_id": factor_id, "parent_node": node_id, "reason": "depth_limit_reached_for_upstream_factor", "depth": depth + 1})
@@ -458,19 +466,6 @@ class DependencyDiscoveryEngine:
                             "reason": "depth_limit_reached_for_upstream_factor",
                             "material": True,
                             "next_question": payload.get("next_question"),
-                        }
-                    )
-                    continue
-                if len(queue) >= self.config.max_branches_per_node * max(1, len(seeds)) and len(visited) >= self.config.max_new_nodes:
-                    result.stop_reasons.append({"node_id": factor_id, "parent_node": node_id, "reason": "node_budget_exhausted", "depth": depth + 1})
-                    result.unresolved.append(
-                        {
-                            "company_id": company.company_id,
-                            "node_id": factor_id,
-                            "parent_node": node_id,
-                            "depth": depth + 1,
-                            "reason": "node_budget_exhausted",
-                            "material": True,
                         }
                     )
                     continue
@@ -488,6 +483,7 @@ class DependencyDiscoveryEngine:
                     )
                     continue
                 new_nodes += 1
+                children_added += 1
                 priority = float(proposal_priority(edge))
                 queue.append(
                     {
@@ -515,6 +511,21 @@ class DependencyDiscoveryEngine:
                 "call_records": [record for record in usage_end.get("call_records", []) if str(record.get("role", "")).startswith("dependency_researcher")],
             }
         return result
+
+
+def reusable_observed_series(registry: EconomicFactorRegistry, node_id: str) -> bool:
+    """Only an actual observation is reusable; forecasts/fixtures/scenarios are not stopping reasons."""
+    try:
+        observation = registry.latest(node_id)
+    except (KeyError, ValueError, ValidationError):
+        return False
+    if observation is None:
+        return False
+    return str(getattr(observation, "kind", "")).casefold() == "actual" and getattr(observation, "value", None) is not None
+
+
+# Backwards-compatible alias for callers that imported the former private name.
+_reusable_observed_series = reusable_observed_series
 
 
 def proposal_priority(edge: DependencyEdge) -> float:

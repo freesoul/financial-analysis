@@ -564,6 +564,149 @@ class DiscoveryEngineTests(unittest.TestCase):
         self.assertEqual(edge.relationship, "qualitative")
         self.assertIn("coefficients_unverified_qualitative", edge.route_note)
 
+    def test_forecast_latest_does_not_stop_upstream_research(self):
+        from types import SimpleNamespace
+
+        from invest.dependencies.discovery import _reusable_observed_series, reusable_observed_series
+
+        class Registry:
+            def __init__(self, observation):
+                self.observation = observation
+
+            def latest(self, _factor_id):
+                return self.observation
+
+        self.assertIs(_reusable_observed_series, reusable_observed_series)
+        self.assertFalse(reusable_observed_series(Registry(SimpleNamespace(kind="forecast", value=10.0)), "f"))
+        self.assertFalse(reusable_observed_series(Registry(SimpleNamespace(kind="actual", value=None)), "f"))
+        self.assertTrue(reusable_observed_series(Registry(SimpleNamespace(kind="actual", value=10.0)), "f"))
+        self.assertFalse(reusable_observed_series(Registry(None), "f"))
+
+    def test_would_create_cycle_matches_legacy_reachability(self):
+        from types import SimpleNamespace
+
+        from invest.dependencies.graph import would_create_cycle
+
+        existing = [
+            SimpleNamespace(cause_id="A", effect_id="B"),
+            SimpleNamespace(cause_id="B", effect_id="C"),
+        ]
+        self.assertTrue(would_create_cycle(existing, "C", "A"))
+        self.assertFalse(would_create_cycle(existing, "D", "C"))
+        self.assertTrue(would_create_cycle(existing, "A", "A"))
+        self.assertFalse(would_create_cycle([], "A", "B"))
+        self.assertTrue(would_create_cycle([{"cause_id": "A", "effect_id": "B"}], "B", "A"))
+
+    def test_normalize_deep_scope_defaults_and_invalid_values(self):
+        from invest.analysis.dependencies import _normalize_deep_scope
+
+        defaults = {"max_depth": 2, "max_seeds": 4, "max_cost_eur": 0.5, "max_new_nodes": 6, "max_model_calls": 6}
+        self.assertEqual(_normalize_deep_scope(), defaults)
+        self.assertEqual(_normalize_deep_scope(None), defaults)
+        self.assertEqual(_normalize_deep_scope({"max_depth": "3", "max_cost_eur": "bad", "max_seeds": -1, "max_model_calls": True}), {**defaults, "max_depth": 3})
+
+    def test_deep_scope_max_depth_propagated_to_discovery_config(self):
+        import inspect
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from invest.analysis.dependencies import _expand_deep_dependency_chain, run_generic_dependency_research
+
+        self.assertNotIn("graph", inspect.signature(_expand_deep_dependency_chain).parameters)
+        self.assertIn("deep_scope", inspect.signature(_expand_deep_dependency_chain).parameters)
+        self.assertIn("deep_scope", inspect.signature(run_generic_dependency_research).parameters)
+
+        class FakeClient:
+            budget_eur = 1.0
+
+            def usage_summary(self):
+                return {"estimated_cost_eur": 0.1}
+
+        class FakeRegistry:
+            def factor_ids(self):
+                return ["F1"]
+
+            def latest(self, _factor_id):
+                return SimpleNamespace(kind="forecast", value=5.0)
+
+            def factor(self, factor_id):
+                return SimpleNamespace(name=factor_id, unit="index")
+
+        class FakeEstimator:
+            def estimate_many(self, _company, _proposals):
+                edge = SimpleNamespace(
+                    edge_id="deep_discovered",
+                    cause_id="F2",
+                    effect_id="F1",
+                    financial_line="operating_profit",
+                    estimation_method="E_explicit_assumption_range",
+                    evidence_class="assumption_range",
+                    basis_label="deep_discovery_assumption_range",
+                    source="ai_discovery",
+                    supporting_evidence_ids=["E1"],
+                    estimation_limitations=["bounded range"],
+                )
+                return {"accepted": [SimpleNamespace(edge=edge)], "rejected": []}
+
+        legacy_edge = SimpleNamespace(edge_id="base_edge", cause_id="F1", effect_id="testco.revenue", financial_line="revenue", sensitivity={"base": 10.0})
+        company = SimpleNamespace(company_id="testco", name="Test Co", unit="USD_m", evidence=[{"evidence_id": "E1", "text": "Higher demand raises sales."}], financial_estimates={})
+        discovered_edge = SimpleNamespace(
+            status="validated_ai",
+            edge_id="disc_1",
+            cause_id="F2",
+            effect_id="F1",
+            supporting_evidence_ids=["E1"],
+            sensitivity={"base": 2.0, "low": 1.0, "high": 3.0, "unit": "index"},
+            effect_unit="index",
+            factor_unit="index",
+            financial_line="operating_profit",
+            mechanism="Higher upstream price increases operating cost.",
+            direction=-1,
+            confidence="medium",
+        )
+        discovery = SimpleNamespace(
+            graph=SimpleNamespace(edges=[discovered_edge]),
+            stop_reasons=[{"reason": "depth_limit", "node_id": "F2"}],
+            unresolved=[],
+            ai_mode="live",
+            ai_calls=2,
+            usage={"calls": 2},
+            factor_proposals=[],
+        )
+        fake_engine = SimpleNamespace(discover_company=lambda _company, _seeds: discovery)
+        accepted_result = {"accepted": [SimpleNamespace(edge=legacy_edge)]}
+        with patch("invest.analysis.dependencies.DependencyDiscoveryEngine", return_value=fake_engine) as engine_cls:
+            review = _expand_deep_dependency_chain(
+                company=company,
+                company_id="testco",
+                registry=FakeRegistry(),
+                estimator=FakeEstimator(),
+                accepted_result=accepted_result,
+                ai_client=FakeClient(),
+                evidence_by_id={"E1": {"evidence_id": "E1"}},
+                depth="deep",
+                deep_scope={"max_depth": 3},
+            )
+        config = engine_cls.call_args.kwargs["config"]
+        self.assertEqual(config.max_depth, 3)
+        self.assertEqual(review["config"]["max_depth"], 3)
+        self.assertEqual(review["max_upstream_edges_per_seed"], 3)
+        self.assertEqual(review["deep_scope"]["max_depth"], 3)
+        self.assertEqual(review["validated_live_edges"], 1)
+
+    def test_discovery_cost_budget_uses_run_delta_not_prior_cumulative_usage(self):
+        responses = {"testco.revenue": {"role": "dependency_researcher", "upstream_factors": [], "stop_reason": "no_material_upstream"}}
+        client = FakeDependencyAI(responses, cost_per_call=0.01)
+        client.calls = ["prior:0", "prior:1", "prior:2", "prior:3", "prior:4"]
+        config = DiscoveryConfig(max_depth=2, max_model_calls=4, max_new_nodes=4, max_cost_eur=0.02)
+        result, _engine, _registry, _client = self._run(responses, client=client, config=config)
+        self.assertGreaterEqual(result.ai_calls, 1)
+        self.assertNotIn("cost_budget_exhausted", {row.get("reason") for row in result.stop_reasons})
+        self.assertEqual(
+            next(row for row in result.visited_nodes if row.get("status") == "researched")["mode"],
+            "live",
+        )
+
     def test_existing_shared_observation_reused_without_new_call(self):
         registry = EconomicFactorRegistry()
         factor_id, _ = registry.propose(self._factor_payload("consumer demand")["factor_key"])

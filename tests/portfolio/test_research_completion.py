@@ -30,7 +30,7 @@ def _publishable(ticker="TST", *, allocation=True, depth="standard"):
         "research": {"business": {"summary": "operating company"}, "management_and_governance": {"ok": True}, "management_guidance_and_accuracy": {"ok": True}},
         "valuation": {"base_value_per_share": 12.0},
         "peers": {"rows": [{"ticker": "P"}]},
-        "dependencies": {"items": []},
+        "dependencies": {"dependencies": []},
         "red_flags": {"items": []},
         "eligibility": {"point_estimate_publishable": True, "eligible_for_valuation_driven_allocation": allocation},
         "publication": {"point_estimate_publishable": True},
@@ -95,7 +95,11 @@ class OutcomeAwarePlanTests(unittest.TestCase):
 
     def test_refresh_missing_selects_statements_and_depth_gap_but_only_triages_refusals(self):
         self.write_cache("PART", _statements("PART"))
-        self.write_cache("QUICK", _publishable("QUICK", depth="quick"))
+        quick_doc = _publishable("QUICK", depth="quick")
+        quick_doc["peers"] = {}
+        quick_doc["research"] = {"business": {"summary": "operating company"}}
+        quick_doc["dependencies"] = {"dependencies": []}
+        self.write_cache("QUICK", quick_doc)
         refused = _statements("HOLD")
         refused["mode"] = "full"
         refused["research"] = {"business": {"summary": "reit"}}
@@ -104,8 +108,9 @@ class OutcomeAwarePlanTests(unittest.TestCase):
         issuers = [_issuer("PART", "PART", "Partial Co", 0.4), _issuer("QUICK", "QUICK", "Quick Co", 0.3), _issuer("HOLD", "HOLD", "Hold Co", 0.3)]
         baseline = self.plan(issuers, mode="standard", budget_eur=3.0)
         by_id = {row["issuer_id"]: row for row in baseline["issuers"]}
-        self.assertEqual(by_id["PART"]["planned_depth"], "cached")
-        self.assertTrue(by_id["PART"]["triage_required"] is False)
+        # The coverage contract requires an achieved quick baseline, not just a current file.
+        self.assertEqual(by_id["PART"]["planned_depth"], "standard")
+        self.assertEqual(by_id["PART"]["coverage_status"], "uncovered")
         self.assertEqual(by_id["HOLD"]["research_outcome"], "refused")
         self.assertTrue(by_id["HOLD"]["triage_required"])
         refreshed = self.plan(issuers, mode="standard", budget_eur=3.0, refresh_missing=True)
@@ -121,13 +126,16 @@ class OutcomeAwarePlanTests(unittest.TestCase):
         self.assertEqual(refreshed["summary"]["refresh_missing"], True)
         self.assertEqual(refreshed["summary"]["outcome_counts"]["statements_only"], 1)
 
-    def test_expensive_priority_does_not_starve_cheaper_later_work(self):
+    def test_expensive_upgrade_does_not_starve_cheaper_quick_baseline(self):
         issuers = [_issuer("HUGE", "HUGE", "Huge Co", 0.9), _issuer("TINY", "TINY", "Tiny Co", 0.005)]
-        plan = self.plan(issuers, mode="auto", budget_eur=0.18, priority_context={"severity_by_issuer": {"HUGE": "critical"}})
+        plan = self.plan(issuers, mode="auto", budget_eur=0.20, priority_context={"severity_by_issuer": {"HUGE": "critical"}})
         rows = {row["issuer_id"]: row for row in plan["issuers"]}
-        self.assertEqual(rows["HUGE"]["budget_status"], "deferred_budget")
+        self.assertEqual(rows["TINY"]["planned_depth"], "quick")
         self.assertEqual(rows["TINY"]["budget_status"], "planned_within_budget")
         self.assertTrue(rows["TINY"]["within_budget"])
+        self.assertEqual(rows["HUGE"]["target_depth"], "deep")
+        self.assertEqual(rows["HUGE"]["planned_depth"], "quick")
+        self.assertTrue(rows["HUGE"]["upgrade_deferred"])
 
     def test_identity_conflict_is_not_acquired_or_reused(self):
         self.write_cache("SAME", _publishable("SAME"))

@@ -861,6 +861,11 @@ class IntegratedAnalysisTests(unittest.TestCase):
         markdown = render_integrated_markdown(report)
         self.assertIn("Actual settled spend (EUR)", markdown)
         self.assertIn("Execution stop reason", markdown)
+        self.assertIn("Research coverage contract", markdown)
+        self.assertIn("Target-depth NAV achieved before run", markdown)
+        self.assertIn("Target-depth NAV expected within budget (plan only)", markdown)
+        plan_provenance = report["integrated"]["research"]["policy_version"]
+        self.assertTrue(str(plan_provenance).startswith("research_importance_policy_v"))
 
 
 if __name__ == "__main__":

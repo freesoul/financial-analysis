@@ -32,6 +32,19 @@ def strict_float(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
+def non_negative_float(value: Any, *, strict: bool = False, precision: int = 6) -> float | None:
+    """Return a rounded finite non-negative float for ``value``, else None.
+
+    With ``strict=True`` only int/float input is accepted (via ``strict_float``);
+    otherwise numeric strings are tolerated (via ``to_float``). Booleans, NaN and
+    infinities are always rejected.
+    """
+    number = strict_float(value) if strict else to_float(value)
+    if number is None or number < 0:
+        return None
+    return round(number, precision)
+
+
 def as_text(value: Any) -> str:
     """Return a stripped string, mapping None to an empty string."""
     return "" if value is None else str(value).strip()

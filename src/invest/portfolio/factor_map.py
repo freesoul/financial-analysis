@@ -20,7 +20,7 @@ zeroed).
 
 from __future__ import annotations
 
-from .factors import classify_economic_factor
+from .factors import classify_economic_factor, is_direct_company_edge
 
 SECTOR_FACTOR = {
     "Technology": "ai_infrastructure_capex",
@@ -139,6 +139,12 @@ def _dominant_analysis_factor(record: dict) -> str | None:
     buckets: dict[str, float] = {}
     for row in rows or []:
         if not isinstance(row, dict):
+            continue
+        # Deep upstream factor-to-factor propagation edges are not
+        # independent votes for the holding's dominant factor; only direct
+        # seed-factor -> company edges count (legacy rows without an
+        # effect/company identifier are kept by the helper).
+        if not is_direct_company_edge(row, record):
             continue
         factor = classify_economic_factor(row.get("cause_id") or "", row.get("name") or "", row.get("mechanism") or "", row.get("factor_key"))
         if factor and factor != "unmapped":

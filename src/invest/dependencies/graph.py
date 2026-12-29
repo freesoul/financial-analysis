@@ -153,6 +153,42 @@ class CompiledGraph:
         }
 
 
+def would_create_cycle(edges, cause_id, effect_id) -> bool:
+    """Return True if adding ``cause_id -> effect_id`` would close a directed cycle.
+
+    ``edges`` may be an iterable of edge objects/dicts with ``cause_id`` /
+    ``effect_id`` fields, or a :class:`ResearchGraph` (its ``edges`` are used).
+    Reachability is checked from ``effect_id`` following existing edges: the
+    new edge closes a cycle iff ``cause_id`` is reachable from ``effect_id``
+    (including the self-loop case ``cause_id == effect_id``).
+    """
+    if hasattr(edges, "edges"):
+        edges = edges.edges
+    adjacency: dict[str, list[str]] = {}
+    for edge in edges or []:
+        if isinstance(edge, dict):
+            cause = edge.get("cause_id")
+            effect = edge.get("effect_id")
+        else:
+            cause = getattr(edge, "cause_id", None)
+            effect = getattr(edge, "effect_id", None)
+        if cause is None or effect is None:
+            continue
+        adjacency.setdefault(str(cause), []).append(str(effect))
+    target = str(cause_id)
+    stack = [str(effect_id)]
+    seen: set[str] = set()
+    while stack:
+        current = stack.pop()
+        if current == target:
+            return True
+        if current in seen:
+            continue
+        seen.add(current)
+        stack.extend(adjacency.get(current, []))
+    return False
+
+
 def originating_cause_id(edge: DependencyEdge, edges_by_effect: dict[str, list[DependencyEdge]]) -> str:
     """Trace an edge's cause back to the originating (root) cause through internal nodes."""
     seen: set[str] = set()

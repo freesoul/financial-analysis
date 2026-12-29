@@ -31,6 +31,9 @@ coverage, risk, expected return, allocation eligibility and execution feasibilit
 - Separate denominators: total accounting NAV, investable NAV, research-eligible NAV,
   operating-company equity NAV, security-optimization universe and applicable asset-class NAV.
   Non-research assets (cash, gold, funds, crypto) are not counted as missing company research.
+- Statement availability, research availability, publishable valuation, allocation eligibility and
+  purchase eligibility are distinct; the funnel never treats a generic baseline as company-specific
+  research.
 - Per-holding funnel: accounting identification → economic classification → issuer identity →
   price/history → statements → research → guidance/management/red flags → peers/dependencies →
   publishable valuation → expected return → allocation/purchase eligibility → limitations.
@@ -40,9 +43,34 @@ coverage, risk, expected return, allocation eligibility and execution feasibilit
   specialized methodology, unavailable provider, budget, stale data, validation failure, material red
   flags, unresolved claims or allocation-eligibility blockers. Structured outcome evidence takes
   precedence over generic prose keyword matches.
-- Statement availability, research availability, publishable valuation, allocation eligibility and
-  purchase eligibility are distinct; the funnel never treats a generic baseline as company-specific
-  research.
+- Research depth has a versioned target policy (`research_importance_policy_v2`): known eligible
+  exposure sets the base tier (>=10% deep, >=1% standard, <1% quick; unknown exposure starts at
+  standard pending verification), and high/critical severity, high risk contribution,
+  decision-critical gaps, verified/thesis-changing material news or extreme relative volume can
+  raise it under the explicit promotion rules. The achieved tier comes only from validated artifact
+  stages (quick baseline, broader evidence, recorded deep dependency review). Requested depth labels
+  never prove achieved depth. Coverage is reported independently as uncovered,
+  baseline-complete-upgrade-pending, target-met or blocked, with an explicit separate coverage action;
+  the underlying research outcome retains its own next-action field.
+- Auto research signals include per-listing relative volume (latest completed volume / median of up
+  to 20 prior sessions; one verified representative listing, never summed venues) and dated material
+  news events. Verified material events raise the target one tier, credible unresolved events set a
+  standard floor, recorded thesis-changing events authorise deep research, and volume alone never
+  authorises deep research. Missing/stale/split-disordered volume and unscanned news remain explicit
+  missing reasons, not healthy or safe states.
+- Planning reserves a minimal quick baseline for every uncovered issuer before upgrades, persists
+  queue age/first-deferral sequence for fairness, prunes queue entries for issuers no longer in the
+  portfolio, and never reports planned NAV as achieved coverage. Held non-company positions are
+  reported separately with their exclusion reason rather than silently dropped or turned into jobs.
+  Preview/estimate-only runs never write state. Resume completion entries are lookup hints validated
+  against actual artifacts and coverage target, not proof of completion.
+- Deep research uses the existing discovery engine for a bounded, configurable upstream branch
+  expansion (default at most two upstream edges, node/model/cost caps, run-delta cost budget), folds
+  discovered relationships back through the deterministic estimator, rejects cycles/duplicates,
+  records stop reasons/unresolved branches, and preserves fallback lags alongside cumulative
+  upstream-lag disclosure. Upstream propagation hops remain part of dependency/scenario propagation
+  but are not counted as independent holding factor exposures; depth upgrades request the target
+  analysis again through the shared evidence/AI caches rather than maintaining parallel stage trees.
 - Research has one explicit outcome: excluded, missing, failed, statements-only, incomplete,
   refused, diagnostic, published or allocation-eligible. Blockers retain structured codes and required
   evidence; structured outcomes take precedence over prose keyword classification.

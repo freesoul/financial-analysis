@@ -11,7 +11,7 @@ import statistics
 from datetime import date
 from pathlib import Path
 
-from ..coercion import parse_date as _parse_date
+from ..coercion import non_negative_float, parse_date as _parse_date
 from ..errors import EvidenceError, ValidationError
 from .accounting import compute_portfolio, merge_fx_rates
 from .linalg import covariance_times_vector, pearson_correlation, portfolio_volatility, sum_of_squares
@@ -167,15 +167,17 @@ def normalize_market_data(payload: dict) -> dict:
                 close = row.get("adjusted_close")
             if row_date is None or close is None:
                 continue
-            clean.append(
-                {
-                    "date": row_date.isoformat(),
-                    "close": float(close),
-                    "currency": str(row.get("currency") or "").upper() or None,
-                    "source": row.get("source") or "market_data",
-                    "adjusted": bool(row.get("adjusted", row.get("adjusted_close") is not None)),
-                }
-            )
+            clean_row = {
+                "date": row_date.isoformat(),
+                "close": float(close),
+                "currency": str(row.get("currency") or "").upper() or None,
+                "source": row.get("source") or "market_data",
+                "adjusted": bool(row.get("adjusted", row.get("adjusted_close") is not None)),
+            }
+            volume = non_negative_float(row.get("volume"))
+            if volume is not None:
+                clean_row["volume"] = volume
+            clean.append(clean_row)
         clean.sort(key=lambda item: item["date"])
         normalized_prices[str(key)] = clean
         if str(key).upper() not in normalized_prices:

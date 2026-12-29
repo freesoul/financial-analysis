@@ -663,6 +663,55 @@ def economic_factor_exposure_analysis(
     }
 
 
+def is_direct_company_edge(edge: dict, analysis: dict | None = None) -> bool:
+    """Return True when a dependency edge terminates at a company node.
+
+    Deep upstream expansion adds factor-to-factor propagation edges
+    (``upstream_factor -> seed_factor``); those are transmission links, not
+    independent holding exposures, and must not be counted again alongside
+    the seed factor's direct ``seed_factor -> company.*`` edge.  An edge is
+    direct when its ``effect_id`` starts with ``"<company_id>."`` where the
+    company id comes from the top-level analysis record (falling back to the
+    nested dependencies payload, the edge itself, then the ticker for legacy
+    shapes).  Legacy rows without an ``effect_id``/``effect_node``, or with
+    no company identifier anywhere, cannot be classified as propagation
+    edges and are kept to preserve legacy shape compatibility.
+    """
+    if not isinstance(edge, dict):
+        return False
+    effect_id = str(edge.get("effect_id") or edge.get("effect_node") or "").strip()
+    if not effect_id:
+        return True
+    # The top-level analysis company_id is authoritative; nested/edge/ticker
+    # identifiers are legacy fallbacks used only when it is absent.
+    company_id: str | None = None
+    sources: list[dict] = []
+    if isinstance(analysis, dict):
+        sources.append(analysis)
+        identity = analysis.get("identity")
+        if isinstance(identity, dict):
+            sources.append(identity)
+        nested = analysis.get("dependencies")
+        if isinstance(nested, dict):
+            sources.append(nested)
+            company_map = nested.get("company_map")
+            if isinstance(company_map, dict):
+                sources.append(company_map)
+    sources.append(edge)
+    for source in sources:
+        raw_company_id = source.get("company_id") if isinstance(source, dict) else None
+        if raw_company_id and str(raw_company_id).strip():
+            company_id = str(raw_company_id).strip()
+            break
+    if company_id is None and isinstance(analysis, dict):
+        ticker = analysis.get("ticker")
+        if ticker and str(ticker).strip():
+            company_id = str(ticker).strip()
+    if company_id is None:
+        return True
+    return effect_id.lower().startswith(f"{company_id.lower()}.")
+
+
 def _analysis_edges(analysis: dict | None) -> list[dict]:
     if not analysis:
         return []
@@ -676,6 +725,8 @@ def _analysis_edges(analysis: dict | None) -> list[dict]:
         if lifecycle.get("validated") is False:
             continue
         if lifecycle.get("superseded_by_edge_id") or str(lifecycle.get("compile_role") or "").startswith("superseded"):
+            continue
+        if not is_direct_company_edge(row, analysis):
             continue
         edges.append(row)
     return edges

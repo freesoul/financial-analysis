@@ -308,7 +308,7 @@ def _add_security_options(sub: argparse.ArgumentParser, *, analyze: bool = False
     sub.add_argument("--no-ai", dest="portfolio_ai", action="store_false", default=True, help="Disable paid AI research/review (AI is enabled by default within --budget)")
     sub.add_argument("--budget", "--budget-eur", dest="budget_eur", type=float, default=3.0, help="Overall live research/AI budget cap in EUR (default 3.0; 0 disables paid AI)")
     sub.add_argument("--research-budget-eur", type=float, default=None, help="Optional separate cap for automatic portfolio research in EUR")
-    sub.add_argument("--research-depth", choices=("auto", "cached", "quick", "standard", "deep"), default="standard", help="Research depth (auto/cached/quick/standard/deep)")
+    sub.add_argument("--research-depth", choices=("auto", "cached", "quick", "standard", "deep"), default="standard", help="Research depth (auto applies the versioned adaptive target policy with artifact-validated coverage; cached/quick/standard/deep force a tier)")
     sub.add_argument("--refresh-tickers", default=None, help="Comma-separated tickers/issuers to selectively refresh while preserving other caches")
     sub.add_argument("--contributions", type=float, default=0.0, help="Additional contribution to invest (base currency)")
     sub.add_argument("--withdrawals", type=float, default=0.0, help="Required withdrawal (base currency)")
@@ -2028,6 +2028,9 @@ def _handle_portfolio_analyze(args) -> None:  # pylint: disable=too-many-locals,
         scenarios=getattr(args, "scenario", None),
         risk_config=risk_config,
         analysis_results=analysis or None,
+        event_cache_dir=_events_cache_root(None),
+        include_news=include_news,
+        include_events=include_events,
         constraints=constraints,
         contributions=float(getattr(args, "contributions", 0.0) or 0.0),
         withdrawals=float(getattr(args, "withdrawals", 0.0) or 0.0),

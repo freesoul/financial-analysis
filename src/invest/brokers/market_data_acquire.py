@@ -26,6 +26,8 @@ import statistics
 import urllib.parse
 from datetime import UTC, date, datetime, timedelta
 
+from ..coercion import non_negative_float
+
 YAHOO_CHART = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?period1={p1}&period2={p2}&interval=1d&events=div%2Csplit"
 YAHOO_CHART_HOSTS = ("query1", "query2")
 DEFAULT_LOOKBACK_YEARS = 10
@@ -180,7 +182,8 @@ def parse_chart(payload: bytes) -> dict:
     quote = (indicators.get("quote") or [{}])[0]
     adj = ((indicators.get("adjclose") or [{}])[0]).get("adjclose") or quote.get("close") or []
     close = quote.get("close") or adj
-    dates, adj_close, raw_close = [], [], []
+    raw_volumes = quote.get("volume") or []
+    dates, adj_close, raw_close, volumes = [], [], [], []
     for i, ts in enumerate(timestamps):
         a = adj[i] if i < len(adj) else None
         c = close[i] if i < len(close) else None
@@ -199,7 +202,9 @@ def parse_chart(payload: bytes) -> dict:
         dates.append(datetime.fromtimestamp(float(ts), tz=UTC).date().isoformat())
         adj_close.append(round(a_val, 6))
         raw_close.append(round(c_val, 6) if c_val is not None else None)
-    return {
+        volume_raw = raw_volumes[i] if i < len(raw_volumes) else None
+        volumes.append(non_negative_float(volume_raw, strict=True))
+    result = {
         "status": "ok" if dates else "empty",
         "dates": dates,
         "adj_close": adj_close,
@@ -212,6 +217,9 @@ def parse_chart(payload: bytes) -> dict:
         "instrument_type": meta.get("instrumentType"),
         "exchange_name": meta.get("fullExchangeName") or meta.get("exchangeName"),
     }
+    if any(value is not None for value in volumes):
+        result["volume"] = volumes
+    return result
 
 
 def fetch_series(http_get, symbol: str, *, lookback_years: int = DEFAULT_LOOKBACK_YEARS, end: date | None = None) -> dict:
@@ -239,14 +247,18 @@ def fetch_series(http_get, symbol: str, *, lookback_years: int = DEFAULT_LOOKBAC
     return {"status": parsed.get("status", "error"), "dates": [], "adj_close": [], "symbol": symbol, "currency": parsed.get("currency"), "attempts": attempts}
 
 
-def _rows(dates, values, *, currency: str | None, provider: str, source_url: str | None = None) -> list[dict]:
+def _rows(dates, values, *, currency: str | None, provider: str, source_url: str | None = None, volumes=None) -> list[dict]:
     out = []
-    for d, v in zip(dates, values, strict=False):
+    for index, (d, v) in enumerate(zip(dates, values, strict=False)):
         if v is None:
             continue
         row = {"date": d, "close": v, "adjusted": True, "currency": currency, "source": provider}
         if source_url:
             row["source_url"] = source_url
+        if volumes is not None and index < len(volumes):
+            volume = non_negative_float(volumes[index], strict=True)
+            if volume is not None:
+                row["volume"] = volume
         out.append(row)
     return out
 
@@ -770,7 +782,19 @@ def build_market_data(
                 try:
                     payload = eodhd.eod(esym, (as_of - timedelta(days=365 * lookback_years + 10)).isoformat(), as_of.isoformat(), limit_rows=100000)
                     rounds = [
-                        {"date": row["date"], "close": row.get("adjusted_close") or row.get("close"), "adjusted": True, "source": "eodhd"} for row in payload.get("rows") or [] if row.get("close")
+                        {
+                            "date": row["date"],
+                            "close": row.get("adjusted_close") or row.get("close"),
+                            "adjusted": True,
+                            "source": "eodhd",
+                            **(
+                                {"volume": volume}
+                                if (volume := non_negative_float(row.get("volume"), strict=True)) is not None
+                                else {}
+                            ),
+                        }
+                        for row in payload.get("rows") or []
+                        if row.get("close")
                     ]
                     _attempts(entry).append({"provider": "eodhd", "symbol": esym, "status": "ok" if rounds else "empty"})
                     if rounds:
@@ -778,6 +802,7 @@ def build_market_data(
                             "status": "ok",
                             "dates": [r["date"] for r in rounds],
                             "adj_close": [r["close"] for r in rounds],
+                            "volume": [r.get("volume") for r in rounds],
                             "currency": exchange_currency or sample_currency,
                             "source_url": payload.get("source_url"),
                         }
@@ -793,7 +818,7 @@ def build_market_data(
             coverage["missing"].append(entry)
             continue
 
-        rows = _rows(series["dates"], series["adj_close"], currency=provider_currency or sample_currency, provider=resolved["provider"], source_url=series.get("source_url"))
+        rows = _rows(series["dates"], series["adj_close"], currency=provider_currency or sample_currency, provider=resolved["provider"], source_url=series.get("source_url"), volumes=series.get("volume"))
         unit_convention = "major_units"
         # The "GBp" marker means minor units (pence) regardless of whether the lot recorded a
         # currency; never emit pence-labelled rows unscaled. Rescale to pounds *before* FX.

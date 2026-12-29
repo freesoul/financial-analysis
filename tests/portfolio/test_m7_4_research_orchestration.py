@@ -37,11 +37,11 @@ def _analysis(ticker, name, *, as_of=FRESH, isin=None, cik="111111", company_id=
         },
         "market": {"ticker": ticker, "company_name": name, "isin": isin, "cik": cik},
         "financial_package": {"company_inputs": {"ticker": ticker, "entity_name": name, "facts": {"revenue": 1}}},
-        "research": {"red_flags": {"present": True}, "management_and_governance": {"present": True}, "management_guidance_and_accuracy": {"present": True}},
+        "research": {"red_flags": {"status": "assessed", "items": []}, "management_and_governance": {"present": True}, "management_guidance_and_accuracy": {"present": True}},
         "valuation": {"value": 1},
         "peers": [{"present": True}],
         "dependencies": [{"present": True}],
-        "red_flags": {"present": True},
+        "red_flags": {"items": []},
         "research_depth": depth,
     }
     document.update(extra)
@@ -301,8 +301,10 @@ class ExecutePlanTests(unittest.TestCase):
 
         calls.clear()
         resumed = execute_research_plan(plan, offline=False, acquire_fn=fake_acquire, cache_root=env.cache, analyses_dir=env.analyses, resume_state=saved)
-        self.assertEqual(resumed["issuers"][0]["status"], "skipped_completed")
-        self.assertNotIn(result["issuers"][0]["issuer_id"], calls)
+        # Resume state is a lookup hint only; the fake acquisition did not persist an
+        # artifact to the cache, so the missing result is requeued instead of skipped.
+        self.assertEqual(resumed["issuers"][0]["status"], "researched")
+        self.assertIn(result["issuers"][0]["issuer_id"], calls)
 
     def test_offline_execution_never_calls_acquisition_or_ai(self):
         env = _Env(self)
@@ -622,10 +624,23 @@ class DeepResearchWiringTests(unittest.TestCase):
         self.assertEqual(document["as_of"], "2026-03-20T00:00:00Z")
         self.assertEqual(list(target.glob("*.tmp")), [])
 
-    def test_resume_preserves_explicit_statements_only_none_depth(self):
+    def test_resume_preserves_explicit_statements_only_none_depth_from_validated_artifact(self):
         for prior_status in ("researched", "acquired"):
             with self.subTest(prior_status=prior_status):
                 env = _Env(self)
+                statements = _analysis("STMTX", "Stmt Co", cik="403")
+                statements.update(
+                    {
+                        "mode": "statements_only",
+                        "research": {},
+                        "valuation": {},
+                        "red_flags": {},
+                        "peers": {},
+                        "dependencies": {},
+                    }
+                )
+                statements.pop("research_depth", None)
+                _write(env.cache / "STMTX" / "analysis.json", statements)
                 plan = {
                     "schema": "portfolio_research_plan_v1",
                     "mode": "deep",
@@ -637,9 +652,10 @@ class DeepResearchWiringTests(unittest.TestCase):
                             "ticker": "STMTX",
                             "symbol": "STMTX",
                             "name": "Stmt Co",
-                            "planned_depth": "deep",
+                            "planned_depth": "cached",
+                            "target_depth": "deep",
                             "priority_rank": 1,
-                            "estimated": {"cost_eur": 0.01},
+                            "estimated": {"cost_eur": 0.0},
                         }
                     ],
                 }
@@ -654,24 +670,20 @@ class DeepResearchWiringTests(unittest.TestCase):
                         }
                     },
                 }
-
-                def forbidden_acquire(issuer):  # pragma: no cover - resume must skip acquisition
-                    raise AssertionError("resumed issuer must not be re-acquired")
-
                 result = execute_research_plan(
                     plan,
-                    offline=False,
-                    acquire_fn=forbidden_acquire,
+                    offline=True,
                     cache_root=env.cache,
                     analyses_dir=env.analyses,
                     resume_state=resume_state,
                 )
                 row = result["issuers"][0]
-                self.assertEqual(row["status"], "skipped_completed")
+                self.assertEqual(row["status"], "cached")
+                self.assertIn("STMTX", result["analyses"])
                 self.assertIsNone(row["research_depth"])
-                self.assertEqual(row.get("acquisition_kind"), "statements_only")
-                self.assertIsNone(result["outcomes"]["STMTX"]["research_depth"])
-                self.assertEqual(result["outcomes"]["STMTX"].get("acquisition_kind"), "statements_only")
+                self.assertEqual(row["research_outcome"], "statements_only")
+                self.assertEqual(row["coverage_status"], "uncovered")
+                self.assertEqual(result["outcomes"]["STMTX"]["research_outcome"], "statements_only")
 
     def test_persistence_failure_keeps_analysis_with_limitation(self):
         env = _Env(self)

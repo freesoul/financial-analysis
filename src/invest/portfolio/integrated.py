@@ -32,8 +32,9 @@ from .company_report_artifacts import write_company_research_reports
 from .decision_engine import build_decision_report
 from .factors import economic_factor_exposure_analysis
 from .integrated_html import render_integrated_html
-from .research_orchestration import build_research_plan, execute_research_plan, load_research_state
+from .research_orchestration import base_total_and_currency, build_research_plan, execute_research_plan, load_research_state, normalise_unique_issuers
 from .research_outcomes import assessment_outcome
+from .research_signals import collect_priority_context
 from .sector_reporting import build_sector_analysis, render_sector_analysis
 from .selective_inputs import build_selective_invalidation_plan
 from .stress import default_stress_scenarios, stress_test
@@ -306,6 +307,14 @@ def _valuation_summary(assessments: list[dict]) -> dict:
                 "valuation_withheld": (assessment.get("publication_evidence") or {}).get("withheld"),
                 "missing_information": intrinsic.get("missing_information") or [],
                 "unresolved_claims": intrinsic.get("unresolved_claims") or [],
+                "target_depth": assessment.get("target_depth"),
+                "achieved_depth": assessment.get("achieved_depth"),
+                "coverage_status": assessment.get("coverage_status"),
+                "coverage_action": assessment.get("coverage_action"),
+                "next_action": assessment.get("next_action"),
+                "policy_version": assessment.get("policy_version"),
+                "queue_since": assessment.get("queue_since"),
+                "deferral_count": assessment.get("deferral_count"),
             }
         )
     return {
@@ -1041,6 +1050,12 @@ def build_integrated_analysis(
     scenarios: list[str] | tuple[str, ...] | None = None,
     risk_config: dict | None = None,
     analysis_results: dict | None = None,
+    priority_context: dict | None = None,
+    http=None,
+    event_cache_dir: str | Path | None = None,
+    include_news: bool = True,
+    include_events: bool = True,
+    max_event_scan: int = 5,
     **decision_kwargs,
 ) -> dict:
     """Build the unified 7.4 portfolio analysis report (private, JSON-serializable)."""
@@ -1060,11 +1075,33 @@ def build_integrated_analysis(
         # client behind the caller's back (--no-ai / zero-budget semantics).
         research_cap = 0.0
 
-    # 1. Research plan (always deterministic/estimate-only; no paid call is made here).
-    progress.step("portfolio analysis: building research plan")
+    # 1. Signals and research plan (always deterministic/estimate-only; no paid call here).
+    progress.step("portfolio analysis: building signals and research plan")
     resume_state = load_research_state(state_path) if state_path and Path(state_path).is_file() else None
+    base_total, _ = base_total_and_currency(computed, base_currency)
+    unique_issuers, _ = normalise_unique_issuers(computed, base_total=base_total, as_of_text=as_of_text)
+    scan_cursor = int((resume_state or {}).get("signal_scan_cursor") or 0)
+    research_context, cursor_out = collect_priority_context(
+        unique_issuers,
+        market_data=market_data,
+        as_of=as_of_text,
+        cache_root=cache_root,
+        analyses_dir=analyses_root,
+        existing_context=priority_context,
+        http=http,
+        offline=offline,
+        estimate_only=estimate_only,
+        depth_mode=depth_mode,
+        event_cache_dir=event_cache_dir,
+        include_news=include_news,
+        include_events=include_events,
+        max_event_scan=max_event_scan,
+        scan_cursor=scan_cursor,
+    )
+    if isinstance(resume_state, dict):
+        resume_state = {**resume_state, "signal_scan_cursor": cursor_out}
     plan = build_research_plan(
-        computed,
+        {"issuers": unique_issuers, "normalized": True},
         base=computed,
         cache_root=cache_root,
         analyses_dir=analyses_root,
@@ -1075,7 +1112,9 @@ def build_integrated_analysis(
         full_refresh=force_refresh,
         refresh_missing=refresh_missing,
         resume_state=resume_state,
+        priority_context=research_context,
         base_currency=base_currency,
+        preview=estimate_only,
     )
     # 2. Execute the plan (offline or live if permitted and budgeted). In plan/estimate-only mode the
     # research execution is forced cache-only so planning never incurs paid expenditure.
@@ -1089,7 +1128,7 @@ def build_integrated_analysis(
             analyses_dir=analyses_root,
             as_of=as_of_text,
             budget_eur=0.0 if estimate_only else research_cap,
-            state_path=state_path,
+            state_path=None if estimate_only else state_path,
             resume_state=resume_state,
             skip_governance=True,
         )
@@ -1183,6 +1222,50 @@ def build_integrated_analysis(
     # 5. Structured sections (all derived from the same canonical report values).
     progress.step("portfolio analysis: assembling integrated report sections")
     assessments = report.get("security_assessments") or []
+    plan_rows_by_id = {str(row.get("issuer_id")): row for row in (plan.get("issuers") or []) if isinstance(row, dict) and row.get("issuer_id")}
+    execution_rows_by_id = {str(row.get("issuer_id")): row for row in (execution.get("issuers") or []) if isinstance(row, dict) and row.get("issuer_id")}
+    for assessment in assessments:
+        if not isinstance(assessment, dict):
+            continue
+        keys = [
+            str(value)
+            for value in (
+                assessment.get("issuer_id"),
+                assessment.get("analysis_ticker"),
+                assessment.get("ticker"),
+            )
+            if value
+        ]
+        plan_row = next((plan_rows_by_id[key] for key in keys if key in plan_rows_by_id), None)
+        execution_row = next((execution_rows_by_id[key] for key in keys if key in execution_rows_by_id), None)
+        if execution_row is not None:
+            assessment.update(
+                {
+                    "target_depth": execution_row.get("target_depth"),
+                    "achieved_depth": execution_row.get("achieved_depth"),
+                    "coverage_status": execution_row.get("coverage_status"),
+                    "coverage_contract_version": execution_row.get("coverage_contract_version"),
+                    "coverage_action": execution_row.get("coverage_action"),
+                    "queue_since": execution_row.get("queue_since"),
+                    "first_deferred_seq": execution_row.get("first_deferred_seq"),
+                    "deferral_count": execution_row.get("deferral_count"),
+                    "policy_version": plan_row.get("policy_version") if isinstance(plan_row, dict) else plan.get("policy_version"),
+                }
+            )
+        elif plan_row is not None:
+            assessment.update(
+                {
+                    "target_depth": plan_row.get("target_depth"),
+                    "achieved_depth": plan_row.get("achieved_depth"),
+                    "coverage_status": plan_row.get("coverage_status"),
+                    "coverage_contract_version": plan_row.get("coverage_contract_version"),
+                    "coverage_action": plan_row.get("coverage_action"),
+                    "queue_since": plan_row.get("queue_since"),
+                    "first_deferred_seq": plan_row.get("first_deferred_seq"),
+                    "deferral_count": plan_row.get("deferral_count"),
+                    "policy_version": plan_row.get("policy_version"),
+                }
+            )
     research = report.get("research") or {}
     construction = report.get("portfolio_construction") or {}
     optimizer = construction.get("optimizer") or {}
@@ -1210,7 +1293,33 @@ def build_integrated_analysis(
     for row in outcome_rows:
         key = row.get("outcome") or "unknown"
         outcome_counts[key] = outcome_counts.get(key, 0) + 1
+    research_coverage.update(
+        {
+            "policy_version": plan.get("policy_version"),
+            "coverage_contract_version": plan.get("coverage_contract_version"),
+            "coverage_status_counts": (execution.get("summary") or {}).get("coverage_status_counts") or {},
+            "coverage_action_counts": (execution.get("summary") or {}).get("coverage_action_counts") or {},
+            "target_met_count": (execution.get("summary") or {}).get("target_met", 0),
+            "quick_baseline_achieved_count": (execution.get("summary") or {}).get("quick_baseline_achieved", 0),
+            "target_coverage_nav_before": (plan.get("summary") or {}).get("nav_coverage_before"),
+            "quick_coverage_nav_before": (plan.get("summary") or {}).get("quick_nav_coverage_before"),
+            "target_coverage_nav_expected_within_budget": (plan.get("summary") or {}).get("nav_coverage_after_budget"),
+            "queue_count": (execution.get("summary") or {}).get("queue_count", 0),
+            "note": "Achieved coverage is artifact-based; expected-within-budget coverage is plan-only and not completed coverage.",
+        }
+    )
     research_summary = {
+        "policy_version": plan.get("policy_version"),
+        "coverage_contract_version": plan.get("coverage_contract_version"),
+        "target_coverage_nav_before": (plan.get("summary") or {}).get("nav_coverage_before"),
+        "quick_coverage_nav_before": (plan.get("summary") or {}).get("quick_nav_coverage_before"),
+        "target_coverage_nav_expected_within_budget": (plan.get("summary") or {}).get("nav_coverage_after_budget"),
+        "quick_coverage_nav_expected_within_budget": (plan.get("summary") or {}).get("quick_nav_coverage_after_budget"),
+        "achieved_target_coverage_count": (execution.get("summary") or {}).get("target_met", 0),
+        "quick_baseline_achieved_count": (execution.get("summary") or {}).get("quick_baseline_achieved", 0),
+        "coverage_status_counts": (execution.get("summary") or {}).get("coverage_status_counts") or {},
+        "coverage_action_counts": (execution.get("summary") or {}).get("coverage_action_counts") or {},
+        "queue_count": (execution.get("summary") or {}).get("queue_count", 0),
         "plan": plan,
         "execution": {
             "status": execution.get("status"),
@@ -1230,8 +1339,10 @@ def build_integrated_analysis(
         },
         "outcome_counts": outcome_counts,
         "research_complete_count": sum(1 for row in outcome_rows if row.get("research_complete")),
-        "readiness": "complete" if assessments and all(row.get("research_complete") for row in outcome_rows if row.get("outcome") != "excluded") else "incomplete",
-        "note": "Research run completion is reported separately from company research completeness and allocation eligibility. Estimates are reservations; actual settled spend is reported when the client exposes it.",
+        "readiness": "target_met" if assessments and all(
+            row.get("coverage_status") == "target_met" or row.get("research_outcome") == "excluded" for row in assessments
+        ) else "incomplete",
+        "note": "Achieved target-depth coverage is based on validated artifacts; plan-only expected coverage is reported separately. Research run completion, publication eligibility and allocation eligibility remain distinct.",
     }
     risk_summary = {
         "covariance": construction.get("covariance"),
@@ -1383,6 +1494,13 @@ def build_integrated_analysis(
                     "ticker": a.get("ticker"),
                     "expected_return_bounded": a.get("expected_return_bounded"),
                     "eligibility": a.get("eligibility"),
+                    "research_outcome": a.get("research_outcome"),
+                    "target_depth": a.get("target_depth"),
+                    "achieved_depth": a.get("achieved_depth"),
+                    "coverage_status": a.get("coverage_status"),
+                    "coverage_action": a.get("coverage_action"),
+                    "next_action": a.get("next_action"),
+                    "policy_version": a.get("policy_version"),
                 }
                 for a in assessments
             ],
@@ -1429,6 +1547,8 @@ def build_integrated_analysis(
             "as_of": report.get("as_of"),
             "base_currency": report.get("base_currency"),
             "research_depth": depth_mode,
+            "research_policy_version": plan.get("policy_version"),
+            "coverage_contract_version": plan.get("coverage_contract_version"),
             "estimate_only": bool(estimate_only),
             "offline": bool(offline),
             "budget_eur": round(float(budget_eur or 0.0), 6),
@@ -1820,6 +1940,13 @@ def _render_research_plan_section(lines, execution, plan, linker=None):
             ["Actual settled spend (EUR)", execution.get("actual_spent_eur") if execution.get("actual_spent_complete") else "not available; estimates were used for budget gating"],
             ["Budget (EUR)", plan.get("budget_eur")],
             ["Research outcomes", (plan.get("summary") or {}).get("outcome_counts")],
+            ["Research policy", plan.get("policy_version")],
+            ["Target-depth NAV coverage (achieved before run)", (plan.get("summary") or {}).get("nav_coverage_before")],
+            ["Quick-baseline NAV coverage (achieved before run)", (plan.get("summary") or {}).get("quick_nav_coverage_before")],
+            ["Target-depth NAV expected within budget (plan only)", (plan.get("summary") or {}).get("nav_coverage_after_budget")],
+            ["Coverage contract counts", (execution.get("summary") or {}).get("coverage_status_counts")],
+            ["Coverage actions", (execution.get("summary") or {}).get("coverage_action_counts")],
+            ["Queued incomplete items", (execution.get("summary") or {}).get("queue_count")],
             ["Issuers", (plan.get("summary") or {}).get("unique_issuers")],
             ["Execution status", execution.get("status")],
             ["Execution stop reason", execution.get("stop_reason")],
@@ -1828,19 +1955,39 @@ def _render_research_plan_section(lines, execution, plan, linker=None):
             ["Targeted-evidence triage priorities", execution.get("triage_priorities")],
         ],
     )
+    non_eligible = plan.get("non_eligible") or []
+    if non_eligible:
+        lines += ["", "Held non-company positions (not turned into research jobs):"]
+        lines += _table(
+            ["Issuer", "Ticker", "Asset class", "Reason", "NAV weight"],
+            [
+                [
+                    link(row.get("issuer_id") or row.get("ticker"), row.get("issuer_id"), row.get("ticker"), row.get("ticker")),
+                    row.get("ticker"),
+                    row.get("asset_class"),
+                    row.get("reason"),
+                    _pct(row.get("nav_weight")),
+                ]
+                for row in non_eligible
+            ],
+        )
     priorities = (plan.get("issuers") or [])[:10]
     if priorities:
         lines += ["", "Top research priorities:"]
         lines += _table(
-            ["Rank", "Issuer", "Canonical ticker", "Identity", "Planned depth", "Cache status", "Outcome", "Priority score", "Reason"],
+            ["Rank", "Issuer", "Target", "Achieved", "Coverage", "Coverage action", "Next depth", "Next cost EUR", "Queue since", "Planned depth", "Outcome", "Priority score", "Reason"],
             [
                 [
                     row.get("priority_rank"),
                     link(row.get("issuer_id") or row.get("ticker"), row.get("issuer_id"), row.get("ticker"), row.get("symbol")),
-                    row.get("canonical_ticker"),
-                    row.get("identity_status"),
+                    row.get("target_depth"),
+                    row.get("achieved_depth"),
+                    row.get("coverage_status"),
+                    row.get("coverage_action"),
+                    row.get("coverage_action_target_depth"),
+                    row.get("coverage_action_estimated_cost_eur"),
+                    row.get("queue_since"),
                     row.get("planned_depth"),
-                    row.get("cache_status"),
                     row.get("research_outcome"),
                     row.get("priority_score"),
                     row.get("priority_reason"),
@@ -1854,6 +2001,21 @@ def _render_coverage_funnel_section(lines, coverage):
     # 6 Coverage funnel
     lines += ["", "## 7. Coverage funnel and missing-evidence root causes", ""]
     denominator_rows = []
+    contract_rows = [
+        ["Policy version", coverage.get("policy_version")],
+        ["Coverage contract version", coverage.get("coverage_contract_version")],
+        ["Target met (achieved artifacts)", coverage.get("target_met_count")],
+        ["Quick baseline achieved", coverage.get("quick_baseline_achieved_count")],
+        ["Coverage status counts", coverage.get("coverage_status_counts")],
+        ["Coverage action counts", coverage.get("coverage_action_counts")],
+        ["Target-depth NAV achieved before run", _pct(coverage.get("target_coverage_nav_before"))],
+        ["Quick-baseline NAV achieved before run", _pct(coverage.get("quick_coverage_nav_before"))],
+        ["Target-depth NAV expected within budget (plan only)", _pct(coverage.get("target_coverage_nav_expected_within_budget"))],
+        ["Queued incomplete items", coverage.get("queue_count")],
+    ]
+    if coverage.get("coverage_contract_version"):
+        lines += _table(["Research coverage contract", "Value"], contract_rows)
+        lines.append("")
     for key, value in (coverage.get("denominators") or {}).items():
         if isinstance(value, dict):
             # Structured denominator entries carry ``nav``/``source``; documentation-only
@@ -2128,11 +2290,15 @@ def _render_valuation_ranges_section(lines, integrated, valuation, linker=None):
     link = linker or _identity_linker
     lines += ["", "## 12. Valuation ranges", ""]
     lines += _table(
-        ["Issuer", "Ticker", "Value/share", "Price", "Upside", "Confidence", "Dispersion", "Outcome", "Publishable", "Withheld", "Publication status", "Publication reason", "Missing"],
+        ["Issuer", "Ticker", "Target", "Achieved", "Coverage", "Coverage action", "Value/share", "Price", "Upside", "Confidence", "Dispersion", "Outcome", "Publishable", "Withheld", "Publication status", "Publication reason", "Missing"],
         [
             [
                 row.get("issuer_id"),
                 link(row.get("ticker"), row.get("ticker"), row.get("issuer_id")),
+                row.get("target_depth"),
+                row.get("achieved_depth"),
+                row.get("coverage_status"),
+                row.get("coverage_action"),
                 row.get("base_value_per_share"),
                 row.get("market_price"),
                 row.get("upside_to_base"),
@@ -2675,15 +2841,19 @@ def _integrated_sheets(report: dict) -> list[dict]:
         },
         {
             "name": "Research Plan",
-            "rows": [["Rank", "Issuer", "Canonical ticker", "Identity", "Depth", "Cache status", "Outcome", "Priority score", "Estimated cost EUR", "Reason"]]
+            "rows": [["Rank", "Issuer", "Target", "Achieved", "Coverage", "Coverage action", "Next depth", "Next cost EUR", "Queue since", "Planned depth", "Outcome", "Priority score", "Estimated cost EUR", "Reason"]]
             + [
                 [
                     row.get("priority_rank"),
                     row.get("issuer_id") or row.get("ticker"),
-                    row.get("canonical_ticker"),
-                    row.get("identity_status"),
+                    row.get("target_depth"),
+                    row.get("achieved_depth"),
+                    row.get("coverage_status"),
+                    row.get("coverage_action"),
+                    row.get("coverage_action_target_depth"),
+                    row.get("coverage_action_estimated_cost_eur"),
+                    row.get("queue_since"),
                     row.get("planned_depth"),
-                    row.get("cache_status"),
                     row.get("research_outcome"),
                     row.get("priority_score"),
                     (row.get("estimated") or {}).get("cost_eur"),

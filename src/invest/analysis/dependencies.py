@@ -11,12 +11,14 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from ..coercion import to_float
 from ..config import fixtures_dir
 from ..dependencies.agent import propose_estimates
 from ..dependencies.direction import direction_components, infer_economic_direction, operating_profit_effect
+from ..dependencies.discovery import DependencyDiscoveryEngine, reusable_observed_series
 from ..dependencies.estimation import DeterministicEstimator
 from ..dependencies.factors import EconomicFactorRegistry, FactorKey
-from ..dependencies.graph import GraphCompiler, ResearchGraph, add_registry_factor_nodes, originating_cause_id
+from ..dependencies.graph import GraphCompiler, ResearchGraph, add_registry_factor_nodes, originating_cause_id, would_create_cycle
 from ..dependencies.lifecycle import blocked_detail_for, classify_blocked_reason, is_economically_material, lifecycle_summary
 from ..dependencies.model import CompanyBusinessMap, DiscoveryConfig
 from ..dependencies.research_workflow import _normalize_estimation_payload
@@ -811,6 +813,281 @@ def _attach_dependency_lifecycle(accepted_edges, dependency_rows, scenario_resul
     return compiled_rows
 
 
+_DEEP_SCOPE_DEFAULTS = {
+    "max_depth": 2,
+    "max_seeds": 4,
+    "max_cost_eur": 0.5,
+    "max_new_nodes": 6,
+    "max_model_calls": 6,
+}
+
+
+def _normalize_deep_scope(deep_scope: dict | None = None) -> dict:
+    """Normalize an optional deep-scope override against the preserved defaults.
+
+    Absent/invalid/negative values fall back to the defaults so default
+    behaviour is exactly the pre-configurable deep expansion.  Numeric
+    strings are tolerated via :func:`invest.coercion.to_float` (which rejects
+    booleans and non-finite values); integer keys are truncated to ``int``.
+    """
+    scope = deep_scope if isinstance(deep_scope, dict) else {}
+    normalized = dict(_DEEP_SCOPE_DEFAULTS)
+    for key in ("max_depth", "max_seeds", "max_new_nodes", "max_model_calls"):
+        if key not in scope:
+            continue
+        raw = to_float(scope.get(key))
+        if raw is None:
+            continue
+        value = int(raw)
+        if value >= 0:
+            normalized[key] = value
+    if "max_cost_eur" in scope:
+        raw_cost = to_float(scope.get("max_cost_eur"))
+        if raw_cost is not None and raw_cost >= 0:
+            normalized["max_cost_eur"] = float(raw_cost)
+    return normalized
+
+
+def _expand_deep_dependency_chain(  # pylint: disable=too-many-locals
+    *,
+    company: CompanyBusinessMap,
+    company_id: str,
+    registry: EconomicFactorRegistry,
+    estimator: DeterministicEstimator,
+    accepted_result: dict,
+    ai_client,
+    evidence_by_id: dict,
+    depth: str,
+    deep_scope: dict | None = None,
+) -> dict:
+    """Deep-only upstream expansion using the existing discovery engine and deterministic estimator.
+
+    Validated deep edges are appended to ``accepted_result`` only; the caller
+    adds them to the main research graph in its accepted-candidates loop, so
+    no graph parameter is needed here.  ``deep_scope`` overrides the upstream
+    bounds (see :func:`_normalize_deep_scope`); defaults preserve prior behaviour.
+    """
+    normalized_scope = _normalize_deep_scope(deep_scope)
+    if str(depth).casefold() != "deep":
+        return {
+            "performed": False,
+            "reason": "deep_depth_required",
+            "stopping_reasons": ["not_deep_depth"],
+            "deep_scope": normalized_scope,
+            "max_upstream_edges_per_seed": normalized_scope["max_depth"],
+        }
+    if ai_client is None:
+        return {
+            "performed": False,
+            "reason": "no_ai_client",
+            "stopping_reasons": ["no_ai_client"],
+            "deep_scope": normalized_scope,
+            "max_upstream_edges_per_seed": normalized_scope["max_depth"],
+        }
+    budget_left = None
+    try:
+        usage = ai_client.usage_summary()
+        budget = getattr(ai_client, "budget_eur", None)
+        if budget is not None:
+            budget_left = max(0.0, float(budget) - float(usage.get("estimated_cost_eur", 0.0)))
+    except (AttributeError, TypeError, ValueError):
+        budget_left = None
+    if budget_left is not None and budget_left <= 0.05:
+        return {
+            "performed": False,
+            "reason": "dependency_budget_unavailable",
+            "stopping_reasons": ["dependency_budget_unavailable"],
+            "budget_remaining_eur": budget_left,
+            "deep_scope": normalized_scope,
+            "max_upstream_edges_per_seed": normalized_scope["max_depth"],
+        }
+    accepted_edges = [item.edge for item in accepted_result.get("accepted", []) if getattr(item, "edge", None) is not None]
+    existing_keys = {(str(edge.cause_id), str(edge.effect_id), str(edge.financial_line)) for edge in accepted_edges}
+    seeds = []
+    for edge in accepted_edges:
+        cause_id = str(edge.cause_id)
+        if cause_id in {seed["node_id"] for seed in seeds}:
+            continue
+        if cause_id not in registry.factor_ids():
+            continue
+        if reusable_observed_series(registry, cause_id):
+            continue
+        factor = registry.factor(cause_id)
+        seeds.append(
+            {
+                "node_id": cause_id,
+                "name": factor.name,
+                "unit": factor.unit,
+                "kind": "shared_factor",
+                "depth": 0,
+                "path": [cause_id],
+                "priority": abs(float((edge.sensitivity or {}).get("base") or 0.0)),
+            }
+        )
+    seeds.sort(key=lambda item: (-float(item.get("priority", 0.0)), item["node_id"]))
+    seeds = seeds[: normalized_scope["max_seeds"]]
+    if not seeds:
+        return {
+            "performed": True,
+            "scope": "deep_only_upstream_branch_expansion",
+            "seeds": [],
+            "discovered_edges": 0,
+            "validated_live_edges": 0,
+            "rejected": [],
+            "stopping_reasons": ["no_unresolved_upstream_scope_seed"],
+            "unresolved_branches": [],
+            "deep_scope": normalized_scope,
+            "max_upstream_edges_per_seed": normalized_scope["max_depth"],
+        }
+    config = DiscoveryConfig(
+        max_depth=normalized_scope["max_depth"],
+        max_new_nodes=normalized_scope["max_new_nodes"],
+        max_model_calls=normalized_scope["max_model_calls"],
+        max_cost_eur=min(normalized_scope["max_cost_eur"], budget_left) if budget_left is not None else normalized_scope["max_cost_eur"],
+        max_edges_per_node=4,
+        max_branches_per_node=2,
+    )
+    engine = DependencyDiscoveryEngine(
+        registry,
+        {company_id: company},
+        config=config,
+        ai_client=ai_client,
+        evidence_by_company={company_id: company.evidence},
+    )
+    discovery = engine.discover_company(company, seeds)
+    proposals = []
+    for edge in discovery.graph.edges:
+        if edge.status != "validated_ai":
+            continue
+        evidence_ids = [eid for eid in (edge.supporting_evidence_ids or []) if eid in evidence_by_id]
+        if not evidence_ids:
+            continue
+        sensitivity = edge.sensitivity if isinstance(edge.sensitivity, dict) else {}
+        common = {
+            "dependency_id": f"deep:{edge.edge_id}",
+            "existing_factor_id": edge.cause_id,
+            "effect_node": edge.effect_id,
+            "effect_unit": edge.effect_unit,
+            "factor_unit": edge.factor_unit,
+            "financial_line": edge.financial_line,
+            "mechanism": edge.mechanism or "Upstream dependency discovered during deep research.",
+            "direction": edge.direction,
+            "evidence_ids": evidence_ids,
+            "confidence": edge.confidence,
+            "supporting_evidence_ids": evidence_ids,
+            "research_origin": "deep_discovery_validated_by_estimator",
+            "limitations": ["Upstream dependency discovered under deep scope; coefficients remain bounded by deterministic estimation and evidence checks."],
+        }
+        if sensitivity.get("base") is not None:
+            unit = sensitivity.get("unit") or edge.effect_unit
+            numeric_input = {
+                "name": "base_sensitivity",
+                "base": float(sensitivity["base"]),
+                "unit": unit,
+                "evidence_ids": evidence_ids,
+                "assumption": True,
+                "source": "deep_discovery_assumption_range",
+            }
+            if sensitivity.get("low") is not None:
+                numeric_input["low"] = float(sensitivity["low"])
+            if sensitivity.get("high") is not None:
+                numeric_input["high"] = float(sensitivity["high"])
+            proposals.append(
+                {
+                    **common,
+                    "estimation_method": "E_explicit_assumption_range",
+                    "formula": "base_sensitivity",
+                    "inputs": [numeric_input],
+                    "assumptions": ["Deep upstream relationship kept as an explicit bounded range after evidence-grounded discovery."],
+                }
+            )
+        else:
+            proposals.append({**common, "estimation_method": "F_qualitative_only"})
+    validated_edges = []
+    rejected: list[dict] = []
+    if proposals:
+        extra = estimator.estimate_many(company, proposals)
+        for outcome in extra.get("accepted", []):
+            edge = outcome.edge
+            if edge is None:
+                continue
+            key = (str(edge.cause_id), str(edge.effect_id), str(edge.financial_line))
+            if key in existing_keys or would_create_cycle([*accepted_edges, *validated_edges], edge.cause_id, edge.effect_id):
+                rejected.append({"edge_id": edge.edge_id, "reason": "duplicate_or_cycle_rejected", "key": list(key)})
+                continue
+            existing_keys.add(key)
+            validated_edges.append(edge)
+            accepted_result.setdefault("accepted", []).append(outcome)
+        rejected.extend(extra.get("rejected", []))
+    return {
+        "performed": True,
+        "scope": "deep_only_upstream_branch_expansion",
+        "max_upstream_edges_per_seed": normalized_scope["max_depth"],
+        "deep_scope": normalized_scope,
+        "policy_version": "dependency_deep_scope_v1",
+        "config": config.to_dict(),
+        "seeds": [seed["node_id"] for seed in seeds],
+        "discovered_edges": len(discovery.graph.edges),
+        "validated_live_edges": len(validated_edges),
+        "validated_edge_ids": [edge.edge_id for edge in validated_edges],
+        "validated_edge_provenance": [
+            {
+                "edge_id": edge.edge_id,
+                "cause_id": edge.cause_id,
+                "effect_id": edge.effect_id,
+                "estimation_method": edge.estimation_method,
+                "evidence_class": edge.evidence_class,
+                "basis_label": edge.basis_label,
+                "source": edge.source,
+                "supporting_evidence_ids": list(edge.supporting_evidence_ids or []),
+                "limitations": list(edge.estimation_limitations or []),
+            }
+            for edge in validated_edges
+        ],
+        "rejected": rejected,
+        "stopping_reasons": discovery.stop_reasons or [{"reason": "deep_scope_completed_or_no_more_upstream_factors"}],
+        "unresolved_branches": discovery.unresolved,
+        "engine_ai_mode": discovery.ai_mode,
+        "engine_ai_calls": discovery.ai_calls,
+        "engine_usage": discovery.usage,
+        "factor_proposals": discovery.factor_proposals,
+        "scenario_mapping": "existing shared-scenario paths; deep edges inherit parent factor scenario membership and compiled propagation",
+    }
+
+
+def _dependency_root_analysis(edges: list) -> dict[str, dict]:
+    """All distinct upstream root causes and conservative cumulative lag for each edge/path."""
+    by_effect: dict[str, list] = {}
+    for edge in edges:
+        by_effect.setdefault(str(edge.effect_id), []).append(edge)
+
+    def roots_for_node(node_id: str, stack: tuple[str, ...], seen: set[str]) -> list[tuple[str, int, tuple[str, ...]]]:
+        if node_id in seen or len(stack) > 8:
+            return [(node_id, 0, (*stack, node_id))]
+        upstream = by_effect.get(node_id) or []
+        if not upstream:
+            return [(node_id, 0, (*stack, node_id))]
+        output: list[tuple[str, int, tuple[str, ...]]] = []
+        for edge in upstream:
+            for root, lag, path in roots_for_node(str(edge.cause_id), (*stack, node_id), seen | {node_id}):
+                output.append((root, int(edge.lag_periods or 0) + lag, path))
+        return output
+
+    analysis: dict[str, dict] = {}
+    for edge in edges:
+        routes = roots_for_node(str(edge.cause_id), (str(edge.effect_id),), {str(edge.effect_id)})
+        root_ids = sorted({root for root, _lag, _path in routes})
+        lags = [int(edge.lag_periods or 0) + lag for _root, lag, _path in routes]
+        analysis[str(edge.edge_id)] = {
+            "originating_cause_ids": root_ids,
+            "convergence_roots": root_ids if len(root_ids) > 1 else [],
+            "max_cumulative_lag_periods": max(lags) if lags else int(edge.lag_periods or 0),
+            "root_paths": sorted({" -> ".join(reversed(path)) for _root, _lag, path in routes}),
+            "overlap_group": edge.overlap_group,
+        }
+    return analysis
+
+
 def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
     *,
     company_id: str,
@@ -825,8 +1102,15 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
     horizon_quarters: int = 4,
     valuation_horizon: int = 5,
     disclosed_sensitivities: dict | None = None,
+    deep_scope: dict | None = None,
 ) -> dict:
-    """Run recursive M5.1-style research for an unseen company and build valuation schedules."""
+    """Run recursive M5.1-style research for an unseen company and build valuation schedules.
+
+    ``deep_scope`` (deep depth only) may override ``max_depth`` (upstream
+    links, default 2), ``max_seeds`` (4), ``max_cost_eur`` (0.5, still capped
+    by remaining AI budget), ``max_new_nodes`` (6) and ``max_model_calls`` (6);
+    see :func:`_normalize_deep_scope`.  Default behaviour is unchanged.
+    """
     fixtures = fixtures or fixtures_dir()
     conditions_report = acquisition["conditions_report"]
     registry, shared_factors = _prepare_registry(conditions_report, acquisition.get("series", {}), as_of, fixtures)
@@ -1067,6 +1351,17 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
                 )
         except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
             planned_rounds.append({"round": len(planned_rounds) + 1, "trigger": "method_E_fallback_error", "error": f"{type(exc).__name__}: {exc}", "new_evidence_count": 0})
+    deep_review = _expand_deep_dependency_chain(
+        company=company,
+        company_id=company_id,
+        registry=registry,
+        estimator=estimator,
+        accepted_result=result,
+        ai_client=ai_client,
+        evidence_by_id=evidence_by_id,
+        depth=depth,
+        deep_scope=deep_scope,
+    )
     raw_dependency_by_id = {str(dep.get("dependency_id")): dep for dep in (payload.get("dependencies") or []) if dep.get("dependency_id")}
     accepted_candidates = []
     for outcome in result["accepted"]:
@@ -1231,6 +1526,28 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
         isolated_simulations=isolated_simulations,
         scenario_definitions=scenarios_fixture,
     )
+    root_analysis = _dependency_root_analysis(accepted_edges)
+    for row in dependency_rows:
+        root_info = root_analysis.get(str(row.get("edge_id"))) or {}
+        row["originating_cause_ids"] = root_info.get("originating_cause_ids") or []
+        row["convergence_roots"] = root_info.get("convergence_roots") or []
+        row["max_cumulative_lag_periods"] = root_info.get("max_cumulative_lag_periods", int(row.get("lag_periods") or 0))
+        row["root_paths"] = root_info.get("root_paths") or []
+    if deep_review.get("performed"):
+        deep_review["root_cause_summary"] = {
+            "multi_root_edges": [
+                {"edge_id": row["edge_id"], "root_cause_ids": row["originating_cause_ids"], "convergence_roots": row["convergence_roots"]}
+                for row in dependency_rows
+                if len(row.get("originating_cause_ids") or []) > 1
+            ],
+            "cumulative_lag_examples": [
+                {"edge_id": row["edge_id"], "max_cumulative_lag_periods": row.get("max_cumulative_lag_periods"), "root_paths": row.get("root_paths") or []}
+                for row in dependency_rows
+                if int(row.get("max_cumulative_lag_periods") or 0) > int(row.get("lag_periods") or 0)
+            ][:20],
+            "lag_note": "Cumulative upstream lag is disclosed per edge path; scenario schedules use the compiled graph propagation periods and do not double-count derived identity edges.",
+            "scenario_mapping": scenario_provider_mapping(list(scenario_results.keys())),
+        }
     duplicate_records = []
     overlap_records = []
     seen_duplicates = set()
@@ -1326,10 +1643,12 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
             for exclusion in (schedule.get("identity_propagation_exclusions") or [])
         ],
         "quantitative_factor_reuse_ids": sorted({edge.cause_id for edge in accepted_edges if edge.cause_id in registry.factor_ids() and edge.sensitivity and edge.sensitivity.get("base") is not None}),
+        "deep_review": deep_review,
     }
     return {
         "company_map": company.to_dict(),
         "graph": graph.to_dict(),
+        "deep_review": deep_review,
         "graph_reconciliation": {
             "duplicates_removed": unique_duplicates,
             "overlap_resolutions": overlap_records,

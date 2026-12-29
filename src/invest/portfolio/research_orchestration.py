@@ -52,7 +52,18 @@ from ..redflags.portfolio_service import (
     _union_groups,
     resolve_positions,
 )
-from .research_outcomes import STAGE_NAMES as _STAGE_NAMES, derive_outcome, outcome_fields, stage_presence
+from .research_outcomes import (
+    DEPTHS,
+    POLICY_CONTRACT_VERSION,
+    STAGE_NAMES as _STAGE_NAMES,
+    coverage_contract,
+    depth_rank,
+    derive_outcome,
+    outcome_fields,
+    stage_presence,
+)
+from .research_policy import POLICY_VERSION, SEVERITY_VALUES, select_target_depth
+from .research_signals import news_signal_from_assessment
 
 PLAN_SCHEMA = "portfolio_research_plan_v1"
 EXECUTION_SCHEMA = "portfolio_research_execution_v1"
@@ -60,9 +71,8 @@ RESUME_SCHEMA = "portfolio_research_resume_v1"
 DEFAULT_MODEL = "gpt-6.1-terra"
 DEFAULT_STALE_AFTER_DAYS = 90
 
-_DEPTHS = ("quick", "standard", "deep")
+_DEPTHS = DEPTHS
 _PROVIDER_REQUESTS = {"quick": 14, "standard": 26, "deep": 40}
-_SEVERITY_NORM = {"critical": 1.0, "high": 0.75, "medium": 0.4, "low": 0.15, "none": 0.0}
 
 
 # --------------------------------------------------------------------------------------
@@ -176,22 +186,51 @@ def _resume_attempts(resume_state: dict | None) -> dict[str, dict]:
     return {str(key): dict(value) for key, value in attempts.items() if isinstance(value, dict)} if isinstance(attempts, dict) else {}
 
 
+def _resume_queue(resume_state: dict | None) -> dict[str, dict]:
+    if not isinstance(resume_state, dict):
+        return {}
+    queue = resume_state.get("queue")
+    return {str(key): dict(value) for key, value in queue.items() if isinstance(value, dict)} if isinstance(queue, dict) else {}
+
+
+def _resume_state_meta(resume_state: dict | None) -> dict:
+    if not isinstance(resume_state, dict):
+        return {"queue_sequence": 0, "signal_scan_cursor": 0}
+    return {
+        "queue_sequence": int(_num(resume_state.get("queue_sequence")) or 0),
+        "signal_scan_cursor": int(_num(resume_state.get("signal_scan_cursor")) or 0),
+    }
+
+
 def load_research_state(path: str | Path) -> dict:
-    """Load a lightweight research resume state previously written by this module."""
+    """Load lightweight resume hints and queue metadata; artifacts remain authoritative."""
+    empty = {"schema": RESUME_SCHEMA, "completed": {}, "attempts": {}, "queue": {}, "queue_sequence": 0, "signal_scan_cursor": 0}
     try:
         document = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return {"schema": RESUME_SCHEMA, "completed": {}, "attempts": {}}
+        return empty
     if not isinstance(document, dict):
-        return {"schema": RESUME_SCHEMA, "completed": {}, "attempts": {}}
-    return {"schema": RESUME_SCHEMA, "completed": _resume_completed(document), "attempts": _resume_attempts(document)}
+        return empty
+    return {
+        "schema": RESUME_SCHEMA,
+        "completed": _resume_completed(document),
+        "attempts": _resume_attempts(document),
+        "queue": _resume_queue(document),
+        **_resume_state_meta(document),
+    }
 
 
 def save_research_state(state: dict, path: str | Path) -> Path:
-    """Persist a lightweight resume state (no balances, analyses or secrets) to ``path``."""
+    """Persist lightweight research hints/queue (no balances, analyses or secrets)."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"schema": RESUME_SCHEMA, "completed": _resume_completed(state), "attempts": _resume_attempts(state)}
+    payload = {
+        "schema": RESUME_SCHEMA,
+        "completed": _resume_completed(state),
+        "attempts": _resume_attempts(state),
+        "queue": _resume_queue(state),
+        **_resume_state_meta(state),
+    }
     tmp = target.with_suffix(target.suffix + ".tmp")
     tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     tmp.replace(target)
@@ -263,6 +302,13 @@ def _normalise_unique_issuers(source, *, base_total: float | None, as_of_text: s
             rows = [row for row in resolve_positions(portfolio) if isinstance(row, dict)]
         else:
             rows = raw_rows
+    if isinstance(source, dict) and source.get("normalized") is True:
+        normalized_rows = [dict(row) for row in source.get("issuers", []) if isinstance(row, dict)]
+        return normalized_rows, {
+            "input_rows": len(normalized_rows),
+            "unique_issuers": len(normalized_rows),
+            "total_absolute_internal": sum(float(row.get("_absolute_internal") or 0.0) for row in normalized_rows),
+        }
     if not rows:
         return [], {"input_rows": 0}
 
@@ -288,7 +334,9 @@ def _normalise_unique_issuers(source, *, base_total: float | None, as_of_text: s
         cik = next((_text(row.get("cik")) for row in group if _text(row.get("cik"))), None)
         company_id = next((_text(row.get("company_id")) for row in group if _text(row.get("company_id"))), None)
         fractions = [_issuer_weight_inputs(row)[0] for row in group]
-        absolute = sum((_issuer_weight_inputs(row)[1] or 0.0) for row in group)
+        absolute_values = [_issuer_weight_inputs(row)[1] for row in group]
+        absolute = sum((value or 0.0) for value in absolute_values)
+        weight_available = any(value is not None for value in fractions) or any(value is not None for value in absolute_values)
         if any(value is not None for value in fractions):
             weight = sum(value or 0.0 for value in fractions)
         elif base_total:
@@ -334,6 +382,7 @@ def _normalise_unique_issuers(source, *, base_total: float | None, as_of_text: s
                 "fund_like": bool(group[0].get("fund_like")) or non_company,
                 "non_research_reason": next((row.get("non_research_reason") for row in group if row.get("non_research_reason")), None),
                 "nav_weight": round(float(weight or 0.0), 6),
+                "weight_available": bool(weight_available),
                 "_absolute_internal": absolute,
                 "position_count": sum(int(row.get("position_count") or 1) for row in group),
                 "raw_rows": group,
@@ -469,6 +518,19 @@ def _context_by_issuer(assessments, redflags, priority_context: dict) -> dict[st
             number = _num(value)
             if number is not None:
                 add((key,), {"concentration": max(0.0, min(1.0, number))})
+    news_map = ctx.get("news_by_issuer") or ctx.get("news_signals_by_issuer") or {}
+    if isinstance(news_map, dict):
+        for key, value in news_map.items():
+            if isinstance(value, dict):
+                signals = {"news": dict(value)}
+                if value.get("recent_material_event"):
+                    signals["recent_material_event"] = True
+                add((key,), signals)
+    volume_map = ctx.get("volume_by_issuer") or ctx.get("volume_signals_by_issuer") or {}
+    if isinstance(volume_map, dict):
+        for key, value in volume_map.items():
+            if isinstance(value, dict):
+                add((key,), {"volume": dict(value)})
     return merged
 
 
@@ -522,28 +584,6 @@ def _refresh_selected(refresh_tickers, issuer: dict) -> bool:
 # --------------------------------------------------------------------------------------
 
 
-def _auto_depth(*, relative_weight: float, risk_scaled: float, severity: str | None, recent: bool, decision_impact: float, missing_critical: bool) -> tuple[str, list[str]]:
-    reasons: list[str] = []
-    deep_triggers: list[str] = []
-    if severity in {"critical", "high"}:
-        deep_triggers.append(f"red-flag severity {severity} could change eligibility")
-    if risk_scaled >= 0.5:
-        deep_triggers.append("high risk contribution could change classification/allocation")
-    if relative_weight >= 0.10:
-        deep_triggers.append("high NAV concentration could change the portfolio decision")
-    if recent and (relative_weight >= 0.01 or risk_scaled >= 0.25):
-        deep_triggers.append("recent material event could change the thesis")
-    if decision_impact >= 0.7 and missing_critical:
-        deep_triggers.append("missing decision-critical evidence could change eligibility/valuation")
-    if deep_triggers:
-        return "deep", deep_triggers
-    if relative_weight < 0.01 and risk_scaled < 0.25 and severity in {None, "none", "low"} and not recent:
-        return "quick", ["small, understood exposure: quick research suffices unless new evidence emerges"]
-    if missing_critical:
-        reasons.append("missing decision-critical stages (valuation/red flags/financials)")
-    return "standard", reasons or ["standard research for a material unexplored exposure"]
-
-
 def build_research_plan(
     issuers_or_resolved_positions=None,
     *,
@@ -565,6 +605,7 @@ def build_research_plan(
     refresh_missing: bool = False,
     resume_state: dict | None = None,
     state_path: str | Path | None = None,
+    preview: bool = False,
     **kwargs,
 ) -> dict:
     """Build a deterministic, estimate-only portfolio research plan (WP4).
@@ -575,9 +616,13 @@ def build_research_plan(
     base-currency string or an investable-base/computed dict used only to derive NAV
     fractions (absolute amounts are never stored in the output). ``mode``/``depth``
     accept ``cached-only``, ``quick``, ``standard``, ``deep`` and ``auto``/``adaptive``.
-    Automatic depth escalates only where evidence could materially change eligibility,
-    risk classification, expected return, valuation range, allocation, thesis or the
-    portfolio decision, and reuses compatible cached evidence (discounted estimates).
+    Explicit tiers override policy targets, while cached-only performs no new work. Automatic
+    targets use the versioned importance policy from exposure, risk, severity, decision impact,
+    structured news evidence and volume signals; target selection precedes cache lookup. Achieved
+    depth and coverage status are validated against artifact stages, and auto repairs missing
+    quick baselines and upgrades below-target work. Planning reserves quick baselines before
+    upgrades, exposes next actions/costs and persists queue fairness metadata; preview mode never
+    writes state. Completed state entries are lookup hints only, never proof of completion.
 
     Prioritization combines NAV weight, risk contribution, concentration, staleness,
     missing information, recent material events, red-flag severity, decision impact,
@@ -601,7 +646,10 @@ def build_research_plan(
 
     library = _AnalysisLibrary(Path(analyses_dir) if analyses_dir else DEFAULT_ANALYSES_DIR, cache_root=Path(cache_root) if cache_root else DEFAULT_CACHE_DIR)
     effective_mode = _normalise_mode(mode, depth)
-    completed = _resume_completed(resume_state)
+    queue_state = _resume_queue(resume_state)
+    queue_meta = _resume_state_meta(resume_state)
+    queue_sequence_input = queue_meta["queue_sequence"]
+    queue_sequence = queue_sequence_input
     max_risk = max((float(_context_for(context, row).get("risk_contribution") or 0.0) for row in eligible), default=0.0)
     max_weight = max((float(row.get("nav_weight") or 0.0) for row in eligible), default=0.0)
 
@@ -633,83 +681,141 @@ def build_research_plan(
         outcome_info = derive_outcome(analysis, identity_status=identity_status, limitation=lookup.get("reason"))
         refresh_selected = bool(full_refresh) or _refresh_selected(refresh_tickers, issuer)
         relative_weight = (float(issuer.get("nav_weight") or 0.0) / eligible_total) if eligible_total > 0 else float(issuer.get("nav_weight") or 0.0)
+        weight_available = issuer.get("weight_available", issuer.get("nav_weight") is not None) is not False
         risk = float(_num(signals.get("risk_contribution")) or 0.0)
         risk_scaled = (risk / max_risk) if max_risk > 0 else 0.0
         severity = _text(signals.get("highest_severity")).casefold() or None
         recent = bool(signals.get("recent_material_event"))
         decision_impact = max(0.0, min(1.0, float(_num(signals.get("decision_impact")) or 0.0)))
         missing_critical = any(stage in missing_stages for stage in ("valuation", "red_flags", "financial_statements"))
-        material_trigger = relative_weight >= 0.05 or risk_scaled >= 0.3 or severity in {"high", "critical"} or recent or decision_impact >= 0.5
+        news_signal = signals.get("news") if isinstance(signals.get("news"), dict) else None
+        if news_signal is None and isinstance(analysis, dict) and isinstance(analysis.get("news_evidence_assessment"), dict):
+            news_signal = news_signal_from_assessment(analysis.get("news_evidence_assessment"), as_of=as_of_text)
+        news_signal = news_signal if isinstance(news_signal, dict) else {}
+        volume_signal = signals.get("volume") if isinstance(signals.get("volume"), dict) else {}
+        policy = select_target_depth(
+            nav_weight=relative_weight if weight_available else None,
+            risk_scaled=risk_scaled,
+            highest_severity=severity,
+            decision_impact=decision_impact,
+            missing_critical=missing_critical,
+            news=news_signal,
+            volume=volume_signal,
+        )
+        if effective_mode in _DEPTHS:
+            target_depth = effective_mode
+            target_selection = "explicit"
+        elif effective_mode == "cached_only":
+            target_depth = None
+            target_selection = "cached_only"
+        else:
+            target_depth = policy["target_depth"]
+            target_selection = "importance_policy"
 
         depth_reasons: list[str] = []
         existing_depth_raw = _text(analysis.get("research_depth")).casefold() if isinstance(analysis, dict) else ""
+        contract = coverage_contract(
+            analysis,
+            target_depth=target_depth,
+            identity_status=identity_status,
+            outcome_info=outcome_info,
+        )
+        achieved_depth = contract["achieved_depth"]
+        target_rank = depth_rank(target_depth)
+        achieved_rank = depth_rank(achieved_depth)
+        target_unmet = bool(target_depth and achieved_rank < target_rank)
+        # §4.1: only newer or unaddressed material evidence can reopen a current cache.
+        event_gap = False
+        unaddressed_events: list[dict] = []
+        if news_signal.get("material_events") and isinstance(analysis, dict):
+            cached_news = news_signal_from_assessment(analysis.get("news_evidence_assessment"), as_of=as_of_text)
+            cached_keys = {
+                row.get("event_key") or row.get("shared_event_key")
+                for row in cached_news.get("material_events") or []
+                if isinstance(row, dict)
+            }
+            for event in news_signal.get("material_events") or []:
+                if not isinstance(event, dict):
+                    continue
+                event_key = event.get("event_key") or event.get("shared_event_key")
+                event_date = _date_text(event.get("when"))
+                if event_key in cached_keys:
+                    continue
+                unaddressed_events.append(event)
+            event_gap = bool(unaddressed_events)
+        triage_blocked = outcome_info["outcome"] in {"refused", "diagnostic"} and not event_gap and not refresh_selected
         needs_refresh = bool(
-            refresh_selected
-            or cache_status
-            in {"available_stale", "missing", "incompatible_schema", "legacy_schema", "superseded", "point_in_time_refused", "identity_conflict"}
+            identity_status != "conflict"
+            and (
+                refresh_selected
+                or cache_status in {"available_stale", "missing", "incompatible_schema", "legacy_schema", "superseded", "point_in_time_refused"}
+                or (target_unmet and not triage_blocked)
+                or event_gap
+            )
         )
         if identity_status == "conflict":
             planned_depth = "cached"
             needs_refresh = False
-            depth_reasons.append("verified identity conflict: resolve the issuer before cache reuse or paid research")
+            coverage_action = "resolve_blocker"
+            depth_reasons.append("identity conflict: resolve the issuer before cache reuse or paid research")
         elif effective_mode == "cached_only":
             planned_depth = "cached_only"
+            needs_refresh = False
+            coverage_action = "resolve_blocker" if identity_status == "conflict" else ("reuse" if achieved_depth else "defer")
             depth_reasons.append("cached-only mode: no new research expenditure")
-        elif cache_status == "available_current" and not refresh_selected:
-            existing_depth_rank = {"quick": 1, "standard": 2, "deep": 3}.get(existing_depth_raw, 0)
-            requested_rank = {"quick": 1, "standard": 2, "deep": 3}.get(effective_mode, 0) if effective_mode in _DEPTHS else 0
-            if effective_mode in _DEPTHS:
-                outcome_key = outcome_info["outcome"]
-                triage_only = outcome_key in {"refused", "diagnostic", "published"}
-                depth_upgrade = bool(requested_rank > existing_depth_rank and existing_depth_raw in _DEPTHS)
-                partial_research = outcome_key in {"statements_only", "incomplete"}
-                if refresh_missing and not triage_only and (depth_upgrade or partial_research):
-                    planned_depth = effective_mode
-                    needs_refresh = True
-                    if depth_upgrade:
-                        depth_reasons.append(f"requested {effective_mode} research upgrades cached {existing_depth_raw} research")
-                    if partial_research:
-                        depth_reasons.append(f"missing required research outcomes: {outcome_key}")
-                elif refresh_missing and triage_only:
-                    planned_depth = "cached"
-                    depth_reasons.append(f"cached research retained for targeted review: {outcome_key}; no automatic paid rerun until the named blocker changes")
-                else:
-                    planned_depth = "cached"
-                    depth_reasons.append("compatible current research reused; use refresh_tickers/full_refresh to re-research")
-            elif missing_critical and material_trigger:
-                planned_depth, auto_reasons = _auto_depth(
-                    relative_weight=relative_weight, risk_scaled=risk_scaled, severity=severity, recent=recent, decision_impact=decision_impact, missing_critical=missing_critical
-                )
-                depth_reasons = ["current cache is partial for a material exposure; incremental research planned with reuse", *auto_reasons]
-                needs_refresh = True
-            else:
-                planned_depth = "cached"
-                depth_reasons.append("compatible current research available")
-        elif effective_mode in _DEPTHS:
-            planned_depth = effective_mode
-            depth_reasons.append(f"explicit {effective_mode} depth requested")
+        elif needs_refresh and target_depth in _DEPTHS:
+            planned_depth = target_depth
             if refresh_selected:
+                coverage_action = "refresh"
                 depth_reasons.append("selected/full refresh overrides cached research")
-        else:
-            planned_depth, auto_reasons = _auto_depth(
-                relative_weight=relative_weight, risk_scaled=risk_scaled, severity=severity, recent=recent, decision_impact=decision_impact, missing_critical=missing_critical
-            )
-            depth_reasons = auto_reasons
-            if cache_status == "available_stale":
+            elif cache_status == "available_stale":
+                coverage_action = "refresh"
                 depth_reasons.append(f"cached research is stale ({age_days} days > {stale_after_days} days)")
-            elif refresh_selected:
-                depth_reasons.append("selected/full refresh requested")
+            elif event_gap:
+                coverage_action = "refresh"
+                depth_reasons.append(f"{len(unaddressed_events)} recent verified/unresolved material event(s) are not addressed by the cached research")
+            elif achieved_depth is None:
+                coverage_action = "first_analysis"
+                depth_reasons.append("no achieved quick baseline; target selected before consulting cache")
+                if contract.get("missing_requirements"):
+                    depth_reasons.append("missing baseline: " + ", ".join(contract["missing_requirements"]))
+            else:
+                coverage_action = "upgrade"
+                depth_reasons.append(f"cached {achieved_depth} work is below target {target_depth}; incremental upgrade planned")
+            depth_reasons.extend(policy["adjustments"])
+        else:
+            planned_depth = "cached"
+            coverage_action = "resolve_blocker" if triage_blocked else ("reuse" if not target_unmet else "resolve_blocker")
+            if triage_blocked:
+                depth_reasons.append(f"cached {outcome_info['outcome']} evidence requires named-blocker remediation; no blind paid rerun")
+            elif not target_unmet:
+                depth_reasons.append(f"achieved {achieved_depth or 'none'} meets target {target_depth or 'cached-only'} with no unaddressed material event")
+            else:
+                depth_reasons.append("cached research retained pending a new input or explicit refresh")
         if refresh_selected and effective_mode != "cached_only" and planned_depth == "cached" and identity_status != "conflict":
-            planned_depth = "standard"
+            planned_depth = target_depth or "standard"
+            needs_refresh = True
+            coverage_action = "refresh"
             depth_reasons.append("selected refresh requested")
 
         existing_depth = existing_depth_raw if existing_depth_raw in _DEPTHS else (existing_depth_raw or None)
-        reuse_discount = bool(analysis is not None and planned_depth in _DEPTHS and not needs_refresh and not refresh_selected and not full_refresh)
+        reuse_discount = bool(
+            analysis is not None
+            and planned_depth in _DEPTHS
+            and not refresh_selected
+            and not full_refresh
+            and cache_status == "available_current"
+        )
         estimate = _estimate(planned_depth if planned_depth in _DEPTHS else None, model=model, reuse_discount=reuse_discount)
-        is_resume_completed = _text(issuer.get("issuer_id")) in completed
-        if is_resume_completed:
-            estimate = _estimate(None, model=model, reuse_discount=False)
-            needs_refresh = False
+        quick_estimate = estimate
+        if planned_depth in _DEPTHS and planned_depth != "quick":
+            quick_estimate = _estimate("quick", model=model, reuse_discount=reuse_discount)
+        is_resume_hint = _text(issuer.get("issuer_id")) in _resume_completed(resume_state)
+        queue_entry = queue_state.get(_text(issuer.get("issuer_id"))) or {}
+        existing_queue_seq = int(_num(queue_entry.get("first_deferred_seq")) or 0)
+        queue_bonus = 0.0
+        if existing_queue_seq:
+            queue_bonus = min(1.5, 0.25 * max(0, queue_sequence_input - existing_queue_seq) + 0.15 * int(_num(queue_entry.get("deferral_count")) or 1))
 
         # --- priority score (documented, deterministic) ---
         weight_scaled = (float(issuer.get("nav_weight") or 0.0) / max_weight) if max_weight > 0 else 0.0
@@ -727,7 +833,7 @@ def build_research_plan(
         missing_fraction = len(missing_stages) / len(_STAGE_NAMES) if _STAGE_NAMES else 0.0
         if context_missing:
             missing_fraction = max(missing_fraction, min(len(set(context_missing)) / 5.0, 1.0))
-        severity_norm = _SEVERITY_NORM.get(severity or "none", 0.0)
+        severity_norm = SEVERITY_VALUES.get(severity or "none", 0.0)
         cross_reuse = max(0.0, min(1.0, float(_num(signals.get("cross_company_reusability")) or 0.0)))
         score_raw = (
             2.0 * weight_scaled
@@ -739,9 +845,11 @@ def build_research_plan(
             + (1.0 if recent else 0.0)
             + 1.5 * decision_impact
             + 0.75 * cross_reuse
+            + float(policy.get("rank_bonus") or 0.0)
+            + queue_bonus
         )
         cost_eur = float(estimate["cost_eur"] or 0.0)
-        priority_score = round(score_raw / (1.0 + cost_eur), 6) if not is_resume_completed else 0.0
+        priority_score = round(score_raw / (1.0 + cost_eur), 6)
         info_gain_per_euro = round(score_raw / (cost_eur + 0.01), 4) if planned_depth in _DEPTHS else None
         reasons: list[str] = []
         if relative_weight >= 0.05:
@@ -770,8 +878,18 @@ def build_research_plan(
             reasons.append("evidence reusable across related issuers/factors")
         if refresh_selected:
             reasons.append("refresh explicitly requested")
-        if is_resume_completed:
-            reasons.append("already completed in a prior execution (resume state)")
+        if news_signal.get("verified_material"):
+            reasons.append("verified material news within 30 days")
+        elif news_signal.get("unresolved_material"):
+            reasons.append("credible unresolved material reporting within 30 days")
+        if volume_signal.get("volume_spike"):
+            reasons.append(f"relative volume {volume_signal.get('relative_volume')} exceeds screening threshold on one listing")
+        if policy.get("adjustments"):
+            reasons.extend(policy["adjustments"])
+        if queue_bonus:
+            reasons.append(f"waiting item received fairness priority {queue_bonus:.2f}")
+        if is_resume_hint:
+            reasons.append("prior completion marker treated as a lookup hint only; validated against the cache artifact")
 
         rows.append(
             {
@@ -794,6 +912,7 @@ def build_research_plan(
                 "resolved_identity": issuer.get("resolved_identity"),
                 "issuer_identifiers": issuer.get("issuer_identifiers"),
                 "nav_weight": round(float(issuer.get("nav_weight") or 0.0), 6),
+                "weight_available": bool(weight_available),
                 "research_eligible_weight": round(relative_weight, 6),
                 "position_count": int(issuer.get("position_count") or 1),
                 "cache_status": cache_status,
@@ -806,12 +925,26 @@ def build_research_plan(
                 "analysis_age_days": age_days,
                 "existing_research_depth": existing_depth,
                 **outcome_fields(outcome_info),
+                "target_depth": target_depth,
+                "achieved_depth": achieved_depth,
+                "target_selection": target_selection,
+                "policy_version": POLICY_VERSION,
+                "policy": policy,
+                "coverage_contract_version": contract["coverage_contract_version"],
+                "coverage_status": contract["coverage_status"],
+                "coverage_missing_requirements": contract.get("missing_requirements") or [],
+                "coverage_action": coverage_action,
+                "event_gap": event_gap,
+                "unaddressed_material_events": unaddressed_events,
+                "news_signal": news_signal,
+                "volume_signal": volume_signal,
                 "paid_research_useful": outcome_info["paid_research_useful"],
                 "missing_information": sorted(set(context_missing)),
                 "needs_refresh": needs_refresh,
                 "refresh_selected": refresh_selected,
-                "resume_completed": is_resume_completed,
+                "resume_completed_hint": is_resume_hint,
                 "planned_depth": planned_depth,
+                "quick_estimated": quick_estimate,
                 "depth_reasons": depth_reasons,
                 "priority_score": priority_score,
                 "priority_reasons": reasons or ["no elevated research priority"],
@@ -827,46 +960,210 @@ def build_research_plan(
                     "decision_impact": round(decision_impact, 6),
                     "cross_company_reusability": round(cross_reuse, 6),
                     "information_gain_per_euro": info_gain_per_euro,
+                    "policy_version": POLICY_VERSION,
+                    "policy_target_depth": policy["target_depth"],
+                    "importance_score": policy["importance_score"],
+                    "news_rank_bonus": policy["rank_bonus"],
+                    "queue_bonus": queue_bonus,
                 },
                 "estimated": estimate,
             }
         )
 
-    rows.sort(key=lambda row: (-float(row.get("priority_score") or 0.0), str(row.get("issuer_id"))))
+    rows.sort(key=lambda row: (-float(row.get("priority_score") or 0.0), int(_num((_resume_queue(resume_state).get(_text(row.get("issuer_id"))) or {}).get("first_deferred_seq")) or 999999), str(row.get("issuer_id"))))
     budget = float(budget_eur or 0.0)
     remaining_budget = budget
     budget_exhausted = False
     for rank, row in enumerate(rows, start=1):
         row["priority_rank"] = rank
-        estimate = row["estimated"]
-        cost = float(estimate["cost_eur"] or 0.0)
-        if row.get("resume_completed"):
-            row["within_budget"] = True
-            row["budget_status"] = "resume_completed"
-        elif row["planned_depth"] in _DEPTHS:
-            if cost <= remaining_budget + 1e-9:
-                row["within_budget"] = True
-                row["budget_status"] = "planned_within_budget"
-                remaining_budget -= cost
-            else:
-                row["within_budget"] = False
-                row["budget_status"] = "deferred_budget"
-                budget_exhausted = True
+        if row["planned_depth"] in _DEPTHS:
+            row["target_estimated"] = row["estimated"]
+            row["within_budget"] = False
+            row["execution_pass"] = 2
         elif row["planned_depth"] == "cached_only":
             row["within_budget"] = True
             row["budget_status"] = "cached_only_deferred" if row.get("needs_refresh") else "not_required_cached"
+            row["execution_pass"] = None
         else:
             row["within_budget"] = True
             row["budget_status"] = "not_required_cached"
+            row["execution_pass"] = None
+
+    work_rows = [row for row in rows if row["planned_depth"] in _DEPTHS]
+    # Pass 1: reserve one minimal useful quick pass for every issuer without a baseline.
+    for row in work_rows:
+        if row.get("achieved_depth") is not None or row.get("identity_status") == "conflict":
+            continue
+        quick_estimate = row.get("quick_estimated") or row.get("estimated")
+        quick_cost = float((quick_estimate or {}).get("cost_eur") or 0.0)
+        row["planned_depth"] = "quick"
+        row["estimated"] = quick_estimate
+        row["execution_pass"] = 1
+        if quick_cost <= remaining_budget + 1e-9:
+            row["within_budget"] = True
+            row["budget_status"] = "planned_within_budget"
+            remaining_budget -= quick_cost
+            row["_quick_reserved"] = True
+            row["_quick_cost"] = quick_cost
+        else:
+            row["within_budget"] = False
+            row["budget_status"] = "deferred_budget"
+            row["planned_depth"] = row.get("target_depth") or "quick"
+            row["estimated"] = row.get("target_estimated") or quick_estimate
+            row["execution_pass"] = 2
+            row["coverage_action"] = "defer"
+            budget_exhausted = True
+
+    # Pass 2: only now allocate target-depth upgrades. First finish uncovered rows whose quick
+    # reservation succeeded, then order upgrades for issuers that already have a baseline.
+    for row in work_rows:
+        if not row.get("_quick_reserved") or not row.get("target_depth") or row.get("target_depth") == "quick":
+            continue
+        target_estimate = row.get("target_estimated") or row["estimated"]
+        target_cost = float((target_estimate or {}).get("cost_eur") or 0.0)
+        incremental = max(0.0, target_cost - float(row.get("_quick_cost") or 0.0))
+        if incremental <= remaining_budget + 1e-9:
+            row["planned_depth"] = row["target_depth"]
+            row["estimated"] = target_estimate
+            row["execution_pass"] = 2
+            remaining_budget -= incremental
+        else:
+            row["upgrade_deferred"] = True
+            row["upgrade_deferred_reason"] = "budget"
+            row["coverage_action"] = "upgrade"
+    for row in work_rows:
+        if row.get("achieved_depth") is None or row.get("identity_status") == "conflict":
+            continue
+        target_estimate = row.get("target_estimated") or row["estimated"]
+        target_cost = float((target_estimate or {}).get("cost_eur") or 0.0)
+        if target_cost <= remaining_budget + 1e-9:
+            row["planned_depth"] = row.get("target_depth") or row["planned_depth"]
+            row["estimated"] = target_estimate
+            row["within_budget"] = True
+            row["budget_status"] = "planned_within_budget"
+            row["execution_pass"] = 2
+            remaining_budget -= target_cost
+        else:
+            row["within_budget"] = False
+            row["budget_status"] = "deferred_budget"
+            row["planned_depth"] = "cached"
+            row["estimated"] = target_estimate
+            row["coverage_action"] = "defer"
+            row["execution_pass"] = 2
+            budget_exhausted = True
+
+    for row in rows:
+        if row.get("_quick_reserved") and row["planned_depth"] != row.get("target_depth") and row.get("target_depth") in _DEPTHS:
+            row["upgrade_deferred"] = True
+            row["upgrade_deferred_reason"] = "budget_or_policy"
+            row["coverage_action"] = "upgrade"
+        row["next_depth"] = row["planned_depth"] if row["planned_depth"] in _DEPTHS else None
+        action = _text(row.get("coverage_action"))
+        if action in {"upgrade", "defer"}:
+            row["coverage_action_target_depth"] = row.get("target_depth")
+            row["coverage_action_estimated_cost_eur"] = (row.get("target_estimated") or row.get("estimated") or {}).get("cost_eur")
+        elif action in {"first_analysis", "refresh"}:
+            row["coverage_action_target_depth"] = row.get("target_depth") or row.get("planned_depth")
+            row["coverage_action_estimated_cost_eur"] = (row.get("estimated") or {}).get("cost_eur")
+        else:
+            row["coverage_action_target_depth"] = None
+            row["coverage_action_estimated_cost_eur"] = 0.0
+        row["within_quick_baseline_planned"] = bool(
+            row.get("identity_status") != "conflict"
+            and (
+                (row.get("achieved_depth") is not None)
+                or (row.get("planned_depth") in _DEPTHS and row.get("within_budget") is True)
+            )
+        )
+        row["coverage_status_after_plan"] = (
+            "blocked"
+            if row.get("identity_status") == "conflict"
+            else (
+                "target_met"
+                if row.get("achieved_depth") and row.get("target_depth") and depth_rank(row["achieved_depth"]) >= depth_rank(row["target_depth"])
+                else (
+                    "baseline_complete_upgrade_pending"
+                    if row.get("achieved_depth") and row.get("target_depth")
+                    else ("uncovered" if row.get("target_depth") else "target_met")
+                )
+            )
+        )
+        if row.get("budget_status") == "deferred_budget":
+            row["coverage_status_after_plan"] = "uncovered" if row.get("achieved_depth") is None else "baseline_complete_upgrade_pending"
+
+    queue_out = {str(key): dict(value) for key, value in queue_state.items()}
+    for row in rows:
+        issuer_key = _text(row.get("issuer_id"))
+        if row.get("target_depth") and row.get("coverage_status") == "target_met" and row["planned_depth"] == "cached":
+            queue_out.pop(issuer_key, None)
+            continue
+        needs_queue = bool(
+            row.get("budget_status") == "deferred_budget"
+            or row.get("upgrade_deferred") is True
+            or row.get("coverage_action") == "defer"
+        )
+        if needs_queue:
+            existing = queue_out.get(issuer_key)
+            if existing is None:
+                queue_sequence += 1
+                existing = {
+                    "first_deferred_seq": queue_sequence,
+                    "first_deferred_at": as_of_text,
+                    "deferral_count": 0,
+                    "reason": row.get("budget_status") or row.get("coverage_action"),
+                }
+            existing["deferral_count"] = int(_num(existing.get("deferral_count")) or 0) + 1
+            existing["last_deferred_at"] = as_of_text
+            existing["reason"] = row.get("budget_status") or row.get("coverage_action")
+            existing["target_depth"] = row.get("target_depth")
+            existing["achieved_depth"] = row.get("achieved_depth")
+            queue_out[issuer_key] = existing
+        if issuer_key in queue_out:
+            row["queue_since"] = queue_out[issuer_key].get("first_deferred_at")
+            row["first_deferred_seq"] = queue_out[issuer_key].get("first_deferred_seq")
+            row["deferral_count"] = queue_out[issuer_key].get("deferral_count")
+            row["queue_reason"] = queue_out[issuer_key].get("reason")
+    known_issuer_ids = {_text(row.get("issuer_id")) for row in unique}
+    queue_out = {key: value for key, value in queue_out.items() if key in known_issuer_ids}
+
+    def _non_eligible_reason(row: dict) -> str:
+        explicit = _text(row.get("non_research_reason"))
+        if explicit:
+            return explicit
+        asset_class = _text(row.get("asset_class")).casefold()
+        if asset_class in {"cash", "crypto"}:
+            return f"{asset_class}_position_no_company_research"
+        if row.get("fund_like"):
+            return "fund_like_no_company_research"
+        return "not_research_eligible"
 
     def _coverage(predicate) -> float:
         if eligible_total <= 0:
             return 0.0
         return round(sum(float(row.get("nav_weight") or 0.0) for row in rows if predicate(row)) / eligible_total, 6)
 
-    coverage_before = _coverage(lambda row: row["cache_status"] == "available_current")
-    coverage_after_planned = _coverage(lambda row: row["cache_status"] == "available_current" or row["planned_depth"] in _DEPTHS)
-    coverage_after_budget = _coverage(lambda row: row["cache_status"] == "available_current" or (row["planned_depth"] in _DEPTHS and row.get("within_budget")))
+    def _rank(depth) -> int:
+        return depth_rank(depth)
+
+    def _target_met_achieved(row) -> bool:
+        return bool(row.get("target_depth") and _rank(row.get("achieved_depth")) >= _rank(row.get("target_depth")))
+
+    def _target_expected_planned(row) -> bool:
+        return _target_met_achieved(row) or bool(row.get("target_depth") and _rank(row.get("planned_depth")) >= _rank(row.get("target_depth")))
+
+    def _target_expected_budget(row) -> bool:
+        return _target_met_achieved(row) or bool(
+            row.get("target_depth") and row["planned_depth"] in _DEPTHS and row.get("within_budget") and _rank(row.get("planned_depth")) >= _rank(row.get("target_depth"))
+        )
+
+    def _quick_expected_budget(row) -> bool:
+        return bool(row.get("achieved_depth")) or bool(row["planned_depth"] in _DEPTHS and row.get("within_budget"))
+
+    coverage_before = _coverage(_target_met_achieved)
+    coverage_after_planned = _coverage(_target_expected_planned)
+    coverage_after_budget = _coverage(_target_expected_budget)
+    quick_coverage_before = _coverage(lambda row: bool(row.get("achieved_depth")))
+    quick_coverage_after_budget = _coverage(_quick_expected_budget)
     planned_rows = [row for row in rows if row["planned_depth"] in _DEPTHS]
     within_rows = [row for row in planned_rows if row.get("within_budget")]
     outcome_counts: dict[str, int] = {}
@@ -876,8 +1173,14 @@ def build_research_plan(
     summary = {
         "mode": effective_mode,
         "depth_mode": effective_mode,
+        "policy_version": POLICY_VERSION,
         "refresh_missing": bool(refresh_missing),
         "outcome_counts": outcome_counts,
+        "coverage_status_counts": {status: sum(1 for row in rows if row.get("coverage_status") == status) for status in sorted({row.get("coverage_status") for row in rows if row.get("coverage_status")})},
+        "achieved_depth_counts": {str(depth): sum(1 for row in rows if (row.get("achieved_depth") or "none") == (depth or "none")) for depth in ("quick", "standard", "deep", "none")},
+        "target_depth_counts": {str(depth): sum(1 for row in rows if (row.get("target_depth") or "none") == (depth or "none")) for depth in ("quick", "standard", "deep", "none")},
+        "coverage_action_counts": {action: sum(1 for row in rows if row.get("coverage_action") == action) for action in sorted({row.get("coverage_action") for row in rows if row.get("coverage_action")})},
+        "queue_count": sum(1 for row in rows if row.get("queue_since")),
         "identity_conflict_count": sum(1 for row in rows if row.get("identity_status") == "conflict"),
         "triage_only_count": len(triage_priorities),
         "budget_deferred_count": sum(1 for row in rows if row.get("budget_status") == "deferred_budget"),
@@ -898,15 +1201,19 @@ def build_research_plan(
         "needs_refresh_count": sum(1 for row in rows if row.get("needs_refresh")),
         "planned_research_count": len(planned_rows),
         "planned_within_budget_count": len(within_rows),
-        "resume_completed_count": sum(1 for row in rows if row.get("resume_completed")),
+        "upgrade_deferred_count": sum(1 for row in rows if row.get("upgrade_deferred")),
         "refresh_tickers": "all"
         if full_refresh
         else (sorted(str(v) for v in refresh_tickers) if isinstance(refresh_tickers, (list, tuple, set)) else (str(refresh_tickers) if refresh_tickers else [])),
         "nav_coverage_before": coverage_before,
         "nav_coverage_after_planned": coverage_after_planned,
         "nav_coverage_after_budget": coverage_after_budget,
+        "quick_nav_coverage_before": quick_coverage_before,
+        "quick_nav_coverage_after_budget": quick_coverage_after_budget,
+        "coverage_meaning": "nav_coverage_* is achieved/expected target-depth coverage; quick_nav_coverage_* is minimum baseline coverage. Planned figures are expectations, never completed coverage.",
         "expected_nav_coverage_improvement": round(coverage_after_planned - coverage_before, 6),
         "expected_nav_coverage_improvement_within_budget": round(coverage_after_budget - coverage_before, 6),
+        "expected_quick_coverage_improvement_within_budget": round(quick_coverage_after_budget - quick_coverage_before, 6),
         "coverage_denominator": "research_eligible_weight",
         "estimated_provider_requests": sum(int(row["estimated"]["provider_requests"]) for row in planned_rows),
         "estimated_ai_calls": sum(int(row["estimated"]["ai_calls"]) for row in planned_rows),
@@ -916,10 +1223,25 @@ def build_research_plan(
         "estimated_expenditure_eur": round(sum(float(row["estimated"]["cost_eur"]) for row in planned_rows), 6),
         "estimated_expenditure_within_budget_eur": round(sum(float(row["estimated"]["cost_eur"]) for row in within_rows), 6),
         "library_diagnostics": library.diagnostics(),
+        "queue_sequence": queue_sequence,
     }
-    remaining_priorities = [row["issuer_id"] for row in rows if row["planned_depth"] in _DEPTHS and not row.get("within_budget")]
-    ordered_completed = {str(key): dict(value) for key, value in completed.items()}
-    resume_state_out = {"schema": RESUME_SCHEMA, "completed": ordered_completed, "attempts": _resume_attempts(resume_state)}
+    remaining_priorities = [
+        row["issuer_id"]
+        for row in rows
+        if row["planned_depth"] in _DEPTHS and not row.get("within_budget") or row.get("upgrade_deferred") or row.get("coverage_action") == "defer"
+    ]
+    for row in rows:
+        row.pop("_quick_reserved", None)
+        row.pop("_quick_cost", None)
+    ordered_completed = {str(key): dict(value) for key, value in _resume_completed(resume_state).items()}
+    resume_state_out = {
+        "schema": RESUME_SCHEMA,
+        "completed": ordered_completed,
+        "attempts": _resume_attempts(resume_state),
+        "queue": queue_out,
+        "queue_sequence": queue_sequence,
+        "signal_scan_cursor": queue_meta["signal_scan_cursor"],
+    }
     plan = {
         "schema": PLAN_SCHEMA,
         "version": 1,
@@ -927,13 +1249,28 @@ def build_research_plan(
         "as_of": as_of_text,
         "base_currency": currency,
         "budget_eur": round(budget, 6),
+        "policy_version": POLICY_VERSION,
+        "coverage_contract_version": POLICY_CONTRACT_VERSION,
+        "preview": bool(preview),
         "summary": summary,
         "issuers": rows,
         "remaining_priorities": remaining_priorities,
         "triage_priorities": triage_priorities,
+        "non_eligible": [
+            {
+                "issuer_id": row.get("issuer_id"),
+                "ticker": row.get("ticker"),
+                "name": row.get("name"),
+                "asset_class": row.get("asset_class"),
+                "reason": _non_eligible_reason(row),
+                "nav_weight": row.get("nav_weight"),
+            }
+            for row in non_eligible
+        ],
+        "queue": queue_out,
         "resume_state": resume_state_out,
     }
-    if state_path:
+    if state_path and not preview:
         save_research_state(resume_state_out, state_path)
     return plan
 
@@ -950,7 +1287,7 @@ def _fallback_research_depth(item: dict, plan: dict) -> str:
     mode (e.g. a ``deep`` plan whose cached issuer disappeared); ``auto``/``cached_only``
     plans fall back to ``standard``.
     """
-    for key in ("research_depth", "requested_depth", "original_planned_depth"):
+    for key in ("research_depth", "requested_depth", "original_planned_depth", "target_depth"):
         value = _text(item.get(key)).casefold()
         if value in _DEPTHS:
             return value
@@ -1011,6 +1348,28 @@ def _auth_failed(client, outcome: dict | None = None) -> bool:
     return "auth_failed" in text or "authentication failed" in text or "invalid api key" in text
 
 
+def _apply_coverage_fields(row: dict, item: dict, analysis: dict | None, derived: dict | None = None) -> dict:
+    """Update achieved depth/coverage from the resulting artifact, never from plan target alone."""
+    target_depth = item.get("target_depth")
+    contract = coverage_contract(
+        analysis,
+        target_depth=target_depth,
+        identity_status=row.get("identity_status"),
+        outcome_info=derived,
+    )
+    row.update(
+        {
+            "target_depth": target_depth,
+            "achieved_depth": contract["achieved_depth"] if analysis is not None else item.get("achieved_depth"),
+            "coverage_status": contract["coverage_status"] if analysis is not None else item.get("coverage_status"),
+            "coverage_contract_version": contract["coverage_contract_version"],
+            "coverage_missing_requirements": contract.get("missing_requirements") if analysis is not None else item.get("coverage_missing_requirements") or [],
+            "coverage_action": contract["coverage_action"] if analysis is not None else item.get("coverage_action"),
+        }
+    )
+    return contract
+
+
 def _apply_outcome_fields(row: dict, analysis: dict | None, *, acquisition_kind=None, limitation=None, identity_status=None) -> dict:
     derived = derive_outcome(analysis, acquisition_kind=acquisition_kind, limitation=limitation, identity_status=identity_status)
     row.update(outcome_fields(derived))
@@ -1046,12 +1405,18 @@ def execute_research_plan(
     """
     plan = plan or {}
     items = [row for row in (plan.get("issuers") or []) if isinstance(row, dict)]
-    items.sort(key=lambda row: (int(row.get("priority_rank") or 999999), str(row.get("issuer_id"))))
+
+    def _execution_order(row: dict) -> tuple:
+        planned = _text(row.get("planned_depth"))
+        if planned in _DEPTHS:
+            return (1 if int(_num(row.get("execution_pass")) or 2) == 1 else 2, int(_num(row.get("priority_rank")) or 999999), str(row.get("issuer_id")))
+        return (0, int(_num(row.get("priority_rank")) or 999999), str(row.get("issuer_id")))
+
+    items.sort(key=_execution_order)
     as_of_text = _date_text(as_of) or _date_text(plan.get("as_of")) or datetime.now(UTC).date().isoformat()
     as_of_dt = _as_datetime(as_of_text)
     effective_budget = float(budget_eur) if budget_eur is not None else float(_num(plan.get("budget_eur")) or 0.0)
-    initial_completed = _resume_completed(resume_state) or _resume_completed(plan.get("resume_state"))
-    completed: dict[str, dict] = dict(initial_completed)
+    completed: dict[str, dict] = {}
     library = _AnalysisLibrary(Path(analyses_dir) if analyses_dir else DEFAULT_ANALYSES_DIR, cache_root=Path(cache_root) if cache_root else DEFAULT_CACHE_DIR)
 
     rows: list[dict] = []
@@ -1096,6 +1461,16 @@ def execute_research_plan(
             "analysis_as_of": item.get("analysis_as_of"),
             "limitation": None,
             "attempt_fingerprint": _attempt_fingerprint({**item, "planned_depth": planned_depth}, as_of_text),
+            "target_depth": item.get("target_depth"),
+            "achieved_depth": item.get("achieved_depth"),
+            "coverage_status": item.get("coverage_status"),
+            "coverage_contract_version": item.get("coverage_contract_version"),
+            "coverage_missing_requirements": item.get("coverage_missing_requirements") or [],
+            "coverage_action": item.get("coverage_action"),
+            "execution_pass": item.get("execution_pass"),
+            "queue_since": item.get("queue_since"),
+            "first_deferred_seq": item.get("first_deferred_seq"),
+            "deferral_count": item.get("deferral_count"),
         }
         if row.get("identity_status") == "conflict":
             row.update(
@@ -1116,48 +1491,6 @@ def execute_research_plan(
             }
             continue
         try:
-            if _text(issuer_id) in completed and _text(issuer_id) not in analyses:
-                prior = completed.get(_text(issuer_id)) or {}
-                if prior.get("status") in {"cached", "researched", "cached_reused", "acquired"}:
-                    # Preserve key presence: an explicit research_depth (including
-                    # None for statements-only) is authoritative; only fall back
-                    # to planned_depth when the key is absent.
-                    has_explicit_depth = "research_depth" in prior
-                    prior_depth = prior.get("research_depth") if has_explicit_depth else prior.get("planned_depth")
-                    prior_acquisition_kind = _text(prior.get("acquisition_kind")).casefold() or None
-                    prior_is_statements_only = prior_acquisition_kind == "statements_only" or _text(prior.get("source_label")).casefold() in {
-                        "statements_only",
-                        "sec_statements",
-                    }
-                    if prior_is_statements_only:
-                        resumed_depth = None
-                        prior_acquisition_kind = "statements_only"
-                    elif _text(prior_depth).casefold() in _DEPTHS:
-                        resumed_depth = _text(prior_depth).casefold()
-                    elif has_explicit_depth:
-                        resumed_depth = None
-                    else:
-                        resumed_depth = row.get("research_depth")
-                    row.update(
-                        {
-                            "status": "skipped_completed",
-                            "research_depth": resumed_depth,
-                            "acquisition_kind": prior_acquisition_kind or row.get("acquisition_kind"),
-                            "source_label": prior.get("source_label") or row["source_label"],
-                            "cache_match_basis": prior.get("cache_match_basis") or row["cache_match_basis"],
-                            "schema_status": prior.get("schema_status") or row["schema_status"],
-                            "analysis_as_of": prior.get("analysis_as_of") or row["analysis_as_of"],
-                        }
-                    )
-                    rows.append(row)
-                    outcomes[issuer_id] = {
-                        "status": row["status"],
-                        "analysis_available": False,
-                        "resumed_from_state": True,
-                        "research_depth": row.get("research_depth"),
-                        "acquisition_kind": row.get("acquisition_kind"),
-                    }
-                    continue
             if planned_depth not in _DEPTHS:
                 lookup = library.lookup(stub, as_of_dt=as_of_dt)
                 if lookup.get("analysis") is not None:
@@ -1171,21 +1504,25 @@ def execute_research_plan(
                             "analysis_as_of": lookup.get("analysis_as_of"),
                         }
                     )
-                    _apply_outcome_fields(row, lookup.get("analysis"), identity_status=row.get("identity_status"))
+                    derived = _apply_outcome_fields(row, lookup.get("analysis"), identity_status=row.get("identity_status"))
+                    _apply_coverage_fields(row, item, lookup.get("analysis"), derived)
                     row["budget_status"] = "not_required_cached"
                     completed[issuer_id] = {
                         "status": "cached",
+                        "artifact_ref": _source_label(lookup.get("source")),
                         "planned_depth": planned_depth,
                         "research_depth": row.get("research_depth"),
+                        "achieved_depth": row.get("achieved_depth"),
+                        "target_depth": row.get("target_depth"),
                         "source_label": row["source_label"],
                         "cache_match_basis": row["cache_match_basis"],
                         "schema_status": row["schema_status"],
                         "analysis_as_of": row["analysis_as_of"],
                     }
                 elif planned_depth == "cached_only":
-                    row.update({"status": "deferred_cached_only", "limitation": lookup.get("reason") or "cached-only mode: no compatible cached research available"})
+                    row.update({"status": "deferred_cached_only", "limitation": lookup.get("reason") or "cached-only mode: no compatible cached research available", "coverage_action": "first_analysis"})
                 elif offline:
-                    row.update({"status": "deferred_offline", "limitation": lookup.get("reason") or "offline mode: no current cached company analysis was available"})
+                    row.update({"status": "deferred_offline", "limitation": lookup.get("reason") or "offline mode: no current cached company analysis was available", "coverage_action": "defer"})
                 else:
                     # Cache changed since planning: fall through to live acquisition below.
                     # Use the originally requested plan depth when derivable (an explicit
@@ -1220,6 +1557,10 @@ def execute_research_plan(
                     "withheld": row.get("withheld"),
                     "allocation_eligible": row.get("allocation_eligible"),
                     "publication_evidence": row.get("publication_evidence"),
+                    "target_depth": row.get("target_depth"),
+                    "achieved_depth": row.get("achieved_depth"),
+                    "coverage_status": row.get("coverage_status"),
+                    "coverage_action": row.get("coverage_action"),
                 }
                 continue
             if planned_depth in _DEPTHS:
@@ -1239,16 +1580,19 @@ def execute_research_plan(
                 {
                     "status": "skipped_repeat_failure",
                     "budget_status": "skipped_repeat_failure",
+                    "coverage_action": "defer",
                     "limitation": previous.get("limitation") or "identical failed attempt recorded; retry requires changed inputs, cutoff or explicit refresh",
                 }
             )
             _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
+            row["coverage_action"] = "defer"
             rows.append(row)
             outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "limitation": row["limitation"], "research_outcome": row["research_outcome"], "skipped_repeat_failure": True}
             continue
         if offline:
-            row.update({"status": "deferred_offline", "budget_status": "deferred_offline", "limitation": "offline mode: planned research not executed; issuer remains explicitly unassessed for the missing/stale stages"})
+            row.update({"status": "deferred_offline", "budget_status": "deferred_offline", "coverage_action": "defer", "limitation": "offline mode: planned research not executed; issuer remains explicitly unassessed for the missing/stale stages"})
             _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
+            row["coverage_action"] = "defer"
             rows.append(row)
             outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "research_depth": row.get("research_depth"), "limitation": row["limitation"], "research_outcome": row["research_outcome"]}
             continue
@@ -1257,10 +1601,12 @@ def execute_research_plan(
                 {
                     "status": "deferred_auth",
                     "budget_status": "deferred_auth",
+                    "coverage_action": "defer",
                     "limitation": "paid research stopped after an authentication failure; remaining work was not attempted and no further paid calls were made",
                 }
             )
             _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
+            row["coverage_action"] = "defer"
             rows.append(row)
             outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "limitation": row["limitation"], "research_outcome": row["research_outcome"]}
             continue
@@ -1270,10 +1616,12 @@ def execute_research_plan(
                 {
                     "status": "deferred_budget",
                     "budget_status": "deferred_budget",
+                    "coverage_action": "defer",
                     "limitation": f"estimated cost EUR {estimated_cost:.6f} does not fit the remaining EUR {max(0.0, effective_budget - accounted_spend):.6f} cap; completed work is preserved",
                 }
             )
             _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
+            row["coverage_action"] = "defer"
             rows.append(row)
             outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "research_depth": row.get("research_depth"), "limitation": row["limitation"], "research_outcome": row["research_outcome"]}
             continue
@@ -1335,7 +1683,7 @@ def execute_research_plan(
             spent_actual += actual_cost
             row["actual_cost_eur"] = round(actual_cost, 6)
             row["cost_basis"] = cost_basis
-            row.update({"status": "failed", "limitation": f"{type(exc).__name__}: {exc}; issuer is unassessed, not healthy"})
+            row.update({"status": "failed", "coverage_action": "defer", "limitation": f"{type(exc).__name__}: {exc}; issuer is unassessed, not healthy"})
             if _auth_failed(ai_client, {"limitation": row["limitation"]}):
                 auth_blocked = True
             attempts[issuer_id] = {
@@ -1346,6 +1694,7 @@ def execute_research_plan(
                 "at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
             }
             _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
+            row["coverage_action"] = "defer"
             rows.append(row)
             outcomes[issuer_id] = {"status": "failed", "analysis_available": False, "research_depth": row.get("research_depth"), "limitation": row["limitation"], "research_outcome": row["research_outcome"], "actual_cost_eur": row["actual_cost_eur"], "cost_basis": cost_basis}
             continue
@@ -1393,15 +1742,24 @@ def execute_research_plan(
                     "limitation": outcome.get("limitation"),
                 }
             )
-            _apply_outcome_fields(
+            derived = _apply_outcome_fields(
                 row,
                 analysis,
                 acquisition_kind=acquisition_kind,
                 limitation=outcome.get("limitation"),
                 identity_status=row.get("identity_status"),
             )
+            _apply_coverage_fields(row, item, analysis, derived)
+            if row.get("coverage_status") == "target_met":
+                row["coverage_action"] = "reuse"
+            elif row.get("coverage_action") == "reuse":
+                row["coverage_action"] = "upgrade"
+            attempts.pop(issuer_id, None)
             completed[issuer_id] = {
                 "status": status,
+                "artifact_ref": _source_label(outcome.get("source")) or row.get("source_label"),
+                "achieved_depth": row.get("achieved_depth"),
+                "target_depth": row.get("target_depth"),
                 "planned_depth": planned_depth,
                 "research_depth": row.get("research_depth"),
                 "acquisition_kind": row.get("acquisition_kind"),
@@ -1410,18 +1768,19 @@ def execute_research_plan(
                 "schema_status": row["schema_status"],
                 "analysis_as_of": row["analysis_as_of"],
             }
-            attempts.pop(issuer_id, None)
         else:
             row.update(
                 {
                     "status": "failed",
                     "research_depth": planned_depth if planned_depth in _DEPTHS else effective_research_depth,
+                    "coverage_action": "defer",
                     "limitation": outcome.get("limitation") if isinstance(outcome, dict) else "acquisition returned no analysis",
                     "cache_match_basis": (outcome.get("cache_match_basis") if isinstance(outcome, dict) else None) or row.get("cache_match_basis"),
                     "schema_status": (outcome.get("schema_status") if isinstance(outcome, dict) else None) or row.get("schema_status"),
                 }
             )
             _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
+            row["coverage_action"] = "defer"
             attempts[issuer_id] = {
                 "status": "failed",
                 "fingerprint": row.get("attempt_fingerprint"),
@@ -1449,6 +1808,10 @@ def execute_research_plan(
             "publication_evidence": row.get("publication_evidence"),
             "actual_cost_eur": row.get("actual_cost_eur"),
             "cost_basis": row.get("cost_basis"),
+            "target_depth": row.get("target_depth"),
+            "achieved_depth": row.get("achieved_depth"),
+            "coverage_status": row.get("coverage_status"),
+            "coverage_action": row.get("coverage_action"),
         }
 
     counts: dict[str, int] = {}
@@ -1482,7 +1845,56 @@ def execute_research_plan(
         stop_reason = "deferred_by_mode_or_policy"
     elif triage:
         stop_reason = "triage_or_targeted_evidence_required"
-    resume_out = {"schema": RESUME_SCHEMA, "completed": completed, "attempts": attempts}
+    queue_out = _resume_queue(plan.get("queue")) or _resume_queue(resume_state)
+    plan_summary = plan.get("summary") if isinstance(plan.get("summary"), dict) else {}
+    queue_sequence = max(_resume_state_meta(resume_state)["queue_sequence"], int(_num(plan_summary.get("queue_sequence")) or 0))
+    for row in rows:
+        issuer_key = _text(row.get("issuer_id"))
+        target_depth = row.get("target_depth")
+        achieved_depth = row.get("achieved_depth")
+        target_met = (not target_depth) or (depth_rank(achieved_depth) >= depth_rank(target_depth))
+        succeeded = row.get("status") in {"cached", "researched", "cached_reused"}
+        if succeeded and target_met:
+            queue_out.pop(issuer_key, None)
+            continue
+        needs_queue = bool(
+            not succeeded
+            or not target_met
+            or str(row.get("status") or "").startswith("deferred")
+            or row.get("status") in {"failed", "blocked_identity", "skipped_repeat_failure"}
+        )
+        if needs_queue:
+            entry = queue_out.get(issuer_key)
+            if entry is None:
+                queue_sequence += 1
+                entry = {
+                    "first_deferred_seq": queue_sequence,
+                    "first_deferred_at": as_of_text,
+                    "deferral_count": 1,
+                    "last_deferred_at": as_of_text,
+                    "reason": row.get("status") if not succeeded else "target_unmet",
+                    "target_depth": target_depth,
+                    "achieved_depth": achieved_depth,
+                }
+            else:
+                entry["last_deferred_at"] = as_of_text
+                entry["reason"] = row.get("status") if not succeeded else "target_unmet"
+                entry["target_depth"] = target_depth
+                entry["achieved_depth"] = achieved_depth
+            queue_out[issuer_key] = entry
+            row["queue_since"] = entry.get("first_deferred_at")
+            row["first_deferred_seq"] = entry.get("first_deferred_seq")
+            row["deferral_count"] = entry.get("deferral_count")
+    executed_issuer_ids = {_text(row.get("issuer_id")) for row in rows}
+    queue_out = {key: value for key, value in queue_out.items() if key in executed_issuer_ids}
+    resume_out = {
+        "schema": RESUME_SCHEMA,
+        "completed": completed,
+        "attempts": attempts,
+        "queue": queue_out,
+        "queue_sequence": queue_sequence,
+        "signal_scan_cursor": _resume_state_meta(resume_state)["signal_scan_cursor"],
+    }
     if state_path:
         save_research_state(resume_out, state_path)
     actual_spent_value = round(spent_actual, 6) if actual_known else None
@@ -1519,6 +1931,16 @@ def execute_research_plan(
             "skipped_completed": counts.get("skipped_completed", 0),
             "skipped_repeat_failure": counts.get("skipped_repeat_failure", 0),
             "research_complete": sum(1 for row in rows if row.get("research_complete") is True),
+            "target_met": sum(
+                1
+                for row in rows
+                if row.get("target_depth")
+                and depth_rank(row.get("achieved_depth")) >= depth_rank(row.get("target_depth"))
+            ),
+            "quick_baseline_achieved": sum(1 for row in rows if row.get("achieved_depth")),
+            "coverage_status_counts": {status: sum(1 for row in rows if row.get("coverage_status") == status) for status in sorted({row.get("coverage_status") for row in rows if row.get("coverage_status")})},
+            "coverage_action_counts": {action: sum(1 for row in rows if row.get("coverage_action") == action) for action in sorted({row.get("coverage_action") for row in rows if row.get("coverage_action")})},
+            "queue_count": len(queue_out),
             "requires_targeted_evidence": len(triage),
             "by_status": counts,
             "by_research_outcome": {key: sum(1 for row in rows if row.get("research_outcome") == key) for key in sorted({row.get("research_outcome") for row in rows if row.get("research_outcome")})},
@@ -1533,6 +1955,10 @@ def execute_research_plan(
     }
 
 
+base_total_and_currency = _base_total_and_currency
+normalise_unique_issuers = _normalise_unique_issuers
+
+
 class _ResearchNeeded(Exception):
     """Internal control flow: this issuer needs the live-research path."""
 
@@ -1543,8 +1969,10 @@ __all__ = [
     "EXECUTION_SCHEMA",
     "PLAN_SCHEMA",
     "RESUME_SCHEMA",
+    "base_total_and_currency",
     "build_research_plan",
     "execute_research_plan",
     "load_research_state",
+    "normalise_unique_issuers",
     "save_research_state",
 ]

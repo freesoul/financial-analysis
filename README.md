@@ -177,12 +177,16 @@ Pipeline notes:
   Markdown targets), `--html PATH` for the HTML destination, or `--format json`
   to keep structured JSON on stdout for machine consumers.
 - `portfolio analyze` ranks the research plan by NAV weight, concentration, staleness,
-  missing evidence and cost. Refused or diagnostic cases remain in targeted-evidence
-  triage without an automatic paid rerun. The report separates estimated reservations
-  from settled AI spend, run completion from research completeness, and
-  publication/withheld/eligibility status. The briefing's research priorities also
-  incorporate risk, red flags and events; pass those tickers explicitly with
-  `--refresh-tickers A,B,C` when you want its ranking followed.
+  missing evidence and cost. With `--research-depth auto` (the default for this
+  command), a versioned policy selects the target depth from eligible exposure, risk,
+  severity, decision impact and evidence-backed news/volume signals; achieved depth is
+  validated from artifact stages and coverage is reported separately from the target
+  (uncovered, baseline-complete upgrade pending, target met, blocked). Refused or
+  diagnostic cases remain in targeted-evidence triage without an automatic paid rerun.
+  The report separates estimated reservations from settled AI spend, run completion from
+  research completeness, and publication/withheld/eligibility status. The briefing's
+  research priorities also incorporate risk, red flags and events; pass those tickers
+  explicitly with `--refresh-tickers A,B,C` when you want its ranking followed.
 - `briefing --refresh` already performs the bounded broker sync; run
   `portfolio refresh` and `validate` explicitly when you want the standalone
   accounting view and reconciliation checks.
