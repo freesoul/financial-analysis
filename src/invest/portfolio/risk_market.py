@@ -14,6 +14,7 @@ from pathlib import Path
 from ..coercion import parse_date as _parse_date
 from ..errors import EvidenceError, ValidationError
 from .accounting import compute_portfolio, merge_fx_rates
+from .linalg import covariance_times_vector, pearson_correlation, portfolio_volatility, sum_of_squares
 
 DEFAULT_RISK_CONFIG = {
     "observation_window": 60,
@@ -326,14 +327,9 @@ def _returns_from_prices(prices: list[float | None]) -> list[float | None]:
     return out
 
 
-def _series_values_for_dates(rows: list[dict], dates: list[date], *, max_stale_days: int = 45) -> tuple[list[float | None], int, int]:
-    dated = []
-    for row in rows or []:
-        row_date = _parse_date(row.get("date"))
-        if row_date is not None and row.get("close") is not None:
-            dated.append((row_date, float(row["close"])))
-    dated.sort(key=lambda item: item[0])
-    values = []
+def _dated_values_for_dates(dated: list[tuple[date, float]], dates: list[date], max_stale_days: int) -> tuple[list[float | None], int, int]:
+    """Forward-fill sorted ``(date, value)`` observations onto ``dates`` (staleness-limited)."""
+    values: list[float | None] = []
     stale_periods = 0
     missing_periods = 0
     cursor = -1
@@ -356,33 +352,23 @@ def _series_values_for_dates(rows: list[dict], dates: list[date], *, max_stale_d
     return values, stale_periods, missing_periods
 
 
+def _series_values_for_dates(rows: list[dict], dates: list[date], *, max_stale_days: int = 45) -> tuple[list[float | None], int, int]:
+    dated = []
+    for row in rows or []:
+        row_date = _parse_date(row.get("date"))
+        if row_date is not None and row.get("close") is not None:
+            dated.append((row_date, float(row["close"])))
+    dated.sort(key=lambda item: item[0])
+    return _dated_values_for_dates(dated, dates, max_stale_days)
+
+
 def _fx_levels_for_dates(market_data: dict, currency: str, base_currency: str, dates: list[date], max_stale_days: int) -> tuple[list[float | None], int, int]:
     if currency == base_currency:
         return [1.0] * len(dates), 0, 0
     rows = (market_data.get("fx") or {}).get(currency) or []
     dated = [(d, float(row["rate"])) for row in rows for d in [_parse_date(row.get("date"))] if d is not None and row.get("rate") is not None]
     dated.sort(key=lambda item: item[0])
-    values = []
-    stale = 0
-    missing = 0
-    cursor = -1
-    for on_date in dates:
-        while cursor + 1 < len(dated) and dated[cursor + 1][0] <= on_date:
-            cursor += 1
-        if cursor < 0:
-            values.append(None)
-            missing += 1
-            continue
-        row_date, rate = dated[cursor]
-        age = (on_date - row_date).days
-        if age > max_stale_days:
-            values.append(None)
-            missing += 1
-        else:
-            values.append(rate)
-            if age > 15:
-                stale += 1
-    return values, stale, missing
+    return _dated_values_for_dates(dated, dates, max_stale_days)
 
 
 def _asset_return_panel(computed: dict, market_data: dict, as_of: date, config: dict) -> dict:
@@ -594,18 +580,23 @@ def _asset_return_panel(computed: dict, market_data: dict, as_of: date, config: 
     }
 
 
-def _benchmark_returns(market_data: dict, dates: list[str], base_currency: str) -> list[float | None]:
-    benchmark_obj = market_data.get("benchmark") or {}
-    rows = benchmark_obj.get("daily_series") if benchmark_obj.get("daily_series") and len(dates) > 100 else benchmark_obj.get("series") or []
+def _aligned_levels(rows: list[dict], dates: list[str]) -> list[float | None]:
+    """Series levels aligned to ``dates`` by exact date, else the latest prior row."""
     by_date = {row["date"]: float(row["value"]) for row in rows if row.get("date")}
-    aligned = []
+    aligned: list[float | None] = []
     for date_text in dates:
         if date_text in by_date:
             aligned.append(by_date[date_text])
         else:
             prior = [row for row in rows if row.get("date") and row["date"] <= date_text]
             aligned.append(float(prior[-1]["value"]) if prior else None)
-    return _returns_from_prices(aligned)
+    return aligned
+
+
+def _benchmark_returns(market_data: dict, dates: list[str], base_currency: str) -> list[float | None]:
+    benchmark_obj = market_data.get("benchmark") or {}
+    rows = benchmark_obj.get("daily_series") if benchmark_obj.get("daily_series") and len(dates) > 100 else benchmark_obj.get("series") or []
+    return _returns_from_prices(_aligned_levels(rows, dates))
 
 
 def _risk_free_returns(market_data: dict, dates: list[str], config: dict, base_currency: str, periods_per_year: int = 12) -> list[float]:
@@ -613,28 +604,14 @@ def _risk_free_returns(market_data: dict, dates: list[str], config: dict, base_c
     periods = max(1, int(periods_per_year or 12))
     if periods >= 200 and rf_obj.get("daily_series"):
         rows = rf_obj.get("daily_series") or []
-        by_date = {row["date"]: float(row["value"]) for row in rows if row.get("date")}
-        aligned_levels = []
-        for date_text in dates:
-            if date_text in by_date:
-                aligned_levels.append(by_date[date_text])
-            else:
-                prior = [row for row in rows if row.get("date") and row["date"] <= date_text]
-                aligned_levels.append(float(prior[-1]["value"]) if prior else None)
+        aligned_levels = _aligned_levels(rows, dates)
         if all(v is not None for v in aligned_levels) and str(rf_obj.get("daily_series_kind") or "level").lower() == "level":
             return [aligned_levels[i] / aligned_levels[i - 1] - 1.0 if aligned_levels[i - 1] else 0.0 for i in range(1, len(aligned_levels))]
         if all(v is not None for v in aligned_levels):
             return [float(v) for v in aligned_levels[1:]]
     rows = rf_obj.get("series") or []
     if rows:
-        by_date = {row["date"]: float(row["value"]) for row in rows if row.get("date")}
-        aligned = []
-        for date_text in dates:
-            if date_text in by_date:
-                aligned.append(by_date[date_text])
-            else:
-                prior = [row for row in rows if row.get("date") and row["date"] <= date_text]
-                aligned.append(float(prior[-1]["value"]) if prior else None)
+        aligned = _aligned_levels(rows, dates)
         if all(v is not None for v in aligned):
             labeled_return = str((market_data.get("risk_free") or {}).get("frequency") or "").lower() in {"monthly_return", "daily_return", "period_return"}
             if labeled_return:
@@ -929,14 +906,7 @@ def correlation_and_diversification_analysis(
                     xs.append(float(series_a[k]))
                     ys.append(float(series_b[k]))
             pair_observations[f"{a}|{b}"] = len(xs)
-            if len(xs) >= 2:
-                mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
-                cov = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True))
-                vx = sum((x - mx) ** 2 for x in xs)
-                vy = sum((y - my) ** 2 for y in ys)
-                pair_corrs[f"{a}|{b}"] = cov / math.sqrt(vx * vy) if vx > 0 and vy > 0 else None
-            else:
-                pair_corrs[f"{a}|{b}"] = None
+            pair_corrs[f"{a}|{b}"] = pearson_correlation(xs, ys)
     pair_counts = list(pair_observations.values())
     n_obs = int(statistics.median(pair_counts)) if pair_counts else min(asset_observed.values(), default=0)
     # Effective sample: the largest pair count shared by a majority of pairs (falls back
@@ -970,7 +940,6 @@ def correlation_and_diversification_analysis(
     # Rolling pairwise average correlations (pairwise sample).
     rolling = {}
     window = max(4, int(rolling_window or 12))
-    rolling = {}
     if n_obs >= window:
         for i, a in enumerate(asset_ids):
             for j in range(i + 1, len(asset_ids)):
@@ -983,11 +952,7 @@ def correlation_and_diversification_analysis(
                     seg = paired[end_idx - window : end_idx]
                     xs = [p[1] for p in seg]
                     ys = [p[2] for p in seg]
-                    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
-                    cov = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True))
-                    vx = sum((x - mx) ** 2 for x in xs)
-                    vy = sum((y - my) ** 2 for y in ys)
-                    series.append(cov / math.sqrt(vx * vy) if vx > 0 and vy > 0 else None)
+                    series.append(pearson_correlation(xs, ys))
                 rolling[f"{a}|{b}"] = series
     # Pairwise-correlation helpers now work on paired observations, not a truncated
     # all-asset panel, so short histories no longer collapse the sample.
@@ -1006,13 +971,18 @@ def correlation_and_diversification_analysis(
                     if sa[k] is not None and sb[k] is not None:
                         xs.append(float(sa[k]))
                         ys.append(float(sb[k]))
-                if len(xs) >= 2:
-                    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
-                    cov = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True))
-                    vx = sum((x - mx) ** 2 for x in xs)
-                    vy = sum((y - my) ** 2 for y in ys)
-                    matrix[i][j] = matrix[j][i] = cov / math.sqrt(vx * vy) if vx > 0 and vy > 0 else None
+                matrix[i][j] = matrix[j][i] = pearson_correlation(xs, ys)
         return matrix
+
+    def _cov_inputs(ids: list[str]):
+        cov_weights = {a: weights[a] for a in ids}
+        cov_wsum = sum(cov_weights.values())
+        if cov_wsum > 0:
+            cov_weights = {a: w / cov_wsum for a, w in cov_weights.items()}
+        per_asset_returns = {a: [r for r in returns_by_asset[a][: min(len(returns_by_asset[a]), length)] if r is not None] for a in ids}
+        means = [sum(per_asset_returns[a]) / len(per_asset_returns[a]) for a in ids]
+        variances = [sum((r - means[i]) ** 2 for r in per_asset_returns[a]) / max(1, len(per_asset_returns[a]) - 1) for i, a in enumerate(ids)]
+        return cov_weights, cov_wsum, per_asset_returns, means, variances, _pairwise_corr(ids)
 
     # Representative portfolio return per period: weight renormalised over the assets
     # that actually report that period (no fabricated zero returns).
@@ -1087,14 +1057,7 @@ def correlation_and_diversification_analysis(
     combined_coverage_ok = combined_covered_fraction >= float(min_coverage_fraction) - 1e-9
     if combined_coverage_ok and n_obs >= shrinkage_min_observations and len(cov_eligible) >= 1:
         cov_ids = cov_eligible
-        cov_weights = {a: weights[a] for a in cov_ids}
-        cov_wsum = sum(cov_weights.values())
-        if cov_wsum > 0:
-            cov_weights = {a: w / cov_wsum for a, w in cov_weights.items()}
-        per_asset_returns = {a: [r for r in returns_by_asset[a][: min(len(returns_by_asset[a]), length)] if r is not None] for a in cov_ids}
-        means = [sum(per_asset_returns[a]) / len(per_asset_returns[a]) for a in cov_ids]
-        variances = [sum((r - means[i]) ** 2 for r in per_asset_returns[a]) / max(1, len(per_asset_returns[a]) - 1) for i, a in enumerate(cov_ids)]
-        sample_corr = _pairwise_corr(cov_ids)
+        cov_weights, cov_wsum, _per_asset_returns, _means, variances, sample_corr = _cov_inputs(cov_ids)
         # A missing correlation is caused by a zero-variance (e.g. constant nominal cash)
         # series, not by its well-behaved peers. Exclude only the zero-variance assets and
         # recompute, rather than dropping every asset that happened to correlate with them.
@@ -1110,14 +1073,7 @@ def correlation_and_diversification_analysis(
             excluded_for_thin_overlap = sorted(set(excluded_for_thin_overlap) | null_assets)
             cov_ids = [a for a in cov_ids if a not in null_assets]
             if cov_ids:
-                cov_weights = {a: weights[a] for a in cov_ids}
-                cov_wsum = sum(cov_weights.values())
-                if cov_wsum > 0:
-                    cov_weights = {a: w / cov_wsum for a, w in cov_weights.items()}
-                per_asset_returns = {a: [r for r in returns_by_asset[a][: min(len(returns_by_asset[a]), length)] if r is not None] for a in cov_ids}
-                means = [sum(per_asset_returns[a]) / len(per_asset_returns[a]) for a in cov_ids]
-                variances = [sum((r - means[i]) ** 2 for r in per_asset_returns[a]) / max(1, len(per_asset_returns[a]) - 1) for i, a in enumerate(cov_ids)]
-                sample_corr = _pairwise_corr(cov_ids)
+                cov_weights, cov_wsum, _per_asset_returns, _means, variances, sample_corr = _cov_inputs(cov_ids)
     if len(cov_eligible) >= 1 and combined_coverage_ok and n_obs >= shrinkage_min_observations and cov_ids:
         off_diag_corrs = [sample_corr[i][j] for i in range(len(cov_ids)) for j in range(i + 1, len(cov_ids)) if sample_corr[i][j] is not None]
         avg_corr = sum(off_diag_corrs) / len(off_diag_corrs) if off_diag_corrs else 0.0
@@ -1138,20 +1094,16 @@ def correlation_and_diversification_analysis(
             eigenvalues = _symmetric_eigenvalues(cov)
             psd_enforced = True
         weights_vec = [cov_weights[a] for a in cov_ids]
-        portfolio_var = sum(weights_vec[i] * weights_vec[j] * cov[i][j] for i in range(len(cov_ids)) for j in range(len(cov_ids)))
-        portfolio_vol = math.sqrt(max(0.0, portfolio_var))
-        marginal = []
-        component = []
-        for i in range(len(cov_ids)):
-            sigma_iw = sum(cov[i][j] * weights_vec[j] for j in range(len(cov_ids)))
-            mcr = sigma_iw / portfolio_vol if portfolio_vol > 0 else 0.0
-            marginal.append(mcr)
-            component.append(weights_vec[i] * mcr)
+        portfolio_vol = portfolio_volatility(weights_vec, cov)
+        sigma_iw = covariance_times_vector(cov, weights_vec)
+        marginal = [s / portfolio_vol if portfolio_vol > 0 else 0.0 for s in sigma_iw]
+        component = [weights_vec[i] * marginal[i] for i in range(len(cov_ids))]
         pct_contrib = [(c / portfolio_vol) if portfolio_vol > 1e-15 else None for c in component]
         avg_vol = sum(weights_vec[i] * math.sqrt(max(0.0, cov[i][i])) for i in range(len(cov_ids)))
         diversification_ratio = avg_vol / portfolio_vol if portfolio_vol > 0 else None
         valid_pct = [p for p in pct_contrib if p is not None]
-        effective_n = 1.0 / sum(p * p for p in valid_pct) if valid_pct and sum(p * p for p in valid_pct) > 0 else None
+        risk_hhi = sum_of_squares(valid_pct)
+        effective_n = 1.0 / risk_hhi if valid_pct and risk_hhi > 0 else None
         stabilized = {
             "method": "noise_scaled_constant_correlation_shrinkage",
             "asset_ids": cov_ids,
@@ -1176,7 +1128,7 @@ def correlation_and_diversification_analysis(
             "psd_enforced": psd_enforced,
             "diversification_ratio": diversification_ratio,
             "effective_number_of_bets": effective_n,
-            "concentration_risk_hhi": sum(p * p for p in valid_pct) if valid_pct else None,
+            "concentration_risk_hhi": risk_hhi if valid_pct else None,
         }
         risk_contrib = stabilized
     # Identify pairs with largest correlation increase in stress windows.

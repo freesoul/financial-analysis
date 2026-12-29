@@ -16,13 +16,21 @@ No trade is ever submitted, no expected return is invented, and a withheld
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Any
 
 from .contracts import (
     DECISION_STATES,
+    as_dict,
+    as_list,
+    as_of_text,
+    bounded_text,
+    compact_value,
     parse_datetime,
     priority_rank,
+    relative_change,
     round_or_none,
+    rounded_number,
     sha256_json,
 )
 
@@ -41,72 +49,20 @@ __all__ = [
 # ---------------------------------------------------------------------------
 
 
-def _as_dict(value: Any) -> dict:
-    """Return ``value`` when it is a dict, else an empty dict."""
-    return value if isinstance(value, dict) else {}
-
-
-def _as_list(value: Any) -> list:
-    """Return ``value`` when it is a list, else an empty list."""
-    return value if isinstance(value, list) else []
-
-
-def _text(value: Any, *, limit: int = 200) -> str | None:
-    """Return a bounded stripped string, or ``None``."""
-    if value is None:
-        return None
-    text = str(value).strip()
-    return text[:limit] if text else None
-
-
-def _num(value: Any) -> float | None:
-    """Coerce a finite non-boolean number, else ``None``."""
-    return round_or_none(value, 10)
-
-
-def _as_of_value(value: Any) -> str | None:
-    """Return ISO text for an as_of supplied as datetime/date/str."""
-    if value is None:
-        return None
-    if hasattr(value, "isoformat"):
-        try:
-            return value.date().isoformat() if hasattr(value, "date") else value.isoformat()[:10]  # type: ignore[union-attr]
-        except (AttributeError, TypeError, ValueError):  # pragma: no cover - defensive
-            return str(value)[:30]
-    return str(value)[:30] if str(value).strip() else None
-
-
-def _compact(value: Any, *, depth: int = 0, limit: int = 8) -> Any:
-    """Bound a value for compact JSON-safe outputs."""
-    if isinstance(value, str):
-        return value[:400]
-    if value is None or isinstance(value, (bool, int, float)):
-        return value
-    if depth >= 3:
-        return "..." if value else value
-    if isinstance(value, list):
-        return [_compact(item, depth=depth + 1, limit=limit) for item in value[:limit]]
-    if isinstance(value, dict):
-        return {str(key): _compact(val, depth=depth + 1, limit=limit) for key, val in list(value.items())[:16]}
-    return str(value)[:400]
-
-
-def _rel_change(current: float | None, previous: float | None) -> float | None:
-    """Return fractional change, or ``None`` when unavailable."""
-    if current is None or previous is None or previous == 0:
-        return None
-    return round_or_none(current / previous - 1.0, 6)
+# Canonical coercion helpers live in contracts; only _compact needs this
+# module's caps (list 8, dict 16) preserved via a partial binding.
+_compact = partial(compact_value, limit=8, dict_limit=16)
 
 
 def _positions_by_issuer(computed: dict) -> dict[str, dict]:
     """Aggregate computed positions by issuer (value, weight, symbols)."""
-    totals = _as_dict(computed.get("totals"))
-    nav = _num(totals.get("total_net_assets"))
+    totals = as_dict(computed.get("totals"))
+    nav = rounded_number(totals.get("total_net_assets"))
     grouped: dict[str, dict] = {}
-    for position in _as_list(computed.get("positions")):
+    for position in as_list(computed.get("positions")):
         if not isinstance(position, dict):
             continue
-        issuer_id = _text(position.get("issuer_id") or position.get("symbol"), limit=80) or "unknown"
+        issuer_id = bounded_text(position.get("issuer_id") or position.get("symbol"), limit=80) or "unknown"
         row = grouped.setdefault(
             issuer_id,
             {
@@ -120,7 +76,7 @@ def _positions_by_issuer(computed: dict) -> dict[str, dict]:
                 "nontradable": False,
             },
         )
-        value = _num(position.get("market_value_base")) or 0.0
+        value = rounded_number(position.get("market_value_base")) or 0.0
         row["value"] = round_or_none(row["value"] + value, 6)
         if position.get("symbol") and position["symbol"] not in row["symbols"]:
             row["symbols"].append(position["symbol"])
@@ -142,22 +98,22 @@ def _summaries_by_issuer(inventory: Any) -> dict[str, dict]:
         for key, value in companies.items():
             if isinstance(value, dict) and "identity" in value:
                 result[str(key)] = value
-                issuer_id = _as_dict(value.get("identity")).get("issuer_id")
-                ticker = _as_dict(value.get("identity")).get("ticker")
+                issuer_id = as_dict(value.get("identity")).get("issuer_id")
+                ticker = as_dict(value.get("identity")).get("ticker")
                 if issuer_id:
                     result[str(issuer_id)] = value
                 if ticker:
                     result[str(ticker)] = value
-    for row in _as_list(inventory.get("issuers")):
+    for row in as_list(inventory.get("issuers")):
         if isinstance(row, dict) and isinstance(row.get("summary"), dict):
             summary = row["summary"]
-            identity = _as_dict(summary.get("identity"))
+            identity = as_dict(summary.get("identity"))
             for key in (row.get("issuer_id"), identity.get("issuer_id"), row.get("ticker"), identity.get("ticker")):
                 if key:
                     result.setdefault(str(key), summary)
-    for summary in _as_list(inventory.get("summaries")):
+    for summary in as_list(inventory.get("summaries")):
         if isinstance(summary, dict):
-            identity = _as_dict(summary.get("identity"))
+            identity = as_dict(summary.get("identity"))
             for key in (identity.get("issuer_id"), identity.get("ticker")):
                 if key:
                     result.setdefault(str(key), summary)
@@ -187,7 +143,7 @@ def _previous_companies(previous_state: Any) -> dict[str, dict]:
 
 def _is_synthetic_position(position: dict, portfolio: dict) -> bool:
     """Return whether a position is explicitly marked example/synthetic."""
-    for container in (position, _as_dict(position.get("metadata")), _as_dict(position.get("instrument"))):
+    for container in (position, as_dict(position.get("metadata")), as_dict(position.get("instrument"))):
         for key in ("example", "synthetic", "is_example", "is_synthetic", "demo_asset"):
             if container.get(key) is True:
                 return True
@@ -197,8 +153,8 @@ def _is_synthetic_position(position: dict, portfolio: dict) -> bool:
         flags = container.get("flags")
         if isinstance(flags, list) and any(str(flag).casefold() in ("example", "synthetic", "demo") for flag in flags):
             return True
-    instruments = _as_dict(portfolio.get("instruments")) if isinstance(portfolio, dict) else {}
-    instrument = _as_dict(instruments.get(position.get("instrument_id")))
+    instruments = as_dict(portfolio.get("instruments")) if isinstance(portfolio, dict) else {}
+    instrument = as_dict(instruments.get(position.get("instrument_id")))
     if instrument:
         return _is_synthetic_position(instrument, {})
     return False
@@ -216,11 +172,11 @@ def portfolio_state_payload(snapshot: dict, computed: dict) -> dict:
     exposures, restricted assets, identity and a ledger fingerprint so the
     next run can reconcile changes without re-reading broker history.
     """
-    computed = _as_dict(computed)
-    snapshot = _as_dict(snapshot)
-    totals = _as_dict(computed.get("totals") or snapshot.get("totals"))
+    computed = as_dict(computed)
+    snapshot = as_dict(snapshot)
+    totals = as_dict(computed.get("totals") or snapshot.get("totals"))
     grouped = _positions_by_issuer(computed)
-    transactions = _as_list(snapshot.get("transactions") or computed.get("transactions"))
+    transactions = as_list(snapshot.get("transactions") or computed.get("transactions"))
     ledger = {
         "transaction_count": len(transactions),
         "fingerprint": sha256_json(_compact(transactions, limit=50)) if transactions else None,
@@ -279,11 +235,11 @@ def _flow_sums(transactions: list | None) -> dict:
     """Sum transaction flows by bucket (base-currency amounts when present)."""
     sums: dict[str, float] = {}
     counts: dict[str, int] = {}
-    for transaction in _as_list(transactions):
+    for transaction in as_list(transactions):
         if not isinstance(transaction, dict):
             continue
         bucket = _flow_kind(transaction)
-        amount = _num(transaction.get("amount_base") or transaction.get("amount") or transaction.get("value_base") or transaction.get("net_amount"))
+        amount = rounded_number(transaction.get("amount_base") or transaction.get("amount") or transaction.get("value_base") or transaction.get("net_amount"))
         if amount is None:
             continue
         sign = -1.0 if bucket == "withdrawals" and amount > 0 else 1.0
@@ -294,10 +250,10 @@ def _flow_sums(transactions: list | None) -> dict:
 
 def _previous_portfolio_view(previous_state: dict | None) -> dict:
     """Extract nav/positions/exposures from flexible previous payload shapes."""
-    state = _as_dict(previous_state)
-    portfolio_block = _as_dict(state.get("portfolio")) or state
-    totals = _as_dict(portfolio_block.get("totals"))
-    nav = _num(portfolio_block.get("nav") or totals.get("total_net_assets"))
+    state = as_dict(previous_state)
+    portfolio_block = as_dict(state.get("portfolio")) or state
+    totals = as_dict(portfolio_block.get("totals"))
+    nav = rounded_number(portfolio_block.get("nav") or totals.get("total_net_assets"))
     positions: dict[str, dict] = {}
     raw_positions = portfolio_block.get("positions")
     if isinstance(raw_positions, dict):
@@ -313,15 +269,15 @@ def _previous_portfolio_view(previous_state: dict | None) -> dict:
     weights = portfolio_block.get("weights")
     if isinstance(weights, dict):
         for key, value in weights.items():
-            if _num(value) is not None:
+            if rounded_number(value) is not None:
                 positions.setdefault(str(key), {"issuer_id": key, "weight": value})
-    exposures = _as_dict(portfolio_block.get("exposures") or _as_dict(portfolio_block.get("portfolio")).get("exposures"))
+    exposures = as_dict(portfolio_block.get("exposures") or as_dict(portfolio_block.get("portfolio")).get("exposures"))
     return {
         "nav": nav,
         "positions": positions,
-        "exposures": exposures or _as_dict(portfolio_block.get("exposure")),
+        "exposures": exposures or as_dict(portfolio_block.get("exposure")),
         "totals": totals,
-        "ledger": _as_dict(portfolio_block.get("ledger")),
+        "ledger": as_dict(portfolio_block.get("ledger")),
         "raw": portfolio_block,
     }
 
@@ -346,23 +302,23 @@ def reconcile_portfolio_change(
     in NAV) sets ``downstream_restricted`` so the orchestrator visibly
     restricts conclusions.
     """
-    computed = _as_dict(computed)
-    snapshot = _as_dict(current_snapshot)
-    portfolio = _as_dict(portfolio)
-    totals = _as_dict(computed.get("totals") or snapshot.get("totals"))
-    nav = _num(totals.get("total_net_assets"))
+    computed = as_dict(computed)
+    snapshot = as_dict(current_snapshot)
+    portfolio = as_dict(portfolio)
+    totals = as_dict(computed.get("totals") or snapshot.get("totals"))
+    nav = rounded_number(totals.get("total_net_assets"))
     if nav is None:
-        nav = _num(snapshot.get("nav"))
+        nav = rounded_number(snapshot.get("nav"))
     prev = _previous_portfolio_view(previous_portfolio_state)
     is_baseline = previous_portfolio_state is None or (prev.get("nav") is None and not prev.get("positions"))
-    restricted_block = _as_dict(computed.get("restricted_assets") or snapshot.get("restricted_assets"))
-    investable_nav = _num(restricted_block.get("investable_nav"))
-    lookthrough = _as_dict(computed.get("lookthrough_exposure") or snapshot.get("lookthrough_exposure"))
+    restricted_block = as_dict(computed.get("restricted_assets") or snapshot.get("restricted_assets"))
+    investable_nav = rounded_number(restricted_block.get("investable_nav"))
+    lookthrough = as_dict(computed.get("lookthrough_exposure") or snapshot.get("lookthrough_exposure"))
     downstream_reasons: list[str] = []
 
     synthetic_positions = []
     synthetic_value = 0.0
-    for position in _as_list(computed.get("positions")):
+    for position in as_list(computed.get("positions")):
         if isinstance(position, dict) and _is_synthetic_position(position, portfolio):
             synthetic_positions.append(
                 {
@@ -372,22 +328,22 @@ def reconcile_portfolio_change(
                     "reason": "explicitly marked example/synthetic; excluded from real-portfolio totals",
                 }
             )
-            synthetic_value += _num(position.get("market_value_base")) or 0.0
+            synthetic_value += rounded_number(position.get("market_value_base")) or 0.0
     if synthetic_positions:
         downstream_reasons.append("synthetic_or_example_assets_excluded_from_real_portfolio")
 
-    data_quality = _as_dict(computed.get("data_quality"))
-    missing_fx = _as_list(data_quality.get("missing_fx")) or [
-        issue for issue in _as_list(_as_dict(computed.get("validation")).get("issues")) if isinstance(issue, dict) and issue.get("type") == "missing_fx_rate"
+    data_quality = as_dict(computed.get("data_quality"))
+    missing_fx = as_list(data_quality.get("missing_fx")) or [
+        issue for issue in as_list(as_dict(computed.get("validation")).get("issues")) if isinstance(issue, dict) and issue.get("type") == "missing_fx_rate"
     ]
     if missing_fx:
         downstream_reasons.append("missing_fx_rates")
 
-    broker = _as_dict(computed.get("broker_reconciliation"))
+    broker = as_dict(computed.get("broker_reconciliation"))
     if broker.get("status") == "discrepancy":
         downstream_reasons.append("broker_reconciliation_discrepancy")
 
-    validation_status = _as_dict(computed.get("validation")).get("status")
+    validation_status = as_dict(computed.get("validation")).get("status")
     # Only hard-fail statuses restrict; warnings are reported, not hidden.
     if str(validation_status).casefold() in ("error", "failed", "fail"):
         downstream_reasons.append(f"accounting_validation_{validation_status}")
@@ -400,7 +356,7 @@ def reconcile_portfolio_change(
     raw_transactions = transactions if transactions is not None else snapshot.get("transactions")
     if raw_transactions is None:
         raw_transactions = portfolio.get("transactions")
-    txn_rows = None if raw_transactions is None else _as_list(raw_transactions)
+    txn_rows = None if raw_transactions is None else as_list(raw_transactions)
     flows = _flow_sums(txn_rows or [])
     flow_sums = flows.get("sums") or {}
     reconciliation: dict[str, Any] = {
@@ -446,15 +402,15 @@ def reconcile_portfolio_change(
         for key in all_keys:
             curr = current_grouped.get(key)
             prev_pos = (prev.get("positions") or {}).get(key) or {}
-            prev_value = _num(prev_pos.get("value") or prev_pos.get("market_value_base"))
-            prev_weight = _num(prev_pos.get("weight"))
+            prev_value = rounded_number(prev_pos.get("value") or prev_pos.get("market_value_base"))
+            prev_weight = rounded_number(prev_pos.get("weight"))
             curr_value = curr.get("value") if curr else None
             curr_weight = curr.get("weight") if curr else None
             if curr and prev_value is None and prev_weight is None and key in current_grouped:
                 kind = "new_holding"
             elif not curr and (prev_value or prev_weight):
                 kind = "closed_or_reduced_to_zero"
-            elif curr and prev_value is not None and _num(curr_value) is not None and abs(curr_value - prev_value) > 0.01:
+            elif curr and prev_value is not None and rounded_number(curr_value) is not None and abs(curr_value - prev_value) > 0.01:
                 kind = "position_increased" if curr_value > prev_value else "position_reduced"
             else:
                 continue
@@ -478,8 +434,8 @@ def reconcile_portfolio_change(
         for key in sorted(set(curr_map) | set(prev_map)):
             curr_val = curr_map.get(key)
             prev_val = prev_map.get(key)
-            curr_weight = curr_val.get("weight_pct") if isinstance(curr_val, dict) else _num(curr_val)
-            prev_weight = prev_val.get("weight_pct") if isinstance(prev_val, dict) else _num(prev_val)
+            curr_weight = curr_val.get("weight_pct") if isinstance(curr_val, dict) else rounded_number(curr_val)
+            prev_weight = prev_val.get("weight_pct") if isinstance(prev_val, dict) else rounded_number(prev_val)
             if curr_weight is not None and prev_weight is not None:
                 diffs[key] = round_or_none(curr_weight - prev_weight, 6)
             elif curr_weight is not None or prev_weight is not None:
@@ -507,11 +463,11 @@ def reconcile_portfolio_change(
     return {
         "status": "baseline" if is_baseline else "reconciled",
         "baseline": bool(is_baseline),
-        "as_of": _as_of_value(as_of) or computed.get("as_of") or snapshot.get("as_of"),
+        "as_of": as_of_text(as_of) or computed.get("as_of") or snapshot.get("as_of"),
         "base_currency": computed.get("base_currency") or snapshot.get("base_currency") or portfolio.get("base_currency"),
         "accounting_nav": nav,
         "investable_nav": investable_nav,
-        "conservative_nav": _num(restricted_block.get("conservative_recovery_adjusted_nav")),
+        "conservative_nav": rounded_number(restricted_block.get("conservative_recovery_adjusted_nav")),
         "available_capital": totals.get("available_cash"),
         "settled_cash": totals.get("settled_cash"),
         "reserved_cash": totals.get("reserved_cash"),
@@ -564,11 +520,11 @@ def _top_risk_contributors(computed: dict, factor_analysis: dict | None, risk_re
         if isinstance(raw, dict):
             contributions.update(raw)
         rows_raw = source.get("marginal_risk") or source.get("risk_contribution_rows") or []
-        for row in _as_list(rows_raw):
+        for row in as_list(rows_raw):
             if isinstance(row, dict) and row.get("issuer_id"):
                 contributions[str(row["issuer_id"])] = row.get("risk_contribution") or row.get("contribution")
     for issuer_id, row in grouped.items():
-        contribution = _num(contributions.get(issuer_id) or contributions.get(str(row.get("ticker"))))
+        contribution = rounded_number(contributions.get(issuer_id) or contributions.get(str(row.get("ticker"))))
         rows.append(
             {
                 "issuer_id": issuer_id,
@@ -602,8 +558,8 @@ def assess_risk_changes(
     intrinsic-value stress and multi-period cash-flow stress are kept in
     separate buckets and never summed into an incompatible combined loss.
     """
-    computed = _as_dict(computed)
-    portfolio = _as_dict(portfolio)
+    computed = as_dict(computed)
+    portfolio = as_dict(portfolio)
     results: dict[str, Any] = {}
     limitations: list[str] = []
     if factor_analysis is not None:
@@ -632,7 +588,7 @@ def assess_risk_changes(
     # Stress only with existing factor/analysis inputs; never fabricate.
     stress_result = None
     stress_raw = None
-    supplied_stress = _as_dict((risk_report or {}).get("stress")) if isinstance(risk_report, dict) else {}
+    supplied_stress = as_dict((risk_report or {}).get("stress")) if isinstance(risk_report, dict) else {}
     if supplied_stress:
         stress_result = supplied_stress
         stress_raw = supplied_stress
@@ -653,7 +609,7 @@ def assess_risk_changes(
     weight_changes = []
     for issuer_id, row in grouped.items():
         prev_pos = (prev.get("positions") or {}).get(issuer_id) or {}
-        prev_weight = _num(prev_pos.get("weight"))
+        prev_weight = rounded_number(prev_pos.get("weight"))
         if prev_weight is not None and row.get("weight") is not None:
             weight_changes.append(
                 {
@@ -664,10 +620,10 @@ def assess_risk_changes(
                     "change": round_or_none(row["weight"] - prev_weight, 6),
                 }
             )
-    factor_block = _as_dict(results.get("factor_analysis"))
+    factor_block = as_dict(results.get("factor_analysis"))
     return {
         "status": "available" if (factor_block or results.get("risk_report")) else "unavailable",
-        "as_of": _as_of_value(as_of) or computed.get("as_of"),
+        "as_of": as_of_text(as_of) or computed.get("as_of"),
         "baseline": previous_state is None,
         "top_holdings_by_weight": _compact(top_weights, limit=5),
         "top_risk_contributors": _top_risk_contributors(computed, factor_analysis, risk_report),
@@ -676,7 +632,7 @@ def assess_risk_changes(
         "sector_exposure": _compact(computed.get("sector_exposure"), limit=8),
         "currency_exposure": _compact(computed.get("currency_exposure"), limit=8),
         "geography_exposure": _compact(computed.get("geography_exposure"), limit=8),
-        "restricted_value": _as_dict(computed.get("restricted_assets")).get("restricted_value_base"),
+        "restricted_value": as_dict(computed.get("restricted_assets")).get("restricted_value_base"),
         "factor_analysis": factor_block or None,
         "risk_report": results.get("risk_report"),
         "correlated_clusters": _compact(_first_factor_clusters(factor_block), limit=8),
@@ -689,7 +645,7 @@ def assess_risk_changes(
         },
         "diversification": {
             "assessment": _diversification_note(factor_block, risk_report),
-            "apparent_diversification_under_stress": _as_dict((risk_report or {}).get("correlation")).get("stress_note") if isinstance(risk_report, dict) else None,
+            "apparent_diversification_under_stress": as_dict((risk_report or {}).get("correlation")).get("stress_note") if isinstance(risk_report, dict) else None,
         },
         "unquantifiable_exposures": _unquantifiable(computed, factor_block),
         "limitations": limitations,
@@ -768,11 +724,11 @@ def _unquantifiable(computed: dict, factor_block: dict) -> list[dict]:
     unmapped = factor_block.get("unmapped") or factor_block.get("unmapped_exposures") if factor_block else None
     if unmapped:
         items.append({"kind": "unmapped_factor_exposure", "detail": _compact(unmapped, limit=5)})
-    eligibility = _as_dict(computed.get("eligibility_summary"))
+    eligibility = as_dict(computed.get("eligibility_summary"))
     without = eligibility.get("positions_without_analysis")
     if without:
         items.append({"kind": "positions_without_analysis", "count": without, "detail": "Issuer-level fundamental stress unavailable without company research"})
-    missing_fx = _as_list(_as_dict(computed.get("data_quality")).get("missing_fx"))
+    missing_fx = as_list(as_dict(computed.get("data_quality")).get("missing_fx"))
     if missing_fx:
         items.append({"kind": "missing_fx", "count": len(missing_fx)})
     if not factor_block:
@@ -788,18 +744,18 @@ def _unquantifiable(computed: dict, factor_block: dict) -> list[dict]:
 def _fundamentals_deteriorated(previous_latest: dict, current_latest: dict) -> bool:
     """Return whether revenue/operating income deteriorated materially."""
     for field in ("revenue", "operating_income"):
-        change = _rel_change(_num(current_latest.get(field)), _num(previous_latest.get(field)))
+        change = relative_change(rounded_number(current_latest.get(field)), rounded_number(previous_latest.get(field)))
         if change is not None and change <= -0.05:
             return True
-    curr_margin = _num(current_latest.get("operating_margin"))
-    prev_margin = _num(previous_latest.get("operating_margin"))
+    curr_margin = rounded_number(current_latest.get("operating_margin"))
+    prev_margin = rounded_number(previous_latest.get("operating_margin"))
     return curr_margin is not None and prev_margin is not None and curr_margin - prev_margin <= -0.02
 
 
 def _assessment_by_issuer(assessments: list | None) -> dict[str, dict]:
     """Index assessments by issuer_id and ticker."""
     result: dict[str, dict] = {}
-    for row in _as_list(assessments):
+    for row in as_list(assessments):
         if isinstance(row, dict):
             for key in (row.get("issuer_id"), row.get("ticker")):
                 if key:
@@ -829,13 +785,13 @@ def identify_opportunities(
     previous = _previous_companies(previous_state)
     scope_supplied = portfolio_exposure is not None or watchlist is not None
     exposure_map = portfolio_exposure if isinstance(portfolio_exposure, dict) else {}
-    watch_keys = {str(row.get("ticker") or row.get("issuer_id")) for row in _as_list(watchlist) if isinstance(row, dict) and (row.get("ticker") or row.get("issuer_id"))} | {
-        str(row) for row in _as_list(watchlist) if isinstance(row, str)
+    watch_keys = {str(row.get("ticker") or row.get("issuer_id")) for row in as_list(watchlist) if isinstance(row, dict) and (row.get("ticker") or row.get("issuer_id"))} | {
+        str(row) for row in as_list(watchlist) if isinstance(row, str)
     }
     opportunities: list[dict] = []
     seen: set[str] = set()
     for key, summary in summaries.items():
-        identity = _as_dict(summary.get("identity"))
+        identity = as_dict(summary.get("identity"))
         issuer_id = str(identity.get("issuer_id") or key)
         if issuer_id in seen:
             continue
@@ -847,37 +803,37 @@ def identify_opportunities(
         # explicitly empty scope (empty dict/list) must fail closed, not open.
         if scope_supplied and not in_portfolio and not on_watchlist:
             continue
-        valuation = _as_dict(summary.get("valuation"))
-        publication = _as_dict(valuation.get("publication"))
+        valuation = as_dict(summary.get("valuation"))
+        publication = as_dict(valuation.get("publication"))
         if publication.get("withheld") or valuation.get("diagnostic_only"):
             continue
-        base_value = _num(valuation.get("base_value_per_share"))
-        price = _num(valuation.get("market_price"))
-        upside = _num(valuation.get("upside_downside"))
+        base_value = rounded_number(valuation.get("base_value_per_share"))
+        price = rounded_number(valuation.get("market_price"))
+        upside = rounded_number(valuation.get("upside_downside"))
         assessment = assessment_map.get(issuer_id) or assessment_map.get(str(ticker or ""))
-        expected = _as_dict((assessment or {}).get("expected_return_bounded")) if assessment else _as_dict(summary.get("expected_returns"))
+        expected = as_dict((assessment or {}).get("expected_return_bounded")) if assessment else as_dict(summary.get("expected_returns"))
         if expected.get("diagnostic_only") or expected.get("provisional") or expected.get("publishable") is False:
             expected = {}
-        publishable = bool(publication.get("publishable") or _as_dict(summary.get("eligibility")).get("publishable"))
+        publishable = bool(publication.get("publishable") or as_dict(summary.get("eligibility")).get("publishable"))
         prev_row = previous.get(issuer_id) or previous.get(str(ticker or ""))
         prev_summary = (prev_row or {}).get("summary") if isinstance(prev_row, dict) else None
-        prev_latest = _as_dict(_as_dict((prev_summary or {}).get("fundamentals")).get("latest")) if isinstance(prev_summary, dict) else {}
-        curr_latest = _as_dict(_as_dict(summary.get("fundamentals")).get("latest"))
+        prev_latest = as_dict(as_dict((prev_summary or {}).get("fundamentals")).get("latest")) if isinstance(prev_summary, dict) else {}
+        curr_latest = as_dict(as_dict(summary.get("fundamentals")).get("latest"))
         deteriorated = _fundamentals_deteriorated(prev_latest, curr_latest) if prev_latest else False
         price_decline_stable = False
         value_improvement = False
         if isinstance(prev_summary, dict):
-            prev_valuation = _as_dict(prev_summary.get("valuation"))
-            prev_price = _num(prev_valuation.get("market_price"))
-            prev_base = _num(prev_valuation.get("base_value_per_share"))
-            price_change = _rel_change(price, prev_price)
+            prev_valuation = as_dict(prev_summary.get("valuation"))
+            prev_price = rounded_number(prev_valuation.get("market_price"))
+            prev_base = rounded_number(prev_valuation.get("base_value_per_share"))
+            price_change = relative_change(price, prev_price)
             price_decline_stable = bool(price_change is not None and price_change <= -0.05 and not deteriorated)
             value_improvement = bool(prev_base is not None and base_value is not None and base_value > prev_base and (price_change is None or price_change <= 0.02))
         qualifies = bool(publishable and base_value is not None and price not in (None, 0) and upside is not None and upside > 0.05 and not deteriorated)
         if not qualifies and not (price_decline_stable and publishable and base_value is not None):
             continue
         # Red flags that are currently critical/high block an opportunity claim.
-        active_severe = [flag for flag in _as_list(summary.get("red_flags")) if isinstance(flag, dict) and str(flag.get("severity")).casefold() in ("critical", "high")]
+        active_severe = [flag for flag in as_list(summary.get("red_flags")) if isinstance(flag, dict) and str(flag.get("severity")).casefold() in ("critical", "high")]
         if active_severe and deteriorated:
             continue
         why: list[str] = []
@@ -887,7 +843,7 @@ def identify_opportunities(
             why.append("price decline with stable fundamentals vs previous briefing")
         if value_improvement:
             why.append("intrinsic value improved without a matching price rise")
-        dependencies = [dep.get("factor_id") or dep.get("factor_label") for dep in _as_list(summary.get("dependencies")) if isinstance(dep, dict)]
+        dependencies = [dep.get("factor_id") or dep.get("factor_label") for dep in as_list(summary.get("dependencies")) if isinstance(dep, dict)]
         opportunities.append(
             {
                 "issuer_id": issuer_id,
@@ -906,7 +862,7 @@ def identify_opportunities(
                     limit=8,
                 ),
                 "market_expectation": "unavailable: no market-expectation evidence supplied; price below intrinsic estimate is not an expectation claim",
-                "what_could_invalidate": _compact(_as_list(_as_dict(summary.get("thesis")).get("evidence_basis")), limit=4) or "unavailable: stored invalidation conditions not present in summary",
+                "what_could_invalidate": _compact(as_list(as_dict(summary.get("thesis")).get("evidence_basis")), limit=4) or "unavailable: stored invalidation conditions not present in summary",
                 "principal_downside_risks": _compact([f.get("statement") for f in active_severe if isinstance(f, dict)], limit=4)
                 or "unavailable: no active severe red flags stored; thesis risks require research",
                 "already_in_portfolio": bool(in_portfolio),
@@ -916,10 +872,10 @@ def identify_opportunities(
                 }
                 if not in_portfolio
                 else {"shared_factors": dependencies, "already_represented": True},
-                "further_research_required": _compact(_as_list(_as_dict(summary.get("eligibility")).get("minimum_additional_evidence")), limit=5)
+                "further_research_required": _compact(as_list(as_dict(summary.get("eligibility")).get("minimum_additional_evidence")), limit=5)
                 or ["None stored; verify thesis invalidation conditions before any allocation decision"],
                 "expected_return": expected if expected.get("available") and publishable else None,
-                "allocation_eligible": _as_dict(summary.get("eligibility")).get("allocation_eligible"),
+                "allocation_eligible": as_dict(summary.get("eligibility")).get("allocation_eligible"),
                 "research_attractive_separate_from_allocation": True,
                 "conditions": _compact(conditions or {}, limit=4),
                 "classification": "investigate",
@@ -960,7 +916,7 @@ def _project_decision_report(decision_report: dict, computed: dict, constraints:
     decisions_raw = decision_report.get("decisions")
     decision_rows: list[dict] = []
     if isinstance(decisions_raw, dict):
-        decision_rows = [row for row in _as_list(decisions_raw.get("decisions")) if isinstance(row, dict)]
+        decision_rows = [row for row in as_list(decisions_raw.get("decisions")) if isinstance(row, dict)]
     elif isinstance(decisions_raw, list):
         decision_rows = [row for row in decisions_raw if isinstance(row, dict)]
     if not decision_rows and isinstance(decision_report.get("rebalance"), dict):
@@ -968,7 +924,7 @@ def _project_decision_report(decision_report: dict, computed: dict, constraints:
     for row in decision_rows:
         issuer_id = str(row.get("issuer_id") or row.get("ticker") or "")
         classification = str(row.get("classification") or row.get("state") or "")
-        restricted = bool(_as_dict(grouped.get(issuer_id)).get("restricted"))
+        restricted = bool(as_dict(grouped.get(issuer_id)).get("restricted"))
         manual = classification.casefold() == "investigate"
         inadequate = classification.casefold() in ("insufficient evidence", "insufficient_evidence")
         state = _decision_state_from_classification(classification, inadequate=inadequate, restricted=restricted, manual=manual)
@@ -977,10 +933,10 @@ def _project_decision_report(decision_report: dict, computed: dict, constraints:
         evidence = _compact(row.get("evidence") or row.get("rationale") or row.get("reason"), limit=5)
         item = {
             "issuer_id": issuer_id or None,
-            "ticker": row.get("ticker") or _as_dict(grouped.get(issuer_id)).get("ticker"),
+            "ticker": row.get("ticker") or as_dict(grouped.get(issuer_id)).get("ticker"),
             "classification": classification,
             "state": state,
-            "reason": _text(row.get("reason") or row.get("rationale"), limit=400),
+            "reason": bounded_text(row.get("reason") or row.get("rationale"), limit=400),
             "evidence": evidence,
             "constraints": _compact(constraints or {}, limit=5),
             "prerequisites": _compact(row.get("blockers") or row.get("prerequisites") or [], limit=5),
@@ -1017,11 +973,11 @@ def _project_decision_report(decision_report: dict, computed: dict, constraints:
 
 def _reconstruct_analysis(summary: dict) -> dict:
     """Reconstruct a minimal engine-shaped analysis from a compact summary."""
-    valuation = _as_dict(summary.get("valuation"))
+    valuation = as_dict(summary.get("valuation"))
     market_price = valuation.get("market_price")
     return {
         "as_of": summary.get("as_of"),
-        "ticker": _as_dict(summary.get("identity")).get("ticker"),
+        "ticker": as_dict(summary.get("identity")).get("ticker"),
         "identity": summary.get("identity") or {},
         "profile": summary.get("identity") or {},
         "market": {"price": market_price, "price_currency": valuation.get("valuation_currency")},
@@ -1036,16 +992,16 @@ def _reconstruct_analysis(summary: dict) -> dict:
             "forecast": valuation.get("base_forecast"),
         },
         "eligibility": {
-            "valuation_available": _as_dict(summary.get("eligibility")).get("valuation_available"),
-            "point_estimate_publishable": _as_dict(summary.get("eligibility")).get("publishable"),
-            "eligible_for_valuation_driven_allocation": _as_dict(summary.get("eligibility")).get("allocation_eligible"),
-            "eligible_for_portfolio_risk_analysis": _as_dict(summary.get("eligibility")).get("eligible_for_portfolio_risk_analysis"),
-            "manual_review_required": _as_dict(summary.get("eligibility")).get("manual_review_required"),
-            "flags": _as_dict(summary.get("eligibility")).get("flags"),
+            "valuation_available": as_dict(summary.get("eligibility")).get("valuation_available"),
+            "point_estimate_publishable": as_dict(summary.get("eligibility")).get("publishable"),
+            "eligible_for_valuation_driven_allocation": as_dict(summary.get("eligibility")).get("allocation_eligible"),
+            "eligible_for_portfolio_risk_analysis": as_dict(summary.get("eligibility")).get("eligible_for_portfolio_risk_analysis"),
+            "manual_review_required": as_dict(summary.get("eligibility")).get("manual_review_required"),
+            "flags": as_dict(summary.get("eligibility")).get("flags"),
         },
         "publication": {
-            "point_estimate_publishable": _as_dict(valuation.get("publication")).get("publishable"),
-            "authoritative_valuation_fields_withheld": _as_dict(valuation.get("publication")).get("withheld") or None,
+            "point_estimate_publishable": as_dict(valuation.get("publication")).get("publishable"),
+            "authoritative_valuation_fields_withheld": as_dict(valuation.get("publication")).get("withheld") or None,
         },
         "financial_package": {"company_inputs": {}},
     }
@@ -1073,15 +1029,15 @@ def assess_decisions(
     permissions and research-plan blockers.  Insufficient research is
     reported as ``inadequate_research`` — never as an optimal do-nothing.
     """
-    computed = _as_dict(computed)
-    constraints = _as_dict(constraints)
+    computed = as_dict(computed)
+    constraints = as_dict(constraints)
     if isinstance(decision_report, dict) and decision_report:
         projected = _project_decision_report(decision_report, computed, constraints)
         projected["research_coverage"] = _compact(research_coverage, limit=6)
         return projected
     summaries = _summaries_by_issuer(inventory)
     grouped = _positions_by_issuer(computed)
-    supplied = [row for row in _as_list(assessments) if isinstance(row, dict)]
+    supplied = [row for row in as_list(assessments) if isinstance(row, dict)]
     assessment_map = _assessment_by_issuer(supplied)
     eligibility_map = eligibility if isinstance(eligibility, dict) else {}
 
@@ -1094,7 +1050,7 @@ def assess_decisions(
         market_baseline_assessment = None  # type: ignore[assignment]
     issuer_ids = sorted(set(grouped) | {str(row.get("issuer_id")) for row in supplied if row.get("issuer_id")})
     if not issuer_ids:
-        issuer_ids = sorted({_as_dict(s.get("identity")).get("issuer_id") or "" for s in summaries.values() if _as_dict(s.get("identity")).get("issuer_id")})
+        issuer_ids = sorted({as_dict(s.get("identity")).get("issuer_id") or "" for s in summaries.values() if as_dict(s.get("identity")).get("issuer_id")})
     for issuer_id in issuer_ids:
         if not issuer_id or issuer_id == "unknown":
             continue
@@ -1105,10 +1061,10 @@ def assess_decisions(
         position_row = grouped.get(issuer_id) or {}
         issuer_row = {
             "issuer_id": issuer_id,
-            "ticker": position_row.get("ticker") or _as_dict((summary or {}).get("identity")).get("ticker"),
-            "name": position_row.get("name") or _as_dict((summary or {}).get("identity")).get("name"),
+            "ticker": position_row.get("ticker") or as_dict((summary or {}).get("identity")).get("ticker"),
+            "name": position_row.get("name") or as_dict((summary or {}).get("identity")).get("name"),
         }
-        positions = [row for row in _as_list(computed.get("positions")) if isinstance(row, dict) and str(row.get("issuer_id")) == issuer_id]
+        positions = [row for row in as_list(computed.get("positions")) if isinstance(row, dict) and str(row.get("issuer_id")) == issuer_id]
         if summary is not None and build_security_assessment is not None:
             try:
                 built.append(build_security_assessment(issuer_row, _reconstruct_analysis(summary), None, positions))
@@ -1122,7 +1078,7 @@ def assess_decisions(
                         issuer_row,
                         positions,
                         baseline_return=0.0,
-                        base_currency=str(computed.get("base_currency") or _as_dict(portfolio).get("base_currency") or "EUR"),
+                        base_currency=str(computed.get("base_currency") or as_dict(portfolio).get("base_currency") or "EUR"),
                         reason="no_company_analysis_in_briefing_inventory",
                     )
                 )
@@ -1134,10 +1090,10 @@ def assess_decisions(
     try:
         from ..portfolio.research_plan import research_plan
 
-        plan = research_plan(built, portfolio_nav=_num(_as_dict(computed.get("totals")).get("total_net_assets")) or 0.0)
-        for row in _as_list(plan.get("research_priority")):
+        plan = research_plan(built, portfolio_nav=rounded_number(as_dict(computed.get("totals")).get("total_net_assets")) or 0.0)
+        for row in as_list(plan.get("research_priority")):
             if isinstance(row, dict) and row.get("issuer_id"):
-                blockers_by_issuer[str(row["issuer_id"])] = _as_list(row.get("blocked_decisions"))
+                blockers_by_issuer[str(row["issuer_id"])] = as_list(row.get("blocked_decisions"))
     except Exception:  # pragma: no cover - blocking is also derived below
         blockers_by_issuer = {}
 
@@ -1164,28 +1120,28 @@ def assess_decisions(
                 permissions = action_permissions(assessment, restricted=restricted)
             except Exception:  # pragma: no cover - fall back to assessment flags
                 permissions = {}
-        blockers = blockers_by_issuer.get(issuer_id) or _as_list(assessment.get("blocker_explanations"))
-        expected = _as_dict(assessment.get("expected_return_bounded"))
-        publishable = bool(_as_dict(assessment.get("eligibility")).get("point_estimate_publishable"))
+        blockers = blockers_by_issuer.get(issuer_id) or as_list(assessment.get("blocker_explanations"))
+        expected = as_dict(assessment.get("expected_return_bounded"))
+        publishable = bool(as_dict(assessment.get("eligibility")).get("point_estimate_publishable"))
         # Stored publishable expected returns in the summary are report values
         # from the existing engine; reuse them when the lightweight rebuilt
         # assessment could not recompute a bounded return from compact rows.
-        summary_expected = _as_dict((summary or {}).get("expected_returns"))
+        summary_expected = as_dict((summary or {}).get("expected_returns"))
         if not expected.get("available") and summary_expected.get("available") and not summary_expected.get("diagnostic_only"):
             expected = {
                 "available": True,
                 "expected_return_annual": summary_expected.get("expected_return_annual"),
                 "source": "stored_in_analysis_summary",
             }
-            publishable = publishable or bool(_as_dict((summary or {}).get("eligibility")).get("publishable"))
+            publishable = publishable or bool(as_dict((summary or {}).get("eligibility")).get("publishable"))
         inadequate = not (expected.get("available") and publishable)
-        manual = bool(_as_dict(assessment.get("eligibility")).get("manual_review_required")) or any(
-            isinstance(item, dict) and item.get("permission") == "requires_manual_review" for item in _as_list(_as_dict(permissions).get("actions", {}).values()) if isinstance(item, dict)
+        manual = bool(as_dict(assessment.get("eligibility")).get("manual_review_required")) or any(
+            isinstance(item, dict) and item.get("permission") == "requires_manual_review" for item in as_list(as_dict(permissions).get("actions", {}).values()) if isinstance(item, dict)
         )
-        summary_flags = [f for f in _as_list((summary or {}).get("red_flags")) if isinstance(f, dict)]
+        summary_flags = [f for f in as_list((summary or {}).get("red_flags")) if isinstance(f, dict)]
         deteriorating = any(str(f.get("severity")).casefold() in ("critical", "high") for f in summary_flags)
-        max_single = _num(constraints.get("max_single_position"))
-        weight = _num(position_row.get("weight"))
+        max_single = rounded_number(constraints.get("max_single_position"))
+        weight = rounded_number(position_row.get("weight"))
         over_concentration = bool(max_single is not None and weight is not None and weight > max_single)
         if restricted:
             state = "manual_review_required"
@@ -1207,7 +1163,7 @@ def assess_decisions(
             state = "manual_review_required"
             reason = "Eligibility requires manual review before any change."
             action_word = "investigate"
-        elif expected.get("available") and publishable and _num(expected.get("expected_return_annual")) is not None and (_num(expected.get("expected_return_annual")) or 0) > 0:
+        elif expected.get("available") and publishable and rounded_number(expected.get("expected_return_annual")) is not None and (rounded_number(expected.get("expected_return_annual")) or 0) > 0:
             state = "investigate_increase"
             reason = "Publishable expected-return evidence supports investigating an increase (allocation eligibility separately gated)."
             action_word = "investigate"
@@ -1232,7 +1188,7 @@ def assess_decisions(
                 limit=6,
             ),
             "constraints": _compact({"restricted": restricted, **constraints}, limit=6),
-            "prerequisites": _compact(blockers, limit=6) or _compact(_as_list(assessment.get("minimum_additional_evidence")), limit=5),
+            "prerequisites": _compact(blockers, limit=6) or _compact(as_list(assessment.get("minimum_additional_evidence")), limit=5),
             "action": action_word,
             "trade_submitted": False,
         }
@@ -1267,7 +1223,7 @@ def assess_decisions(
         "distinctions": distinctions,
         "research_coverage": _compact(research_coverage, limit=6),
         "previous_state_present": previous_state is not None,
-        "as_of": _as_of_value(as_of) or computed.get("as_of"),
+        "as_of": as_of_text(as_of) or computed.get("as_of"),
         "note": "Decision support only; no trades or orders are submitted. Insufficient research is never presented as a justified no-change conclusion.",
     }
 
@@ -1361,11 +1317,11 @@ def build_research_priorities(
                 elif isinstance(item, list):
                     attempted.update(str(entry) for entry in item)
     for row in previous.values():
-        for key in _as_list(row.get("research_attempt_keys")):
+        for key in as_list(row.get("research_attempt_keys")):
             attempted.add(str(key))
     as_of_text = inventory.get("as_of") if isinstance(inventory, dict) else None
     event_by_issuer: dict[str, list[dict]] = {}
-    for event in _as_list(events):
+    for event in as_list(events):
         if isinstance(event, dict):
             key = str(event.get("issuer_id") or event.get("ticker") or "")
             if key:
@@ -1392,7 +1348,7 @@ def build_research_priorities(
         if attempt_key in attempted:
             return
         exposure = exposure_map.get(issuer_id) or exposure_map.get(str(ticker or "")) or {}
-        weight = _num(exposure.get("weight")) if isinstance(exposure, dict) else _num(exposure)
+        weight = rounded_number(exposure.get("weight")) if isinstance(exposure, dict) else rounded_number(exposure)
         candidates.append(
             {
                 "issuer_id": issuer_id,
@@ -1421,20 +1377,20 @@ def build_research_priorities(
 
     seen: set[str] = set()
     for key, summary in summaries.items():
-        identity = _as_dict(summary.get("identity"))
+        identity = as_dict(summary.get("identity"))
         issuer_id = str(identity.get("issuer_id") or key)
         if issuer_id in seen:
             continue
         seen.add(issuer_id)
-        ticker = _text(identity.get("ticker"), limit=20) or issuer_id
+        ticker = bounded_text(identity.get("ticker"), limit=20) or issuer_id
         exposure = exposure_map.get(issuer_id) or exposure_map.get(str(ticker)) or {}
-        weight = _num(_as_dict(exposure).get("weight")) if isinstance(exposure, dict) else _num(exposure)
+        weight = rounded_number(as_dict(exposure).get("weight")) if isinstance(exposure, dict) else rounded_number(exposure)
         material = 1.0 + (weight or 0.0) * 10.0
         age_days = _research_age_days(summary, as_of_text)
-        valuation = _as_dict(summary.get("valuation"))
-        eligibility = _as_dict(summary.get("eligibility"))
-        publication = _as_dict(valuation.get("publication"))
-        missing_bits = _as_list(valuation.get("missing_information")) + _as_list(eligibility.get("minimum_additional_evidence"))
+        valuation = as_dict(summary.get("valuation"))
+        eligibility = as_dict(summary.get("eligibility"))
+        publication = as_dict(valuation.get("publication"))
+        missing_bits = as_list(valuation.get("missing_information")) + as_list(eligibility.get("minimum_additional_evidence"))
         if not publication.get("publishable"):
             _add(
                 issuer_id,
@@ -1449,7 +1405,7 @@ def build_research_priorities(
                 score=material * 2.0,
                 age_days=age_days,
             )
-        guidance = _as_dict(summary.get("guidance"))
+        guidance = as_dict(summary.get("guidance"))
         if not guidance.get("available"):
             _add(
                 issuer_id,
@@ -1478,8 +1434,8 @@ def build_research_priorities(
                 score=material * 1.5,
                 age_days=age_days,
             )
-        fundamentals = _as_dict(summary.get("fundamentals"))
-        latest = _as_dict(fundamentals.get("latest"))
+        fundamentals = as_dict(summary.get("fundamentals"))
+        latest = as_dict(fundamentals.get("latest"))
         if not fundamentals.get("available"):
             _add(
                 issuer_id,
@@ -1522,7 +1478,7 @@ def build_research_priorities(
                 score=material * 1.2,
                 age_days=age_days,
             )
-        distributions = _as_dict(summary.get("distributions"))
+        distributions = as_dict(summary.get("distributions"))
         if not distributions.get("available"):
             _add(
                 issuer_id,
@@ -1537,13 +1493,13 @@ def build_research_priorities(
                 score=material * 0.5,
                 age_days=age_days,
             )
-        for flag in _as_list(summary.get("red_flags")):
+        for flag in as_list(summary.get("red_flags")):
             if isinstance(flag, dict) and str(flag.get("status")).casefold() not in ("clear", "resolved", "none", ""):
                 _add(
                     issuer_id,
                     ticker,
                     "red_flags",
-                    _QUESTION_TEMPLATES[6][1].format(ticker=ticker, detail=_text(flag.get("statement"), limit=200) or flag.get("id")),
+                    _QUESTION_TEMPLATES[6][1].format(ticker=ticker, detail=bounded_text(flag.get("statement"), limit=200) or flag.get("id")),
                     why=f"Active red flag {flag.get('id')} severity {flag.get('severity')}",
                     sensitivity="increase_existing_position blocked pending review",
                     uncertainty="high",
@@ -1561,7 +1517,7 @@ def build_research_priorities(
                 ticker,
                 "events",
                 (
-                    f"Verify whether the unresolved event '{_text(event.get('title') or event.get('what_happened'), limit=160)}' "
+                    f"Verify whether the unresolved event '{bounded_text(event.get('title') or event.get('what_happened'), limit=160)}' "
                     f"applies to {ticker}'s current operations and what transmission evidence quantifies it."
                 ),
                 why="Unresolved event applicability blocks quantified transmission",
@@ -1573,7 +1529,7 @@ def build_research_priorities(
                 age_days=age_days,
             )
         for item in missing_bits[:5]:
-            text = _text(item, limit=300)
+            text = bounded_text(item, limit=300)
             if text:
                 _add(
                     issuer_id,
@@ -1592,12 +1548,12 @@ def build_research_priorities(
     # Decision-report research rows, when supplied, become concrete items.
     if isinstance(decision_report, dict):
         plan_block = decision_report.get("research_plan") or decision_report.get("research") or {}
-        rows = _as_list(_as_dict(plan_block).get("research_priority") or _as_dict(plan_block).get("rows"))
+        rows = as_list(as_dict(plan_block).get("research_priority") or as_dict(plan_block).get("rows"))
         for row in rows:
             if not isinstance(row, dict):
                 continue
             issuer_id = str(row.get("issuer_id") or "")
-            ticker = _text(row.get("ticker"), limit=20) or issuer_id
+            ticker = bounded_text(row.get("ticker"), limit=20) or issuer_id
             if not issuer_id:
                 continue
             missing = row.get("missing_components") or []
@@ -1611,7 +1567,7 @@ def build_research_priorities(
                 uncertainty=str(row.get("uncertainty") or "high"),
                 feasibility="medium",
                 gain="high",
-                score=float(_num(row.get("priority_score")) or 1.0) * 10.0,
+                score=float(rounded_number(row.get("priority_score")) or 1.0) * 10.0,
                 age_days=None,
             )
 

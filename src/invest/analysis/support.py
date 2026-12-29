@@ -7,6 +7,7 @@ to evaluate them without duplicating the same helper in each analysis module.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Callable, Iterable
@@ -58,6 +59,45 @@ def values_close(
 def dedupe(items: Iterable[str]) -> list[str]:
     """Return unique non-empty strings preserving first-seen order."""
     return list(dict.fromkeys(item for item in items if item))
+
+
+def evidence_ids(
+    *sources: Any,
+    sort: bool = False,
+    limit: int | None = None,
+    keys: tuple[str, ...] = ("evidence_id", "source_evidence_id"),
+    dedupe_ids: bool = True,
+    strip: bool = False,
+    strings_only: bool = False,
+    include_falsy: bool = False,
+) -> list[str]:
+    """Collect ids from str/dict-row/list sources, first-seen order (see kwargs)."""
+    found: list[str] = []
+    for source in sources:
+        if source is None or (not include_falsy and not source):
+            continue
+        items = [source] if isinstance(source, (str, dict)) or not isinstance(source, (list, tuple, set)) else source
+        for item in items:
+            if isinstance(item, dict) and keys:
+                value = next((item.get(key) for key in keys if item.get(key)), None)
+                if value is not None:
+                    found.append(str(value))
+            elif strings_only and not isinstance(item, str):
+                continue
+            elif item or include_falsy:
+                text = str(item).strip() if strip else str(item)
+                if text or not strip:
+                    found.append(text)
+    result = dedupe(found) if dedupe_ids else found
+    if sort:
+        result = sorted(result)
+    return result[:limit] if limit is not None else result
+
+
+def hashed_evidence_id(*parts: Any) -> str:
+    """Return a deterministic ``equ-`` evidence id from the joined parts."""
+    digest = hashlib.sha256("|".join(str(part) for part in parts).encode("utf-8")).hexdigest()[:16]
+    return f"equ-{digest}"
 
 
 def plain_text(raw: str) -> str:

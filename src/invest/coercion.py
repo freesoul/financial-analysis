@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import math
+import re
 import statistics
 import urllib.parse
 from collections.abc import Iterable, Sequence
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 _TRACKING_QUERY_KEYS = frozenset({"utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "fbclid", "gclid"})
@@ -76,6 +77,57 @@ def require_date(value: Any) -> date:
     if isinstance(value, date):
         return value
     return date.fromisoformat(str(value))
+
+
+def clean_date(value: Any) -> date | None:
+    """Parse ISO date/datetime leniently (``T`` strings as datetimes), else None."""
+    if not value:
+        return None
+    text = str(value).strip()
+    try:
+        if "T" in text:
+            return datetime.fromisoformat(text).date()
+        return date.fromisoformat(text[:10])
+    except ValueError:
+        return None
+
+
+def utc_as_of_date(value: Any) -> date:
+    """Return the UTC calendar date for an as-of value, defaulting to today (UTC)."""
+    if isinstance(value, datetime):
+        return value.astimezone(UTC).date()
+    if isinstance(value, date):
+        return value
+    return clean_date(value) or datetime.now(UTC).date()
+
+
+def utc_as_of_datetime(value: Any) -> datetime:
+    """Return an aware UTC datetime for an as-of value (midnight UTC for dates)."""
+    if isinstance(value, datetime):
+        return value.astimezone(UTC) if value.tzinfo else value.replace(tzinfo=UTC)
+    parsed = clean_date(value) or datetime.now(UTC).date()
+    return datetime(parsed.year, parsed.month, parsed.day, tzinfo=UTC)
+
+
+def parse_number_text(value: Any, *, accounting: bool = False, require_digit: bool = False) -> float | None:
+    """Parse a float from numeric/text input (commas stripped), else None."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = str(value).strip()
+    if accounting:
+        text = text.replace(",", "").replace("$", "").replace("%", "").replace("(", "-").replace(")", "").replace("—", "")
+    else:
+        text = text.replace(",", "")
+        if not text or text.lower() in {"none", "null", "n/a", "-"}:
+            return None
+    if require_digit and not re.search(r"\d", text):
+        return None
+    try:
+        return float(text)
+    except ValueError:
+        return None
 
 
 def clamp(value: float, low: float, high: float) -> float:

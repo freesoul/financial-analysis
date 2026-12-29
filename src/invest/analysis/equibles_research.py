@@ -17,29 +17,22 @@ No HTTP transport, quota, forecasting or valuation logic lives here.
 from __future__ import annotations
 
 import contextlib
-import hashlib
 import re
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
+from ..coercion import clean_date as _clean_date
+from ..coercion import parse_number_text as _num
+from ..coercion import utc_as_of_date as _as_of_date
+from ..coercion import utc_as_of_datetime as _as_of_datetime
+from .support import hashed_evidence_id as _evidence_id
 from .support import values_close
 
 # --------------------------------------------------------------------------
 # Small shared helpers (kept local so this module never imports its caller
-# ``invest.analysis.equibles`` at module load time).
+# ``invest.analysis.equibles`` at module load time). Scalar/date coercion is
+# shared via ``invest.coercion`` without importing the caller.
 # --------------------------------------------------------------------------
-
-
-def _clean_date(value: Any) -> date | None:
-    if not value:
-        return None
-    text = str(value).strip()
-    try:
-        if "T" in text:
-            return datetime.fromisoformat(text).date()
-        return date.fromisoformat(text[:10])
-    except ValueError:
-        return None
 
 
 def _clean_datetime(value: Any) -> datetime | None:
@@ -56,46 +49,11 @@ def _clean_datetime(value: Any) -> datetime | None:
     return parsed.astimezone(UTC) if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
-def _as_of_date(as_of: datetime | date | str | None) -> date:
-    if isinstance(as_of, datetime):
-        return as_of.astimezone(UTC).date()
-    if isinstance(as_of, date):
-        return as_of
-    parsed = _clean_date(as_of)
-    return parsed or datetime.now(UTC).date()
-
-
-def _as_of_datetime(as_of: datetime | date | str | None) -> datetime:
-    if isinstance(as_of, datetime):
-        return as_of.astimezone(UTC) if as_of.tzinfo else as_of.replace(tzinfo=UTC)
-    parsed = _clean_date(as_of) or datetime.now(UTC).date()
-    return datetime(parsed.year, parsed.month, parsed.day, tzinfo=UTC)
-
-
-def _num(value: Any) -> float | None:
-    if value is None or isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        return float(value)
-    text = str(value).strip().replace(",", "")
-    if not text or text.lower() in {"none", "null", "n/a", "-"}:
-        return None
-    try:
-        return float(text)
-    except ValueError:
-        return None
-
-
 def _pick(row: dict, *names: str) -> Any:
     for name in names:
         if isinstance(row, dict) and row.get(name) is not None:
             return row.get(name)
     return None
-
-
-def _evidence_id(*parts: Any) -> str:
-    digest = hashlib.sha256("|".join(str(part) for part in parts).encode("utf-8")).hexdigest()[:16]
-    return f"equ-{digest}"
 
 
 def _close(left: float, right: float) -> bool:

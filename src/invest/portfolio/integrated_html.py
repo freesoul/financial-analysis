@@ -25,8 +25,7 @@ def _esc(value: Any) -> str:
 
 
 def _nav(value: Any) -> str:
-    number = to_float(value)
-    return "n/a" if number is None else format_number(number, 2)
+    return format_number(to_float(value), 2)
 
 
 def _card(label: str, value: Any, sub: str = "") -> str:

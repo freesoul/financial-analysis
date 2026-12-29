@@ -179,6 +179,7 @@ from ..artifacts import sha256_text
 from ..coercion import clamp01, float_or_default
 from ..errors import ValidationError
 from ..resources import data_json
+from .support import evidence_ids as _collect_evidence_ids
 
 VOI_FORMULA_VERSION = "research_voi_v3"
 
@@ -454,18 +455,7 @@ def score_research_gap(gap: ResearchGap, *, state: dict | None = None) -> dict:
 
 def _evidence_ids(*collections) -> tuple[str, ...]:
     """Collect unique non-empty evidence ids from rows or plain id sequences."""
-    ids: list[str] = []
-    for collection in collections:
-        if not collection:
-            continue
-        if isinstance(collection, (str, dict)):
-            collection = [collection]
-        for value in collection:
-            if isinstance(value, dict):
-                value = value.get("evidence_id") or value.get("source_evidence_id")
-            if value and str(value) not in ids:
-                ids.append(str(value))
-    return tuple(ids)
+    return tuple(_collect_evidence_ids(*collections))
 
 
 def _gap_overrides(state: dict, gap_id: str, stage: str) -> dict:
@@ -532,18 +522,30 @@ def _declared_status(payload: dict) -> str | None:
     return status if status in GAP_STATUSES else None
 
 
+def _resolve_status(payload, branches=(), *, terminal_label: str, default_status: str | None = "open", default_reason=None):
+    """Resolve ``(status, reason)``: declared refused/unavailable wins, else ordered branches."""
+    rows = (payload,) if isinstance(payload, dict) else tuple(payload or ())
+    declared = next((s for r in rows if isinstance(r, dict) for s in (_declared_status(r),) if s is not None), None)
+    if declared in {"refused", "unavailable"}:
+        reason = next((r.get("refusal_reason") for r in rows if isinstance(r, dict) and r.get("refusal_reason")), None) or f"{terminal_label} {declared}"
+        return declared, reason
+    for pred, status, reason in branches:
+        if pred():
+            return (status() if callable(status) else status), (reason() if callable(reason) else reason)
+    return default_status, default_reason
+
+
 def _classification_gap(state: dict, scope: str) -> ResearchGap | None:
     classification = state.get("classification") or {}
     ambiguity = classification.get("ambiguity") or {}
     competing = [str(value) for value in ambiguity.get("competing_archetypes") or [] if value]
-    declared = _declared_status(classification)
-    if declared in {"refused", "unavailable"}:
-        status = declared
-        reason = classification.get("refusal_reason") or f"classification {declared}"
-    elif ambiguity and str(ambiguity.get("status") or "").strip().lower() not in {"", "resolved", "none"}:
-        status = "open"
-        reason = None
-    else:
+    status, reason = _resolve_status(
+        classification,
+        [(lambda: bool(ambiguity) and str(ambiguity.get("status") or "").strip().lower() not in {"", "resolved", "none"}, "open", None)],
+        terminal_label="classification",
+        default_status=None,
+    )
+    if status is None:
         return None
     question = f"Resolve competing business archetypes ({'/'.join(competing) or 'ambiguous'}) and re-run valuation-method selection."
     return _make_gap(
@@ -567,28 +569,25 @@ def _guidance_gap(state: dict, scope: str) -> ResearchGap | None:
     if "guidance" not in state:
         return None
     guidance = state.get("guidance") or {}
-    declared = _declared_status(guidance)
     evidence_ids = _evidence_ids(
         *[(row or {}).get("evidence_ids") or [] for row in (guidance.get("by_metric") or {}).values()],
         *[(row or {}).get("source_evidence_ids") or [] for row in guidance.get("commitments") or []],
     )
-    if declared in {"refused", "unavailable"}:
-        status = declared
-        reason = guidance.get("refusal_reason") or f"management guidance {declared}"
-    elif guidance.get("refused"):
-        status = "refused"
-        reason = "management_guidance_refused"
-    elif guidance.get("available") and guidance.get("coverage_complete") is False:
-        # Presence of one guidance document (often only the annual filing) does not establish
-        # complete guidance coverage; keep the gap open so the bounded earnings-release adapter runs.
-        status = "open"
-        reason = "guidance_presence_does_not_establish_complete_coverage"
-    elif guidance.get("available"):
-        status = "resolved"
-        reason = None
-    else:
-        status = "open"
-        reason = None
+    # Presence of one guidance document (often only the annual filing) does not establish
+    # complete guidance coverage; keep the gap open so the bounded earnings-release adapter runs.
+    status, reason = _resolve_status(
+        guidance,
+        [
+            (lambda: bool(guidance.get("refused")), "refused", "management_guidance_refused"),
+            (
+                lambda: bool(guidance.get("available")) and guidance.get("coverage_complete") is False,
+                "open",
+                "guidance_presence_does_not_establish_complete_coverage",
+            ),
+            (lambda: bool(guidance.get("available")), "resolved", None),
+        ],
+        terminal_label="management guidance",
+    )
     return _make_gap(
         state,
         gap_id="guidance",
@@ -612,20 +611,15 @@ def _peers_gap(state: dict, scope: str) -> ResearchGap | None:
     included = sorted(str(ticker) for ticker, row in (peers.get("peer_metrics") or {}).items() if (row or {}).get("included"))
     adequate = sorted(str(name) for name, row in (peers.get("baskets") or {}).items() if (row or {}).get("adequate"))
     refusals = peers.get("refusals") or []
-    declared = _declared_status(peers)
     evidence_ids = _evidence_ids(*[(peers.get("peer_metrics") or {}).get(ticker, {}).get("evidence_ids") or [] for ticker in included])
-    if declared in {"refused", "unavailable"}:
-        status = declared
-        reason = peers.get("refusal_reason") or f"peer discovery {declared}"
-    elif included or adequate:
-        status = "resolved"
-        reason = None
-    elif refusals:
-        status = "refused"
-        reason = "; ".join(str(row.get("reason") if isinstance(row, dict) else row) for row in refusals[:3])
-    else:
-        status = "open"
-        reason = None
+    status, reason = _resolve_status(
+        peers,
+        [
+            (lambda: bool(included or adequate), "resolved", None),
+            (lambda: bool(refusals), "refused", lambda: "; ".join(str(row.get("reason") if isinstance(row, dict) else row) for row in refusals[:3])),
+        ],
+        terminal_label="peer discovery",
+    )
     return _make_gap(
         state,
         gap_id="peers",
@@ -647,25 +641,18 @@ def _dependencies_gap(state: dict, scope: str) -> ResearchGap | None:
     dependencies = state.get("dependencies") or {}
     coverage = dependencies.get("coverage") or {}
     rows = dependencies.get("dependencies") or []
-    declared = _declared_status(dependencies)
     accepted = int(coverage.get("accepted_edges") or 0)
     quantitative = int(coverage.get("quantitative_edges") or 0)
     unquantified = [row for row in rows if not (row or {}).get("quantified")]
-    if declared in {"refused", "unavailable"}:
-        status = declared
-        reason = dependencies.get("refusal_reason") or f"dependency research {declared}"
-    elif accepted > quantitative:
-        status = "open"
-        reason = None
-    elif accepted > 0:
-        status = "resolved"
-        reason = None
-    elif coverage.get("refusals") or dependencies.get("refusals"):
-        status = "refused"
-        reason = "dependency_research_refused"
-    else:
-        status = "open"
-        reason = None
+    status, reason = _resolve_status(
+        dependencies,
+        [
+            (lambda: accepted > quantitative, "open", None),
+            (lambda: accepted > 0, "resolved", None),
+            (lambda: bool(coverage.get("refusals") or dependencies.get("refusals")), "refused", "dependency_research_refused"),
+        ],
+        terminal_label="dependency research",
+    )
     blocker = bool(accepted > quantitative and unquantified) or bool(coverage.get("material_dependency_count_ge_1pct"))
     return _make_gap(
         state,
@@ -694,21 +681,19 @@ def _operating_drivers_gap(state: dict, scope: str) -> ResearchGap | None:
     qualitative = [str(item) for item in coverage.get("qualitative_factor_ids") or [] if item]
     additional = [str(item) for item in coverage.get("additional_research_needed") or [] if item]
     quantified = int(coverage.get("quantitative_edges") or 0)
-    if declared in {"refused", "unavailable"}:
-        status = declared
-        reason = (explicit or {}).get("refusal_reason") or f"operating-driver research {declared}"
-    elif isinstance(explicit, list):
-        status = "resolved" if explicit and all((row or {}).get("quantified") for row in explicit) else "open"
-        reason = None
-    elif declared:
-        status = declared
-        reason = (explicit or {}).get("refusal_reason")
-    elif quantified > 0 and not qualitative and not additional:
-        status = "resolved"
-        reason = None
-    else:
-        status = "open"
-        reason = None
+    status, reason = _resolve_status(
+        explicit if isinstance(explicit, dict) else {},
+        [
+            (
+                lambda: isinstance(explicit, list),
+                lambda: "resolved" if explicit and all((row or {}).get("quantified") for row in explicit) else "open",
+                None,
+            ),
+            (lambda: declared is not None, lambda: declared, lambda: (explicit or {}).get("refusal_reason") if isinstance(explicit, dict) else None),
+            (lambda: quantified > 0 and not qualitative and not additional, "resolved", None),
+        ],
+        terminal_label="operating-driver research",
+    )
     return _make_gap(
         state,
         gap_id="operating_drivers",
@@ -729,24 +714,17 @@ def _segments_gap(state: dict, scope: str) -> ResearchGap | None:
         return None
     segmentation = state.get("segmentation") or {}
     bridge = state.get("accounting_bridge") or {}
-    declared = _declared_status(segmentation) or _declared_status(bridge)
     insufficient = str(segmentation.get("reason") or "") == "insufficient_segment_evidence"
     limitation = bool(bridge.get("limitation"))
-    if declared in {"refused", "unavailable"}:
-        status = declared
-        reason = segmentation.get("refusal_reason") or bridge.get("refusal_reason") or f"segment/accounting research {declared}"
-    elif bridge.get("refused") or segmentation.get("refused"):
-        status = "refused"
-        reason = "segment_or_accounting_research_refused"
-    elif insufficient or limitation:
-        status = "open"
-        reason = None
-    elif bridge.get("applies_to_forecast") or segmentation:
-        status = "resolved"
-        reason = None
-    else:
-        status = "open"
-        reason = None
+    status, reason = _resolve_status(
+        (segmentation, bridge),
+        [
+            (lambda: bool(bridge.get("refused") or segmentation.get("refused")), "refused", "segment_or_accounting_research_refused"),
+            (lambda: bool(insufficient or limitation), "open", None),
+            (lambda: bool(bridge.get("applies_to_forecast") or segmentation), "resolved", None),
+        ],
+        terminal_label="segment/accounting research",
+    )
     return _make_gap(
         state,
         gap_id="segment_accounting",
@@ -796,22 +774,15 @@ def _research_payload_gap(
     if payload is None:
         return None
     evidence_rows = payload.get(evidence_key) or []
-    declared = _declared_status(payload)
-    if declared in {"refused", "unavailable"}:
-        status = declared
-        reason = payload.get("refusal_reason") or f"{research_label} research {declared}"
-    elif evidence_rows:
-        status = "resolved"
-        reason = None
-    elif payload.get("unavailable"):
-        status = "unavailable"
-        reason = payload.get("refusal_reason") or unavailable_reason
-    elif payload.get("refused"):
-        status = "refused"
-        reason = payload.get("refusal_reason") or refused_reason
-    else:
-        status = "open"
-        reason = None
+    status, reason = _resolve_status(
+        payload,
+        [
+            (lambda: bool(evidence_rows), "resolved", None),
+            (lambda: bool(payload.get("unavailable")), "unavailable", lambda: payload.get("refusal_reason") or unavailable_reason),
+            (lambda: bool(payload.get("refused")), "refused", lambda: payload.get("refusal_reason") or refused_reason),
+        ],
+        terminal_label=f"{research_label} research",
+    )
     return _make_gap(
         state,
         gap_id=gap_id,
@@ -872,20 +843,15 @@ def _corroboration_gap(state: dict, scope: str) -> ResearchGap | None:
     if "corroboration" not in state:
         return None
     payload = state.get("corroboration") or {}
-    declared = _declared_status(payload)
     sources = int(payload.get("independent_sources") or 0)
-    if declared in {"refused", "unavailable"}:
-        status = declared
-        reason = payload.get("refusal_reason") or f"corroboration research {declared}"
-    elif sources >= 2:
-        status = "resolved"
-        reason = None
-    elif payload.get("refused"):
-        status = "refused"
-        reason = payload.get("refusal_reason") or "corroboration_refused"
-    else:
-        status = "open"
-        reason = None
+    status, reason = _resolve_status(
+        payload,
+        [
+            (lambda: sources >= 2, "resolved", None),
+            (lambda: bool(payload.get("refused")), "refused", lambda: payload.get("refusal_reason") or "corroboration_refused"),
+        ],
+        terminal_label="corroboration research",
+    )
     return _make_gap(
         state,
         gap_id="evidence_corroboration",

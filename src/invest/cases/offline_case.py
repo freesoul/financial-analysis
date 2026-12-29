@@ -3,7 +3,7 @@
 from dataclasses import replace
 from datetime import UTC, datetime
 
-from ..artifacts import build_core_payload, iso_utc, manifest_from_core, parse_iso
+from ..artifacts import build_core_payload, iso_utc, manifest_from_core, parse_iso, prepare_replay  # noqa: F401  (parse_iso re-exported for cli)
 from ..artifacts import cost_summary as build_cost_summary
 from ..data.evidence import (
     EvidenceCache,
@@ -411,9 +411,7 @@ def run_offline_case(
 def replay_report(report: dict) -> dict:
     """Replay and verify an offline case report."""
     try:
-        manifest = report["manifest"]
-        fingerprint = manifest["fingerprint"]
-        as_of = parse_iso(manifest["as_of"])
+        manifest, fingerprint, as_of = prepare_replay(report)
         evidence_payload = manifest["evidence"]
         overrides = dict(manifest["configuration"].get("overrides", {}))
     except (KeyError, TypeError, ValueError) as exc:

@@ -285,6 +285,15 @@ def build_allocation_report(
     return report
 
 
+def _worst_scenario(stress: dict):
+    worst_name, worst = None, None
+    for name, data in stress.items():
+        ret = data.get("portfolio_return")
+        if ret is not None and (worst is None or ret < worst):
+            worst, worst_name = ret, name
+    return worst_name, worst
+
+
 def drawdown_from_paths(
     drawdown_paths: list[float],
     *,
@@ -307,12 +316,7 @@ def drawdown_from_paths(
         return vals[lo] * (1 - (rank - lo)) + vals[hi] * (rank - lo)
 
     exceed = exceedance_statistics(drawdown_paths, float(investor_max_drawdown)) if investor_max_drawdown is not None and drawdown_paths else None
-    stress = allocation_stress(weights, default_stress_scenarios())
-    worst_name, worst = None, None
-    for name, data in stress.items():
-        ret = data.get("portfolio_return")
-        if ret is not None and (worst is None or ret < worst):
-            worst, worst_name = ret, name
+    worst_name, worst = _worst_scenario(allocation_stress(weights, default_stress_scenarios()))
     return {
         "simulation": "monte_carlo_max_drawdown",
         "n_sims": len(drawdown_paths),
@@ -427,12 +431,7 @@ def _recovery_estimate(weights: dict, mu_central: dict) -> dict:
 
 
 def _stress_worst(weights: dict) -> dict:
-    stress = allocation_stress(weights, default_stress_scenarios())
-    worst_name, worst = None, None
-    for name, data in stress.items():
-        ret = data.get("portfolio_return")
-        if ret is not None and (worst is None or ret < worst):
-            worst, worst_name = ret, name
+    worst_name, worst = _worst_scenario(allocation_stress(weights, default_stress_scenarios()))
     return {"scenario": worst_name, "portfolio_return": worst}
 
 

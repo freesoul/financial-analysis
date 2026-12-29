@@ -128,119 +128,83 @@ def visualizations_svg(report: dict) -> dict:
     return svgs
 
 
-def _write_minimal_xlsx(report: dict, path: Path) -> None:
-    """Write a valid XLSX workbook using only the standard library when openpyxl is unavailable."""
-    sheets: list[tuple[str, list[list]]] = []
-    totals = report.get("overview", {}).get("totals", {})
-    sheets.append(
-        ("Summary", [["Metric", "Value"], ["base_currency", report.get("base_currency")], ["as_of", report.get("as_of")], *[[k, v] for k, v in totals.items() if isinstance(v, (int, float, str))]])
-    )
+_PERFORMANCE_KEYS = (
+    "performance_basis", "actual_history", "hypothetical_current_holdings", "time_weighted_return",
+    "money_weighted_return_xirr", "realized_gains_base", "unrealized_gains_base", "dividends_and_distributions_base",
+    "fees_base", "financing_costs_base", "fx_contribution", "local_currency_total_return",
+    "benchmark_total_return", "excess_return_vs_benchmark",
+)
+_LIQUIDITY_KEYS = (
+    "immediately_available_cash_base", "settled_cash_base", "unsettled_cash_base", "reserved_cash_base", "locked_cash_base",
+    "immediately_available_total_including_1d_assets_base", "effectively_liquid_value_base",
+    "locked_or_restricted_position_value_base", "combined_requirement_base", "forced_sale_exposure_base",
+    "shortfall_after_forced_sale_base", "cash_remaining_after_requirement_base", "can_meet_planned_withdrawal_and_requirement",
+)
+
+
+def _risk_sheets(report: dict, *, for_openpyxl: bool = False) -> list[dict]:
+    """Workbook sheets (``write_xlsx`` shape) shared by both risk writers.
+
+    ``for_openpyxl=False`` reproduces the minimal workbook exactly and ``True`` the openpyxl one;
+    their divergences are preserved explicitly: Summary row order/content (minimal: top-level
+    base_currency/as_of first, str totals included; openpyxl: numeric totals first, then
+    overview base_currency/as_of), Performance (minimal: always, "Period"; openpyxl: only when
+    present, "Date") and AllocationReadiness (minimal: always; openpyxl: only when present).
+    """
+    sheets: list[dict] = []
+
+    def add(name, rows):
+        sheets.append({"name": name, "rows": rows})
+
+    overview = report.get("overview", {})
+    totals = overview.get("totals", {})
+    if for_openpyxl:
+        add("Summary", [["Metric", "Value"], *[[key, value] for key, value in totals.items() if isinstance(value, (int, float))], ["base_currency", overview.get("base_currency")], ["as_of", report.get("as_of")]])
+    else:
+        add("Summary", [["Metric", "Value"], ["base_currency", report.get("base_currency")], ["as_of", report.get("as_of")], *[[key, value] for key, value in totals.items() if isinstance(value, (int, float, str))]])
     perf = report.get("performance") or {}
-    perf_rows = [["Metric", "Value"]]
-    for key in (
-        "performance_basis",
-        "actual_history",
-        "hypothetical_current_holdings",
-        "time_weighted_return",
-        "money_weighted_return_xirr",
-        "realized_gains_base",
-        "unrealized_gains_base",
-        "dividends_and_distributions_base",
-        "fees_base",
-        "financing_costs_base",
-        "fx_contribution",
-        "local_currency_total_return",
-        "benchmark_total_return",
-        "excess_return_vs_benchmark",
-    ):
-        perf_rows.append([key, perf.get(key)])
-    perf_rows.append([])
-    perf_rows.append(["Period", "Portfolio return", "Benchmark return"])
-    for idx, ret in enumerate(perf.get("period_returns") or []):
-        b = (perf.get("benchmark_returns") or [None] * (idx + 1))[idx] if idx < len(perf.get("benchmark_returns") or []) else None
-        perf_rows.append([idx + 1, ret, b])
-    sheets.append(("Performance", perf_rows))
+    if perf or not for_openpyxl:
+        benchmarks = perf.get("benchmark_returns") or []
+        add("Performance", [
+            ["Metric", "Value"], *[[key, perf.get(key)] for key in _PERFORMANCE_KEYS], [],
+            ["Date" if for_openpyxl else "Period", "Portfolio return", "Benchmark return"],
+            *[[idx + 1, ret, benchmarks[idx] if idx < len(benchmarks) else None] for idx, ret in enumerate(perf.get("period_returns") or [])]])
     risk = perf.get("risk") or {}
-    sheets.append(
-        (
-            "RiskMetrics",
-            [
-                ["Metric", "Value"],
-                *[[k, v] for k, v in (risk.get("metrics") or {}).items()],
-                ["n_obs", risk.get("n_obs")],
-                ["status", risk.get("status")],
-                ["periods_per_year", risk.get("periods_per_year")],
-            ],
-        )
-    )
+    add("RiskMetrics", [["Metric", "Value"], *[[key, value] for key, value in (risk.get("metrics") or {}).items()], ["n_obs", risk.get("n_obs")], ["status", risk.get("status")], ["periods_per_year", risk.get("periods_per_year")]])
     corr = report.get("correlations") or {}
-    corr_rows = [["Asset", *(corr.get("asset_ids") or [])]]
-    for idx, row in enumerate(corr.get("correlation_matrix") or []):
-        corr_rows.append([(corr.get("asset_ids") or [])[idx] if idx < len(corr.get("asset_ids") or []) else idx, *row])
-    sheets.append(("Correlations", corr_rows))
+    asset_ids = corr.get("asset_ids") or []
+    add("Correlations", [["Asset", *asset_ids], *[[asset_ids[idx] if idx < len(asset_ids) else idx, *row] for idx, row in enumerate(corr.get("correlation_matrix") or [])]])
     cov = corr.get("stabilized_covariance") or {}
     if cov:
-        rc = [["Asset", "Weight", "Marginal risk contribution", "Component risk contribution", "Percent of risk"]]
-        # The covariance is estimated over its own eligible asset subset, which can be a
-        # subset of the full correlation asset_ids; index by the covariance's asset ids.
+        # Covariance covers its own eligible asset subset; index by the covariance's asset ids.
         cov_ids = cov.get("asset_ids") or corr.get("asset_ids") or []
-        weights = cov.get("weights") or []
-        marginal = cov.get("marginal_risk_contribution") or []
-        component = cov.get("component_risk_contribution") or []
-        component_pct = cov.get("component_risk_pct") or []
-        for idx, asset_id in enumerate(cov_ids):
-            rc.append(
-                [
-                    asset_id,
-                    weights[idx] if idx < len(weights) else None,
-                    marginal[idx] if idx < len(marginal) else None,
-                    component[idx] if idx < len(component) else None,
-                    component_pct[idx] if idx < len(component_pct) else None,
-                ]
-            )
-        sheets.append(("RiskContributions", rc))
-    fe = [["Factor", "Allocated exposure base", "Share of NAV", "Verified quant base", "Assumption base", "Qualitative base", "Unresolved risk"]]
-    for factor_id, row in (report.get("factors") or {}).get("factor_exposures", {}).items():
-        fe.append(
-            [
-                factor_id,
-                row.get("allocated_exposure_base"),
-                row.get("share_of_nav"),
-                (row.get("by_sensitivity_status") or {}).get("verified_quantitative"),
-                (row.get("by_sensitivity_status") or {}).get("assumption_based"),
-                (row.get("by_sensitivity_status") or {}).get("qualitative_unresolved"),
-                row.get("unresolved_risk"),
-            ]
-        )
-    sheets.append(("FactorExposures", fe))
-    st = [["Scenario", "Label", "Loss base", "Loss % NAV", "Scenario value", "Unresolved exposure"]]
-    for sid, row in (report.get("stress") or {}).get("scenarios", {}).items():
-        st.append([sid, row.get("label"), row.get("loss_base"), row.get("loss_pct_nav"), row.get("scenario_value_base"), row.get("unresolved_exposure_base")])
-    sheets.append(("StressScenarios", st))
+        weights, marginal, component, component_pct = cov.get("weights") or [], cov.get("marginal_risk_contribution") or [], cov.get("component_risk_contribution") or [], cov.get("component_risk_pct") or []
+
+        def at(seq, idx):
+            return seq[idx] if idx < len(seq) else None
+
+        add("RiskContributions", [["Asset", "Weight", "Marginal risk contribution", "Component risk contribution", "Percent of risk"], *[[asset_id, at(weights, idx), at(marginal, idx), at(component, idx), at(component_pct, idx)] for idx, asset_id in enumerate(cov_ids)]])
+    add("FactorExposures", [
+        ["Factor", "Allocated exposure base", "Share of NAV", "Verified quant base", "Assumption base", "Qualitative base", "Unresolved risk"],
+        *[[factor_id, row.get("allocated_exposure_base"), row.get("share_of_nav"), (row.get("by_sensitivity_status") or {}).get("verified_quantitative"),
+           (row.get("by_sensitivity_status") or {}).get("assumption_based"), (row.get("by_sensitivity_status") or {}).get("qualitative_unresolved"), row.get("unresolved_risk")]
+          for factor_id, row in (report.get("factors") or {}).get("factor_exposures", {}).items()]])
+    add("StressScenarios", [
+        ["Scenario", "Label", "Loss base", "Loss % NAV", "Scenario value", "Unresolved exposure"],
+        *[[sid, row.get("label"), row.get("loss_base"), row.get("loss_pct_nav"), row.get("scenario_value_base"), row.get("unresolved_exposure_base")] for sid, row in (report.get("stress") or {}).get("scenarios", {}).items()]])
     liq = report.get("liquidity") or {}
-    lr = [["Liquidity metric", "Value"]]
-    for key in (
-        "immediately_available_cash_base",
-        "settled_cash_base",
-        "unsettled_cash_base",
-        "reserved_cash_base",
-        "locked_cash_base",
-        "immediately_available_total_including_1d_assets_base",
-        "effectively_liquid_value_base",
-        "locked_or_restricted_position_value_base",
-        "combined_requirement_base",
-        "forced_sale_exposure_base",
-        "shortfall_after_forced_sale_base",
-        "cash_remaining_after_requirement_base",
-        "can_meet_planned_withdrawal_and_requirement",
-    ):
-        lr.append([key, liq.get(key)])
-    sheets.append(("Liquidity", lr))
-    ar = [["Capability", "Status", "Eligible", "Decision use", "Blocking reasons", "Conditions"]]
-    for name, entry in ((report.get("allocation_readiness") or {}).get("statuses") or {}).items():
-        ar.append([name, entry.get("status"), entry.get("eligible"), entry.get("eligible_for_decision_use"), "; ".join(entry.get("blocking_reasons") or []), "; ".join(entry.get("conditions") or [])])
-    sheets.append(("AllocationReadiness", ar))
-    write_xlsx([{"name": name, "rows": rows} for name, rows in sheets], path)
+    add("Liquidity", [["Liquidity metric", "Value"], *[[key, liq.get(key)] for key in _LIQUIDITY_KEYS]])
+    if not for_openpyxl or report.get("allocation_readiness"):
+        add("AllocationReadiness", [
+            ["Capability", "Status", "Eligible", "Decision use", "Blocking reasons", "Conditions"],
+            *[[name, entry.get("status"), entry.get("eligible"), entry.get("eligible_for_decision_use"), "; ".join(entry.get("blocking_reasons") or []), "; ".join(entry.get("conditions") or [])]
+              for name, entry in ((report.get("allocation_readiness") or {}).get("statuses") or {}).items()]])
+    return sheets
+
+
+def _write_minimal_xlsx(report: dict, path: Path) -> None:
+    """Write a valid XLSX workbook using only the standard library when openpyxl is unavailable."""
+    write_xlsx(_risk_sheets(report), path)
 
 
 def write_risk_excel(report: dict, path: Path) -> None:  # pylint: disable=too-many-branches,protected-access
@@ -253,132 +217,27 @@ def write_risk_excel(report: dict, path: Path) -> None:  # pylint: disable=too-m
         _write_minimal_xlsx(report, path)
         return
     wb = Workbook()
-    ws = wb.active
-    ws.title = "Summary"
-    ws.append(["Metric", "Value"])
-    totals = report.get("overview", {}).get("totals", {})
-    for key, value in totals.items():
-        if isinstance(value, (int, float)):
-            ws.append([key, value])
-    ws.append(["base_currency", report.get("overview", {}).get("base_currency")])
-    ws.append(["as_of", report.get("as_of")])
-    perf = report.get("performance") or {}
-    if perf:
-        psheet = wb.create_sheet("Performance")
-        psheet.append(["Metric", "Value"])
-        for key in (
-            "performance_basis",
-            "actual_history",
-            "hypothetical_current_holdings",
-            "time_weighted_return",
-            "money_weighted_return_xirr",
-            "realized_gains_base",
-            "unrealized_gains_base",
-            "dividends_and_distributions_base",
-            "fees_base",
-            "financing_costs_base",
-            "fx_contribution",
-            "local_currency_total_return",
-            "benchmark_total_return",
-            "excess_return_vs_benchmark",
-        ):
-            psheet.append([key, perf.get(key)])
-        psheet.append([])
-        psheet.append(["Date", "Portfolio return", "Benchmark return"])
-        for idx, ret in enumerate(perf.get("period_returns") or []):
-            b = (perf.get("benchmark_returns") or [None] * (idx + 1))[idx] if idx < len(perf.get("benchmark_returns") or []) else None
-            psheet.append([idx + 1, ret, b])
-        if len(perf.get("period_returns") or []) > 1:
+    period_returns = (report.get("performance") or {}).get("period_returns") or []
+    for index, sheet in enumerate(_risk_sheets(report, for_openpyxl=True)):
+        ws = wb.active if index == 0 else wb.create_sheet(sheet["name"])
+        if index == 0:
+            ws.title = sheet["name"]
+        for row in sheet["rows"]:
+            ws.append(row)
+        if sheet["name"] == "Performance" and len(period_returns) > 1:
             chart = LineChart()
             chart.title = "Portfolio vs benchmark returns"
-            data = Reference(psheet, min_col=2, max_col=3, min_row=len(getattr(psheet, "_cells", {})) - len(perf.get("period_returns") or []) - 1, max_row=psheet.max_row)
+            data = Reference(ws, min_col=2, max_col=3, min_row=len(getattr(ws, "_cells", {})) - len(period_returns) - 1, max_row=ws.max_row)
             chart.add_data(data, titles_from_data=True)
-            psheet.add_chart(chart, "E5")
-    risk = perf.get("risk") or {}
-    rsheet = wb.create_sheet("RiskMetrics")
-    rsheet.append(["Metric", "Value"])
-    for key, value in (risk.get("metrics") or {}).items():
-        rsheet.append([key, value])
-    for key in ("n_obs", "status", "periods_per_year"):
-        rsheet.append([key, risk.get(key)])
-    corr = report.get("correlations") or {}
-    csheet = wb.create_sheet("Correlations")
-    csheet.append(["Asset", *(corr.get("asset_ids") or [])])
-    for idx, row in enumerate(corr.get("correlation_matrix") or []):
-        csheet.append([(corr.get("asset_ids") or [])[idx] if idx < len(corr.get("asset_ids") or []) else idx, *row])
-    cov = corr.get("stabilized_covariance") or {}
-    if cov:
-        rc = wb.create_sheet("RiskContributions")
-        rc.append(["Asset", "Weight", "Marginal risk contribution", "Component risk contribution", "Percent of risk"])
-        # The covariance is estimated over its own eligible asset subset, which can be a
-        # subset of the full correlation asset_ids; index by the covariance's asset ids.
-        cov_ids = cov.get("asset_ids") or corr.get("asset_ids") or []
-        weights = cov.get("weights") or []
-        marginal = cov.get("marginal_risk_contribution") or []
-        component = cov.get("component_risk_contribution") or []
-        component_pct = cov.get("component_risk_pct") or []
-        for idx, asset_id in enumerate(cov_ids):
-            rc.append(
-                [
-                    asset_id,
-                    weights[idx] if idx < len(weights) else None,
-                    marginal[idx] if idx < len(marginal) else None,
-                    component[idx] if idx < len(component) else None,
-                    component_pct[idx] if idx < len(component_pct) else None,
-                ]
-            )
-    fsheet = wb.create_sheet("FactorExposures")
-    fsheet.append(["Factor", "Allocated exposure base", "Share of NAV", "Verified quant base", "Assumption base", "Qualitative base", "Unresolved risk"])
-    for factor_id, row in (report.get("factors") or {}).get("factor_exposures", {}).items():
-        fsheet.append(
-            [
-                factor_id,
-                row.get("allocated_exposure_base"),
-                row.get("share_of_nav"),
-                (row.get("by_sensitivity_status") or {}).get("verified_quantitative"),
-                (row.get("by_sensitivity_status") or {}).get("assumption_based"),
-                (row.get("by_sensitivity_status") or {}).get("qualitative_unresolved"),
-                row.get("unresolved_risk"),
-            ]
-        )
-    ssheet = wb.create_sheet("StressScenarios")
-    ssheet.append(["Scenario", "Label", "Loss base", "Loss % NAV", "Scenario value", "Unresolved exposure"])
-    for sid, row in (report.get("stress") or {}).get("scenarios", {}).items():
-        ssheet.append([sid, row.get("label"), row.get("loss_base"), row.get("loss_pct_nav"), row.get("scenario_value_base"), row.get("unresolved_exposure_base")])
-    if len(getattr(ssheet, "_cells", {})) > 1:
-        chart = BarChart()
-        chart.title = "Scenario losses"
-        data = Reference(ssheet, min_col=3, min_row=1, max_row=ssheet.max_row)
-        cats = Reference(ssheet, min_col=1, min_row=2, max_row=ssheet.max_row)
-        chart.add_data(data, titles_from_data=True)
-        chart.set_categories(cats)
-        ssheet.add_chart(chart, "H2")
-    lsheet = wb.create_sheet("Liquidity")
-    liq = report.get("liquidity") or {}
-    lsheet.append(["Liquidity metric", "Value"])
-    for key in (
-        "immediately_available_cash_base",
-        "settled_cash_base",
-        "unsettled_cash_base",
-        "reserved_cash_base",
-        "locked_cash_base",
-        "immediately_available_total_including_1d_assets_base",
-        "effectively_liquid_value_base",
-        "locked_or_restricted_position_value_base",
-        "combined_requirement_base",
-        "forced_sale_exposure_base",
-        "shortfall_after_forced_sale_base",
-        "cash_remaining_after_requirement_base",
-        "can_meet_planned_withdrawal_and_requirement",
-    ):
-        lsheet.append([key, liq.get(key)])
-    if report.get("allocation_readiness"):
-        ar_sheet = wb.create_sheet("AllocationReadiness")
-        ar_sheet.append(["Capability", "Status", "Eligible", "Decision use", "Blocking reasons", "Conditions"])
-        for name, entry in (report["allocation_readiness"].get("statuses") or {}).items():
-            ar_sheet.append(
-                [name, entry.get("status"), entry.get("eligible"), entry.get("eligible_for_decision_use"), "; ".join(entry.get("blocking_reasons") or []), "; ".join(entry.get("conditions") or [])]
-            )
+            ws.add_chart(chart, "E5")
+        if sheet["name"] == "StressScenarios" and len(getattr(ws, "_cells", {})) > 1:
+            chart = BarChart()
+            chart.title = "Scenario losses"
+            data = Reference(ws, min_col=3, min_row=1, max_row=ws.max_row)
+            cats = Reference(ws, min_col=1, min_row=2, max_row=ws.max_row)
+            chart.add_data(data, titles_from_data=True)
+            chart.set_categories(cats)
+            ws.add_chart(chart, "H2")
     wb.save(path)
 
 

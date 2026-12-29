@@ -9,6 +9,7 @@ from ..coercion import to_float
 from ..formatting import format_number, format_percent_points
 from ..markdown import markdown_table
 from ..reporting.dependency_diagram import dependency_mermaid
+from .support import evidence_ids as _collect_evidence_ids
 
 
 def _fmt(value, digits=2, suffix=""):
@@ -305,15 +306,7 @@ def _evidence_ids_from(payload, *extra_keys) -> list:
         "newest_proxy_document_id",
         *extra_keys,
     )
-    found: list[str] = []
-    for key in keys:
-        value = payload.get(key)
-        candidates = value if isinstance(value, (list, tuple)) else [value] if value is not None else []
-        for item in candidates:
-            text = str(item).strip()
-            if text and text not in found:
-                found.append(text)
-    return found
+    return _collect_evidence_ids(*[payload.get(key) for key in keys], strip=True, keys=(), include_falsy=True)
 
 
 def _amount_payload_text(value) -> str:

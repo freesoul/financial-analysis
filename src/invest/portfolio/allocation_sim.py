@@ -14,6 +14,7 @@ import random
 
 from ..coercion import linear_percentile
 from .allocation import ASSET_ORDER, correlation_matrix
+from .linalg import covariance_from_volatilities, dot, fraction_of_variance_contributions, portfolio_variance, portfolio_volatility
 
 DEFAULT_INFLATION = 0.02
 PERIODS_PER_YEAR_MONTHLY = 12
@@ -97,24 +98,17 @@ def covariance_model_from_override(vols: dict[str, float], override: dict | None
 
 def model_risk_contributions(weights: dict[str, float], model: dict) -> list[float]:
     """Fraction-of-variance risk contributions under the shared model."""
-    cov = model["matrix"]
-    n = len(ASSET_ORDER)
     w = [float(weights.get(a, 0.0)) for a in ASSET_ORDER]
-    port_var = sum(w[i] * w[j] * cov[i][j] for i in range(n) for j in range(n))
-    port_vol = math.sqrt(max(0.0, port_var))
-    if port_vol <= 1e-12:
-        return [0.0] * n
-    return [w[i] * (sum(cov[i][j] * w[j] for j in range(n)) / port_vol) / port_vol for i in range(n)]
+    return fraction_of_variance_contributions(w, model["matrix"])
 
 
 def model_tracking_error(weights: dict[str, float], benchmark: dict[str, float], model: dict) -> dict:
     """Ex-ante tracking error (volatility of active return) of ``weights`` vs ``benchmark``."""
     active = [float(weights.get(a, 0.0)) - float(benchmark.get(a, 0.0)) for a in ASSET_ORDER]
     cov = model["matrix"]
-    var = sum(active[i] * active[j] * cov[i][j] for i in range(len(ASSET_ORDER)) for j in range(len(ASSET_ORDER)))
-    n = len(ASSET_ORDER)
-    port_var = sum(float(weights.get(ASSET_ORDER[i], 0.0)) * float(weights.get(ASSET_ORDER[j], 0.0)) * cov[i][j] for i in range(n) for j in range(n))
-    active_var = max(0.0, var)
+    w = [float(weights.get(a, 0.0)) for a in ASSET_ORDER]
+    active_var = max(0.0, portfolio_variance(active, cov))
+    port_var = portfolio_variance(w, cov)
     return {
         "tracking_error_annual": round(math.sqrt(active_var), 6),
         "tracking_error_fraction_of_risk": round(math.sqrt(active_var) / math.sqrt(port_var), 6) if port_var > 1e-15 else None,
@@ -193,10 +187,9 @@ def _wealth_summary(values: list[float]) -> dict:
 
 
 def _covariance_matrix(vol: dict[str, float], correlations: list[list[float]] | None = None) -> list[list[float]]:
-    n = len(ASSET_ORDER)
     rho = correlations if correlations is not None else correlation_matrix()
     vols = [float(vol.get(a, 0.0)) for a in ASSET_ORDER]
-    return [[rho[i][j] * vols[i] * vols[j] for j in range(n)] for i in range(n)]
+    return covariance_from_volatilities(vols, rho)
 
 
 def _moments_for_weights(
@@ -208,11 +201,9 @@ def _moments_for_weights(
 ) -> tuple[float, float]:
     if cov is None:
         cov = _covariance_matrix(vol, correlations)
-    n = len(ASSET_ORDER)
     w = [float(weights.get(a, 0.0)) for a in ASSET_ORDER]
-    expected = sum(w[i] * float(mu.get(ASSET_ORDER[i], 0.0)) for i in range(n))
-    variance = sum(w[i] * w[j] * cov[i][j] for i in range(n) for j in range(n))
-    return expected, math.sqrt(max(0.0, variance))
+    mu_values = [float(mu.get(a, 0.0)) for a in ASSET_ORDER]
+    return dot(w, mu_values), portfolio_volatility(w, cov)
 
 
 def _cholesky(matrix: list[list[float]]) -> list[list[float]]:
@@ -673,29 +664,19 @@ def robustness_tests(
     """
     base_return, base_vol = _moments_for_weights(weights, mu, vol)
 
-    return_results = []
-    for error in return_errors:
-        shifted_mu = {a: float(mu.get(a, 0.0)) + float(error) for a in ASSET_ORDER}
-        expected, volatility = _moments_for_weights(weights, shifted_mu, vol)
-        return_results.append(
-            {
-                "error": float(error),
-                "expected_return_annual": _round(expected),
-                "volatility_annual": _round(volatility),
-            }
-        )
+    def _perturbed_rows(label_key: str, perturbed: list[tuple[float, dict, dict]]) -> list[dict]:
+        rows = []
+        for label, mu_i, vol_i in perturbed:
+            expected, volatility = _moments_for_weights(weights, mu_i, vol_i)
+            rows.append({label_key: float(label), "expected_return_annual": _round(expected), "volatility_annual": _round(volatility)})
+        return rows
 
-    vol_results = []
-    for multiplier in vol_multipliers:
-        scaled_vol = {a: float(vol.get(a, 0.0)) * float(multiplier) for a in ASSET_ORDER}
-        expected, volatility = _moments_for_weights(weights, mu, scaled_vol)
-        vol_results.append(
-            {
-                "multiplier": float(multiplier),
-                "expected_return_annual": _round(expected),
-                "volatility_annual": _round(volatility),
-            }
-        )
+    return_results = _perturbed_rows(
+        "error", [(error, {a: float(mu.get(a, 0.0)) + float(error) for a in ASSET_ORDER}, vol) for error in return_errors]
+    )
+    vol_results = _perturbed_rows(
+        "multiplier", [(m, mu, {a: float(vol.get(a, 0.0)) * float(m) for a in ASSET_ORDER}) for m in vol_multipliers]
+    )
 
     n = len(ASSET_ORDER)
     stressed_corr = [[1.0 if i == j else 0.9 for j in range(n)] for i in range(n)]

@@ -19,6 +19,7 @@ from __future__ import annotations
 import math
 
 from ..coercion import to_float as _num
+from .linalg import covariance_times_vector, portfolio_volatility, sum_of_squares
 
 # Severe scenario definitions applied to asset classes when a security-level stress is not
 # available. Sets are labelled and incomplete scenarios are disclosed.
@@ -69,10 +70,7 @@ def factor_exposure_by_asset(factor_analysis: dict) -> dict[str, dict[str, float
 
 
 def _portfolio_vol(weights: dict[str, float], order: list[str], cov: list[list[float]]) -> float:
-    n = len(order)
-    w = [weights.get(a, 0.0) for a in order]
-    var = sum(w[i] * w[j] * cov[i][j] for i in range(n) for j in range(n))
-    return math.sqrt(max(0.0, var))
+    return portfolio_volatility([weights.get(a, 0.0) for a in order], cov)
 
 
 def marginal_impacts(
@@ -92,18 +90,18 @@ def marginal_impacts(
     port_vol = _portfolio_vol(w, order, cov)
     port_return = sum(w.get(a, 0.0) * float(expected_returns.get(a, 0.0)) for a in order)
     # HHI as a diversification proxy (lower is more diversified).
-    hhi = sum(value * value for value in w.values())
+    hhi = sum_of_squares(w.values())
+    sigma_iw_by_asset = covariance_times_vector(cov, [w.get(a, 0.0) for a in order])
     rows = {}
-    for asset_id in order:
+    for idx, asset_id in enumerate(order):
         weight = w.get(asset_id, 0.0)
-        idx = order.index(asset_id)
-        sigma_iw = sum(cov[idx][j] * w.get(order[j], 0.0) for j in range(len(order)))
+        sigma_iw = sigma_iw_by_asset[idx]
         vol_contribution = weight * sigma_iw / port_vol if port_vol > 1e-12 else 0.0
         # Marginal risk contribution: full removal of the position (weight set to zero).
         reduced = {a: (0.0 if a == asset_id else value) for a, value in w.items()}
         reduced_vol = _portfolio_vol(reduced, order, cov)
         reduced_return = sum(reduced.get(a, 0.0) * float(expected_returns.get(a, 0.0)) for a in order)
-        reduced_hhi = sum(value * value for value in reduced.values())
+        reduced_hhi = sum_of_squares(reduced.values())
         scenario_loss = None
         if scenario_returns:
             scenario_loss = _num(scenario_returns.get(asset_id))

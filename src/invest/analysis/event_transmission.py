@@ -19,6 +19,7 @@ from ..dependencies.estimation import METHOD_EVIDENCE_CLASS, METHOD_LABELS
 from ..redflags.thesis import assess_thesis
 from ..resources import data_json
 from .support import annual_overlap_fraction
+from .support import evidence_ids as _collect_evidence_ids
 
 QUANTIFICATION_METHODS = dict(METHOD_LABELS)
 NUMERIC_METHODS = {"A", "B", "C", "D"}
@@ -78,15 +79,10 @@ def _unit_value(value: object, low: float = 0.0, high: float = 1.0) -> float | N
 
 
 def _evidence_ids(evidence: object) -> list[str]:
-    ids = []
-    for item in evidence if isinstance(evidence, list) else ([evidence] if evidence else []):
-        if isinstance(item, str) and item.strip():
-            ids.append(item.strip())
-        elif isinstance(item, dict):
-            locator = item.get("evidence_id") or item.get("document_id") or item.get("source_url") or item.get("url")
-            if locator:
-                ids.append(str(locator))
-    return ids
+    items = evidence if isinstance(evidence, list) else ([evidence] if evidence else [])
+    return _collect_evidence_ids(
+        items, keys=("evidence_id", "document_id", "source_url", "url"), dedupe_ids=False, strip=True, strings_only=True
+    )
 
 
 def build_economic_relationship(

@@ -70,7 +70,7 @@ from .company.analysis import DEFAULT_COMPANY_AS_OF, build_company_case_report, 
 from .config import env, fixtures_dir, load_dotenv, sec_user_agent
 from .data.coverage import build_coverage_snapshot, load_coverage_snapshot
 from .data.evidence import EvidenceCache
-from .data.http import CachedHttpClient
+from .data.http import CachedHttpClient, offline_mode_requested
 from .data.provider_status import build_provider_status_report
 from .dependencies.model import DiscoveryConfig
 from .errors import EvidenceError, InvestError, ProviderError, ValidationError
@@ -243,6 +243,49 @@ def _render_offline_report(report: dict, output_format: str) -> str:
     return render_text(report)
 
 
+def _csv_list(value, *, upper: bool = False) -> list[str]:
+    """Split a comma-separated CLI value into stripped items (optionally uppercased)."""
+    return [part.strip().upper() if upper else part.strip() for part in str(value).split(",") if part.strip()]
+
+
+def _add_format_output(sub, *, dest: str = "output_format", choices=("text", "json"), default: str = "text", format_help=None, output_help=None) -> None:
+    """Add the adjacent ``--format``/``--output`` option pair shared by many commands."""
+    sub.add_argument("--format", choices=choices, default=default, dest=dest, help=format_help)
+    sub.add_argument("--output", default=None, help=output_help)
+
+
+def _add_event_portfolio_options(sub, *, choices, portfolio_help=None, events_help=None) -> None:
+    """Options shared by the portfolio news/events/event-thesis commands."""
+    sub.add_argument("--latest", action="store_true", default=True)
+    sub.add_argument("--portfolio", default=None, help=portfolio_help)
+    sub.add_argument("--portfolio-id", default="default")
+    sub.add_argument("--base-currency", default="EUR")
+    sub.add_argument("--as-of", default=None)
+    sub.add_argument("--events-file", default=None, dest="events_file", help=events_help)
+    sub.add_argument("--out-dir", default=".cache/invest/events", dest="out_dir")
+    sub.add_argument("--format", choices=choices, default="text", dest="output_format")
+    sub.add_argument("--output", default=None)
+    sub.add_argument("--offline", dest="portfolio_offline", action="store_true", default=False)
+
+
+def _risk_markdown(computed: dict, **sections) -> str:
+    """Render a risk markdown payload with empty defaults for unfocused sections."""
+    payload = {
+        "portfolio_id": computed.get("portfolio_id"),
+        "as_of": computed.get("as_of"),
+        "base_currency": computed.get("base_currency"),
+        "overview": {"totals": computed.get("totals")},
+        "performance": {},
+        "risk": {},
+        "correlations": {},
+        "factors": {},
+        "stress": {},
+        "liquidity": {},
+    }
+    payload.update(sections)
+    return render_risk_markdown(payload)
+
+
 SECURITY_COMMANDS = ("security-assessment", "opportunities-existing", "optimize", "rebalance", "actions", "decision-report")
 
 
@@ -344,8 +387,7 @@ def add_briefing_parser(subparsers) -> None:
     briefing.add_argument("--state-dir", default=".cache/reports/briefing", help="Private briefing state/report directory (default .cache/reports/briefing)")
     briefing.add_argument("--out-dir", default=None, help="Report output directory (default --state-dir)")
     briefing.add_argument("--no-save", action="store_true", default=False, help="Do not write private report files or advance state")
-    briefing.add_argument("--format", choices=("text", "markdown", "json"), default="text", dest="output_format", help="Console output format (default text)")
-    briefing.add_argument("--output", default=None, help="Write chosen output format to a file instead of stdout")
+    _add_format_output(briefing, choices=("text", "markdown", "json"), format_help="Console output format (default text)", output_help="Write chosen output format to a file instead of stdout")
     briefing.add_argument("--no-open", action="store_true", default=False, help="Do not open the interactive HTML briefing in the browser")
 
 
@@ -366,13 +408,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         default=DEFAULT_AS_OF.isoformat().replace("+00:00", "Z"),
         help="Point-in-time cutoff in ISO-8601 UTC, for example 2026-05-01T00:00:00Z",
     )
-    offline.add_argument(
-        "--format",
-        choices=("text", "json"),
-        default="text",
-        dest="output_format",
-    )
-    offline.add_argument("--output", default=None, help="Write the report to a file")
+    _add_format_output(offline, output_help="Write the report to a file")
     offline.add_argument(
         "--cache-dir",
         default=_default_cache_dir(),
@@ -396,13 +432,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         help="Show the pilot market-by-field coverage scorecard",
     )
     coverage.add_argument("--live", action="store_true", help="Probe providers live")
-    coverage.add_argument(
-        "--format",
-        choices=("text", "json"),
-        default="text",
-        dest="output_format",
-    )
-    coverage.add_argument("--output", default=None, help="Write output to a file")
+    _add_format_output(coverage, output_help="Write output to a file")
     coverage.add_argument(
         "--save-snapshot",
         default=None,
@@ -426,13 +456,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         default="2026-12-22",
         help="Resolution date in YYYY-MM-DD",
     )
-    identity.add_argument(
-        "--format",
-        choices=("text", "json"),
-        default="text",
-        dest="output_format",
-    )
-    identity.add_argument("--output", default=None, help="Write output to a file")
+    _add_format_output(identity, output_help="Write output to a file")
 
     data_case = subparsers.add_parser(
         "data-case",
@@ -443,13 +467,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         default=DEFAULT_REPORT_AS_OF.isoformat().replace("+00:00", "Z"),
         help="Point-in-time cutoff in ISO-8601 UTC",
     )
-    data_case.add_argument(
-        "--format",
-        choices=("text", "json"),
-        default="text",
-        dest="output_format",
-    )
-    data_case.add_argument("--output", default=None, help="Write the report to a file")
+    _add_format_output(data_case, output_help="Write the report to a file")
 
     statements_case = subparsers.add_parser(
         "statements-case",
@@ -460,13 +478,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         default=DEFAULT_STATEMENTS_AS_OF.isoformat().replace("+00:00", "Z"),
         help="Point-in-time cutoff in ISO-8601 UTC",
     )
-    statements_case.add_argument(
-        "--format",
-        choices=("text", "json"),
-        default="text",
-        dest="output_format",
-    )
-    statements_case.add_argument("--output", default=None, help="Write the report to a file")
+    _add_format_output(statements_case, output_help="Write the report to a file")
 
     conditions_case = subparsers.add_parser(
         "conditions-case",
@@ -477,13 +489,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         default=DEFAULT_CONDITIONS_AS_OF.isoformat().replace("+00:00", "Z"),
         help="Point-in-time cutoff in ISO-8601 UTC",
     )
-    conditions_case.add_argument(
-        "--format",
-        choices=("text", "json"),
-        default="text",
-        dest="output_format",
-    )
-    conditions_case.add_argument("--output", default=None, help="Write the report to a file")
+    _add_format_output(conditions_case, output_help="Write the report to a file")
 
     company_case = subparsers.add_parser(
         "company-case",
@@ -491,8 +497,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     )
     company_case.add_argument("--companies", default="ferrari,salesforce")
     company_case.add_argument("--as-of", default=DEFAULT_COMPANY_AS_OF.isoformat().replace("+00:00", "Z"))
-    company_case.add_argument("--format", choices=("text", "json"), default="text", dest="output_format")
-    company_case.add_argument("--output", default=None)
+    _add_format_output(company_case)
     company_case.add_argument("--live-ai", action="store_true")
     drivers_case = subparsers.add_parser(
         "drivers-case",
@@ -545,8 +550,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     p_import.add_argument("--fx-rates", default=None, help="Optional JSON FX rates file (base currency per unit of foreign currency)")
     p_import.add_argument("--as-of", default=None)
     p_import.add_argument("--statement-date", default=None, help="Optional statement/snapshot date override (YYYY-MM-DD)")
-    p_import.add_argument("--format", dest="portfolio_format", choices=("text", "json"), default="text")
-    p_import.add_argument("--output", default=None)
+    _add_format_output(p_import, dest="portfolio_format")
     for pname, help_text in (
         ("validate", "Validate accounting, claims and broker reconciliation"),
         ("overview", "Consolidated portfolio overview"),
@@ -566,8 +570,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         sub.add_argument("--market-data", default=None, help="Optional JSON FX/price file injected before computing totals")
         sub.add_argument("--fx-rates", default=None, help="Optional JSON FX rates file (base currency per unit of foreign currency)")
         sub.add_argument("--tolerance", type=float, default=1.0, help="Broker reconciliation tolerance in base currency")
-        sub.add_argument("--format", dest="portfolio_format", choices=("text", "json"), default="text")
-        sub.add_argument("--output", default=None)
+        _add_format_output(sub, dest="portfolio_format")
     for pname, help_text in (
         ("risk", "Portfolio risk metrics, drawdown, VaR/CVaR and benchmark-relative risk"),
         ("correlations", "Correlation, stress correlation, stabilized covariance and risk contributions"),
@@ -602,8 +605,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         sub.add_argument("--rolling-window", type=int, default=None)
         sub.add_argument("--frequency", choices=("monthly", "daily"), default=None, help="Risk calculation observation frequency where daily data permits")
         sub.add_argument("--min-tail-observations", type=int, default=None)
-        sub.add_argument("--format", dest="portfolio_format", choices=("text", "json"), default="text")
-        sub.add_argument("--output", default=None)
+        _add_format_output(sub, dest="portfolio_format")
         sub.add_argument("--report", default=None, help="Markdown report output (risk-report)")
         sub.add_argument("--xlsx", default=None, help="Excel workbook output (risk-report)")
         sub.add_argument("--visualizations-dir", default=None, help="Directory for SVG visualizations (risk-report)")
@@ -646,8 +648,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     p_asset.add_argument("--lot-id", default=None)
     p_asset.add_argument("--real", action="store_true", help="Explicitly target the live personal portfolio namespace")
     p_asset.add_argument("--portfolio-id", default="default")
-    p_asset.add_argument("--format", dest="portfolio_format", choices=("text", "json"), default="text")
-    p_asset.add_argument("--output", default=None)
+    _add_format_output(p_asset, dest="portfolio_format")
     p_refresh = portfolio_sub.add_parser("refresh", help="Sync all configured brokers, then show the consolidated portfolio and data quality")
     p_refresh.add_argument("--portfolio-id", default="default", help="Broker portfolio id to sync and consolidate (default: default)")
     p_refresh.add_argument("--profile", default=None)
@@ -659,8 +660,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     p_refresh.add_argument("--fx-rates", default=None, help="Optional JSON FX rates file applied to the consolidated view")
     p_refresh.add_argument("--market-data", default=None, help="Optional JSON FX/price file injected before computing totals")
     p_refresh.add_argument("--skip-sync", action="store_true", help="Do not contact brokers; only show the last consolidated state")
-    p_refresh.add_argument("--format", dest="portfolio_format", choices=("text", "json"), default="text")
-    p_refresh.add_argument("--output", default=None)
+    _add_format_output(p_refresh, dest="portfolio_format")
     for pname, help_text in (
         ("red-flags", "Red flags across the latest synchronized portfolio (7.2E)"),
         ("thesis-changes", "Thesis changes across the latest synchronized portfolio (7.2E)"),
@@ -694,27 +694,11 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         ("events", "Aggregated portfolio event exposure, concentration and unresolved priorities (7.5.4B)"),
     ):
         sub = portfolio_sub.add_parser(pname, help=help_text)
-        sub.add_argument("--latest", action="store_true", default=True)
-        sub.add_argument("--portfolio", default=None, help="Computed portfolio overview JSON (omit to consolidate the latest synchronized brokers)")
-        sub.add_argument("--portfolio-id", default="default")
-        sub.add_argument("--base-currency", default="EUR")
-        sub.add_argument("--as-of", default=None)
-        sub.add_argument("--events-file", default=None, dest="events_file", help="Issuer event assessments JSON (default .cache/invest/events/portfolio_event_assessments.json)")
-        sub.add_argument("--out-dir", default=".cache/invest/events", dest="out_dir")
-        sub.add_argument("--format", choices=("text", "json", "markdown"), default="text", dest="output_format")
-        sub.add_argument("--output", default=None)
-        sub.add_argument("--offline", dest="portfolio_offline", action="store_true", default=False)
+        _add_event_portfolio_options(
+            sub, choices=("text", "json", "markdown"), portfolio_help="Computed portfolio overview JSON (omit to consolidate the latest synchronized brokers)",
+            events_help="Issuer event assessments JSON (default .cache/invest/events/portfolio_event_assessments.json)")
     p_event_thesis = portfolio_sub.add_parser("event-thesis-changes", help="Event-driven thesis changes across the portfolio (7.5.4B)")
-    p_event_thesis.add_argument("--latest", action="store_true", default=True)
-    p_event_thesis.add_argument("--portfolio", default=None)
-    p_event_thesis.add_argument("--portfolio-id", default="default")
-    p_event_thesis.add_argument("--base-currency", default="EUR")
-    p_event_thesis.add_argument("--as-of", default=None)
-    p_event_thesis.add_argument("--events-file", default=None, dest="events_file")
-    p_event_thesis.add_argument("--out-dir", default=".cache/invest/events", dest="out_dir")
-    p_event_thesis.add_argument("--format", choices=("text", "json"), default="text", dest="output_format")
-    p_event_thesis.add_argument("--output", default=None)
-    p_event_thesis.add_argument("--offline", dest="portfolio_offline", action="store_true", default=False)
+    _add_event_portfolio_options(p_event_thesis, choices=("text", "json"))
     p_security = portfolio_sub.add_parser("security-assessment", help="Unified security assessment with forward-looking expected returns (7.3A)")
     for sub in (p_security,):
         _add_security_options(sub)
@@ -741,8 +725,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     p_identify.add_argument("--esef", action="store_true", default=False, help="Attempt ESEF/IFRS acquisition for non-SEC EU/UK issuers (GLEIF + filings.xbrl.org)")
     p_identify.add_argument("--funds", action="store_true", default=False, help="Attempt official fund-holdings download for held funds (writes fund_holdings.json for look-through)")
     p_identify.add_argument("--cache-dir", default=None, help="Root cache directory for the identifier/response cache (default .cache/invest/analyze)")
-    p_identify.add_argument("--format", choices=("text", "json"), default="text", dest="portfolio_format")
-    p_identify.add_argument("--output", default=None, help="Optional output file")
+    _add_format_output(p_identify, dest="portfolio_format", output_help="Optional output file")
     analyze = subparsers.add_parser(
         "analyze",
         help="Unified production generic research and valuation pipeline for arbitrary SEC-supported tickers",
@@ -778,8 +761,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     news_parser.add_argument("--cache-dir", default=None, help="Event cache directory (default .cache/invest/events)")
     news_parser.add_argument("--offline", action="store_true", help="Cache-only (default)")
     news_parser.add_argument("--live", action="store_true", help="Explicitly permit bounded live public acquisition")
-    news_parser.add_argument("--format", choices=("text", "json", "markdown"), default="text", dest="output_format")
-    news_parser.add_argument("--output", default=None)
+    _add_format_output(news_parser, choices=("text", "json", "markdown"))
     events_parser = subparsers.add_parser("events", help="Event intelligence: canonical events, verification, duration, exposure and thesis relevance (7.5.4B)")
     events_parser.add_argument("ticker", help="Ticker")
     events_parser.add_argument("--evidence", default=None, help="Optional frozen company analysis document")
@@ -789,8 +771,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     events_parser.add_argument("--cache-dir", default=None)
     events_parser.add_argument("--offline", action="store_true", help="Cache/frozen-only (default)")
     events_parser.add_argument("--live", action="store_true", help="Explicitly permit bounded live public acquisition")
-    events_parser.add_argument("--format", choices=("text", "json", "markdown"), default="json", dest="output_format")
-    events_parser.add_argument("--output", default=None)
+    _add_format_output(events_parser, choices=("text", "json", "markdown"), default="json")
     valuation_stock = subparsers.add_parser(
         "valuation-stock",
         help="Generic cold-cache stock valuation for arbitrary SEC-supported tickers using the production engine",
@@ -802,8 +783,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     valuation_stock.add_argument("--budget-eur", type=float, default=3.0, help="Additional live AI budget cap (max 3.0 EUR for this audit)")
     valuation_stock.add_argument("--output", default=None)
     valuation_templates = subparsers.add_parser("valuation-templates", help="List versioned valuation template contracts and status")
-    valuation_templates.add_argument("--format", choices=("text", "json"), default="text")
-    valuation_templates.add_argument("--output", default=None)
+    _add_format_output(valuation_templates, dest="format")
     company_case.add_argument("--model", default="gpt-6.1-terra")
     company_case.add_argument("--ai-budget-eur", type=float, default=3.0)
 
@@ -813,13 +793,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     )
     providers_sub = providers_parser.add_subparsers(dest="providers_command", required=True)
     status_parser = providers_sub.add_parser("status", help="Show provider health and daily usage")
-    status_parser.add_argument(
-        "--format",
-        choices=("text", "json"),
-        default="text",
-        dest="output_format",
-    )
-    status_parser.add_argument("--output", default=None, help="Write output to a file")
+    _add_format_output(status_parser, output_help="Write output to a file")
     status_parser.add_argument(
         "--cache-dir",
         default=_default_cache_dir(),
@@ -837,13 +811,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         help="Replay a saved JSON report from its frozen manifest",
     )
     replay.add_argument("report_file", help="Path to a saved JSON report")
-    replay.add_argument(
-        "--format",
-        choices=("text", "json"),
-        default="text",
-        dest="output_format",
-    )
-    replay.add_argument("--output", default=None, help="Write the replayed report to a file")
+    _add_format_output(replay, output_help="Write the replayed report to a file")
 
     for name, helptext in (
         ("red-flags", "Advanced red flags for an issuer (7.2E)"),
@@ -968,7 +936,7 @@ def _handle_company_case(args) -> None:
         ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), model=args.model, budget_eur=args.ai_budget_eur)
     progress.step("building company intelligence report")
     report = build_company_case_report(
-        company_ids=tuple(x.strip() for x in args.companies.split(",") if x.strip()),
+        company_ids=tuple(_csv_list(args.companies)),
         as_of=parse_statements_iso(args.as_of),
         ai_client=ai_client,
     )
@@ -997,7 +965,7 @@ def _handle_drivers_case(args) -> None:
             factor_id, spec = item.split("=", 1)
             custom_shocks.append({"factor_id": factor_id.strip(), "spec": spec.strip(), "duration_periods": args.shock_duration})
     config = DiscoveryConfig(max_depth=args.max_depth, max_new_nodes=args.max_nodes, max_model_calls=args.max_calls, max_cost_eur=args.ai_budget_eur)
-    company_filter = [item.strip() for item in args.company.split(",") if item.strip()]
+    company_filter = _csv_list(args.company)
     report = build_dependencies_case_report(
         as_of=_parse_company_as_of(args.as_of),
         ai_client=ai_client,
@@ -1021,7 +989,7 @@ def _handle_drivers_research(args) -> None:
     ai_client = None
     if args.live_ai:
         ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), model=args.model, budget_eur=args.budget_eur)
-    company_filter = [item.strip() for item in args.company.split(",") if item.strip()]
+    company_filter = _csv_list(args.company)
     progress.step("building dependency research report")
     report = build_dependencies_research_report(
         as_of=DEFAULT_M5_1_AS_OF if args.as_of is None else parse_statements_iso(args.as_of),
@@ -1045,7 +1013,7 @@ def _handle_valuation_case(args) -> None:
     """Inspect independent valuation cases, scenarios, sensitivities and frozen external cross-checks."""
     report = build_valuation_report(as_of=DEFAULT_VALUATION_AS_OF if args.as_of is None else parse_statements_iso(args.as_of))
     if args.company:
-        requested = [item.strip() for item in args.company.split(",") if item.strip()]
+        requested = _csv_list(args.company)
         unknown = [item for item in requested if item not in report["companies"]]
         if unknown:
             raise ValueError(f"unknown valuation company id(s): {', '.join(unknown)}")
@@ -1064,7 +1032,7 @@ def _broker_portfolio_paths(brokers: list[str], portfolio_id: str) -> list[Path]
 
 def _write_consolidated_temp(args) -> Path:
     """Consolidate every synced broker file for --latest and return a temporary path."""
-    brokers = [b.strip() for b in str(getattr(args, "brokers", "ibkr,etoro")).split(",") if b.strip()]
+    brokers = _csv_list(str(getattr(args, "brokers", "ibkr,etoro")))
     portfolio_id = getattr(args, "portfolio_id", "default") or "default"
     paths = _broker_portfolio_paths(brokers, portfolio_id)
     manual_path = resolve_portfolio_path(None, "manual", portfolio_id)
@@ -1677,7 +1645,7 @@ def render_lookthrough_text(payload: dict) -> str:  # pylint: disable=too-many-l
 
 def _handle_portfolio_refresh(args) -> None:
     """Sync all configured brokers, then render the consolidated portfolio with data quality."""
-    brokers = [b.strip() for b in str(getattr(args, "brokers", "ibkr,etoro")).split(",") if b.strip()]
+    brokers = _csv_list(str(getattr(args, "brokers", "ibkr,etoro")))
     sync_status = {}
     if not getattr(args, "skip_sync", False):
         for broker in brokers:
@@ -1709,7 +1677,7 @@ def _handle_portfolio_refresh(args) -> None:
 
 def _consolidated_portfolio(args) -> dict:
     """Consolidate every synced broker file for --latest without writing portfolio data to disk."""
-    brokers = [b.strip() for b in str(getattr(args, "brokers", "ibkr,etoro")).split(",") if b.strip()]
+    brokers = _csv_list(str(getattr(args, "brokers", "ibkr,etoro")))
     portfolio_id = getattr(args, "portfolio_id", "default") or "default"
     paths = _broker_portfolio_paths(brokers, portfolio_id)
     manual_path = resolve_portfolio_path(None, "manual", portfolio_id)
@@ -1937,7 +1905,7 @@ def _handle_portfolio_security(args) -> None:  # pylint: disable=too-many-locals
         no_sales=bool(getattr(args, "no_sales", False)),
         high_confidence_only=bool(getattr(args, "high_confidence_only", False)),
         what_if=bool(getattr(args, "what_if", False)),
-        brokers=[b.strip() for b in str(getattr(args, "brokers", "ibkr,etoro")).split(",") if b.strip()],
+        brokers=_csv_list(str(getattr(args, "brokers", "ibkr,etoro"))),
         jurisdiction=getattr(args, "jurisdiction", "LU") or "LU",
         inflation=float(getattr(args, "inflation", 0.02) or 0.0),
         review_decisions_path=Path(args.review_decisions) if getattr(args, "review_decisions", None) else None,
@@ -2007,7 +1975,7 @@ def _handle_portfolio_analyze(args) -> None:  # pylint: disable=too-many-locals,
     risk_config = json.loads(Path(args.risk_config).read_text(encoding="utf-8")) if getattr(args, "risk_config", None) else None
     refresh_list = None
     if getattr(args, "refresh_tickers", None):
-        refresh_list = [item.strip() for item in str(args.refresh_tickers).split(",") if item.strip()]
+        refresh_list = _csv_list(str(args.refresh_tickers))
     out_dir = Path(getattr(args, "out_dir", DEFAULT_OUT_DIR) or DEFAULT_OUT_DIR)
     state_path = Path(args.state_path) if getattr(args, "state_path", None) else out_dir / "research-state.json"
     research_budget = getattr(args, "research_budget_eur", None)
@@ -2042,7 +2010,7 @@ def _handle_portfolio_analyze(args) -> None:  # pylint: disable=too-many-locals,
         no_sales=bool(getattr(args, "no_sales", False)),
         high_confidence_only=bool(getattr(args, "high_confidence_only", False)),
         what_if=bool(getattr(args, "what_if", False)),
-        brokers=[b.strip() for b in str(getattr(args, "brokers", "ibkr,etoro")).split(",") if b.strip()],
+        brokers=_csv_list(str(getattr(args, "brokers", "ibkr,etoro"))),
         jurisdiction=getattr(args, "jurisdiction", "LU") or "LU",
         inflation=float(getattr(args, "inflation", 0.02) or 0.0),
         review_decisions_path=Path(args.review_decisions) if getattr(args, "review_decisions", None) else None,
@@ -2277,23 +2245,10 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
         if getattr(args, "scenario", None):
             scenario_list = []
             for raw in args.scenario:
-                scenario_list.extend([part.strip() for part in str(raw).split(",") if part.strip()])
+                scenario_list.extend(_csv_list(str(raw)))
         if command == "performance":
             payload = performance_analysis(portfolio_for_compute, computed, market_data, as_of=as_of_date, config=config)
-            text = (
-                report_to_json(payload)
-                if getattr(args, "portfolio_format", "text") == "json"
-                else render_risk_markdown(
-                    {
-                        "portfolio_id": computed.get("portfolio_id"),
-                        "as_of": computed.get("as_of"),
-                        "base_currency": computed.get("base_currency"),
-                        "overview": {"totals": computed.get("totals")},
-                        "performance": payload,
-                        "risk": payload.get("risk"),
-                    }
-                )
-            )
+            text = report_to_json(payload) if getattr(args, "portfolio_format", "text") == "json" else _risk_markdown(computed, performance=payload, risk=payload.get("risk"))
         elif command == "risk":
             perf = performance_analysis(portfolio_for_compute, computed, market_data, as_of=as_of_date, config=config)
             corr = market_risk_correlation_analysis(computed, market_data, as_of=as_of_date, config=config)
@@ -2304,107 +2259,22 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
                 "correlations": corr,
                 "coverage": perf.get("coverage"),
             }
-            text = (
-                report_to_json(payload)
-                if getattr(args, "portfolio_format", "text") == "json"
-                else render_risk_markdown(
-                    {
-                        "portfolio_id": computed.get("portfolio_id"),
-                        "as_of": computed.get("as_of"),
-                        "base_currency": computed.get("base_currency"),
-                        "overview": {"totals": computed.get("totals")},
-                        "performance": perf,
-                        "risk": perf.get("risk"),
-                        "correlations": corr,
-                        "factors": {},
-                        "stress": {},
-                        "liquidity": {},
-                    }
-                )
-            )
+            text = report_to_json(payload) if getattr(args, "portfolio_format", "text") == "json" else _risk_markdown(computed, performance=perf, risk=perf.get("risk"), correlations=corr)
         elif command == "correlations":
             payload = market_risk_correlation_analysis(computed, market_data, as_of=as_of_date, config=config)
-            text = (
-                report_to_json(payload)
-                if getattr(args, "portfolio_format", "text") == "json"
-                else render_risk_markdown(
-                    {
-                        "portfolio_id": computed.get("portfolio_id"),
-                        "as_of": computed.get("as_of"),
-                        "base_currency": computed.get("base_currency"),
-                        "overview": {"totals": computed.get("totals")},
-                        "performance": {},
-                        "risk": {},
-                        "correlations": payload,
-                        "factors": {},
-                        "stress": {},
-                        "liquidity": {},
-                    }
-                )
-            )
+            text = report_to_json(payload) if getattr(args, "portfolio_format", "text") == "json" else _risk_markdown(computed, correlations=payload)
         elif command == "stress":
             payload = stress_test(computed, portfolio_for_compute, market_data, scenario_names=scenario_list, analysis_results=analysis, config=config, as_of=as_of_date)
-            text = (
-                report_to_json(payload)
-                if getattr(args, "portfolio_format", "text") == "json"
-                else render_risk_markdown(
-                    {
-                        "portfolio_id": computed.get("portfolio_id"),
-                        "as_of": computed.get("as_of"),
-                        "base_currency": computed.get("base_currency"),
-                        "overview": {"totals": computed.get("totals")},
-                        "performance": {},
-                        "risk": {},
-                        "correlations": {},
-                        "factors": {},
-                        "stress": payload,
-                        "liquidity": {},
-                    }
-                )
-            )
+            text = report_to_json(payload) if getattr(args, "portfolio_format", "text") == "json" else _risk_markdown(computed, stress=payload)
         elif command == "factors":
             payload = economic_factor_exposure_analysis(computed, portfolio_for_compute, analysis, market_data, config=config)
-            text = (
-                report_to_json(payload)
-                if getattr(args, "portfolio_format", "text") == "json"
-                else render_risk_markdown(
-                    {
-                        "portfolio_id": computed.get("portfolio_id"),
-                        "as_of": computed.get("as_of"),
-                        "base_currency": computed.get("base_currency"),
-                        "overview": {"totals": computed.get("totals")},
-                        "performance": {},
-                        "risk": {},
-                        "correlations": {},
-                        "factors": payload,
-                        "stress": {},
-                        "liquidity": {},
-                    }
-                )
-            )
+            text = report_to_json(payload) if getattr(args, "portfolio_format", "text") == "json" else _risk_markdown(computed, factors=payload)
         elif command == "liquidity":
             stress_payload = None
             if scenario_list:
                 stress_payload = stress_test(computed, portfolio_for_compute, market_data, scenario_names=scenario_list, analysis_results=analysis, config=config, as_of=as_of_date)
             payload = liquidity_analysis(computed, portfolio_for_compute, market_data, config=config, stress_result=stress_payload, scenario_name=scenario_list[0] if scenario_list else None)
-            text = (
-                report_to_json(payload)
-                if getattr(args, "portfolio_format", "text") == "json"
-                else render_risk_markdown(
-                    {
-                        "portfolio_id": computed.get("portfolio_id"),
-                        "as_of": computed.get("as_of"),
-                        "base_currency": computed.get("base_currency"),
-                        "overview": {"totals": computed.get("totals")},
-                        "performance": {},
-                        "risk": {},
-                        "correlations": {},
-                        "factors": {},
-                        "stress": {},
-                        "liquidity": payload,
-                    }
-                )
-            )
+            text = report_to_json(payload) if getattr(args, "portfolio_format", "text") == "json" else _risk_markdown(computed, liquidity=payload)
         else:  # risk-report or readiness
             report = build_full_risk_report(portfolio_for_compute, computed, market_data, analysis, config=config, as_of=as_of_date, stress_scenarios=scenario_list)
             if getattr(args, "visualizations_dir", None):
@@ -2497,10 +2367,10 @@ def _handle_analyze(args) -> None:
     run_started = time.monotonic()
     tickers = []
     for raw in args.ticker:
-        tickers.extend([item.strip().upper() for item in raw.split(",") if item.strip()])
+        tickers.extend(_csv_list(raw, upper=True))
     if not tickers:
         raise ValueError("at least one ticker is required")
-    offline_requested = bool(getattr(args, "offline", False)) or str(os.environ.get("INVEST_OFFLINE", "")).strip().lower() in {"1", "true", "yes", "on"}
+    offline_requested = bool(getattr(args, "offline", False)) or offline_mode_requested()
     if offline_requested:
         os.environ["INVEST_OFFLINE"] = "1"
     if getattr(args, "estimate_only", False):
@@ -2529,8 +2399,8 @@ def _handle_analyze(args) -> None:
     ai_client.as_of_cutoff = as_of.isoformat() if as_of is not None else None
     if getattr(args, "no_ai_cache", False) or args.refresh:
         ai_client.use_result_cache = False
-    stability_tickers = [item.strip().upper() for item in (args.stability_tickers or "").split(",") if item.strip()]
-    refresh_tickers = {item.strip().upper() for item in (getattr(args, "refresh_tickers", None) or "").split(",") if item.strip()}
+    stability_tickers = _csv_list(args.stability_tickers or "", upper=True)
+    refresh_tickers = set(_csv_list(getattr(args, "refresh_tickers", None) or "", upper=True))
     if args.stability_runs > 1 and not stability_tickers:
         stability_tickers = tickers[:3]
     progress.info(f"research depth={args.research_depth}, budget EUR {args.budget_eur:.2f}, offline={offline_requested}, tickers={len(tickers)}")
@@ -2633,7 +2503,7 @@ def _handle_analyze(args) -> None:
 
 def _handle_valuation_stock(args) -> None:
     """Run genuine generic cold-cache valuations for arbitrary SEC-supported tickers."""
-    tickers = [item.strip() for item in args.ticker.split(",") if item.strip()]
+    tickers = _csv_list(args.ticker)
     if not tickers:
         raise ValueError("--ticker must contain at least one ticker")
     as_of = None if args.as_of is None else parse_statements_iso(args.as_of)
@@ -3240,9 +3110,8 @@ def _announce_briefing_html(report: dict, *, open_browser: bool = True) -> Path 
     resolved = path.resolve()
     sys.stdout.flush()
     sys.stderr.write(f"HTML briefing: {_report_path_uri(resolved)}\n")
-    if open_browser and sys.stdout.isatty() and not os.environ.get("INVEST_NO_BROWSER"):
-        if not _open_in_browser(resolved):
-            sys.stderr.write("(could not open a browser automatically; open the path above)\n")
+    if open_browser and sys.stdout.isatty() and not os.environ.get("INVEST_NO_BROWSER") and not _open_in_browser(resolved):
+        sys.stderr.write("(could not open a browser automatically; open the path above)\n")
     return resolved
 
 

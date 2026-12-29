@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import re
-from datetime import UTC, datetime
+from datetime import UTC
 
 from .base import batch
 from .errors import BrokerReportIncompleteError
-from .normalize_common import parse_currency, strict_number
+from .normalize_common import account_hash, add_positions, cash_row, parse_currency, stamp_batch, strict_number, tz_aware_datetime
 
 
 def _invalid():
@@ -73,17 +73,15 @@ def _cash_rows(account_id, ledger):
         known_unsettled = unsettled if unsettled is not None else 0.0
         unknown = balance - known_settled - known_unsettled if balance is not None else 0.0
         result.append(
-            {
-                "account_id": account_id,
-                "cash_id": f"ibkr_{hashlib.sha256(account_id.encode()).hexdigest()[:16]}_{currency.lower()}",
-                "currency": currency,
-                "settled_amount": known_settled,
-                "unsettled_amount": known_unsettled,
-                "unclassified_amount": unknown,
-                "reserved_amount": 0.0,
-                "locked_amount": 0.0,
-                "metadata": {"source": "ibkr_gateway_ledger", "settlement_breakdown_complete": unknown == 0.0},
-            }
+            cash_row(
+                account_id,
+                f"ibkr_{account_hash(account_id)}_{currency.lower()}",
+                currency,
+                settled_amount=known_settled,
+                unsettled_amount=known_unsettled,
+                unclassified_amount=unknown,
+                metadata={"source": "ibkr_gateway_ledger", "settlement_breakdown_complete": unknown == 0.0},
+            )
         )
     if not result:
         _invalid()
@@ -163,7 +161,7 @@ def _position(account_id, row, index):
     cost = avg_cost if avg_cost is not None else avg_price
     lot = {
         "account_id": account_id,
-        "lot_id": f"ibkr_position_{hashlib.sha256(account_id.encode()).hexdigest()[:16]}_{conid}",
+        "lot_id": f"ibkr_position_{account_hash(account_id)}_{conid}",
         "instrument_id": instrument_id,
         "listing_id": listing_id,
         "issuer_id": None,
@@ -221,13 +219,8 @@ def normalize_account(account_id, meta, summary, ledger, positions, *, evidence:
     _account_id(account_id, ledger)
     if not isinstance(positions, list) or not isinstance(evidence, bytes):
         _invalid()
-    try:
-        fetched = datetime.fromisoformat(fetched_at)
-        imported = datetime.fromisoformat(imported_at)
-        if fetched.utcoffset() is None or imported.utcoffset() is None:
-            _invalid()
-    except (TypeError, ValueError):
-        _invalid()
+    fetched = tz_aware_datetime(fetched_at, invalid=_invalid)
+    tz_aware_datetime(imported_at, invalid=_invalid)
     currency = _base_currency(meta, summary)
     net = _metric(summary, "netliquidation", currency)
     total_cash = _metric(summary, "totalcashvalue", currency)
@@ -238,35 +231,24 @@ def normalize_account(account_id, meta, summary, ledger, positions, *, evidence:
     if not any(row["settled_amount"] or row["unsettled_amount"] or row["unclassified_amount"] for row in cash) and total_cash != 0:
         _invalid()
     digest = hashlib.sha256(evidence).hexdigest()
-    account_hash = hashlib.sha256(account_id.encode()).hexdigest()[:16]
+    acct_hash = account_hash(account_id)
     day = fetched.astimezone(UTC).date().isoformat()
     result = batch("ibkr", account_id, currency, day, "snapshot")
     pending_orders = _pending_orders(account_id, orders or [], currency)
-    orders_complete = orders is not None
-    result.update(
-        complete=True,
-        pending_orders_complete=orders_complete,
-        statement_date_source="explicit",
+    stamp_batch(
+        result,
         fetched_at=fetched_at,
         imported_at=imported_at,
-        source_sha256=digest,
-        import_id=f"ibkr_gateway_{account_hash}_{digest[:24]}",
+        digest=digest,
+        import_id=f"ibkr_gateway_{acct_hash}_{digest[:24]}",
         parser_version="ibkr-gateway-7.1.2",
         row_count=len(positions) + len(cash),
+        pending_orders_complete=orders is not None,
     )
     result["cash_positions"] = cash
     result["pending_orders"] = pending_orders
     result["broker_totals"] = [{"account_id": account_id, "as_of": day, "currency": currency, "total_net_assets": net, "cash": total_cash, "positions_market_value": gross}]
-    seen = set()
-    for index, row in enumerate(positions):
-        instrument, listing, lot = _position(account_id, row, index)
-        if instrument["instrument_id"] in seen:
-            _invalid()
-        seen.add(instrument["instrument_id"])
-        result["instruments"][instrument["instrument_id"]] = instrument
-        if listing["listing_id"]:
-            result["listings"][listing["listing_id"]] = listing
-        result["lots"].append(lot)
+    add_positions(result, positions, invalid=_invalid, parse_row=lambda row, index: _position(account_id, row, index))
     result["valid_empty"] = (
         not positions and all(not row["settled_amount"] and not row["unsettled_amount"] and not row["unclassified_amount"] for row in cash) and net == 0 and total_cash == 0 and gross == 0
     )

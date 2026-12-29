@@ -12,11 +12,11 @@ from __future__ import annotations
 
 import hashlib
 import re
-from datetime import UTC, datetime
+from datetime import UTC
 
 from .base import batch
 from .errors import BrokerReportIncompleteError
-from .normalize_common import parse_currency, text_number
+from .normalize_common import account_hash, add_positions, cash_row, parse_currency, stamp_batch, text_number, tz_aware_datetime
 
 _SECTIONS = ("AccountInformation", "EquitySummaryInBase", "OpenPositions", "CashReport")
 
@@ -83,17 +83,14 @@ def _cash_rows(account_id, cash_report):
             continue
         known_settled = settled if settled is not None else 0.0
         unclassified = (ending - known_settled) if ending is not None else 0.0
-        result[cur] = {
-            "account_id": account_id,
-            "cash_id": f"ibkr_flex_{hashlib.sha256(account_id.encode()).hexdigest()[:16]}_{cur.lower()}",
-            "currency": cur,
-            "settled_amount": known_settled,
-            "unsettled_amount": 0.0,
-            "unclassified_amount": unclassified,
-            "reserved_amount": 0.0,
-            "locked_amount": 0.0,
-            "metadata": {"source": "ibkr_flex_cashreport", "settlement_breakdown_complete": unclassified == 0.0},
-        }
+        result[cur] = cash_row(
+            account_id,
+            f"ibkr_flex_{account_hash(account_id)}_{cur.lower()}",
+            cur,
+            settled_amount=known_settled,
+            unclassified_amount=unclassified,
+            metadata={"source": "ibkr_flex_cashreport", "settlement_breakdown_complete": unclassified == 0.0},
+        )
     return list(result.values())
 
 
@@ -117,7 +114,7 @@ def _position_row(account_id, row, index):
     cost_basis = cost_basis_price * quantity if cost_basis_price is not None else None
     lot = {
         "account_id": account_id,
-        "lot_id": f"ibkr_flex_{hashlib.sha256(account_id.encode()).hexdigest()[:16]}_{int(conid)}",
+        "lot_id": f"ibkr_flex_{account_hash(account_id)}_{int(conid)}",
         "instrument_id": instrument_id,
         "listing_id": listing_id,
         "issuer_id": None,
@@ -142,13 +139,8 @@ def normalize_statements(statements, *, evidence: bytes, fetched_at: str, import
     """Return one snapshot batch per FlexStatement; reject any statement lacking required sections."""
     if not isinstance(evidence, bytes) or not statements:
         _invalid()
-    try:
-        fetched = datetime.fromisoformat(fetched_at)
-        imported = datetime.fromisoformat(imported_at)
-        if fetched.utcoffset() is None or imported.utcoffset() is None:
-            _invalid()
-    except (TypeError, ValueError):
-        _invalid()
+    fetched = tz_aware_datetime(fetched_at, invalid=_invalid)
+    tz_aware_datetime(imported_at, invalid=_invalid)
     day = fetched.astimezone(UTC).date().isoformat()
     digest = hashlib.sha256(evidence).hexdigest()
     results = []
@@ -161,16 +153,13 @@ def normalize_statements(statements, *, evidence: bytes, fetched_at: str, import
         net, net_currency = _net_asset_value(sections["EquitySummaryInBase"])
         cash = _cash_rows(account_id, sections["CashReport"])
         positions = sections["OpenPositions"].findall("OpenPosition")
-        account_hash = hashlib.sha256(account_id.encode()).hexdigest()[:16]
         result = batch("ibkr", account_id, base_currency, day, "snapshot")
-        result.update(
-            complete=True,
-            pending_orders_complete=False,
-            statement_date_source="explicit",
+        stamp_batch(
+            result,
             fetched_at=fetched_at,
             imported_at=imported_at,
-            source_sha256=digest,
-            import_id=f"ibkr_flex_{account_hash}_{digest[:24]}",
+            digest=digest,
+            import_id=f"ibkr_flex_{account_hash(account_id)}_{digest[:24]}",
             parser_version="ibkr-flex-7.1.2",
             row_count=len(positions) + len(cash),
         )
@@ -186,15 +175,7 @@ def normalize_statements(statements, *, evidence: bytes, fetched_at: str, import
                     "positions_market_value": None,
                 }
             ]
-        seen = set()
-        for index, row in enumerate(positions):
-            instrument, listing, lot = _position_row(account_id, row, index)
-            if instrument["instrument_id"] in seen:
-                _invalid()
-            seen.add(instrument["instrument_id"])
-            result["instruments"][instrument["instrument_id"]] = instrument
-            result["listings"][listing["listing_id"]] = listing
-            result["lots"].append(lot)
+        add_positions(result, positions, invalid=_invalid, parse_row=lambda row, index, account_id=account_id: _position_row(account_id, row, index))
         result["valid_empty"] = not positions and not cash
         results.append(result)
     return results

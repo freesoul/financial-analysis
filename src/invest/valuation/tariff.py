@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from ..errors import ModelValidationError
 from ..units import Quantity
+from .common import require_finite
 from .dcf import ValuationResult
 from .graph import CalculationGraph
 
@@ -22,15 +23,7 @@ class DutyExposure:
 
     def validate(self) -> None:
         """Validate fields and raise a validation error on invalid input."""
-        for value in (
-            self.customs_value,
-            self.recovery_rate,
-            self.tax_rate,
-            self.baseline_ebit,
-            self.volume_decline_rate,
-        ):
-            if not math.isfinite(value):
-                raise ModelValidationError("duty exposure inputs must be finite")
+        require_finite(self.customs_value, self.recovery_rate, self.tax_rate, self.baseline_ebit, self.volume_decline_rate, message="duty exposure inputs must be finite")
         if self.customs_value < 0:
             raise ModelValidationError("customs value cannot be negative")
         if not 0.0 <= self.recovery_rate <= 1.0:

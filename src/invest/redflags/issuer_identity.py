@@ -32,7 +32,7 @@ _FUND_BASES = {"finnhub_fund_listed"}
 _NON_COMPANY_PATTERNS = re.compile(r"\b(bitcoin|ethereum|crypto|gold trust|physical gold|etf|ucits|fund)\b", re.IGNORECASE)
 
 
-def _norm_symbol(value: Any) -> str:
+def normalise_symbol(value: Any) -> str:
     return re.sub(r"[^A-Z0-9]", "", as_text(value).upper())
 
 
@@ -195,7 +195,7 @@ def load_verified_identities(path: str | Path | None = None, *, now: datetime | 
             continue
         record = _identity_record(str(key), entry)
         identities[str(key).casefold()] = record
-        symbol = _norm_symbol(key)
+        symbol = normalise_symbol(key)
         if symbol:
             identities.setdefault(f"sym:{symbol}", record)
         name = normalise_name(key)
@@ -203,7 +203,7 @@ def load_verified_identities(path: str | Path | None = None, *, now: datetime | 
             identities.setdefault(f"name:{name}", record)
         canonical = record.get("canonical_ticker")
         if canonical:
-            identities.setdefault(f"sym:{_norm_symbol(canonical)}", record)
+            identities.setdefault(f"sym:{normalise_symbol(canonical)}", record)
     return identities
 
 
@@ -218,7 +218,7 @@ def lookup_verified_identity(issuer: dict, identities: dict[str, dict] | None = 
         value = as_text(issuer.get(field))
         if value:
             candidates.append(value.casefold())
-            candidates.append(f"sym:{_norm_symbol(value)}")
+            candidates.append(f"sym:{normalise_symbol(value)}")
     for field in ("name", "issuer_name"):
         value = as_text(issuer.get(field))
         if value:
@@ -231,7 +231,7 @@ def lookup_verified_identity(issuer: dict, identities: dict[str, dict] | None = 
         value = as_text(resolved.get(field))
         if value:
             candidates.append(value.casefold())
-            candidates.append(f"sym:{_norm_symbol(value)}")
+            candidates.append(f"sym:{normalise_symbol(value)}")
     seen: set[str] = set()
     for key in candidates:
         if not key or key in seen:

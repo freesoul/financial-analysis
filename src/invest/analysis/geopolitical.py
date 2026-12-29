@@ -68,6 +68,7 @@ from datetime import date, datetime
 
 from ..coercion import to_float
 from ..resources import data_json
+from .support import evidence_ids as _string_list
 
 # ruff: noqa: E501
 
@@ -676,13 +677,9 @@ def _table_split_candidates(text: str, record: dict, metadata: dict, evidence_id
         if not tokens:
             continue
         if not metric:
-            _add_refusal(
-                refusals,
-                "missing_metric_anchor",
-                scope=f"{geography}:table_row",
-                detail="A geography table row has no revenue/assets/operations metric anchor in the row or its header context; no split is computed.",
-                evidence_ids=[evidence_id],
-            )
+            _add_refusal(refusals, "missing_metric_anchor", scope=f"{geography}:table_row",
+                         detail="A geography table row has no revenue/assets/operations metric anchor in the row or its header context; no split is computed.",
+                         evidence_ids=[evidence_id])
             continue
         periods_for_token = []
         for token_index, _token in enumerate(tokens):
@@ -699,13 +696,9 @@ def _table_split_candidates(text: str, record: dict, metadata: dict, evidence_id
                 periods_for_token.append(period_match)
         for token, period in zip(tokens, periods_for_token, strict=False):
             if not period:
-                _add_refusal(
-                    refusals,
-                    "missing_reporting_period",
-                    scope=f"{geography}:{metric}",
-                    detail="A geography table row has no reporting period (header year column, row year or metadata); no split is computed.",
-                    evidence_ids=[evidence_id],
-                )
+                _add_refusal(refusals, "missing_reporting_period", scope=f"{geography}:{metric}",
+                             detail="A geography table row has no reporting period (header year column, row year or metadata); no split is computed.",
+                             evidence_ids=[evidence_id])
                 continue
             denominator = "total assets" if metric == "assets" else "operations" if metric == "operations" else "consolidated revenue"
             if pct_tokens and token in pct_tokens:
@@ -732,13 +725,9 @@ def _table_split_candidates(text: str, record: dict, metadata: dict, evidence_id
             if amount is None:
                 continue
             if not currency and not scale_word:
-                _add_refusal(
-                    refusals,
-                    "missing_currency_anchor",
-                    scope=f"{geography}:{metric}",
-                    detail="A geography amount table row has no currency or scale anchor in the row/header; no amount split is computed.",
-                    evidence_ids=[evidence_id],
-                )
+                _add_refusal(refusals, "missing_currency_anchor", scope=f"{geography}:{metric}",
+                             detail="A geography amount table row has no currency or scale anchor in the row/header; no amount split is computed.",
+                             evidence_ids=[evidence_id])
                 continue
             value_millions = amount * _SCALE_TO_MILLIONS.get(scale_word, 1.0) if scale_word else amount / 1e6
             unit = f"{currency}_millions" if currency else "millions"
@@ -760,23 +749,15 @@ def _splits_from_evidence(evidence: list[dict], refusals: list[dict]) -> list[di
             if geography is None:
                 continue
             if not (0.0 <= anchor["share"] <= 1.0):
-                _add_refusal(
-                    refusals,
-                    "invalid_share",
-                    scope=f"{geography}:{anchor['metric']}",
-                    detail=f"Disclosed share {anchor['share']:.4f} is outside the valid 0%..100% range.",
-                    evidence_ids=[evidence_id],
-                )
+                _add_refusal(refusals, "invalid_share", scope=f"{geography}:{anchor['metric']}",
+                             detail=f"Disclosed share {anchor['share']:.4f} is outside the valid 0%..100% range.",
+                             evidence_ids=[evidence_id])
                 continue
             period = _period_near(text, anchor["start"], anchor["end"], record, metadata)
             if not period:
-                _add_refusal(
-                    refusals,
-                    "missing_reporting_period",
-                    scope=f"{geography}:{anchor['metric']}",
-                    detail="A geography split without a reporting period cannot be used for period-specific exposure.",
-                    evidence_ids=[evidence_id],
-                )
+                _add_refusal(refusals, "missing_reporting_period", scope=f"{geography}:{anchor['metric']}",
+                             detail="A geography split without a reporting period cannot be used for period-specific exposure.",
+                             evidence_ids=[evidence_id])
                 continue
             candidates.append(
                 {
@@ -796,13 +777,9 @@ def _splits_from_evidence(evidence: list[dict], refusals: list[dict]) -> list[di
                 continue
             period = _period_near(text, anchor["start"], anchor["end"], record, metadata)
             if not period:
-                _add_refusal(
-                    refusals,
-                    "missing_reporting_period",
-                    scope=f"{geography}:{anchor['metric']}",
-                    detail="An amount-denominated geography disclosure without a reporting period cannot be used.",
-                    evidence_ids=[evidence_id],
-                )
+                _add_refusal(refusals, "missing_reporting_period", scope=f"{geography}:{anchor['metric']}",
+                             detail="An amount-denominated geography disclosure without a reporting period cannot be used.",
+                             evidence_ids=[evidence_id])
                 continue
             candidates.append(
                 {
@@ -940,13 +917,9 @@ def _splits_from_segments(segments, refusals: list[dict]) -> list[dict]:
                     if not item_geography or share is None or base_revenue is None or not total_revenue:
                         continue
                     if not entry_period:
-                        _add_refusal(
-                            refusals,
-                            "missing_reporting_period",
-                            scope=f"{item_geography}:revenue",
-                            detail="Segment geographic exposure has no reporting period and cannot be used.",
-                            evidence_ids=evidence_ids,
-                        )
+                        _add_refusal(refusals, "missing_reporting_period", scope=f"{item_geography}:revenue",
+                                     detail="Segment geographic exposure has no reporting period and cannot be used.",
+                                     evidence_ids=evidence_ids)
                         continue
                     candidates.append(
                         {
@@ -980,13 +953,9 @@ def _splits_from_segments(segments, refusals: list[dict]) -> list[dict]:
             elif total_assets and number > 1.0 and metric == "assets":
                 share = number / total_assets
             elif number > 100.0:
-                _add_refusal(
-                    refusals,
-                    "denominator_not_stated",
-                    scope=f"{geography}:{metric}",
-                    detail="A scalar segment geography value is too large to be a share and no consolidated denominator was supplied.",
-                    evidence_ids=evidence_ids,
-                )
+                _add_refusal(refusals, "denominator_not_stated", scope=f"{geography}:{metric}",
+                             detail="A scalar segment geography value is too large to be a share and no consolidated denominator was supplied.",
+                             evidence_ids=evidence_ids)
                 continue
             else:
                 share = _normalise_share(number)
@@ -1040,13 +1009,9 @@ def _splits_from_segments(segments, refusals: list[dict]) -> list[dict]:
                     elif number <= 100.0 and any(key in entry for key in ("by_period", "shares_by_period")):
                         period_share = _normalise_share(number)
                     else:
-                        _add_refusal(
-                            refusals,
-                            "denominator_not_stated",
-                            scope=f"{geography}:{metric}",
-                            detail="Period-keyed segment amount has no consolidated denominator; no share is computed.",
-                            evidence_ids=evidence_ids,
-                        )
+                        _add_refusal(refusals, "denominator_not_stated", scope=f"{geography}:{metric}",
+                                     detail="Period-keyed segment amount has no consolidated denominator; no share is computed.",
+                                     evidence_ids=evidence_ids)
                         continue
                     if period_share is None or not (0.0 <= period_share <= 1.0):
                         continue
@@ -1065,30 +1030,18 @@ def _splits_from_segments(segments, refusals: list[dict]) -> list[dict]:
                 continue
         if share is None:
             if metric == "revenue" and entry.get("revenue") is not None and not total_revenue:
-                _add_refusal(
-                    refusals,
-                    "denominator_not_stated",
-                    scope=f"{geography}:revenue",
-                    detail="Segment revenue is disclosed without a consolidated revenue denominator; no share is computed.",
-                    evidence_ids=evidence_ids,
-                )
+                _add_refusal(refusals, "denominator_not_stated", scope=f"{geography}:revenue",
+                             detail="Segment revenue is disclosed without a consolidated revenue denominator; no share is computed.",
+                             evidence_ids=evidence_ids)
             elif metric == "assets" and entry.get("assets") is not None and not total_assets:
-                _add_refusal(
-                    refusals,
-                    "denominator_not_stated",
-                    scope=f"{geography}:assets",
-                    detail="Segment assets are disclosed without a consolidated asset denominator; no share is computed.",
-                    evidence_ids=evidence_ids,
-                )
+                _add_refusal(refusals, "denominator_not_stated", scope=f"{geography}:assets",
+                             detail="Segment assets are disclosed without a consolidated asset denominator; no share is computed.",
+                             evidence_ids=evidence_ids)
             continue
         if not entry_period:
-            _add_refusal(
-                refusals,
-                "missing_reporting_period",
-                scope=f"{geography}:{metric}",
-                detail="Segment geography share has no reporting period and cannot be used.",
-                evidence_ids=evidence_ids,
-            )
+            _add_refusal(refusals, "missing_reporting_period", scope=f"{geography}:{metric}",
+                         detail="Segment geography share has no reporting period and cannot be used.",
+                         evidence_ids=evidence_ids)
             continue
         denominator = str(entry.get("denominator") or (container.get("denominator") if isinstance(container, dict) else "") or "")
         if not denominator:
@@ -1108,20 +1061,6 @@ def _splits_from_segments(segments, refusals: list[dict]) -> list[dict]:
     return candidates
 
 
-def _string_list(value) -> list[str]:
-    if value is None:
-        return []
-    if isinstance(value, (str, dict)):
-        value = [value]
-    result = []
-    for item in value:
-        if isinstance(item, dict):
-            item = item.get("evidence_id") or item.get("source_evidence_id")
-        if item and str(item) not in result:
-            result.append(str(item))
-    return result
-
-
 # ---------------------------------------------------------------------------------------------
 # Split validation and coverage
 # ---------------------------------------------------------------------------------------------
@@ -1139,26 +1078,18 @@ def _validate_splits(candidates: list[dict], refusals: list[dict]) -> list[dict]
         for row in share_rows:
             value = float(row["value"])
             if not (0.0 <= value <= 1.0):
-                _add_refusal(
-                    refusals,
-                    "invalid_share",
-                    scope=f"{row['geography']}:{metric}:{period}",
-                    detail=f"Disclosed share {value:.4f} is outside the valid 0%..100% range.",
-                    evidence_ids=row["evidence_ids"],
-                )
+                _add_refusal(refusals, "invalid_share", scope=f"{row['geography']}:{metric}:{period}",
+                             detail=f"Disclosed share {value:.4f} is outside the valid 0%..100% range.",
+                             evidence_ids=row["evidence_ids"])
                 continue
             by_geography[row["geography"]].append(row)
         merged_shares = {}
         for geography, geography_rows in sorted(by_geography.items()):
             values = sorted(float(row["value"]) for row in geography_rows)
             if values[-1] - values[0] > _CONTRADICTION_TOLERANCE:
-                _add_refusal(
-                    refusals,
-                    "contradictory_geography_share",
-                    scope=f"{geography}:{metric}:{period}",
-                    detail=f"Conflicting disclosed shares for the same geography and period: {values}; the geography is rejected rather than choosing one.",
-                    evidence_ids=[evidence for row in geography_rows for evidence in row["evidence_ids"]],
-                )
+                _add_refusal(refusals, "contradictory_geography_share", scope=f"{geography}:{metric}:{period}",
+                             detail=f"Conflicting disclosed shares for the same geography and period: {values}; the geography is rejected rather than choosing one.",
+                             evidence_ids=[evidence for row in geography_rows for evidence in row["evidence_ids"]])
                 continue
             merged_shares[geography] = {
                 "value": values[0],
@@ -1167,13 +1098,9 @@ def _validate_splits(candidates: list[dict], refusals: list[dict]) -> list[dict]
             }
         covered = sum(item["value"] for item in merged_shares.values())
         if covered > 1.0 + _SHARE_TOLERANCE:
-            _add_refusal(
-                refusals,
-                "share_sum_exceeds_100",
-                scope=f"{metric}:{period}",
-                detail=f"Disclosed {metric} geography shares for {period} sum to {covered:.4f} (>100%); the split is rejected, not normalised.",
-                evidence_ids=sorted({evidence for row in share_rows for evidence in row["evidence_ids"]}),
-            )
+            _add_refusal(refusals, "share_sum_exceeds_100", scope=f"{metric}:{period}",
+                         detail=f"Disclosed {metric} geography shares for {period} sum to {covered:.4f} (>100%); the split is rejected, not normalised.",
+                         evidence_ids=sorted({evidence for row in share_rows for evidence in row["evidence_ids"]}))
             merged_shares = {}
         for geography, item in sorted(merged_shares.items()):
             valid.append(
@@ -1197,13 +1124,9 @@ def _validate_splits(candidates: list[dict], refusals: list[dict]) -> list[dict]
             units = {row["unit"] for row in geography_rows}
             values = sorted(float(row["value"]) for row in geography_rows)
             if len(units) > 1 or (values and values[-1] - values[0] > max(0.005, abs(values[-1]) * 0.005)):
-                _add_refusal(
-                    refusals,
-                    "contradictory_geography_amount",
-                    scope=f"{geography}:{metric}:{period}",
-                    detail=f"Conflicting amount disclosures or units for the same geography and period: {values} {sorted(units)}; the geography is rejected.",
-                    evidence_ids=[evidence for row in geography_rows for evidence in row["evidence_ids"]],
-                )
+                _add_refusal(refusals, "contradictory_geography_amount", scope=f"{geography}:{metric}:{period}",
+                             detail=f"Conflicting amount disclosures or units for the same geography and period: {values} {sorted(units)}; the geography is rejected.",
+                             evidence_ids=[evidence for row in geography_rows for evidence in row["evidence_ids"]])
                 continue
             if geography in merged_shares:
                 existing = next((row for row in valid if row["geography"] == geography and row["metric"] == metric and row["reporting_period"] == period), None)
@@ -1247,32 +1170,16 @@ def _coverage(jurisdictions: list[dict], refusals: list[dict]) -> dict:
     assets_known = bool(asset_rows)
     covered, remainder, latest_period = _latest_share_coverage(revenue_rows)
     if not revenue_known:
-        _add_refusal(
-            refusals,
-            "revenue_geography_unknown",
-            scope="revenue",
-            detail="No explicit revenue geography split with a reporting period and stated denominator was found; revenue-weighted geopolitical exposure is refused, not zero.",
-        )
-        _add_refusal(
-            refusals,
-            "quantitative_exposure_refused_unknown_jurisdiction_share",
-            scope="revenue",
-            detail="Revenue geography is unknown; no revenue-weighted quantitative exposure is asserted, and unknown is not zero.",
-        )
+        _add_refusal(refusals, "revenue_geography_unknown", scope="revenue",
+                     detail="No explicit revenue geography split with a reporting period and stated denominator was found; revenue-weighted geopolitical exposure is refused, not zero.")
+        _add_refusal(refusals, "quantitative_exposure_refused_unknown_jurisdiction_share", scope="revenue",
+                     detail="Revenue geography is unknown; no revenue-weighted quantitative exposure is asserted, and unknown is not zero.")
     elif covered is None:
-        _add_refusal(
-            refusals,
-            "revenue_geography_share_undisclosed",
-            scope="revenue",
-            detail=f"Revenue geography is disclosed as absolute amounts for {latest_period or 'the latest period'} without a share; share-weighted exposure is refused.",
-        )
+        _add_refusal(refusals, "revenue_geography_share_undisclosed", scope="revenue",
+                     detail=f"Revenue geography is disclosed as absolute amounts for {latest_period or 'the latest period'} without a share; share-weighted exposure is refused.")
     if not assets_known:
-        _add_refusal(
-            refusals,
-            "assets_geography_unknown",
-            scope="assets",
-            detail="No explicit asset geography split was found; asset-weighted geopolitical exposure is refused, not zero.",
-        )
+        _add_refusal(refusals, "assets_geography_unknown", scope="assets",
+                     detail="No explicit asset geography split was found; asset-weighted geopolitical exposure is refused, not zero.")
     return {
         "revenue_geography_known": revenue_known,
         "assets_geography_known": assets_known,
@@ -1465,12 +1372,8 @@ def _external_rules(conditions, evidence: list[dict], as_of: date | None, refusa
         explicit_risk = _canonical_risk_type(row.get("risk_type") or row.get("type") or row.get("category"))
         risk_types = (explicit_risk,) if explicit_risk else _risk_types_from_text(" ".join(part for part in (name, product_scope) if part))
         if not risk_types:
-            _add_refusal(
-                refusals,
-                "external_rule_risk_type_unknown",
-                scope=event_id or name or "condition_event",
-                detail="A condition event has no recognized sanction/export-control/tariff/regulation risk type.",
-            )
+            _add_refusal(refusals, "external_rule_risk_type_unknown", scope=event_id or name or "condition_event",
+                         detail="A condition event has no recognized sanction/export-control/tariff/regulation risk type.")
             continue
         raw_jurisdiction = row.get("jurisdiction") or row.get("jurisdictions") or row.get("countries") or row.get("geography") or ""
         if isinstance(raw_jurisdiction, (list, tuple)):
@@ -1479,12 +1382,8 @@ def _external_rules(conditions, evidence: list[dict], as_of: date | None, refusa
         if not jurisdictions:
             jurisdictions = sorted(set(_geographies_in_text(" ".join(part for part in (name, product_scope) if part))))
         if not jurisdictions:
-            _add_refusal(
-                refusals,
-                "external_rule_jurisdiction_unknown",
-                scope=event_id or name or "condition_event",
-                detail="A dated condition event names no recognized jurisdiction; exposure cannot be attributed.",
-            )
+            _add_refusal(refusals, "external_rule_jurisdiction_unknown", scope=event_id or name or "condition_event",
+                         detail="A dated condition event names no recognized jurisdiction; exposure cannot be attributed.")
             continue
         explicit_ids = _string_list(row.get("evidence_ids") or row.get("evidence_id") or row.get("source_evidence_ids"))
         matched_ids = _match_condition_evidence(row, event_id, name, evidence)
@@ -1496,34 +1395,22 @@ def _external_rules(conditions, evidence: list[dict], as_of: date | None, refusa
                 if rule_date:
                     break
         if rule_date is None:
-            _add_refusal(
-                refusals,
-                "external_rule_undated",
-                scope=event_id or name or "condition_event",
-                detail="A condition event has no dated publication/effective date; it remains a lead, not a sourced exposure.",
-                evidence_ids=lookup_ids,
-            )
+            _add_refusal(refusals, "external_rule_undated", scope=event_id or name or "condition_event",
+                         detail="A condition event has no dated publication/effective date; it remains a lead, not a sourced exposure.",
+                         evidence_ids=lookup_ids)
             continue
         if as_of is not None and rule_date > as_of:
-            _add_refusal(
-                refusals,
-                "external_rule_after_as_of",
-                scope=event_id or name or "condition_event",
-                detail=f"Condition event dated {rule_date.isoformat()} is after the as_of cutoff {as_of.isoformat()}; not available at this cutoff.",
-                evidence_ids=lookup_ids,
-            )
+            _add_refusal(refusals, "external_rule_after_as_of", scope=event_id or name or "condition_event",
+                         detail=f"Condition event dated {rule_date.isoformat()} is after the as_of cutoff {as_of.isoformat()}; not available at this cutoff.",
+                         evidence_ids=lookup_ids)
             continue
         evidence_ids = lookup_ids
         synthetic_evidence = False
         if not evidence_ids:
             reference = event_id or re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
             if not reference:
-                _add_refusal(
-                    refusals,
-                    "external_rule_unidentified",
-                    scope="condition_event",
-                    detail="A condition event has no id, name, source or matching evidence id and cannot be cited.",
-                )
+                _add_refusal(refusals, "external_rule_unidentified", scope="condition_event",
+                             detail="A condition event has no id, name, source or matching evidence id and cannot be cited.")
                 continue
             evidence_ids = [f"CONDITION_EVENT_{reference.upper()}"]
             synthetic_evidence = True
@@ -1585,32 +1472,20 @@ def _external_rules(conditions, evidence: list[dict], as_of: date | None, refusa
             continue
         rule_date = _date_from_evidence_record(record)
         if rule_date is None:
-            _add_refusal(
-                refusals,
-                "external_rule_undated",
-                scope=evidence_id,
-                detail="External-rule evidence has no dated publication/effective date; it remains a lead, not a sourced exposure.",
-                evidence_ids=[evidence_id],
-            )
+            _add_refusal(refusals, "external_rule_undated", scope=evidence_id,
+                         detail="External-rule evidence has no dated publication/effective date; it remains a lead, not a sourced exposure.",
+                         evidence_ids=[evidence_id])
             continue
         if as_of is not None and rule_date > as_of:
-            _add_refusal(
-                refusals,
-                "external_rule_after_as_of",
-                scope=evidence_id,
-                detail=f"External rule dated {rule_date.isoformat()} is after the as_of cutoff {as_of.isoformat()}; not available at this cutoff.",
-                evidence_ids=[evidence_id],
-            )
+            _add_refusal(refusals, "external_rule_after_as_of", scope=evidence_id,
+                         detail=f"External rule dated {rule_date.isoformat()} is after the as_of cutoff {as_of.isoformat()}; not available at this cutoff.",
+                         evidence_ids=[evidence_id])
             continue
         jurisdictions = sorted(set(_geographies_in_text(str(metadata.get("jurisdiction") or metadata.get("jurisdictions") or metadata.get("geography") or "")))) or _affected_geographies(text)
         if not jurisdictions:
-            _add_refusal(
-                refusals,
-                "external_rule_jurisdiction_unknown",
-                scope=evidence_id,
-                detail="External-rule evidence names no recognized affected jurisdiction.",
-                evidence_ids=[evidence_id],
-            )
+            _add_refusal(refusals, "external_rule_jurisdiction_unknown", scope=evidence_id,
+                         detail="External-rule evidence names no recognized affected jurisdiction.",
+                         evidence_ids=[evidence_id])
             continue
         structured_scope = str(metadata.get("product_scope") or metadata.get("scope") or "").strip()
         effective_date = _as_date(metadata.get("effective_date") or record.get("effective_date")) or rule_date
@@ -1838,13 +1713,9 @@ def _build_exposures(rules: list[dict], jurisdictions: list[dict], evidence: lis
                 share = _share_for_jurisdiction(jurisdictions, jurisdiction)
                 if share is None:
                     status = "identified_quantification_refused"
-                    _add_refusal(
-                        refusals,
-                        "quantitative_exposure_refused_unknown_jurisdiction_share",
-                        scope=f"{jurisdiction}:{risk_type}",
-                        detail=f"No disclosed revenue, asset or operations share for {jurisdiction}; quantitative exposure is refused, not zero (the jurisdiction may sit in the undisclosed remainder).",
-                        evidence_ids=[*rule["evidence_ids"], link["evidence_id"]],
-                    )
+                    _add_refusal(refusals, "quantitative_exposure_refused_unknown_jurisdiction_share", scope=f"{jurisdiction}:{risk_type}",
+                                 detail=f"No disclosed revenue, asset or operations share for {jurisdiction}; quantitative exposure is refused, not zero (the jurisdiction may sit in the undisclosed remainder).",
+                                 evidence_ids=[*rule["evidence_ids"], link["evidence_id"]])
                 else:
                     status = "identified_with_disclosed_share"
                 limitations = [

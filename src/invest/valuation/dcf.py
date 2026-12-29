@@ -4,6 +4,7 @@ import math
 from dataclasses import dataclass
 
 from ..errors import ModelValidationError
+from .common import require_finite
 
 
 def validate_discount_rates(wacc: float, terminal_growth: float) -> None:
@@ -31,15 +32,7 @@ class ValuationInputs:
         """Validate fields and raise a validation error on invalid input."""
         if not self.fcff_forecast:
             raise ModelValidationError("at least one explicit forecast year is required")
-        for value in (
-            *self.fcff_forecast,
-            self.terminal_growth,
-            self.wacc,
-            self.net_debt,
-            self.diluted_shares,
-        ):
-            if not math.isfinite(value):
-                raise ModelValidationError("valuation inputs must be finite")
+        require_finite(*self.fcff_forecast, self.terminal_growth, self.wacc, self.net_debt, self.diluted_shares, message="valuation inputs must be finite")
         if self.diluted_shares <= 0:
             raise ModelValidationError("diluted shares must be positive")
         validate_discount_rates(self.wacc, self.terminal_growth)

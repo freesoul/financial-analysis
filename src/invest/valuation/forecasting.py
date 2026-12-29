@@ -5,11 +5,11 @@
 from __future__ import annotations
 
 import copy
-import math
 from dataclasses import dataclass, field
 
 from ..company.ai import evidence_supports_claim, evidence_supports_numbers
 from ..errors import ModelValidationError, ValidationError
+from .common import expand_path
 from .consistency import check_cash_taxes
 from .metrics import classify_metric, tax_basis
 
@@ -104,22 +104,6 @@ class ForecastAssumption:
         }
 
 
-def _path(values, horizon: int, name: str) -> tuple[float, ...]:
-    if isinstance(values, (int, float)):
-        values = [values]
-    result = [float(value) for value in values]
-    if not result:
-        raise ValidationError(f"{name} path cannot be empty")
-    for value in result:
-        if not math.isfinite(value):
-            raise ValidationError(f"{name} contains non-finite value")
-    if len(result) == 1:
-        return tuple(result * horizon)
-    if len(result) != horizon:
-        raise ValidationError(f"{name} path length {len(result)} does not match horizon {horizon}")
-    return tuple(result)
-
-
 def validate_assumption_bundle(  # pylint: disable=too-many-branches,too-many-statements
     assumptions: list[dict],
     *,
@@ -151,7 +135,7 @@ def validate_assumption_bundle(  # pylint: disable=too-many-branches,too-many-st
             rejected.append({"assumption_id": assumption_id, "reason": f"invalid_or_unsupported_provenance:{provenance}"})
             continue
         try:
-            values = _path(raw.get("values", raw.get("value", raw.get("path"))), horizon, assumption_id)
+            values = expand_path(raw.get("values", raw.get("value", raw.get("path"))), horizon, assumption_id, error_type=ValidationError, check_finite=True)
         except (ValidationError, TypeError, ValueError) as exc:
             rejected.append({"assumption_id": assumption_id, "reason": str(exc)})
             continue

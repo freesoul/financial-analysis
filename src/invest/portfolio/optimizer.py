@@ -38,6 +38,7 @@ import math
 from ..coercion import to_float as _num
 from ..redflags.research_eligibility import classify_research_eligibility
 from .asset_classes import asset_class_key
+from .linalg import covariance_times_vector, dot, portfolio_variance, portfolio_volatility
 from .optimizer_constraints import (
     assess_mandatory_constraints,
     build_constraint_enforcement,
@@ -326,14 +327,11 @@ def _expected_returns(base: dict, assessments: list[dict], *, baseline_return: f
 
 
 def _uncertainty_adjusted(mu: dict[str, dict]) -> dict[str, float]:
-    out = {}
-    for asset_id, row in mu.items():
-        rate = row["expected_return"]
-        if not row.get("available"):
-            out[asset_id] = rate - max(0.05, 0.5 * row["uncertainty"])
-        else:
-            out[asset_id] = rate - DEFAULT_UNCERTAINTY_PENALTY * row["uncertainty"]
-    return out
+    return {
+        asset_id: row["expected_return"]
+        - (max(0.05, 0.5 * row["uncertainty"]) if not row.get("available") else DEFAULT_UNCERTAINTY_PENALTY * row["uncertainty"])
+        for asset_id, row in mu.items()
+    }
 
 
 def _downside_returns(mu: dict[str, dict]) -> dict[str, float]:
@@ -378,17 +376,13 @@ def _covariance(base: dict, covariance_input: dict | None) -> tuple[dict[str, li
 def _portfolio_stats(weights: dict[str, float], order: list[str], mu: dict[str, float], cov: list[list[float]]) -> dict:
     n = len(order)
     w = [weights.get(a, 0.0) for a in order]
-    expected = sum(w[i] * _num(mu.get(order[i])) for i in range(n))
-    var = sum(w[i] * w[j] * cov[i][j] for i in range(n) for j in range(n))
-    vol = math.sqrt(max(0.0, var))
-    contrib = []
-    marginal = []
+    expected = dot(w, [_num(mu.get(a)) for a in order])
+    vol = portfolio_volatility(w, cov)
     if vol > 1e-12:
-        for i in range(n):
-            sigma_iw = sum(cov[i][j] * w[j] for j in range(n))
-            contrib.append(w[i] * sigma_iw / vol)
-            # Marginal contribution to portfolio volatility per unit of weight: d(vol)/d(w_i).
-            marginal.append(sigma_iw / vol)
+        sigma_iw = covariance_times_vector(cov, w)
+        contrib = [w[i] * sigma_iw[i] / vol for i in range(n)]
+        # Marginal contribution to portfolio volatility per unit of weight: d(vol)/d(w_i).
+        marginal = [sigma_iw[i] / vol for i in range(n)]
     else:
         contrib = [0.0] * n
         marginal = [0.0] * n
@@ -410,9 +404,9 @@ def _risk_budget_weights(order: list[str], cov: list[list[float]], *, budget: fl
     total = sum(inv) or 1.0
     w = [budget * x / total for x in inv]
     for _ in range(500):
-        port_var = sum(w[i] * w[j] * cov[i][j] for i in range(n) for j in range(n))
-        port_vol = math.sqrt(max(port_var, 1e-16))
-        contrib = [w[i] * sum(cov[i][j] * w[j] for j in range(n)) / port_vol for i in range(n)]
+        port_vol = math.sqrt(max(portfolio_variance(w, cov), 1e-16))
+        sigma_iw = covariance_times_vector(cov, w)
+        contrib = [w[i] * sigma_iw[i] / port_vol for i in range(n)]
         target = port_vol / n
         new = [w[i] * (target / contrib[i]) ** 0.5 if contrib[i] > 1e-15 else w[i] for i in range(n)]
         scale = budget / (sum(new) or 1.0) if sum(new) else 0.0
@@ -458,18 +452,24 @@ def _mean_variance_weights(
         return [], {"method": "mean_variance"}
     # Largest eigenvalue bound for the step size: risk_aversion * max variance + turnover penalty.
     max_var = max((cov[i][i] for i in range(n)), default=0.0) or 1e-6
-    lipschitz = max(1e-6, risk_aversion * max_var * n * 0.01 + (turnover_penalty if current is not None else 0.0))
     step = 1.0 / (risk_aversion * max_var * 2.0 + (turnover_penalty if current is not None else 0.0) + (soft_total_penalty if soft_total_target is not None else 0.0) + 1e-9)
     step = min(step, 0.5)
-    _ = lipschitz
     mu_vec = [_num(mu.get(order[i])) or 0.0 for i in range(n)]
 
     def _objective(vec: list[float]) -> float:
-        ret = sum(mu_vec[i] * vec[i] for i in range(n))
+        ret = dot(mu_vec, vec)
         risk = sum(vec[i] * cov[i][j] * vec[j] for i in range(n) for j in range(n))
         turn = sum((vec[i] - current[i]) ** 2 for i in range(n)) if current is not None else 0.0
         soft = (sum(vec) - soft_total_target) ** 2 if soft_total_target is not None else 0.0
         return ret - 0.5 * risk_aversion * risk - 0.5 * turnover_penalty * turn - 0.5 * soft_total_penalty * soft
+
+    def _negative_gradient(vec: list[float]) -> list[float]:
+        soft_term = soft_total_penalty * (sum(vec) - soft_total_target) if soft_total_target is not None else 0.0
+        sigma_iw = covariance_times_vector(cov, vec)
+        return [
+            -(mu_vec[i] - risk_aversion * sigma_iw[i] - (turnover_penalty * (vec[i] - current[i]) if current is not None else 0.0) - soft_term)
+            for i in range(n)
+        ]
 
     _init = [budget / n] * n if budget > 0 else [0.0] * n
     w = _project_long_only_budget(_init, max_single=max_single, budget=budget, lower=lower, upper=upper, min_total=min_total)
@@ -478,12 +478,7 @@ def _mean_variance_weights(
     converged = False
     for _iteration in range(MAX_ITERATIONS):
         iterations = _iteration + 1
-        grad = []
-        soft_term = soft_total_penalty * (sum(w) - soft_total_target) if soft_total_target is not None else 0.0
-        for i in range(n):
-            risk_term = risk_aversion * sum(cov[i][j] * w[j] for j in range(n))
-            turn_term = (turnover_penalty * (w[i] - current[i])) if current is not None else 0.0
-            grad.append(-(mu_vec[i] - risk_term - turn_term - soft_term))
+        grad = _negative_gradient(w)
         proposal = [w[i] - step * grad[i] for i in range(n)]
         w = _project_long_only_budget(proposal, max_single=max_single, budget=budget, lower=lower, upper=upper, min_total=min_total)
         if prev is not None and sum(abs(w[i] - prev[i]) for i in range(n)) < 1e-10:
@@ -492,12 +487,7 @@ def _mean_variance_weights(
         prev = list(w)
     # Optimality residual: norm of the projected-gradient step at the solution (0 == KKT-optimal
     # within the active set). Reported separately from constraint feasibility.
-    residual_grad = []
-    soft_term = soft_total_penalty * (sum(w) - soft_total_target) if soft_total_target is not None else 0.0
-    for i in range(n):
-        risk_term = risk_aversion * sum(cov[i][j] * w[j] for j in range(n))
-        turn_term = (turnover_penalty * (w[i] - current[i])) if current is not None else 0.0
-        residual_grad.append(-(mu_vec[i] - risk_term - turn_term - soft_term))
+    residual_grad = _negative_gradient(w)
     step_vec = [step * g for g in residual_grad]
     projected = _project_long_only_budget([w[i] - step_vec[i] for i in range(n)], max_single=max_single, budget=budget, lower=lower, upper=upper, min_total=min_total)
     gradient_residual = math.sqrt(sum((projected[i] - w[i]) ** 2 for i in range(n)))
@@ -575,16 +565,6 @@ def _optimizable_turnover(target_nav: dict[str, float], current_nav: dict[str, f
     """Half summed absolute NAV weight change across optimizable securities only (excludes fixed)."""
     keys = set(current_nav) | set(target_nav)
     return sum(abs(target_nav.get(k, 0.0) - current_nav.get(k, 0.0)) for k in keys) / 2.0
-
-
-def _to_nav_weights(base: dict, investable_weights: dict[str, float]) -> dict[str, float]:
-    """Express a solution's investable weights as NAV weights, preserving excluded and cash weight.
-
-    The solution sums to the deployable budget (<= investable share of NAV). Excluded holdings and
-    cash keep their exact NAV weights, so turnover against the true current portfolio is computed on
-    like-with-like NAV weights and equals zero for an unchanged book.
-    """
-    return {asset_id: float(weight) for asset_id, weight in investable_weights.items()}
 
 
 def _derive_sleeve_info(base: dict, strategic_sleeve: dict | None) -> dict:
@@ -885,29 +865,17 @@ def optimize_portfolio(
             weights = _weights_dict(order, current_vector_nav)
         elif method == "risk_budget":
             weights = _weights_dict(order, _risk_budget_weights(order, cov, budget=budget, max_single=max_single))
-        elif method == "mean_variance":
-            wvec, solver_meta = _mean_variance_weights(order, mu, cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, lower=lower_vec, upper=upper_vec, **mv_band_kwargs)
-            weights = _weights_dict(order, wvec)
-        elif method == "downside":
-            wvec, solver_meta = _mean_variance_weights(
-                order, _downside_returns(mu_rows), cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, lower=lower_vec, upper=upper_vec, **mv_band_kwargs
-            )
-            weights = _weights_dict(order, wvec)
-        elif method == "uncertainty_adjusted":
-            wvec, solver_meta = _mean_variance_weights(
-                order, _uncertainty_adjusted(mu_rows), cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, lower=lower_vec, upper=upper_vec, **mv_band_kwargs
-            )
-            weights = _weights_dict(order, wvec)
-        elif method == "turnover_penalized":
+        elif method in {"mean_variance", "downside", "uncertainty_adjusted", "turnover_penalized"}:
+            mu_arg = mu if method in {"mean_variance", "turnover_penalized"} else _downside_returns(mu_rows) if method == "downside" else _uncertainty_adjusted(mu_rows)
             wvec, solver_meta = _mean_variance_weights(
                 order,
-                mu,
+                mu_arg,
                 cov,
                 budget=budget,
                 max_single=max_single,
                 risk_aversion=risk_aversion,
-                current=current_scaled,
-                turnover_penalty=turnover_penalty,
+                current=current_scaled if method == "turnover_penalized" else None,
+                turnover_penalty=turnover_penalty if method == "turnover_penalized" else 0.0,
                 lower=lower_vec,
                 upper=upper_vec,
                 **mv_band_kwargs,
@@ -943,7 +911,7 @@ def optimize_portfolio(
         evaluation["unsatisfied_mandatory_constraints"] = list(unsatisfied_mandatory)
         evaluation["authoritative_recommendation_eligible"] = bool(mandatory_satisfied and evaluation.get("feasible", False) and not mandate_infeasible)
         stats = _portfolio_stats(weights, order, mu_unadjusted, cov)
-        nav_weights = _to_nav_weights(base, weights)
+        nav_weights = {asset_id: float(weight) for asset_id, weight in weights.items()}
         # Turnover is measured only over the optimizable securities (excluded holdings, cash and
         # restricted assets are fixed by construction and never traded), so an unchanged book has
         # exactly zero turnover regardless of how much non-optimizable NAV is held.

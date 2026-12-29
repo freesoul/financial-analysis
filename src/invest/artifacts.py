@@ -253,3 +253,36 @@ def prepare_replay(report: dict) -> tuple[dict, str, Any]:
     except (KeyError, TypeError, ValueError) as exc:
         raise EvidenceError(f"invalid report for replay: {exc}") from exc
     return manifest, report_fingerprint, as_of
+
+
+def verify_digests(checks, message: str, *, require_exists: bool = True) -> None:
+    """Verify ``(path, expected_digest, label)`` checks, failing on the first mismatch.
+
+    ``message`` is formatted with the failing check's label as ``{name}``. With
+    ``require_exists`` false, a missing path propagates ``sha256_file``'s error
+    instead of the mismatch error (preserving the original per-case behaviour).
+    """
+    for path, expected, label in checks:
+        if require_exists and not Path(path).exists():
+            raise EvidenceError(message.format(name=label))
+        if sha256_file(Path(path)) != expected:
+            raise EvidenceError(message.format(name=label))
+
+
+def verify_relative_digests(expected: dict, base: Path, *, message: str, parent_prefixes: tuple[str, ...] = ()) -> None:
+    """Verify manifest digests keyed by paths relative to ``base`` (or its parent for prefixed keys)."""
+    verify_digests(
+        ((base.parent / relative if relative.startswith(parent_prefixes) else base / relative, digest, relative) for relative, digest in expected.items()),
+        message,
+    )
+
+
+def replay_report(report: dict, rebuild, *, diagnostic: str, fingerprint_subject: str, verify=None) -> dict:
+    """Verify digests, rebuild via ``rebuild(as_of, manifest)``, and check the fingerprint."""
+    manifest, fingerprint, as_of = prepare_replay(report)
+    if verify is not None:
+        verify(manifest)
+    replayed = rebuild(as_of, manifest)
+    if replayed["manifest"]["fingerprint"] != fingerprint:
+        raise EvidenceError(f"replay fingerprint mismatch: recomputed {fingerprint_subject} differs from manifest")
+    return attach_replay_verification(replayed, manifest, fingerprint, diagnostic)

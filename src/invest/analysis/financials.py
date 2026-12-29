@@ -12,6 +12,7 @@ import urllib.parse
 from datetime import UTC, date, datetime
 from html.parser import HTMLParser
 
+from ..coercion import parse_number_text
 from ..config import env
 from ..data.http import CachedHttpClient, OfflineViolation
 from ..data.market_reference import MarketReference
@@ -1065,13 +1066,18 @@ def _sec_interim_ttm(facts: dict, actuals: dict, annual_report_date: str | None,
 
 
 def _parse_6k_number(token: str) -> float | None:
-    token = token.strip().replace(",", "")
-    if not re.search(r"\d", token):
-        return None
-    try:
-        return float(token)
-    except ValueError:
-        return None
+    return parse_number_text(token, require_digit=True)
+
+
+def _row_values(raw_values: list[str], expected: int) -> list[float] | None:
+    values: list[float] = []
+    for raw in raw_values:
+        negative = raw.startswith("(")
+        number = _parse_6k_number(raw.strip("()"))
+        if number is None:
+            return None
+        values.append(-number if negative else number)
+    return values if len(values) == expected else None
 
 
 def _extract_6k_row(text: str, patterns: list[str], *, annual_end: date | None = None, filing_date: date | None = None) -> dict | None:
@@ -1083,15 +1089,8 @@ def _extract_6k_row(text: str, patterns: list[str], *, annual_end: date | None =
             raw_values = re.findall(r"\([\d,\.]+\)|[\d][\d,\.]*", match.group(0))[-4:]
             if len(raw_values) != 4:
                 continue
-            values = []
-            for raw in raw_values:
-                negative = raw.startswith("(")
-                number = _parse_6k_number(raw.strip("()"))
-                if number is None:
-                    values = []
-                    break
-                values.append(-number if negative else number)
-            if len(values) != 4:
+            values = _row_values(raw_values, 4)
+            if values is None:
                 continue
             before = text[max(0, match.start() - 4500) : match.start()]
             years = re.findall(r"\b20\d{2}\b", before)
@@ -1150,15 +1149,8 @@ def _extract_quarter_pair(text: str, patterns: list[str], *, annual_end: date | 
             raw_values = re.findall(r"\([\d,\.]+\)|[\d][\d,\.]*", match.group(0))[-2:]
             if len(raw_values) != 2:
                 continue
-            values = []
-            for raw in raw_values:
-                negative = raw.startswith("(")
-                number = _parse_6k_number(raw.strip("()"))
-                if number is None:
-                    values = []
-                    break
-                values.append(-number if negative else number)
-            if len(values) != 2:
+            values = _row_values(raw_values, 2)
+            if values is None:
                 continue
             before = text[max(0, match.start() - 2000) : match.start()]
             years = re.findall(r"\b20\d{2}\b", before)

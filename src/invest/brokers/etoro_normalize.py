@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from .base import batch
 from .errors import BrokerReportIncompleteError
 from .etoro_parser import EToroPayloadError, parse_portfolio
-from .normalize_common import strict_number
+from .normalize_common import account_hash, cash_row, stamp_batch, strict_number, tz_aware_datetime
 
 _OWNERSHIP_CLASS = {
     "cfd": "cfd",
@@ -42,18 +42,12 @@ def _number(value):
 def _timestamp(value, label):
     if not isinstance(value, str):
         _invalid()
-    try:
-        parsed = datetime.fromisoformat(value)
-    except ValueError:
-        _invalid()
-    if parsed.utcoffset() is None:
-        _invalid()
     del label
-    return parsed
+    return tz_aware_datetime(value, invalid=_invalid)
 
 
 def _account_hash(account_id: str) -> str:
-    return hashlib.sha256(account_id.encode()).hexdigest()[:16]
+    return account_hash(account_id)
 
 
 def _cash_position(account_id: str, credit, bonus_credit, currency: str = "USD"):
@@ -62,20 +56,16 @@ def _cash_position(account_id: str, credit, bonus_credit, currency: str = "USD")
     if credit_value is None and bonus_value is None:
         return []
     settled = (credit_value or 0.0) + (bonus_value or 0.0)
+    # Milestone 7.5 WP2: emit the currency explicitly (previously omitted, so downstream
+    # accounting silently treated the ~1.5% NAV cash row as base currency EUR).
     return [
-        {
-            "account_id": account_id,
-            "cash_id": f"etoro_{_account_hash(account_id)}_{currency.lower()}",
-            # Milestone 7.5 WP2: emit the currency explicitly (previously omitted, so downstream
-            # accounting silently treated the ~1.5% NAV cash row as base currency EUR).
-            "currency": str(currency or "").upper() or None,
-            "settled_amount": settled,
-            "unsettled_amount": 0.0,
-            "unclassified_amount": 0.0,
-            "reserved_amount": 0.0,
-            "locked_amount": 0.0,
-            "metadata": {"source": "etoro_portfolio_credit", "credit_and_bonus_only": True, "settlement_breakdown_complete": False},
-        }
+        cash_row(
+            account_id,
+            f"etoro_{_account_hash(account_id)}_{currency.lower()}",
+            str(currency or "").upper() or None,
+            settled_amount=settled,
+            metadata={"source": "etoro_portfolio_credit", "credit_and_bonus_only": True, "settlement_breakdown_complete": False},
+        )
     ]
 
 
@@ -291,18 +281,15 @@ def normalize_portfolio(
     account_currency = _account_currency(pnl_payload)
     pnl_by_position = _pnl_index(pnl_payload)
     result = batch("etoro", account_id, account_currency, day, "snapshot")
-    result.update(
-        complete=True,
-        pending_orders_complete=False,
-        statement_date_source="explicit",
+    stamp_batch(
+        result,
         fetched_at=fetched_at,
         imported_at=imported_at,
-        source_sha256=digest,
+        digest=digest,
         import_id=f"etoro_portfolio_{_account_hash(account_id)}_{digest[:24]}",
         parser_version="etoro-portfolio-7.1.3",
         row_count=len(parsed.positions),
-        environment="demo" if demo else "real",
-        limitations=list(parsed.limitations),
+        extra={"environment": "demo" if demo else "real", "limitations": list(parsed.limitations)},
     )
     result["cash_positions"] = _cash_position(account_id, parsed.available_trading_credit, parsed.bonus_credit, account_currency)
     seen = set()

@@ -16,6 +16,7 @@ from __future__ import annotations
 import math
 from datetime import date
 
+from .linalg import jacobi_eigen
 from .risk_market import _asset_return_panel, _parse_date, correlation_and_diversification_analysis
 
 DEFAULT_MIN_RETURNS = 24
@@ -141,7 +142,7 @@ def build_security_covariance(
         "min_eigenvalue": _psd_check(stabilized_cov)[1] if stabilized_cov else None,
         "integrity_rejected": sorted(rejected_integrity),
         "correlation_matrix": corr,
-        "correlation_extremes": _correlation_extremes_from_matrix(corr, est_order),
+        "correlation_extremes": _correlation_extremes(corr, est_order),
         "effective_observation_definition": analysis.get("effective_observation_definition"),
         "observation_range": analysis.get("observation_range"),
         "coverage_after_covariance_exclusions": analysis.get("coverage_after_covariance_exclusions"),
@@ -175,10 +176,6 @@ def _integrity_rejections(est_order: list[str], returns: dict[str, list], stabil
         if cov and i < len(cov) and cov[i][i] > max_variance:
             rejected.add(aid)
     return rejected
-
-
-def _correlation_extremes_from_matrix(corr: list[list[float]], order: list[str]) -> list[dict]:
-    return _correlation_extremes(corr, order)
 
 
 def _correlation_extremes(corr: list[list[float]], order: list[str]) -> list[dict]:
@@ -342,39 +339,10 @@ def stress_covariance(covariance_model: dict, *, floor_correlation: float = 0.75
 def _nearest_psd(matrix: list[list[float]], *, iterations: int = 60) -> list[list[float]]:
     """Approximate nearest PSD by symmetric-eigenvalue clipping (Jacobi rotations)."""
     n = len(matrix)
-    a = [row[:] for row in matrix]
-    # Jacobi eigenvalues/eigenvectors.
-    v = [[1.0 if i == j else 0.0 for j in range(n)] for i in range(n)]
-    for _sweep in range(iterations):
-        off = sum(a[i][j] ** 2 for i in range(n) for j in range(n) if i != j)
-        if off < 1e-18:
-            break
-        for p in range(n):
-            for q in range(p + 1, n):
-                if abs(a[p][q]) < 1e-15:
-                    continue
-                theta = (a[q][q] - a[p][p]) / (2.0 * a[p][q])
-                t = (1.0 if theta >= 0 else -1.0) / (abs(theta) + math.sqrt(theta * theta + 1.0))
-                c = 1.0 / math.sqrt(t * t + 1.0)
-                s = t * c
-                for k in range(n):
-                    akp = a[k][p]
-                    akq = a[k][q]
-                    a[k][p] = c * akp - s * akq
-                    a[k][q] = s * akp + c * akq
-                for k in range(n):
-                    apk = a[p][k]
-                    aqk = a[q][k]
-                    a[p][k] = c * apk - s * aqk
-                    a[q][k] = s * apk + c * aqk
-                for k in range(n):
-                    vkp = v[k][p]
-                    vkq = v[k][q]
-                    v[k][p] = c * vkp - s * vkq
-                    v[k][q] = s * vkp + c * vkq
-    eig = [a[i][i] for i in range(n)]
+    eig, v = jacobi_eigen(matrix, max_sweeps=iterations, off_tol=1e-18, off_squared=True, want_vectors=True)
+    vectors: list[list[float]] = v or []
     clips = [max(e, 0.0) for e in eig]
-    out = [[sum(v[i][k] * clips[k] * v[j][k] for k in range(n)) for j in range(n)] for i in range(n)]
+    out = [[sum(vectors[i][k] * clips[k] * vectors[j][k] for k in range(n)) for j in range(n)] for i in range(n)]
     for i in range(n):
         out[i][i] = max(out[i][i], 1e-12)
     return out

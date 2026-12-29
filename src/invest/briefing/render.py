@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from invest.briefing.contracts import canonical_json, date_text, first_present, round_or_none, sort_developments
+from invest.briefing.contracts import as_dict, canonical_json, date_text, first_present, record_rows, round_or_none, sort_developments
 from invest.briefing.privacy import redact_identifiers
 from invest.formatting import format_number, format_percent_points, format_ratio_percent
 from invest.markdown import markdown_table
@@ -256,12 +256,8 @@ def public_report(report: dict) -> dict:
 # --------------------------------------------------------------------------- coercion helpers
 
 
-def _mapping(value: Any) -> dict:
-    return value if isinstance(value, dict) else {}
-
-
-def _records(value: Any) -> list[dict]:
-    return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
+_mapping = as_dict
+_records = record_rows
 
 
 def _items(value: Any) -> list:
@@ -518,12 +514,9 @@ def _portfolio_section(view: dict, include_private: bool) -> _Section:
 
 
 def _opportunity_line(row: dict) -> str:
-    kind = _label(first_present(row, "kind", "type", "category"), "idea")
-    summary = _text(first_present(row, "summary", "thesis", "title", "rationale"), "summary unavailable")
-    evidence = _text(first_present(row, "evidence", "evidence_summary"), "no evidence recorded")
-    uncertainty = _text(first_present(row, "key_uncertainties", "uncertainties", "uncertainty"), "not stated")
-    line = f"- {_issuer(row, '?')} [{kind}]: {summary}. Evidence: {evidence}. Key uncertainties: {uncertainty}."
-    if is_withheld_valuation(row):
+    issuer, kind, gated, summary, evidence, uncertainty, _status, _basis = _opportunity_fields(row)
+    line = f"- {issuer} [{kind}]: {_text(summary, 'summary unavailable')}. Evidence: {_text(evidence, 'no evidence recorded')}. Key uncertainties: {_text(uncertainty, 'not stated')}."
+    if gated:
         line += " Valuation is diagnostic only, not an allocation basis."
     return line
 
@@ -657,19 +650,24 @@ def _decisions_section(view: dict) -> _Section:
     return section
 
 
-def _freshness_items(freshness: dict) -> tuple[list[str], list[str]]:
-    stale: list[str] = []
+def _freshness_entries(freshness: dict) -> tuple[list[tuple[str, Any]], list[str]]:
+    """Classify freshness items as (stale ``(name, as_of)`` entries, unavailable names)."""
+    stale: list[tuple[str, Any]] = []
     unavailable: list[str] = []
     for row in _records(freshness.get("items")):
         status = str(row.get("status") or "").lower()
         name = _label(first_present(row, "component", "name", "source"))
-        as_of = row.get("as_of")
         if status == "unavailable":
             unavailable.append(name)
         elif status in STALE_STATUSES:
-            stale.append(f"{name} (as of {as_of})" if as_of else name)
-    stale.extend(_text(item) for item in _items(freshness.get("stale")))
+            stale.append((name, row.get("as_of")))
+    stale.extend((_text(item), None) for item in _items(freshness.get("stale")))
     unavailable.extend(_text(item) for item in _items(freshness.get("unavailable")))
+    return stale, unavailable
+
+def _freshness_items(freshness: dict) -> tuple[list[str], list[str]]:
+    stale_entries, unavailable = _freshness_entries(freshness)
+    stale = [f"{name} (as of {as_of})" if as_of else name for name, as_of in stale_entries]
     return list(dict.fromkeys(stale)), list(dict.fromkeys(unavailable))
 
 
@@ -819,6 +817,289 @@ def _region_rows(environment: dict) -> list[dict]:
     return _records(regions)
 
 
+# ---------------------------------------------------------------------------
+# Shared row extraction for detailed Markdown and HTML: plain builders return
+# row values; paired builders return (display, sort) cells.
+# ---------------------------------------------------------------------------
+
+def _indicator_rows(region: dict) -> list[list[Any]]:
+    return [
+        [
+            first_present(r, "name", "indicator", "series_id"),
+            first_present(r, "current", "value"),
+            first_present(r, "previous", "prior"),
+            first_present(r, "date", "as_of", "observed_at"),
+            first_present(r, "freshness", "status"),
+            r.get("implication"),
+        ]
+        for r in _records(region.get("indicators"))
+    ]
+
+
+def _sector_rows(environment: dict) -> list[list[Any]]:
+    return [
+        [
+            first_present(r, "sector", "name"),
+            r.get("fundamentals"),
+            first_present(r, "market_price", "market"),
+            first_present(r, "assessment", "summary"),
+            r.get("freshness"),
+        ]
+        for r in _records(environment.get("sectors"))
+    ]
+
+
+def _news_event_rows(environment: dict) -> list[list[Any]]:
+    return [
+        [
+            first_present(r, "title", "event", "event_id"),
+            first_present(r, "lifecycle", "lifecycle_state", "status"),
+            first_present(r, "verification", "verification_status"),
+            r.get("transmission"),
+            first_present(r, "affected_issuers", "affected"),
+        ]
+        for r in _records(environment.get("events"))
+    ]
+
+
+def _thesis_rows(view: dict) -> list[list[Any]]:
+    return [
+        [
+            _issuer(r),
+            first_present(r, "previous_state", "previous"),
+            first_present(r, "state", "current_state"),
+            first_present(r, "reason", "what_changed", "driver"),
+            r.get("confidence"),
+        ]
+        for r in _records(view.get("theses"))
+    ]
+
+
+def _attribution_cells(row: dict) -> list[tuple[Any, Any]]:
+    price = first_present(row, "price_change", "price_change_pct")
+    value_change = first_present(row, "value_change", "value_change_pct")
+    status = first_present(row, "status", "valuation_status", "publication_status")
+    return [
+        (_issuer(row), None),
+        (_label(status), None),
+        (_attribution_value(price, row), price),
+        (_attribution_value(value_change, row), value_change),
+        (_components_text(row.get("components"), row), None),
+        (_components_text(row.get("interactions"), row) if row.get("interactions") else "n/a", None),
+        (_attribution_value(row.get("residual"), row), row.get("residual")),
+        (_attribution_value(row.get("total"), row), row.get("total")),
+        (_share(row, "valuation_gap", signed=True), row.get("valuation_gap")),
+    ]
+
+
+def _valuation_rows(view: dict) -> list[list[tuple[Any, Any]]]:
+    return [_attribution_cells(row) for row in _records(view.get("valuation_attribution"))]
+
+
+def _valuation_notes(records: list[dict]) -> list[str]:
+    notes = []
+    for row in records:
+        withheld = is_withheld_valuation(row, status_keys=("status", "valuation_status", "publication_status")) or bool(
+            row.get("withheld_reasons")
+        )
+        incompatible = _items(row.get("incompatibilities"))
+        if withheld:
+            reasons = _items(first_present(row, "withheld_reasons", "diagnostics"))
+            notes.append(f"{_issuer(row)}: diagnostic only, not an allocation basis — {_text(incompatible + reasons, 'no reason recorded')}")
+        elif incompatible:
+            notes.append(f"{_issuer(row)}: numerical comparison unavailable — {_text(incompatible, 'incompatible methodology')}")
+    return notes
+
+
+def _weight_sort(row: dict) -> Any:
+    """Return the numeric weight for table sorting without rejecting malformed input."""
+    if row.get("weight") is not None:
+        return row.get("weight")
+    try:
+        return float(row.get("weight_pct") or 0.0) / 100.0
+    except (TypeError, ValueError):
+        return None
+
+
+def _exposure_rows(portfolio: dict) -> list[tuple[str, list[list[tuple[Any, Any]]]]]:
+    result = []
+    for dimension, values in sorted(_mapping(portfolio.get("exposures")).items()):
+        if dimension in ("top_holdings", "holdings", "positions") or not isinstance(values, list):
+            continue
+        rows = [
+            [
+                (first_present(i, "key", "name", dimension), None),
+                (_share(i, "weight"), _weight_sort(i)),
+            ]
+            for i in _records(values)
+        ]
+        result.append((dimension, rows))
+    return result
+
+
+def _holding_rows(portfolio: dict, *, include_private: bool, issuer_default: str = "Portfolio-wide") -> list[list[tuple[Any, Any]]]:
+    rows = []
+    for row in _top_holdings(portfolio):
+        cells = [
+            (_issuer(row, issuer_default), None),
+            (_share(row, "weight"), _weight_sort(row)),
+            (row.get("sector"), None),
+            (row.get("country"), None),
+            (row.get("currency"), None),
+        ]
+        if include_private:
+            value = first_present(row, "market_value_eur", "market_value")
+            cells.extend([(row.get("quantity"), row.get("quantity")), (value, value)])
+        rows.append(cells)
+    return rows
+
+
+def _risk_change_rows(risk: dict) -> list[list[Any]]:
+    return [
+        [
+            first_present(r, "title", "risk", "name"),
+            r.get("status"),
+            first_present(r, "summary", "description", "implication"),
+        ]
+        for r in _records(risk.get("changes"))
+    ]
+
+
+def _risk_stress_rows(risk: dict) -> list[list[tuple[Any, Any]]]:
+    rows = []
+    for row in _records(risk.get("stress")):
+        impact = row.get("portfolio_impact") if row.get("portfolio_impact") is not None else row.get("portfolio_impact_pct")
+        rows.append(
+            [
+                (first_present(row, "scenario", "name"), None),
+                (_share(row, "portfolio_impact", signed=True), impact),
+                (first_present(row, "basis", "evidence_basis"), None),
+            ]
+        )
+    return rows
+
+
+def _risk_unquantifiable_rows(risk: dict, *, summary_first: bool) -> list[list[Any]]:
+    # Detailed Markdown and HTML historically prefer different detail keys; preserve both.
+    keys = ("summary", "description") if summary_first else ("description", "summary")
+    return [
+        [
+            first_present(r, "title", "risk"),
+            first_present(r, *keys),
+            r.get("materiality"),
+        ]
+        for r in _records(risk.get("unquantifiable"))
+    ]
+
+
+def _risk_contribution_rows(risk: dict, *, issuer_default: str = "Portfolio-wide") -> list[list[tuple[Any, Any]]]:
+    return [
+        [(_issuer(r, issuer_default), None), (_share(r, "contribution"), r.get("contribution"))]
+        for r in _records(risk.get("contributions"))
+    ]
+
+
+def _decision_alternative_rows(decisions: dict) -> list[list[Any]]:
+    return [
+        [
+            first_present(r, "alternative", "name", "title"),
+            first_present(r, "state", "decision"),
+            r.get("rationale"),
+            first_present(r, "conditions", "condition"),
+        ]
+        for r in _records(decisions.get("alternatives"))
+    ]
+
+
+def _upcoming_event_rows(records: list[dict]) -> list[list[Any]]:
+    return [
+        [
+            first_present(r, "date", "scheduled_at", "event_date"),
+            _issuer(r, "—"),
+            first_present(r, "title", "event"),
+            first_present(r, "why", "reason", "category"),
+        ]
+        for r in records
+    ]
+
+
+def _freshness_item_rows(freshness: dict, *, include_source: bool = False) -> list[list[tuple[Any, Any]]]:
+    # HTML historically also falls back to ``source`` for the component name.
+    keys = ("component", "name", "source") if include_source else ("component", "name")
+    return [
+        [
+            (first_present(r, *keys), None),
+            (r.get("status"), None),
+            (r.get("as_of"), None),
+            (_hours(r.get("age_hours")), r.get("age_hours")),
+            (r.get("note"), None),
+        ]
+        for r in _records(freshness.get("items"))
+    ]
+
+
+def _source_rows(view: dict, *, key_mode: str = "canonical") -> list[list[Any]]:
+    # De-duplicate by canonical source dict (Markdown) or URL/title (HTML).
+    seen: dict[str, list[Any]] = {}
+
+    def _key(source: dict) -> str:
+        if key_mode == "url":
+            return _text(source.get("url") or source.get("source_url") or source.get("title") or _source_text(source))
+        return canonical_json(source)
+
+    def _add(source: dict, row: dict, used_by: str) -> None:
+        if source:
+            seen.setdefault(
+                _key(source),
+                [
+                    _source_text(source),
+                    first_present(source, "available_at", "published_at") or row.get("available_at"),
+                    used_by,
+                    source.get("url") or source.get("source_url"),
+                ],
+            )
+
+    for row in _records(view.get("developments")):
+        _add(_mapping(row.get("source")), row, row.get("development_id"))
+    for source in _records(_mapping(view.get("environment")).get("sources")):
+        _add(source, source, "environment")
+    return list(seen.values())
+
+
+def _research_rows(view: dict, *, for_html: bool = False) -> list[list[tuple[Any, Any]]]:
+    question_keys = ("question", "investigation", "title") if for_html else ("question", "investigation")
+    reason_keys = ("reason_full", "reason", "why_full", "why") if for_html else ("reason", "why")
+    bound_keys = ("bound", "scope", "bounded_investigation_plan", "constraints") if for_html else ("bound", "budget", "scope")
+    rows = []
+    for index, row in enumerate(_records(view.get("research_priorities")), start=1):
+        rank = first_present(row, "rank", "priority") or index
+        rank_sort = rank if isinstance(rank, (int, float)) and not isinstance(rank, bool) else index
+        rows.append(
+            [
+                (rank, rank_sort),
+                (_issuer(row), None),
+                (first_present(row, *question_keys), None),
+                (first_present(row, *reason_keys), None),
+                (first_present(row, *bound_keys), None),
+            ]
+        )
+    return rows
+
+
+def _opportunity_fields(row: dict) -> tuple:
+    # (issuer, kind, gated, summary, evidence, uncertainties, valuation_status, allocation_basis)
+    return (
+        _issuer(row, "?"),
+        _label(first_present(row, "kind", "type", "category"), "idea"),
+        is_withheld_valuation(row),
+        first_present(row, "summary", "thesis", "title", "rationale"),
+        first_present(row, "evidence", "evidence_summary"),
+        first_present(row, "key_uncertainties", "uncertainties", "uncertainty"),
+        first_present(row, "valuation_status", "publication_status"),
+        row.get("allocation_basis"),
+    )
+
+
 def _macro_lines(environment: dict) -> list[str]:
     lines = ["## Macro & economic indicators", ""]
     if not environment:
@@ -834,18 +1115,7 @@ def _macro_lines(environment: dict) -> list[str]:
         lines.extend([f"### {_text(first_present(region, 'region', 'name'))}", ""])
         if region.get("assessment") or region.get("summary"):
             lines.extend([_text(first_present(region, "assessment", "summary")), ""])
-        indicators = [
-            [
-                first_present(row, "name", "indicator", "series_id"),
-                first_present(row, "current", "value"),
-                first_present(row, "previous", "prior"),
-                first_present(row, "date", "as_of", "observed_at"),
-                first_present(row, "freshness", "status"),
-                row.get("implication"),
-            ]
-            for row in _records(region.get("indicators"))
-        ]
-        lines.extend(_table(("Indicator", "Current", "Previous", "Date", "Freshness", "Implication"), indicators, "No indicators recorded."))
+        lines.extend(_table(("Indicator", "Current", "Previous", "Date", "Freshness", "Implication"), _indicator_rows(region), "No indicators recorded."))
         lines.extend(f"- Contradiction: {_text(item)}" for item in _items(region.get("contradictions")))
         lines.extend(f"- Missing: {_text(item)}" for item in _items(region.get("missing")))
         lines.append("")
@@ -853,24 +1123,12 @@ def _macro_lines(environment: dict) -> list[str]:
 
 
 def _sector_lines(environment: dict) -> list[str]:
-    rows = [
-        [first_present(row, "sector", "name"), row.get("fundamentals"), first_present(row, "market_price", "market"), first_present(row, "assessment", "summary"), row.get("freshness")]
-        for row in _records(environment.get("sectors"))
-    ]
+    rows = _sector_rows(environment)
     return ["## Sector conditions", "", *_table(("Sector", "Fundamentals", "Market price", "Assessment", "Freshness"), rows, "Sector conditions unavailable.")]
 
 
 def _events_lines(environment: dict) -> list[str]:
-    rows = [
-        [
-            first_present(row, "title", "event", "event_id"),
-            first_present(row, "lifecycle", "lifecycle_state", "status"),
-            first_present(row, "verification", "verification_status"),
-            row.get("transmission"),
-            first_present(row, "affected_issuers", "affected"),
-        ]
-        for row in _records(environment.get("events"))
-    ]
+    rows = _news_event_rows(environment)
     return ["## Verified news & events", "", *_table(("Event", "Lifecycle", "Verification", "Transmission", "Affected"), rows, "No verified events recorded.")]
 
 
@@ -929,10 +1187,7 @@ def _development_lines(view: dict) -> list[str]:
 
 
 def _thesis_lines(view: dict) -> list[str]:
-    rows = [
-        [_issuer(row), first_present(row, "previous_state", "previous"), first_present(row, "state", "current_state"), first_present(row, "reason", "what_changed", "driver"), row.get("confidence")]
-        for row in _records(view.get("theses"))
-    ]
+    rows = _thesis_rows(view)
     return ["## Thesis evolution", "", *_table(("Company", "Previous", "Current", "Change driver", "Confidence"), rows, "Thesis monitoring unavailable.")]
 
 
@@ -949,29 +1204,9 @@ def _attribution_value(value: Any, row: dict) -> str:
 
 def _valuation_lines(view: dict) -> list[str]:
     records = _records(view.get("valuation_attribution"))
-    rows = [
-        [
-            _issuer(row),
-            _label(first_present(row, "status", "valuation_status", "publication_status")),
-            _attribution_value(first_present(row, "price_change", "price_change_pct"), row),
-            _attribution_value(first_present(row, "value_change", "value_change_pct"), row),
-            _components_text(row.get("components"), row),
-            _components_text(row.get("interactions"), row) if row.get("interactions") else "n/a",
-            _attribution_value(row.get("residual"), row),
-            _attribution_value(row.get("total"), row),
-            _share(row, "valuation_gap", signed=True),
-        ]
-        for row in records
-    ]
+    rows = [[display for display, _sort in row] for row in _valuation_rows(view)]
     lines = ["## Valuation attribution", "", *_table(("Company", "Status", "Price Δ", "Value Δ", "Components", "Interactions", "Residual", "Total", "Gap"), rows, "Valuation attribution unavailable.")]
-    for row in records:
-        withheld = is_withheld_valuation(row, status_keys=("status", "valuation_status", "publication_status")) or bool(row.get("withheld_reasons"))
-        incompatible = _items(row.get("incompatibilities"))
-        notes = incompatible + _items(first_present(row, "withheld_reasons", "diagnostics"))
-        if withheld:
-            lines.append(f"- {_issuer(row)}: diagnostic only, not an allocation basis — {_text(notes, 'no reason recorded')}")
-        elif incompatible:
-            lines.append(f"- {_issuer(row)}: numerical comparison unavailable — {_text(incompatible, 'incompatible methodology')}")
+    lines.extend(f"- {note}" for note in _valuation_notes(records))
     return [*lines, ""]
 
 
@@ -993,19 +1228,15 @@ def _portfolio_lines(view: dict, include_private: bool) -> list[str]:
     headers: tuple[str, ...] = ("Company", "Weight", "Sector", "Country", "Currency")
     if include_private:
         headers = (*headers, "Quantity", "Value EUR")
-    rows = []
-    for row in _top_holdings(portfolio):
-        cells = [_issuer(row), _share(row, "weight"), row.get("sector"), row.get("country"), row.get("currency")]
-        if include_private:
-            quantity = round_or_none(row.get("quantity"), 6)
-            cells.extend([_number(quantity, 0 if quantity is not None and quantity.is_integer() else 4), _number(first_present(row, "market_value_eur", "market_value"))])
-        rows.append(cells)
+    rows = [[display for display, _sort in row] for row in _holding_rows(portfolio, include_private=include_private)]
+    if include_private:
+        for cells in rows:
+            quantity = round_or_none(cells[5], 6)
+            cells[5] = _number(quantity, 0 if quantity is not None and quantity.is_integer() else 4)
+            cells[6] = _number(cells[6])
     lines.extend(_table(headers, rows, "Holdings unavailable."))
-    for dimension, values in sorted(_mapping(portfolio.get("exposures")).items()):
-        if dimension in ("top_holdings", "holdings", "positions") or not isinstance(values, list):
-            continue
-        exposure_rows = [[first_present(item, "key", "name", dimension), _share(item, "weight")] for item in _records(values)]
-        lines.extend([f"### Exposure by {_label(dimension)}", "", *_table(("Key", "Weight"), exposure_rows, "Unavailable.")])
+    for dimension, exposure_rows in _exposure_rows(portfolio):
+        lines.extend([f"### Exposure by {_label(dimension)}", "", *_table(("Key", "Weight"), [[d for d, _s in r] for r in exposure_rows], "Unavailable.")])
     return lines
 
 
@@ -1015,14 +1246,10 @@ def _risk_lines(view: dict) -> list[str]:
     if not risk:
         return [*lines, "_Risk assessment unavailable._", ""]
     lines.extend([f"- Assessment: {_text(first_present(risk, 'assessment', 'summary', 'level'))}", ""])
-    changes = [[first_present(row, "title", "risk", "name"), row.get("status"), first_present(row, "summary", "description", "implication")] for row in _records(risk.get("changes"))]
-    lines.extend(["### Risk changes", "", *_table(("Risk", "Status", "Detail"), changes, "No risk changes recorded.")])
-    stress = [[first_present(row, "scenario", "name"), _share(row, "portfolio_impact", signed=True), first_present(row, "basis", "evidence_basis")] for row in _records(risk.get("stress"))]
-    lines.extend(["### Stress scenarios", "", *_table(("Scenario", "Portfolio impact", "Basis"), stress, "No stress results recorded.")])
-    unquantifiable = [[first_present(row, "title", "risk"), first_present(row, "description", "summary"), row.get("materiality")] for row in _records(risk.get("unquantifiable"))]
-    lines.extend(["### Material but unquantifiable", "", *_table(("Risk", "Description", "Materiality"), unquantifiable, "None recorded.")])
-    contributions = [[_issuer(row), _share(row, "contribution")] for row in _records(risk.get("contributions"))]
-    lines.extend(["### Risk contributions", "", *_table(("Company", "Contribution"), contributions, "Risk contributions unavailable.")])
+    lines.extend(["### Risk changes", "", *_table(("Risk", "Status", "Detail"), _risk_change_rows(risk), "No risk changes recorded.")])
+    lines.extend(["### Stress scenarios", "", *_table(("Scenario", "Portfolio impact", "Basis"), [[d for d, _s in r] for r in _risk_stress_rows(risk)], "No stress results recorded.")])
+    lines.extend(["### Material but unquantifiable", "", *_table(("Risk", "Description", "Materiality"), _risk_unquantifiable_rows(risk, summary_first=False), "None recorded.")])
+    lines.extend(["### Risk contributions", "", *_table(("Company", "Contribution"), [[d for d, _s in r] for r in _risk_contribution_rows(risk)], "Risk contributions unavailable.")])
     return lines
 
 
@@ -1032,21 +1259,21 @@ def _opportunity_lines(view: dict) -> list[str]:
     if not rows:
         return [*lines, "_No opportunity is justified by current evidence._" if "opportunities" in view else "_Opportunity analysis unavailable._", ""]
     for row in rows:
-        gated = is_withheld_valuation(row)
+        issuer, kind, gated, summary, evidence, uncertainty, status, allocation_basis = _opportunity_fields(row)
         body = _table(
             ("Field", "Value"),
             [
-                ["Summary", first_present(row, "summary", "thesis", "rationale")],
-                ["Evidence", first_present(row, "evidence", "evidence_summary")],
-                ["Key uncertainties", first_present(row, "key_uncertainties", "uncertainties")],
-                ["Valuation status", first_present(row, "valuation_status", "publication_status")],
-                ["Allocation basis", "no — diagnostic valuation only" if gated else _text(row.get("allocation_basis"))],
+                ["Summary", summary],
+                ["Evidence", evidence],
+                ["Key uncertainties", uncertainty],
+                ["Valuation status", status],
+                ["Allocation basis", "no — diagnostic valuation only" if gated else _text(allocation_basis)],
                 ["Valuation gap", _share(row, "valuation_gap", signed=True)],
                 ["Expected return", _text(row.get("expected_return"))],
             ],
             "",
         )
-        lines.extend(_details(f"{_issuer(row, '?')} · {_label(first_present(row, 'kind', 'type'), 'idea')}{' · diagnostic only' if gated else ''}", body))
+        lines.extend(_details(f"{issuer} · {kind}{' · diagnostic only' if gated else ''}", body))
     return lines
 
 
@@ -1059,11 +1286,7 @@ def _decision_lines(view: dict) -> list[str]:
     for name, items in _decision_groups(decisions).items():
         lines.append(f"- {name.capitalize()}: {'; '.join(_decision_item(item) for item in items) or 'none'}")
     lines.append("")
-    alternatives = [
-        [first_present(row, "alternative", "name", "title"), first_present(row, "state", "decision"), row.get("rationale"), first_present(row, "conditions", "condition")]
-        for row in _records(decisions.get("alternatives"))
-    ]
-    lines.extend(_table(("Alternative", "State", "Rationale", "Conditions"), alternatives, "No alternatives recorded."))
+    lines.extend(_table(("Alternative", "State", "Rationale", "Conditions"), _decision_alternative_rows(decisions), "No alternatives recorded."))
     lines.append(
         "No trades are generated. `no_change_justified` requires adequate research; `inadequate_research`, `infeasible_mandate` and `manual_review_required` are withheld states, not recommendations."
     )
@@ -1074,16 +1297,7 @@ def _research_lines(view: dict) -> list[str]:
     lines = ["## Research coverage & priorities", ""]
     coverage = first_present(view, "research_coverage") or first_present(_mapping(view.get("data_freshness")), "research_coverage")
     lines.extend([f"- Coverage: {_text(coverage)}", ""])
-    rows = [
-        [
-            first_present(row, "rank", "priority") or index,
-            _issuer(row),
-            first_present(row, "question", "investigation"),
-            first_present(row, "reason", "why"),
-            first_present(row, "bound", "budget", "scope"),
-        ]
-        for index, row in enumerate(_records(view.get("research_priorities")), start=1)
-    ]
+    rows = [[display for display, _sort in row] for row in _research_rows(view)]
     return [*lines, *_table(("Rank", "Company", "Question", "Reason", "Bound"), rows, "No outstanding research priorities.")]
 
 
@@ -1093,23 +1307,14 @@ def _upcoming_lines(view: dict) -> list[str]:
     if not upcoming:
         return [*lines, "_Upcoming-event calendar unavailable._", ""]
     for bucket, label in (("next_24h", "Next 24 hours"), ("next_7d", "Next 7 days"), ("next_30d", "Next 30 days")):
-        rows = [
-            [first_present(row, "date", "scheduled_at", "event_date"), _issuer(row, "—"), first_present(row, "title", "event"), first_present(row, "why", "reason", "category")]
-            for row in _records(upcoming.get(bucket))
-        ]
+        rows = _upcoming_event_rows(_records(upcoming.get(bucket)))
         lines.extend([f"### {label}", "", *_table(("Date", "Company", "Event", "Why it matters"), rows, "None scheduled.")])
     return lines
 
 
 def _sources_lines(view: dict) -> list[str]:
-    seen: dict[str, list[Any]] = {}
-    for row in _records(view.get("developments")):
-        source = _mapping(row.get("source"))
-        if source:
-            seen.setdefault(canonical_json(source), [_source_text(source), first_present(source, "available_at", "published_at") or row.get("available_at"), row.get("development_id")])
-    for source in _records(_mapping(view.get("environment")).get("sources")):
-        seen.setdefault(canonical_json(source), [_source_text(source), first_present(source, "available_at", "published_at"), "environment"])
-    return ["## Evidence sources", "", *_table(("Source", "Available at", "Used by"), list(seen.values()), "No sources recorded.")]
+    rows = [row[:3] for row in _source_rows(view)]
+    return ["## Evidence sources", "", *_table(("Source", "Available at", "Used by"), rows, "No sources recorded.")]
 
 
 def _limitations_lines(view: dict) -> list[str]:
@@ -1147,7 +1352,7 @@ def render_metrics_text(metrics: dict) -> str:
 
 def _metrics_lines(view: dict) -> list[str]:
     freshness = _mapping(view.get("data_freshness"))
-    rows = [[first_present(row, "component", "name"), row.get("status"), row.get("as_of"), _hours(row.get("age_hours")), row.get("note")] for row in _records(freshness.get("items"))]
+    rows = [[display for display, _sort in row] for row in _freshness_item_rows(freshness)]
     return [
         "## Metrics, costs & freshness",
         "",

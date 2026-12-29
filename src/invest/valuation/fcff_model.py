@@ -4,6 +4,7 @@ import math
 from dataclasses import dataclass, replace
 
 from ..errors import ModelValidationError
+from .common import require_finite
 from .dcf import validate_discount_rates
 
 REQUIRED_ACTUAL_FIELDS = (
@@ -46,11 +47,7 @@ class ConsolidatedActuals:
 
     def validate(self) -> None:
         """Check required fields and value ranges, naming any missing inputs."""
-        missing = []
-        for field_name in REQUIRED_ACTUAL_FIELDS:
-            value = getattr(self, field_name)
-            if value is None or not math.isfinite(float(value)):
-                missing.append(field_name)
+        missing = [name for name in REQUIRED_ACTUAL_FIELDS if (value := getattr(self, name)) is None or not math.isfinite(float(value))]
         if missing:
             raise ModelValidationError("missing or invalid actual inputs: " + ", ".join(missing))
         if self.revenue <= 0:
@@ -109,20 +106,8 @@ class ForecastAssumptions:
                 raise ModelValidationError("EBIT margin must be between 0 and 100%")
 
     def _validate_ranges(self) -> None:
-        values = (
-            *self.revenue_growth,
-            *self.ebit_margin,
-            self.cash_tax_rate,
-            self.dep_amort_pct_revenue,
-            self.capex_pct_revenue,
-            self.nwc_pct_incremental_revenue,
-            self.wacc,
-            self.terminal_growth,
-            self.net_debt,
-            self.diluted_shares,
-        )
-        if any(value is None or not math.isfinite(float(value)) for value in values):
-            raise ModelValidationError("forecast inputs must be finite")
+        require_finite(*self.revenue_growth, *self.ebit_margin, self.cash_tax_rate, self.dep_amort_pct_revenue, self.capex_pct_revenue, self.nwc_pct_incremental_revenue,
+                       self.wacc, self.terminal_growth, self.net_debt, self.diluted_shares, message="forecast inputs must be finite")
         if not 0 <= self.cash_tax_rate <= 1:
             raise ModelValidationError("cash tax rate must be between 0 and 100%")
         for name in (

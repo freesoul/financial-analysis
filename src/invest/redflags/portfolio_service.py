@@ -34,7 +34,7 @@ from .context_builder import _apply_governance_block, _fetch_governance, build_p
 from .coverage import CATEGORY_LABELS, FULLY_ASSESSED, PARTIALLY_ASSESSED
 from .engine import summarise
 from .integration import consequence_model, issuer_assessment, portfolio_red_flag_summary
-from .issuer_identity import enrich_issuer_identity
+from .issuer_identity import enrich_issuer_identity, normalise_symbol
 from .issuer_identity import load_verified_identities as _load_verified_identities
 from .models import ClaimCategory, Confidence, EligibilityEffect, Finding, Materiality, Severity, Status
 from .research_eligibility import classify_research_eligibility, research_funnel
@@ -165,8 +165,7 @@ def _normalise_name(value) -> str:
     return " ".join(words)
 
 
-def _normalise_symbol(value) -> str:
-    return re.sub(r"[^A-Z0-9]", "", as_text(value).upper())
+_normalise_symbol = normalise_symbol
 
 
 def _symbol_quality(value: str) -> tuple[int, int, str]:

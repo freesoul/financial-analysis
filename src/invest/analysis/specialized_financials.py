@@ -12,14 +12,11 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from ..coercion import parse_number_text
+
 
 def _num(text: str) -> float | None:
-    cleaned = text.strip().replace(",", "").replace("$", "").replace("%", "").replace("(", "-").replace(")", "")
-    cleaned = cleaned.replace("—", "").replace("-", "-", 1)
-    try:
-        return float(cleaned)
-    except ValueError:
-        return None
+    return parse_number_text(text, accounting=True)
 
 
 def extract_reit_ffo_affo(plain_text: str) -> dict:

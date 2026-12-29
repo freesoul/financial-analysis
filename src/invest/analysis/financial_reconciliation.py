@@ -234,24 +234,29 @@ def _out_of_scope_mention_reasons(plain_text: str, position: int, *, claim: str,
     return reasons
 
 
-def _preferred_blocking_tags(target: dict) -> list[str]:
-    """Package tags that actually evidence an outstanding preferred claim (authorized alone does not)."""
+def _nonzero_tags(target: dict, keys: tuple[str, ...]) -> list[str]:
     blockers: list[str] = []
-    for key in ("preferred_stock",):
-        value = _num(target.get(key))
-        if value is not None and value != 0.0:
-            blockers.append(f"{key}_nonzero")
-    for key in ("preferred_stock_shares_issued", "preferred_stock_shares_outstanding"):
-        value = _num(target.get(key))
-        if value is not None and value != 0.0:
-            blockers.append(f"{key}_nonzero")
-    # Redeemable/mezzanine/temporary-equity claims are conflicting senior claims:
-    # their presence defeats a preferred absence determination at package level.
-    for key in ("redeemable_preferred_stock", "temporary_equity", "mezzanine_equity", "redeemable_noncontrolling_interest"):
+    for key in keys:
         value = _num(target.get(key))
         if value is not None and value != 0.0:
             blockers.append(f"{key}_nonzero")
     return blockers
+
+
+def _preferred_blocking_tags(target: dict) -> list[str]:
+    """Package tags that actually evidence an outstanding preferred claim (authorized alone does not)."""
+    # Redeemable/mezzanine/temporary-equity claims are conflicting senior claims:
+    # their presence defeats a preferred absence determination at package level.
+    keys = (
+        "preferred_stock",
+        "preferred_stock_shares_issued",
+        "preferred_stock_shares_outstanding",
+        "redeemable_preferred_stock",
+        "temporary_equity",
+        "mezzanine_equity",
+        "redeemable_noncontrolling_interest",
+    )
+    return _nonzero_tags(target, keys)
 
 
 def _nci_blocking_tags(target: dict) -> list[str]:
@@ -261,18 +266,17 @@ def _nci_blocking_tags(target: dict) -> list[str]:
     commonly reported even when the NCI portion is zero); a material positive gap between
     total equity including NCI and parent equity is.
     """
-    blockers: list[str] = []
-    for key in (
-        "minority_interest",
-        "noncontrolling_interest_income",
-        "redeemable_noncontrolling_interest",
-        "temporary_equity",
-        "mezzanine_equity",
-        "redeemable_preferred_stock",
-    ):
-        value = _num(target.get(key))
-        if value is not None and value != 0.0:
-            blockers.append(f"{key}_nonzero")
+    blockers = _nonzero_tags(
+        target,
+        (
+            "minority_interest",
+            "noncontrolling_interest_income",
+            "redeemable_noncontrolling_interest",
+            "temporary_equity",
+            "mezzanine_equity",
+            "redeemable_preferred_stock",
+        ),
+    )
     total_equity = _num(target.get("equity_including_nci"))
     parent_equity = _num(target.get("stockholders_equity") if target.get("stockholders_equity") is not None else target.get("equity"))
     if total_equity is not None and parent_equity is not None:

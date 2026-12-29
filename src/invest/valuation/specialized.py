@@ -6,18 +6,14 @@
 from __future__ import annotations
 
 from ..errors import ModelValidationError
+from .common import equity_bridge, expand_path
 from .common import finite_float as _finite
 from .dcf import validate_discount_rates
 from .forecasting import build_fcff_forecast
 
 
 def _path(values, horizon: int, name: str) -> list[float]:
-    result = [float(item) for item in (values if isinstance(values, (list, tuple)) else [values])]
-    if len(result) == 1:
-        result *= horizon
-    if len(result) != horizon:
-        raise ModelValidationError(f"{name} path length {len(result)} does not match horizon {horizon}")
-    return result
+    return expand_path(values, horizon, name, scalarize_non_sequences=True)
 
 
 def bank_residual_income(
@@ -463,15 +459,7 @@ def high_growth_valuation(  # pylint: disable=too-many-arguments,too-many-locals
     existing_shares = float(claims.get("diluted_shares", 1.0))
     if existing_shares <= 0:
         raise ModelValidationError("diluted shares must be positive")
-    equity_value = (
-        enterprise_value
-        + float(claims.get("excess_cash", 0.0))
-        + float(claims.get("nonoperating_assets", 0.0))
-        - float(claims.get("total_debt", 0.0))
-        - float(claims.get("leases", 0.0))
-        - float(claims.get("minority_interest", 0.0))
-        - float(claims.get("other_claims", 0.0))
-    )
+    equity_value = equity_bridge(enterprise_value, claims, include_preferred_stock=False)
     final_shares = existing_shares + new_shares
     per_share = equity_value / final_shares
     return {

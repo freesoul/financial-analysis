@@ -8,18 +8,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..artifacts import (
-    attach_replay_verification,
     build_core_payload,
     iso_utc,
     manifest_from_core,
-    prepare_replay,
+    replay_report,
     report_envelope,
     report_meta,
-    sha256_file,
+    verify_relative_digests,
 )
 from ..artifacts import cost_summary as build_cost_summary
 from ..config import fixtures_dir
-from ..errors import EvidenceError, ValidationError
+from ..errors import ValidationError
 from ..valuation.external import compare_frozen_to_external
 from ..valuation.library import build_template_registry
 from .valuation_case import (
@@ -534,18 +533,13 @@ def _all_external_source_urls(computed: dict) -> list[str]:
 
 def replay_valuation_report(report: dict, fixtures: Path | None = None) -> dict:
     """Replay Milestone 6 valuation report deterministically from verified fixtures."""
-    manifest, fingerprint, as_of = prepare_replay(report)
     fixtures = fixtures or fixtures_dir()
-    for relative, digest in manifest.get("input_digests", {}).items():
-        path = fixtures.parent / relative if relative.startswith("real/") or relative.startswith("synthetic/") else fixtures / relative
-        if not path.exists() or sha256_file(path) != digest:
-            raise EvidenceError(f"replay valuation fixture digest mismatch for {relative}")
-    replayed = build_valuation_report(as_of=as_of, fixtures=fixtures)
-    if replayed["manifest"]["fingerprint"] != fingerprint:
-        raise EvidenceError("replay fingerprint mismatch: recomputed valuation report differs from manifest")
-    return attach_replay_verification(
-        replayed,
-        manifest,
-        fingerprint,
-        "Replayed independent valuation report from verified fixtures and frozen external snapshot with deterministic calculations and zero external calls.",
+    return replay_report(
+        report,
+        lambda as_of, _manifest: build_valuation_report(as_of=as_of, fixtures=fixtures),
+        diagnostic="Replayed independent valuation report from verified fixtures and frozen external snapshot with deterministic calculations and zero external calls.",
+        fingerprint_subject="valuation report",
+        verify=lambda manifest: verify_relative_digests(
+            manifest.get("input_digests", {}), fixtures, message="replay valuation fixture digest mismatch for {name}", parent_prefixes=("real/", "synthetic/")
+        ),
     )

@@ -14,6 +14,7 @@ implementation cost, estimation robustness and turnover all participate, and vio
 from __future__ import annotations
 
 from .constraints import assess_drawdown
+from .linalg import sum_of_squares, weighted_sum
 
 # Criteria weights (sum ~1). Downside/objective fit dominate; raw return is deliberately muted.
 # NOTE (7.2 correction): ``estimation_robustness`` now reflects genuine parameter-uncertainty
@@ -134,18 +135,18 @@ def evaluate_candidates(
         # Objective fit: drawdown within tolerance, real return, cash floor.
         dd_ok = dd.get("median_within_tolerance")
         cash_ok = weights.get("cash", 0.0) + 1e-9 >= min_cash
-        real_ret = sum(weights.get(a, 0.0) * mu_central.get(a, 0.0) for a in weights)
-        real_ret = (1 + real_ret) / (1 + inflation) - 1
+        exp_ret_central = weighted_sum(weights, mu_central)
+        real_ret = (1 + exp_ret_central) / (1 + inflation) - 1
         objective_fit = (0.5 if dd_ok else 0.0) + 0.3 * _score_higher_better(real_ret, -0.02, 0.08) + (0.2 if cash_ok else 0.0)
         # Downside robustness: downside-scenario expected return + worst stress.
-        down_ret = sum(weights.get(a, 0.0) * mu_down.get(a, 0.0) for a in weights)
+        down_ret = weighted_sum(weights, mu_down)
         worst_stress = dd.get("worst_stress_return")
         downside = 0.6 * _score_higher_better(down_ret, -0.10, 0.05) + 0.4 * _score_higher_better(worst_stress if worst_stress is not None else -1.0, -0.5, 0.0)
         # Drawdown score: lower median drawdown is better; within tolerance bonus.
         med_dd = dd.get("median_max_drawdown") or dd.get("diagnostic_heuristic_drawdown") or max_dd
         drawdown_score = _score_lower_better(med_dd, 0.0, max_dd * 1.5)
         # Concentration: higher max weight / HHI -> worse.
-        hhi = sum(w * w for w in weights.values())
+        hhi = sum_of_squares(weights.values())
         concentration = _score_lower_better(hhi, 0.1, 0.9)
         # Estimation robustness: sensitivity to return-assumption error (NOT intrinsic vol).
         robustness = _estimation_uncertainty_score(weights)
@@ -155,7 +156,6 @@ def evaluate_candidates(
             turnover = 0.5 * sum(abs(weights.get(a, 0.0) - current_weights.get(a, 0.0)) for a in set(weights) | set(current_weights))
         cost_score = _score_lower_better(turnover if turnover is not None else 0.0, 0.0, 1.0)
         # Expected return (low weight).
-        exp_ret_central = sum(weights.get(a, 0.0) * mu_central.get(a, 0.0) for a in weights)
         ret_score = _score_higher_better(exp_ret_central, 0.0, 0.09)
         components = {
             "objective_fit": round(objective_fit, 4),

@@ -25,6 +25,7 @@ import math
 import statistics
 
 from .allocation import ASSET_ORDER, correlation_matrix
+from .linalg import covariance_from_volatilities, jacobi_eigen
 
 # Representative base-currency benchmark per asset class. Chosen for broad exposure and
 # availability; the caller may override. Gold/commodities/crypto are USD-quoted and are
@@ -116,13 +117,17 @@ def _pairwise(returns_by_class: dict[str, dict[str, float]]) -> tuple[list[str],
     return classes, overlap
 
 
+def _common_dates(classes: list[str], returns: dict[str, dict[str, float]]) -> list[str]:
+    common = set(returns[classes[0]])
+    for c in classes[1:]:
+        common &= set(returns[c])
+    return sorted(common)
+
+
 def _sample_cov(classes: list[str], returns: dict[str, dict[str, float]]) -> tuple[list[list[float]], list[float], dict[str, int]]:
     n = len(classes)
     # Common dates across all included classes (complete case).
-    common_dates = set(returns[classes[0]])
-    for c in classes[1:]:
-        common_dates &= set(returns[c])
-    dates = sorted(common_dates)
+    dates = _common_dates(classes, returns)
     series = {c: [returns[c][d] for d in dates] for c in classes}
     means = [statistics.mean(series[c]) for c in classes]
     dof = max(1, len(dates) - 1)
@@ -138,37 +143,11 @@ def _sample_cov(classes: list[str], returns: dict[str, dict[str, float]]) -> tup
 
 def _psd_check(matrix: list[list[float]]) -> tuple[bool, float]:
     """Return (is_psd, min_eigenvalue) via a Jacobi eigenvalue estimate (stdlib)."""
-    n = len(matrix)
-    if n == 0:
+    if len(matrix) == 0:
         return True, 0.0
-    # Gershgorin lower bound as a cheap PSD-ish guarantee, then refine with power iteration on shifted matrix.
-    a = [row[:] for row in matrix]
-    # Symmetric Jacobi eigenvalue algorithm.
-    for _sweep in range(50):
-        off = 0.0
-        for i in range(n):
-            for j in range(i + 1, n):
-                off += abs(a[i][j])
-        if off < 1e-12:
-            break
-        for p in range(n):
-            for q in range(p + 1, n):
-                if abs(a[p][q]) < 1e-15:
-                    continue
-                theta = (a[q][q] - a[p][p]) / (2.0 * a[p][q])
-                t = (1.0 if theta >= 0 else -1.0) / (abs(theta) + math.sqrt(theta * theta + 1.0))
-                c = 1.0 / math.sqrt(t * t + 1.0)
-                s = t * c
-                for k in range(n):
-                    akp, akq = a[k][p], a[k][q]
-                    a[k][p] = c * akp - s * akq
-                    a[k][q] = s * akp + c * akq
-                for k in range(n):
-                    apk, aqk = a[p][k], a[q][k]
-                    a[p][k] = c * apk - s * aqk
-                    a[q][k] = s * apk + c * aqk
-    eig = [a[i][i] for i in range(n)]
-    return min(eig) >= -1e-10, min(eig)
+    eigenvalues, _vectors = jacobi_eigen(matrix, max_sweeps=50, off_tol=1e-12)
+    min_eig = min(eigenvalues)
+    return min_eig >= -1e-10, min_eig
 
 
 def _shrink(cov: list[list[float]], classes: list[str], n_obs: int) -> tuple[list[list[float]], float, float]:
@@ -193,10 +172,6 @@ def _shrink(cov: list[list[float]], classes: list[str], n_obs: int) -> tuple[lis
                 target = target_corr * math.sqrt(variances[i] * variances[j])
                 shrunk[i][j] = (1.0 - intensity) * cov[i][j] + intensity * target
     return shrunk, intensity, avg_corr
-
-
-def _annualise(cov: list[list[float]], periods_per_year: int = 12) -> list[list[float]]:
-    return [[value * periods_per_year for value in row] for row in cov]
 
 
 def estimate_asset_class_covariance(
@@ -234,7 +209,7 @@ def estimate_asset_class_covariance(
     else:
         method_used = "shrinkage"
         cov_periodic, intensity, avg_corr = _shrink(cov_periodic, classes, n_obs)
-    cov_annual = _annualise(cov_periodic, periods_per_year)
+    cov_annual = [[value * periods_per_year for value in row] for row in cov_periodic]
     psd, min_eig = _psd_check(cov_annual)
     psd_enforced = False
     if not psd:
@@ -267,10 +242,7 @@ def estimate_asset_class_covariance(
 
 
 def _stress_cov(classes: list[str], returns: dict[str, dict[str, float]], quantile: float) -> list[list[float]]:
-    common = set(returns[classes[0]])
-    for c in classes[1:]:
-        common &= set(returns[c])
-    dates = sorted(common)
+    dates = _common_dates(classes, returns)
     if not dates:
         return [[0.0] * len(classes) for _ in classes]
     # Stress = worst-quantile months by the equal-weight benchmark.
@@ -285,10 +257,7 @@ def _stress_cov(classes: list[str], returns: dict[str, dict[str, float]], quanti
 
 def _vol_uplift(classes: list[str], returns: dict[str, dict[str, float]], cov: list[list[float]]) -> list[list[float]]:
     """Scale covariance up if the last 6 months are more volatile than the full sample."""
-    common = set(returns[classes[0]])
-    for c in classes[1:]:
-        common &= set(returns[c])
-    dates = sorted(common)
+    dates = _common_dates(classes, returns)
     if len(dates) < 12:
         return cov
     recent = dates[-6:]
@@ -347,9 +316,8 @@ def default_static_covariance(vols: dict[str, float] | None = None) -> dict:
     from .assumptions import ASSET_VOLATILITY
 
     vols = vols or ASSET_VOLATILITY
-    corr = correlation_matrix()
     vol_list = [float(vols.get(a, 0.1)) for a in ASSET_ORDER]
-    cov = [[corr[i][j] * vol_list[i] * vol_list[j] for j in range(len(ASSET_ORDER))] for i in range(len(ASSET_ORDER))]
+    cov = covariance_from_volatilities(vol_list, correlation_matrix())
     return {
         "status": "fallback_static",
         "method": "fallback_static",

@@ -26,6 +26,7 @@ from ..coercion import to_float
 from ..formatting import format_number, format_ratio_percent
 from ..markdown import markdown_table
 from .classification import SECTORS
+from .linalg import sum_of_squares
 
 __all__ = ["build_sector_analysis", "render_sector_analysis"]
 
@@ -105,6 +106,16 @@ def _analysis_country(analysis: dict | None) -> str | None:
     return None
 
 
+def _sector_country(source: dict, analysis: dict | None) -> tuple[str, str]:
+    sector = _normalize_sector(source.get("sector"))
+    if sector == "Unknown":
+        sector = _analysis_sector(analysis) or "Unknown"
+    country = str(source.get("country") or "").strip() or None
+    if not country or country.casefold() == "unknown":
+        country = _analysis_country(analysis) or "Unknown"
+    return sector, country
+
+
 def _analysis_lookup(keys: list[Any], analysis_map: dict | None) -> dict | None:
     if not isinstance(analysis_map, dict) or not analysis_map:
         return None
@@ -145,7 +156,7 @@ def _hhi(weights: list[float]) -> dict[str, Any]:
             "top_10_weight": None,
         }
     normalized = sorted((weight / total for weight in positive), reverse=True)
-    hhi = sum(weight * weight for weight in normalized)
+    hhi = sum_of_squares(normalized)
     return {
         "hhi": round(hhi, 6),
         "effective_count": round(1.0 / hhi, 4) if hhi > 0 else None,
@@ -188,12 +199,7 @@ def _holdings_from_base_summary(
             [issuer_id, asset_id, ticker, name, assessment.get("ticker"), assessment.get("issuer_name")],
             analysis_map,
         )
-        sector = _normalize_sector(meta.get("sector"))
-        if sector == "Unknown":
-            sector = _analysis_sector(analysis) or "Unknown"
-        country = str(meta.get("country") or "").strip() or None
-        if not country or country.casefold() == "unknown":
-            country = _analysis_country(analysis) or "Unknown"
+        sector, country = _sector_country(meta, analysis)
         holdings.append(
             {
                 "asset_id": str(asset_id),
@@ -238,12 +244,7 @@ def _holdings_from_positions(
             ],
             analysis_map,
         )
-        sector = _normalize_sector(position.get("sector"))
-        if sector == "Unknown":
-            sector = _analysis_sector(analysis) or "Unknown"
-        country = str(position.get("country") or "").strip() or None
-        if not country or country.casefold() == "unknown":
-            country = _analysis_country(analysis) or "Unknown"
+        sector, country = _sector_country(position, analysis)
         holder = grouped.setdefault(
             key,
             {

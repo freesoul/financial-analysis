@@ -12,7 +12,7 @@ are readable without JavaScript, while search, filters, table sorting,
 decision tabs and expand/collapse work when scripts are enabled.
 """
 
-# ruff: noqa: E501, RUF001
+# ruff: noqa: E501
 # pylint: disable=line-too-long,protected-access,too-many-locals,too-many-branches,too-many-statements
 from __future__ import annotations
 
@@ -23,27 +23,44 @@ from typing import Any
 from .contracts import first_present
 from .render import (
     _DEVELOPMENT_FIELDS,
-    _attribution_value,
     _change_text,
-    _components_text,
+    _decision_alternative_rows,
     _decision_groups,
+    _exposure_rows,
     _exposure_text,
+    _freshness_entries,
+    _freshness_item_rows,
     _header,
+    _holding_rows,
     _hours,
+    _indicator_rows,
     _issuer,
     _items,
     _label,
     _mapping,
+    _material_developments,
+    _money,
+    _news_event_rows,
+    _opportunity_fields,
     _price_line,
     _priority,
     _records,
     _region_rows,
+    _research_rows,
+    _risk_change_rows,
+    _risk_contribution_rows,
+    _risk_stress_rows,
+    _risk_unquantifiable_rows,
+    _sector_rows,
     _share,
     _snapshot_age_hours,
+    _source_rows,
     _source_text,
     _text,
-    _top_holdings,
-    is_withheld_valuation,
+    _thesis_rows,
+    _upcoming_event_rows,
+    _valuation_notes,
+    _valuation_rows,
     public_report,
     sort_developments,
 )
@@ -380,6 +397,20 @@ def _sort_num(value: Any) -> str:
     return "" if number is None else f"{float(number):.12g}"
 
 
+def _html_cells(cell_rows, *, paired: bool = False, numeric_cols=(), label_cols=(), empty="—"):
+    """Convert shared builder rows to HTML cells (plain values, or paired ``(display, sort)`` cells)."""
+    rows = []
+    for row in cell_rows:
+        cells = []
+        for index, cell in enumerate(row):
+            display, sort_value = cell if paired else (cell, cell)
+            fallback = empty[index] if isinstance(empty, tuple) else empty
+            text = _label(display, fallback) if index in label_cols else _text(display, fallback)
+            cells.append((_cell(_esc(text)), _sort_num(sort_value) if index in numeric_cols else None))
+        rows.append(cells)
+    return rows
+
+
 def _header_html(view: dict) -> str:
     subtitle, meta = _header(view)
     badges = []
@@ -465,10 +496,6 @@ def _overview_section(view: dict) -> str:
             f"<p>{len(critical)} critical item(s): {_esc(titles)}</p></div>"
         )
     return body
-
-
-def _material_developments(view: dict) -> list[dict]:
-    return [row for row in sort_developments(_records(view.get("developments"))) if row.get("priority") in ("critical", "high", "medium")]
 
 
 def _development_card(row: dict) -> str:
@@ -587,46 +614,21 @@ def _portfolio_section(view: dict, include_private: bool) -> str:
         nav = first_present(amounts, "nav_eur", "total_value_eur", "nav", "total_value")
         cash = first_present(amounts, "cash_eur", "available_cash_eur", "cash", "available_cash")
         parts.append(f'<div class="banner info"><p>Private: NAV {_esc(_money(nav))}; cash {_esc(_money(cash))}</p></div>')
-    holdings = _top_holdings(portfolio)
-    if holdings:
-        rows = []
-        for row in holdings:
-            weight = row.get("weight") if row.get("weight") is not None else row.get("weight_pct")
-            sort_weight = _sort_num(row.get("weight") if row.get("weight") is not None else (float(row.get("weight_pct") or 0.0) / 100.0))
-            cells = [
-                (_cell(_esc(_issuer(row, "?"))), None),
-                (_cell(_esc(_share(row, "weight"))), sort_weight),
-                (_cell(_esc(_text(row.get("sector"), "—"))), None),
-                (_cell(_esc(_text(row.get("country"), "—"))), None),
-                (_cell(_esc(_text(row.get("currency"), "—"))), None),
-            ]
-            if include_private:
-                quantity = row.get("quantity")
-                cells.append((_cell(_esc(_text(quantity, "—"))), _sort_num(quantity)))
-                market_value = first_present(row, "market_value_eur", "market_value")
-                cells.append((_cell(_esc(_text(market_value, "—"))), _sort_num(market_value)))
-            rows.append(cells)
+    holding_rows = _holding_rows(portfolio, include_private=include_private, issuer_default="?")
+    if holding_rows:
         headers = [("Company", False, "text"), ("Weight", True, "num"), ("Sector", False, "text"), ("Country", False, "text"), ("Currency", False, "text")]
         if include_private:
             headers.extend([("Quantity", True, "num"), ("Value EUR", True, "num")])
-        parts.append("<h3>Top holdings</h3>" + _table_html(headers, rows, empty="Holdings unavailable.", table_id="holdings-table"))
-    exposures = _mapping(portfolio.get("exposures"))
-    for dimension, values in sorted(exposures.items()):
-        if dimension in ("top_holdings", "holdings", "positions") or not isinstance(values, list):
-            continue
-        rows = []
-        for item in _records(values):
-            weight = item.get("weight") if item.get("weight") is not None else (float(item.get("weight_pct") or 0.0) / 100.0)
-            rows.append(
-                [
-                    (_cell(_esc(_text(first_present(item, "key", "name", dimension)))), None),
-                    (_cell(_esc(_share(item, "weight"))), _sort_num(weight)),
-                ]
-            )
-        if rows:
+        parts.append("<h3>Top holdings</h3>" + _table_html(headers, _html_cells(holding_rows, paired=True, numeric_cols=(1, 5, 6)), empty="Holdings unavailable.", table_id="holdings-table"))
+    for dimension, exposure_rows in _exposure_rows(portfolio):
+        if exposure_rows:
             parts.append(
                 f"<h3>Exposure by {_esc(_label(dimension))}</h3>"
-                + _table_html([("Key", False, "text"), ("Weight", True, "num")], rows, empty="Unavailable.")
+                + _table_html(
+                    [("Key", False, "text"), ("Weight", True, "num")],
+                    _html_cells(exposure_rows, paired=True, numeric_cols=(1,), empty=("unavailable", "—")),
+                    empty="Unavailable.",
+                )
             )
     return "".join(parts)
 
@@ -639,13 +641,11 @@ def _opportunities_section(view: dict) -> str:
         return _empty("None justified by current evidence.")
     parts = []
     for row in rows:
-        gated = is_withheld_valuation(row)
-        kind = _label(first_present(row, "kind", "type", "category"), "idea")
-        issuer = _issuer(row, "?")
-        summary = _text(first_present(row, "summary", "thesis", "title", "rationale"), "summary unavailable")
-        evidence = _text(first_present(row, "evidence", "evidence_summary"), "no evidence recorded")
-        uncertainty = _text(first_present(row, "key_uncertainties", "uncertainties", "uncertainty"), "not stated")
-        status = _label(first_present(row, "valuation_status", "publication_status"), "")
+        issuer, kind, gated, summary_raw, evidence_raw, uncertainty_raw, status_raw, _basis = _opportunity_fields(row)
+        summary = _text(summary_raw, "summary unavailable")
+        evidence = _text(evidence_raw, "no evidence recorded")
+        uncertainty = _text(uncertainty_raw, "not stated")
+        status = _label(status_raw, "")
         gap = _share(row, "valuation_gap", signed=True)
         search = " ".join((issuer, kind, summary, evidence, uncertainty, status))
         card = [
@@ -676,59 +676,23 @@ def _risks_section(view: dict) -> str:
     parts = []
     assessment = _text(first_present(risk, "assessment", "summary", "level"))
     parts.append(_kv([("Assessment", assessment)]))
-    changes = _records(risk.get("changes"))
-    if changes:
-        rows = []
-        for row in changes:
-            title = _text(first_present(row, "title", "risk", "name"))
-            rows.append(
-                [
-                    (_cell(_esc(title)), None),
-                    (_cell(_esc(_label(row.get("status"), "—"))), None),
-                    (_cell(_esc(_text(first_present(row, "summary", "description", "implication"), "—"))), None),
-                ]
-            )
+    change_rows = _risk_change_rows(risk)
+    if change_rows:
+        rows = _html_cells(change_rows, label_cols=(1,), empty=("unavailable", "—", "—"))
         parts.append("<h3>Risk changes</h3>" + _table_html([("Risk", False, "text"), ("Status", False, "text"), ("Detail", False, "text")], rows, empty="No risk changes recorded."))
     else:
         parts.append(_empty("No material change in portfolio risk."))
-    stress = _records(risk.get("stress"))
-    if stress:
-        rows = []
-        for row in stress:
-            impact = row.get("portfolio_impact")
-            if impact is None:
-                impact = row.get("portfolio_impact_pct")
-            rows.append(
-                [
-                    (_cell(_esc(_text(first_present(row, "scenario", "name")))), None),
-                    (_cell(_esc(_share(row, "portfolio_impact", signed=True))), _sort_num(impact)),
-                    (_cell(_esc(_text(first_present(row, "basis", "evidence_basis"), "—"))), None),
-                ]
-            )
+    stress_rows = _risk_stress_rows(risk)
+    if stress_rows:
+        rows = _html_cells(stress_rows, paired=True, numeric_cols=(1,), empty=("unavailable", "—", "—"))
         parts.append("<h3>Stress scenarios</h3>" + _table_html([("Scenario", False, "text"), ("Portfolio impact", True, "num"), ("Basis", False, "text")], rows, empty="No stress results recorded."))
-    unquantifiable = _records(risk.get("unquantifiable"))
-    if unquantifiable:
-        rows = []
-        for row in unquantifiable:
-            rows.append(
-                [
-                    (_cell(_esc(_text(first_present(row, "title", "risk")))), None),
-                    (_cell(_esc(_text(first_present(row, "summary", "description"), "—"))), None),
-                    (_cell(_esc(_text(row.get("materiality"), "—"))), None),
-                ]
-            )
+    unquantifiable_rows = _risk_unquantifiable_rows(risk, summary_first=True)
+    if unquantifiable_rows:
+        rows = _html_cells(unquantifiable_rows, empty=("unavailable", "—", "—"))
         parts.append("<h3>Material but unquantifiable</h3>" + _table_html([("Risk", False, "text"), ("Description", False, "text"), ("Materiality", False, "text")], rows, empty="None recorded."))
-    contributions = _records(risk.get("contributions"))
-    if contributions:
-        rows = []
-        for row in contributions:
-            contribution = row.get("contribution")
-            rows.append(
-                [
-                    (_cell(_esc(_issuer(row, "?"))), None),
-                    (_cell(_esc(_share(row, "contribution"))), _sort_num(contribution)),
-                ]
-            )
+    contribution_rows = _risk_contribution_rows(risk, issuer_default="?")
+    if contribution_rows:
+        rows = _html_cells(contribution_rows, paired=True, numeric_cols=(1,))
         parts.append("<h3>Risk contributions</h3>" + _table_html([("Company", False, "text"), ("Contribution", True, "num")], rows, empty="Risk contributions unavailable."))
     return "".join(parts)
 
@@ -757,16 +721,7 @@ def _upcoming_section(view: dict) -> str:
         if not rows:
             continue
         found = True
-        table_rows = []
-        for row in rows:
-            table_rows.append(
-                [
-                    (_cell(_esc(_text(first_present(row, "date", "scheduled_at", "event_date"), "—"))), None),
-                    (_cell(_esc(_issuer(row, "—"))), None),
-                    (_cell(_esc(_text(first_present(row, "title", "event"), "—"))), None),
-                    (_cell(_esc(_text(first_present(row, "why", "reason", "category"), "—"))), None),
-                ]
-            )
+        table_rows = _html_cells(_upcoming_event_rows(rows))
         parts.append(f"<h3>{_esc(label)}</h3>" + _table_html([("Date", False, "text"), ("Company", False, "text"), ("Event", False, "text"), ("Why it matters", False, "text")], table_rows, empty="None scheduled."))
     return "".join(parts) if found else _empty("No scheduled events in the next 7 days.")
 
@@ -774,25 +729,7 @@ def _upcoming_section(view: dict) -> str:
 def _research_section(view: dict) -> str:
     if "research_priorities" not in view:
         return _empty("Research priorities unavailable.")
-    rows = _records(view.get("research_priorities"))
-    if not rows:
-        return _empty("No outstanding research priorities.")
-    table_rows = []
-    for index, row in enumerate(rows, start=1):
-        rank = first_present(row, "rank", "priority") or index
-        issuer = _issuer(row)
-        question = _text(first_present(row, "question", "investigation", "title"))
-        reason = _text(first_present(row, "reason_full", "reason", "why_full", "why"), "—")
-        bound = _text(first_present(row, "bound", "scope", "bounded_investigation_plan", "constraints"), "—")
-        table_rows.append(
-            [
-                (_cell(_esc(rank)), _sort_num(rank) or str(index)),
-                (_cell(_esc(issuer)), None),
-                (_cell(_esc(question)), None),
-                (_cell(_esc(reason)), None),
-                (_cell(_esc(bound)), None),
-            ]
-        )
+    table_rows = _html_cells(_research_rows(view, for_html=True), paired=True, numeric_cols=(0,), empty=("—", "—", "unavailable", "—", "—"))
     return _table_html(
         [("Rank", True, "num"), ("Company", False, "text"), ("Question", False, "text"), ("Reason", False, "text"), ("Bound / scope", False, "text")],
         table_rows,
@@ -886,18 +823,9 @@ def _decisions_section(view: dict) -> str:
             parts.append(_decision_card(item, name))
     if decisions.get("distinction_note"):
         parts.append(f'<p class="muted">{_esc(_text(decisions.get("distinction_note")))}</p>')
-    alternatives = _records(decisions.get("alternatives"))
-    if alternatives:
-        rows = []
-        for row in alternatives:
-            rows.append(
-                [
-                    (_cell(_esc(_text(first_present(row, "alternative", "name", "title"), "—"))), None),
-                    (_cell(_esc(_label(first_present(row, "state", "decision"), "—"))), None),
-                    (_cell(_esc(_text(row.get("rationale"), "—"))), None),
-                    (_cell(_esc(_text(first_present(row, "conditions", "condition"), "—"))), None),
-                ]
-            )
+    alternative_rows = _decision_alternative_rows(decisions)
+    if alternative_rows:
+        rows = _html_cells(alternative_rows, label_cols=(1,))
         parts.append("<h3>Alternatives</h3>" + _table_html([("Alternative", False, "text"), ("State", False, "text"), ("Rationale", False, "text"), ("Conditions", False, "text")], rows, empty="No alternatives recorded."))
     parts.append("<p class=\"muted\">No trades are generated; every decision requires investor review.</p>")
     return "".join(parts)
@@ -918,20 +846,9 @@ def _macro_section(environment: dict) -> str:
         block = [f'<details class="briefing-details"><summary>{_esc(name)}</summary><div class="details-body">']
         if region.get("assessment") or region.get("summary"):
             block.append(f"<p>{_esc(_text(first_present(region, 'assessment', 'summary')))}</p>")
-        indicators = _records(region.get("indicators"))
-        if indicators:
-            rows = []
-            for row in indicators:
-                rows.append(
-                    [
-                        (_cell(_esc(_text(first_present(row, "name", "indicator", "series_id"), "—"))), None),
-                        (_cell(_esc(_text(first_present(row, "current", "value"), "—"))), _sort_num(first_present(row, "current", "value"))),
-                        (_cell(_esc(_text(first_present(row, "previous", "prior"), "—"))), _sort_num(first_present(row, "previous", "prior"))),
-                        (_cell(_esc(_text(first_present(row, "date", "as_of", "observed_at"), "—"))), None),
-                        (_cell(_esc(_text(first_present(row, "freshness", "status"), "—"))), None),
-                        (_cell(_esc(_text(row.get("implication"), "—"))), None),
-                    ]
-                )
+        indicator_rows = _indicator_rows(region)
+        if indicator_rows:
+            rows = _html_cells(indicator_rows, numeric_cols=(1, 2))
             block.append(_table_html([("Indicator", False, "text"), ("Current", True, "num"), ("Previous", True, "num"), ("Date", False, "text"), ("Freshness", False, "text"), ("Implication", False, "text")], rows, empty="No indicators recorded."))
         else:
             block.append(_empty("No indicators recorded."))
@@ -947,119 +864,39 @@ def _macro_section(environment: dict) -> str:
 
 
 def _sectors_section(environment: dict) -> str:
-    rows = []
-    for row in _records(environment.get("sectors")):
-        rows.append(
-            [
-                (_cell(_esc(_text(first_present(row, "sector", "name"), "—"))), None),
-                (_cell(_esc(_text(row.get("fundamentals"), "—"))), None),
-                (_cell(_esc(_text(first_present(row, "market_price", "market"), "—"))), None),
-                (_cell(_esc(_text(first_present(row, "assessment", "summary"), "—"))), None),
-                (_cell(_esc(_text(row.get("freshness"), "—"))), None),
-            ]
-        )
+    rows = _html_cells(_sector_rows(environment))
     return _table_html([("Sector", False, "text"), ("Fundamentals", False, "text"), ("Market price", False, "text"), ("Assessment", False, "text"), ("Freshness", False, "text")], rows, empty="Sector conditions unavailable.")
 
 
 def _events_section(environment: dict) -> str:
-    rows = []
-    for row in _records(environment.get("events")):
-        rows.append(
-            [
-                (_cell(_esc(_text(first_present(row, "title", "event", "event_id"), "—"))), None),
-                (_cell(_esc(_label(first_present(row, "lifecycle", "lifecycle_state", "status"), "—"))), None),
-                (_cell(_esc(_label(first_present(row, "verification", "verification_status"), "—"))), None),
-                (_cell(_esc(_text(row.get("transmission"), "—"))), None),
-                (_cell(_esc(_text(first_present(row, "affected_issuers", "affected"), "—"))), None),
-            ]
-        )
+    rows = _html_cells(_news_event_rows(environment), label_cols=(1, 2))
     return _table_html([("Event", False, "text"), ("Lifecycle", False, "text"), ("Verification", False, "text"), ("Transmission", False, "text"), ("Affected", False, "text")], rows, empty="No verified events recorded.")
 
 
 def _theses_section(view: dict) -> str:
-    rows = []
-    for row in _records(view.get("theses")):
-        rows.append(
-            [
-                (_cell(_esc(_issuer(row))), None),
-                (_cell(_esc(_label(first_present(row, "previous_state", "previous"), "—"))), None),
-                (_cell(_esc(_label(first_present(row, "state", "current_state"), "—"))), None),
-                (_cell(_esc(_text(first_present(row, "reason", "what_changed", "driver"), "—"))), None),
-                (_cell(_esc(_text(row.get("confidence"), "—"))), None),
-            ]
-        )
+    rows = _html_cells(_thesis_rows(view), label_cols=(1, 2))
     return _table_html([("Company", False, "text"), ("Previous", False, "text"), ("Current", False, "text"), ("Change driver", False, "text"), ("Confidence", False, "text")], rows, empty="Thesis monitoring unavailable.")
 
 
 def _valuation_section(view: dict) -> str:
     records = _records(view.get("valuation_attribution"))
-    rows = []
-    for row in records:
-        withheld = is_withheld_valuation(row, status_keys=("status", "valuation_status", "publication_status")) or bool(row.get("withheld_reasons"))
-        status = _label(first_present(row, "status", "valuation_status", "publication_status"))
-        gap = row.get("valuation_gap")
-        rows.append(
-            [
-                (_cell(_esc(_issuer(row))), None),
-                (_cell(_esc(status)), None),
-                (_cell(_esc(_attribution_value(first_present(row, "price_change", "price_change_pct"), row))), _sort_num(first_present(row, "price_change", "price_change_pct"))),
-                (_cell(_esc(_attribution_value(first_present(row, "value_change", "value_change_pct"), row))), _sort_num(first_present(row, "value_change", "value_change_pct"))),
-                (_cell(_esc(_components_text(row.get("components"), row))), None),
-                (_cell(_esc(_components_text(row.get("interactions"), row) if row.get("interactions") else "n/a")), None),
-                (_cell(_esc(_attribution_value(row.get("residual"), row))), _sort_num(row.get("residual"))),
-                (_cell(_esc(_attribution_value(row.get("total"), row))), _sort_num(row.get("total"))),
-                (_cell(_esc(_share(row, "valuation_gap", signed=True))), _sort_num(gap)),
-            ]
-        )
-    parts = [
-        _table_html(
-            [
-                ("Company", False, "text"),
-                ("Status", False, "text"),
-                ("Price Δ", True, "num"),
-                ("Value Δ", True, "num"),
-                ("Components", False, "text"),
-                ("Interactions", False, "text"),
-                ("Residual", True, "num"),
-                ("Total", True, "num"),
-                ("Gap", True, "num"),
-            ],
-            rows,
-            empty="Valuation attribution unavailable.",
-            table_id="valuation-table",
-        )
-    ]
-    notes = []
-    for row in records:
-        withheld = is_withheld_valuation(row, status_keys=("status", "valuation_status", "publication_status")) or bool(row.get("withheld_reasons"))
-        incompatible = _items(row.get("incompatibilities"))
-        detail = incompatible + _items(first_present(row, "withheld_reasons", "diagnostics"))
-        if withheld:
-            notes.append(f"{_issuer(row)}: diagnostic only, not an allocation basis — {_text(detail, 'no reason recorded')}")
-        elif incompatible:
-            notes.append(f"{_issuer(row)}: numerical comparison unavailable — {_text(incompatible, 'incompatible methodology')}")
+    rows = _html_cells(_valuation_rows(view), paired=True, numeric_cols=(2, 3, 6, 7, 8))
+    headers = [("Company", False, "text"), ("Status", False, "text"), ("Price Δ", True, "num"), ("Value Δ", True, "num"), ("Components", False, "text"), ("Interactions", False, "text"), ("Residual", True, "num"), ("Total", True, "num"), ("Gap", True, "num")]
+    parts = [_table_html(headers, rows, empty="Valuation attribution unavailable.", table_id="valuation-table")]
+    notes = _valuation_notes(records)
     if notes:
         parts.append("<h3>Valuation notes</h3><ul class=\"plain\">" + "".join(f"<li>{_esc(note)}</li>" for note in notes) + "</ul>")
     return "".join(parts)
 
 
 def _sources_section(view: dict) -> str:
-    seen: dict[str, list[Any]] = {}
-    for row in _records(view.get("developments")):
-        source = _mapping(row.get("source"))
-        if source:
-            key = _text(source.get("url") or source.get("source_url") or source.get("title") or _source_text(source))
-            seen.setdefault(key, [_source_text(source), first_present(source, "available_at", "published_at") or row.get("available_at"), row.get("development_id") or "development", source.get("url") or source.get("source_url")])
-    for source in _records(_mapping(view.get("environment")).get("sources")):
-        key = _text(source.get("url") or source.get("source_url") or source.get("title") or _source_text(source))
-        seen.setdefault(key, [_source_text(source), first_present(source, "available_at", "published_at"), "environment", source.get("url") or source.get("source_url")])
     rows = []
-    for source_text, available_at, used_by, url in seen.values():
+    for source_text, available_at, used_by, url in _source_rows(view, key_mode="url"):
         rows.append(
             [
                 (_cell(_link(_text(source_text), url) if url else _esc(_text(source_text))), None),
                 (_cell(_esc(_text(available_at, "—"))), None),
-                (_cell(_esc(_text(used_by, "—"))), None),
+                (_cell(_esc(_text(used_by or "development", "—"))), None),
             ]
         )
     return _table_html([("Source", False, "text"), ("Available at", False, "text"), ("Used by", False, "text")], rows, empty="No sources recorded.")
@@ -1079,29 +916,11 @@ def _freshness_section(view: dict) -> str:
             ]
         )
     ]
-    items = []
-    for row in _records(freshness.get("items")):
-        items.append(
-            [
-                (_cell(_esc(_text(first_present(row, "component", "name", "source"), "—"))), None),
-                (_cell(_esc(_label(row.get("status")))), None),
-                (_cell(_esc(_text(row.get("as_of"), "—"))), None),
-                (_cell(_esc(_hours(row.get("age_hours")))), _sort_num(row.get("age_hours"))),
-                (_cell(_esc(_text(row.get("note"), "—"))), None),
-            ]
-        )
+    items = _html_cells(_freshness_item_rows(freshness, include_source=True), paired=True, numeric_cols=(3,), label_cols=(1,), empty=("—", "unavailable", "—", "—", "—"))
     if items:
         parts.append("<h3>Input freshness</h3>" + _table_html([("Input", False, "text"), ("Status", False, "text"), ("As of", False, "text"), ("Age", True, "num"), ("Note", False, "text")], items, empty="Freshness detail unavailable."))
-    stale, unavailable = [], []
-    for row in _records(freshness.get("items")):
-        status = str(row.get("status") or "").lower()
-        name = _label(first_present(row, "component", "name", "source"))
-        if status == "unavailable":
-            unavailable.append(name)
-        elif status in {"stale", "closing", "close", "previous_close", "end_of_day", "delayed", "expired", "outdated"}:
-            stale.append(name)
-    stale.extend(_text(item) for item in _items(freshness.get("stale")))
-    unavailable.extend(_text(item) for item in _items(freshness.get("unavailable")))
+    stale_entries, unavailable = _freshness_entries(freshness)
+    stale = [name for name, _as_of in stale_entries]
     if stale:
         parts.append(f'<p><strong>Stale:</strong> {_esc(", ".join(dict.fromkeys(stale)))}</p>')
     if unavailable:
@@ -1140,18 +959,10 @@ def _metrics_section(view: dict) -> str:
         rows.append([(_cell(_esc(key.replace("_", " "))), None), (_cell(_esc(_text(value, "—"))), None)])
     return (
         f'<div class="cards">{cards_html}</div>'
-        + '<details class="briefing-details"><summary>All execution metrics</summary><div class="details-body">'
+        '<details class="briefing-details"><summary>All execution metrics</summary><div class="details-body">'
         + _table_html([("Metric", False, "text"), ("Value", False, "text")], rows, empty="Execution metrics unavailable.")
         + "</div></details>"
     )
-
-
-def _money(value: Any) -> str:
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return _UNAVAILABLE
-    return f"{number:,.2f} EUR"
 
 
 def _nav_html(view: dict) -> str:
@@ -1165,7 +976,6 @@ def _nav_html(view: dict) -> str:
         len(_upcoming_rows(upcoming, keys))
         for keys in (("next_24h", "next_24_hours"), ("next_7d", "next_7_days"), ("next_30d", "next_30_days"))
     )
-    overview_count = len(priorities) if priorities else None
     links = [
         ("overview", "Overview", None),
         ("attention", "What deserves attention", len(material) if material else len(developments)),

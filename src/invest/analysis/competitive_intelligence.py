@@ -141,32 +141,29 @@ def _sentence_spans(text: str) -> list[tuple[int, int, str]]:
     return spans
 
 
-def _sentence_at(text: str, index: int) -> str:
-    for start, end, sentence in _sentence_spans(text):
+def _sentence_context(text: str, index: int, *, before: int = 0, after: int = 0, fallback_before: int = 120, fallback_after: int = 160, clean: bool = False) -> str:
+    """Sentence containing ``index`` plus ``before``/``after`` neighbouring sentences."""
+    spans = _sentence_spans(text)
+    for pos, (start, end, _sentence) in enumerate(spans):
         if start <= index < end:
-            return sentence
-    return text[max(0, index - 120) : index + 160]
+            joined = " ".join(spans[p][2] for p in range(max(0, pos - before), min(len(spans), pos + after + 1)))
+            return _clean(joined, None) if clean else joined
+    fallback = text[max(0, index - fallback_before) : index + fallback_after]
+    return _clean(fallback, None) if clean else fallback
+
+
+def _sentence_at(text: str, index: int) -> str:
+    return _sentence_context(text, index)
 
 
 def _sentence_and_next(text: str, index: int) -> str:
     """Sentence containing ``index`` plus only the following sentence."""
-    spans = _sentence_spans(text)
-    for pos, (start, end, sentence) in enumerate(spans):
-        if start <= index < end:
-            following = spans[pos + 1][2] if pos + 1 < len(spans) else ""
-            return _clean(f"{sentence} {following}", None)
-    return _clean(text[max(0, index - 120) : index + 400], None)
+    return _sentence_context(text, index, after=1, fallback_after=400, clean=True)
 
 
 def _adjacent_text(text: str, index: int) -> str:
     """Sentence containing ``index`` plus neighbouring sentences (incremental context)."""
-    spans = _sentence_spans(text)
-    for pos, (start, end, sentence) in enumerate(spans):
-        if start <= index < end:
-            following = spans[pos + 1][2] if pos + 1 < len(spans) else ""
-            preceding = spans[pos - 1][2] if pos > 0 else ""
-            return _clean(f"{preceding} {sentence} {following}", None)
-    return _clean(text[max(0, index - 200) : index + 400], None)
+    return _sentence_context(text, index, before=1, after=1, fallback_before=200, fallback_after=400, clean=True)
 
 
 def _norm_key(value: Any) -> str:

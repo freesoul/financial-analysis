@@ -8,15 +8,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..artifacts import (
-    attach_replay_verification,
     build_core_payload,
     file_digests,
     iso_utc,
     manifest_from_core,
-    prepare_replay,
+    replay_report,
     report_envelope,
     report_meta,
-    sha256_file,
+    verify_relative_digests,
 )
 from ..artifacts import cost_summary as build_cost_summary
 from ..artifacts import load_json as _load_json
@@ -30,7 +29,7 @@ from ..dependencies.graph import GraphCompiler, ResearchGraph
 from ..dependencies.model import CompanyBusinessMap, DependencyEdge, DiscoveryConfig
 from ..dependencies.transmission import parse_shock, simulate_shock
 from ..dependencies.view import company_dependency_view
-from ..errors import CycleError, EvidenceError, ValidationError
+from ..errors import CycleError, ValidationError
 from .conditions_case import build_conditions_case_report
 
 DEFAULT_DEPENDENCIES_AS_OF = datetime(2026, 12, 22, 12, 0, 0, tzinfo=UTC)
@@ -932,29 +931,26 @@ def build_dependencies_case_report(  # pylint: disable=too-many-locals,too-many-
 
 def replay_dependencies_case_report(report: dict, fixtures: Path | None = None) -> dict:
     """Replay dependency report with verified digests and frozen AI snapshot, zero external calls."""
-    manifest, fingerprint, as_of = prepare_replay(report)
     fixtures = fixtures or fixtures_dir()
-    expected = manifest.get("input_digests", {})
-    for relative, digest in expected.items():
-        path = (fixtures.parent / relative) if relative.startswith("synthetic/") else (fixtures / relative)
-        if not path.exists() or sha256_file(path) != digest:
-            raise EvidenceError(f"replay dependency fixture digest mismatch for {relative}")
-    config_payload = manifest.get("configuration", {})
-    discovery_config_payload = config_payload.get("discovery_config", {})
-    config = DiscoveryConfig(**discovery_config_payload) if discovery_config_payload else None
-    replayed = build_dependencies_case_report(
-        as_of=as_of,
-        fixtures=fixtures,
-        ai_snapshot=manifest.get("ai_snapshot", {}),
-        config=config,
-        company_filter=config_payload.get("company_filter"),
-        custom_shocks=config_payload.get("custom_shocks"),
-    )
-    if replayed["manifest"]["fingerprint"] != fingerprint:
-        raise EvidenceError("replay fingerprint mismatch: recomputed dependency report differs from manifest")
-    return attach_replay_verification(
-        replayed,
-        manifest,
-        fingerprint,
-        "Replayed dependency report from recorded fixtures and frozen AI snapshot with verified digests and zero external calls.",
+
+    def _rebuild(as_of, manifest: dict) -> dict:
+        config_payload = manifest.get("configuration", {})
+        discovery_config_payload = config_payload.get("discovery_config", {})
+        return build_dependencies_case_report(
+            as_of=as_of,
+            fixtures=fixtures,
+            ai_snapshot=manifest.get("ai_snapshot", {}),
+            config=DiscoveryConfig(**discovery_config_payload) if discovery_config_payload else None,
+            company_filter=config_payload.get("company_filter"),
+            custom_shocks=config_payload.get("custom_shocks"),
+        )
+
+    return replay_report(
+        report,
+        _rebuild,
+        diagnostic="Replayed dependency report from recorded fixtures and frozen AI snapshot with verified digests and zero external calls.",
+        fingerprint_subject="dependency report",
+        verify=lambda manifest: verify_relative_digests(
+            manifest.get("input_digests", {}), fixtures, message="replay dependency fixture digest mismatch for {name}", parent_prefixes=("synthetic/",)
+        ),
     )

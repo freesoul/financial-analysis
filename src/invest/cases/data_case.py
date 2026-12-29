@@ -6,16 +6,16 @@ from pathlib import Path
 from typing import Any
 
 from ..artifacts import (
-    attach_replay_verification,
     build_core_payload,
     file_digests,
     iso_utc,
     manifest_from_core,
     parse_iso,
-    prepare_replay,
+    replay_report,
     report_envelope,
     report_meta,
     sha256_file,
+    verify_digests,
 )
 from ..artifacts import cost_summary as build_cost_summary
 from ..config import fixtures_dir
@@ -424,30 +424,31 @@ def build_data_case_report(
 
 def replay_data_case_report(report: dict, fixtures: Path | None = None) -> dict:
     """Replay and verify a combined real-data report."""
-    manifest, fingerprint, as_of = prepare_replay(report)
     fixtures = fixtures or fixtures_dir()
-    for name, path in (
-        ("pilot_coverage_sha256", fixtures / "pilot_coverage.json"),
-        ("identity_registry_sha256", fixtures / "identity_registry.json"),
-        ("sec_msft_sha256", fixtures / "sec_msft.json"),
-        ("lots_case_sha256", fixtures / "lots_case.json"),
-        ("tsm_20f_ratio_excerpt_sha256", fixtures / "tsm_20f_ratio_excerpt.htm"),
-        ("meta_8k_ticker_excerpt_sha256", fixtures / "meta_8k_ticker_excerpt.htm"),
-        ("apple_split_excerpt_sha256", fixtures / "apple_split_excerpt.htm"),
-    ):
-        if sha256_file(path) != manifest.get("input_digests", {}).get(name):
-            raise EvidenceError(f"replay input digest mismatch for {path.name}")
-    provider_responses_dir = fixtures / "provider_responses"
-    expected_provider_digests = manifest.get("input_digests", {}).get("provider_responses", {})
-    for path in sorted(provider_responses_dir.iterdir()):
-        if path.is_file() and sha256_file(path) != expected_provider_digests.get(path.name):
-            raise EvidenceError(f"replay provider response digest mismatch for {path.name}")
-    replayed = build_data_case_report(as_of=as_of, fixtures=fixtures)
-    if replayed["manifest"]["fingerprint"] != fingerprint:
-        raise EvidenceError("replay fingerprint mismatch: recomputed milestone 1 report differs from manifest")
-    return attach_replay_verification(
-        replayed,
-        manifest,
-        fingerprint,
-        ("Replayed from recorded local snapshots with verified input digests and zero external calls."),
+
+    def _verify(manifest: dict) -> None:
+        digests = manifest.get("input_digests", {})
+        named = (
+            ("pilot_coverage_sha256", fixtures / "pilot_coverage.json"),
+            ("identity_registry_sha256", fixtures / "identity_registry.json"),
+            ("sec_msft_sha256", fixtures / "sec_msft.json"),
+            ("lots_case_sha256", fixtures / "lots_case.json"),
+            ("tsm_20f_ratio_excerpt_sha256", fixtures / "tsm_20f_ratio_excerpt.htm"),
+            ("meta_8k_ticker_excerpt_sha256", fixtures / "meta_8k_ticker_excerpt.htm"),
+            ("apple_split_excerpt_sha256", fixtures / "apple_split_excerpt.htm"),
+        )
+        verify_digests(((path, digests.get(name), path.name) for name, path in named), "replay input digest mismatch for {name}", require_exists=False)
+        provider_digests = digests.get("provider_responses", {})
+        provider_dir = fixtures / "provider_responses"
+        verify_digests(
+            ((path, provider_digests.get(path.name), path.name) for path in sorted(provider_dir.iterdir()) if path.is_file()),
+            "replay provider response digest mismatch for {name}",
+        )
+
+    return replay_report(
+        report,
+        lambda as_of, _manifest: build_data_case_report(as_of=as_of, fixtures=fixtures),
+        diagnostic="Replayed from recorded local snapshots with verified input digests and zero external calls.",
+        fingerprint_subject="milestone 1 report",
+        verify=_verify,
     )

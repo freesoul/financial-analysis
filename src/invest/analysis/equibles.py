@@ -13,12 +13,14 @@ from __future__ import annotations
 # complexity suppressions local to this provider boundary rather than altering shared modules.
 # pylint: disable=too-many-lines,too-many-locals,too-many-branches,too-many-statements,too-many-return-statements,too-many-nested-blocks
 import calendar
-import hashlib
 import json
 import re
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
+from ..coercion import clean_date as _clean_date
+from ..coercion import utc_as_of_date as _as_of_date
+from ..coercion import utc_as_of_datetime as _as_of_datetime
 from ..config import env
 from ..data.http import OfflineTransport
 from ..errors import AuthenticationError, MissingDataError, ProviderError, QuotaExhaustedError, TransientProviderError
@@ -38,39 +40,12 @@ from .equibles_research import (  # noqa: F401  (re-exported provider research n
     normalise_shareholder_votes,
     statement_gap_metrics,
 )
+from .support import hashed_evidence_id as _evidence_id
 from .support import values_close
 
 _FACT_TOLERANCE_ABS_M = 0.5
 _FACT_TOLERANCE_REL = 0.005
 _KPI_WINDOW_DAYS = 12 * 366
-
-
-def _clean_date(value: Any) -> date | None:
-    if not value:
-        return None
-    text = str(value).strip()
-    try:
-        if "T" in text:
-            return datetime.fromisoformat(text).date()
-        return date.fromisoformat(text[:10])
-    except ValueError:
-        return None
-
-
-def _as_of_date(as_of: datetime | date | str | None) -> date:
-    if isinstance(as_of, datetime):
-        return as_of.astimezone(UTC).date()
-    if isinstance(as_of, date):
-        return as_of
-    parsed = _clean_date(as_of)
-    return parsed or datetime.now(UTC).date()
-
-
-def _as_of_datetime(as_of: datetime | date | str | None) -> datetime:
-    if isinstance(as_of, datetime):
-        return as_of.astimezone(UTC) if as_of.tzinfo else as_of.replace(tzinfo=UTC)
-    parsed = _clean_date(as_of) or datetime.now(UTC).date()
-    return datetime(parsed.year, parsed.month, parsed.day, tzinfo=UTC)
 
 
 def response_provenance(response: Any) -> dict:
@@ -85,11 +60,6 @@ def response_provenance(response: Any) -> dict:
         "stale": bool(getattr(response, "stale", False)),
         "status": int(getattr(response, "status", 0) or 0),
     }
-
-
-def _evidence_id(*parts: Any) -> str:
-    digest = hashlib.sha256("|".join(str(part) for part in parts).encode("utf-8")).hexdigest()[:16]
-    return f"equ-{digest}"
 
 
 def load_concept_map() -> dict:

@@ -8,7 +8,7 @@ Guides are judgmental, not statistical confidence intervals.
 
 from __future__ import annotations
 
-import math
+from .common import require_finite
 
 
 def _observations(data, metric):
@@ -18,8 +18,7 @@ def _observations(data, metric):
     if isinstance(values, (int, float)):
         values = [values]
     result = [float(value) for value in values]
-    if any(not math.isfinite(value) for value in result):
-        raise ValueError(f"non-finite context for {metric}")
+    require_finite(*result, message=f"non-finite context for {metric}", error_type=ValueError)
     return result
 
 
@@ -33,8 +32,8 @@ def validate_forecast(assumptions: dict, *, context: dict, feasibility: dict | N
     """
     feasibility = feasibility or {}
     for key in ("wacc", "terminal_growth", "terminal_fcff"):
-        if key in feasibility and not math.isfinite(float(feasibility[key])):
-            raise ValueError(f"{key} must be finite")
+        if key in feasibility:
+            require_finite(float(feasibility[key]), message=f"{key} must be finite", error_type=ValueError)
     if "wacc" in feasibility and "terminal_growth" in feasibility and feasibility["wacc"] <= feasibility["terminal_growth"]:
         raise ValueError("wacc must exceed terminal growth")
     if "terminal_fcff" in feasibility and feasibility["terminal_fcff"] < 0:
@@ -59,14 +58,12 @@ def validate_forecast(assumptions: dict, *, context: dict, feasibility: dict | N
                 bounds.append((label, min(observations) - allowance, max(observations) + allowance))
         if metric == "revenue_growth" and context.get("market_growth") is not None:
             market = float(context["market_growth"])
-            if not math.isfinite(market):
-                raise ValueError("market_growth must be finite")
+            require_finite(market, message="market_growth must be finite", error_type=ValueError)
             ceiling = max([market, *historical, *peers]) * 1.5 + 0.05
             bounds.append(("market_growth", None, ceiling))
         if metric == "terminal_growth":
             proxies = [float(context[key]) for key in ("inflation", "market_growth") if context.get(key) is not None]
-            if any(not math.isfinite(value) for value in proxies):
-                raise ValueError("terminal growth proxies must be finite")
+            require_finite(*proxies, message="terminal growth proxies must be finite", error_type=ValueError)
             if proxies:
                 bounds.append(("currency_growth_proxy", min(proxies) - 0.05, max(proxies) + 0.025))
         if not bounds and metric in legacy:
@@ -76,8 +73,7 @@ def validate_forecast(assumptions: dict, *, context: dict, feasibility: dict | N
         errors = []
         for value in values:
             value = float(value)
-            if not math.isfinite(value):
-                raise ValueError(f"{metric} must be finite")
+            require_finite(value, message=f"{metric} must be finite", error_type=ValueError)
             if metric == "revenue_growth" and value <= -1:
                 raise ValueError("revenue_growth must exceed -100%")
             if metric in {"cash_tax_rate", "terminal_roi"} and not 0 <= value <= 1:

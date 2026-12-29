@@ -23,7 +23,7 @@ from pathlib import Path
 
 from ..coercion import parse_date, to_float
 from ..formatting import format_number
-from ..markdown import markdown_table
+from ..markdown import markdown_cell, markdown_table
 from ..redflags.portfolio_service import (
     DEFAULT_ANALYSES_DIR,
     DEFAULT_CACHE_DIR,
@@ -1460,11 +1460,8 @@ def _disclosures(portfolio: dict, computations: dict, *, as_of: str) -> dict:
 
 
 def _cell(value):
-    if value is None:
-        return "n/a"
-    if isinstance(value, float):
-        return f"{value:.4f}"
-    return str(value)
+    # Decision tables stringify containers; ``summarize_containers=False`` preserves that.
+    return markdown_cell(value, summarize_containers=False)
 
 
 def _table(headers: list[str], rows: list[list]) -> list[str]:
@@ -1472,8 +1469,7 @@ def _table(headers: list[str], rows: list[list]) -> list[str]:
 
 
 def _nav_text(value) -> str:
-    value = _num(value)
-    return "n/a" if value is None else format_number(value, 2)
+    return format_number(_num(value), 2)
 
 
 def render_decision_markdown(report: dict, *, view: str = "decision-report") -> str:

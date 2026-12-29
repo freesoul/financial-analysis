@@ -19,6 +19,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 from urllib.parse import unquote
 
+from ..formatting import format_number, format_percent_points, format_ratio_percent
 from .dependency_diagram import _extract_dependency_edges, render_dependency_figure
 
 __all__ = ["render_analysis_html"]
@@ -451,9 +452,7 @@ def _humanize_prefix(text: Any) -> str:
 
 def _fmt_num(value: Any, decimals: int = 2) -> str:
     number = _num(value)
-    if number is None:
-        return _UNAVAILABLE
-    return f"{number:,.{decimals}f}"
+    return _UNAVAILABLE if number is None else format_number(number, decimals)
 
 
 def _fmt_general(value: Any) -> str:
@@ -467,26 +466,21 @@ def _fmt_general(value: Any) -> str:
 
 def _fmt_money(value: Any, currency: str | None = None) -> str:
     number = _num(value)
-    if number is None:
-        return _UNAVAILABLE
-    base = f"{number:,.2f}"
-    return f"{base} {currency}" if currency else base
+    return _UNAVAILABLE if number is None else format_number(number, 2, suffix=f" {currency}" if currency else "")
 
 
 def _fmt_frac_pct(value: Any, decimals: int = 1, signed: bool = False) -> str:
     number = _num(value)
     if number is None:
         return _UNAVAILABLE
-    sign = "+" if signed else ""
-    return f"{number * 100:{sign}.{decimals}f}%"
+    return f"{number * 100:+.{decimals}f}%" if signed else format_ratio_percent(number, decimals)
 
 
 def _fmt_pct_points(value: Any, decimals: int = 1, signed: bool = True) -> str:
     number = _num(value)
     if number is None:
         return _UNAVAILABLE
-    sign = "+" if signed else ""
-    return f"{number:{sign}.{decimals}f}%"
+    return f"{number:+.{decimals}f}%" if signed else format_percent_points(number, decimals, thousands=False)
 
 
 def _fmt_bool(value: Any) -> str:
@@ -1026,11 +1020,76 @@ def _claims_list(ctx: Mapping[str, Any], claims: Any, limit: int = 6) -> str:
     return f'<ul class="claims">{"".join(items)}</ul>' if items else ""
 
 
-def _scalar_table(rows: Sequence[tuple[str, str]]) -> str:
-    body = "".join(f"<tr><th>{_esc_text(label)}</th><td>{value}</td></tr>" for label, value in rows if value)
-    if not body:
+def _data_table(headers=(), rows=(), *, numeric=(), sortable=(), table_class=None, wrap_id=None, row_classes=None) -> str:
+    """Wrapped table from pre-escaped cell HTML.
+
+    ``headers`` are plain labels (escaped here); ``rows`` cells are either
+    pre-escaped HTML strings or ``(html, attrs)`` / ``(html, attrs, tag)``
+    tuples for cells needing attributes (e.g. ``data-sort``) or a ``<th>``.
+    ``numeric`` columns get ``class="n"``; ``sortable`` columns get the
+    sort-button header understood by the inline JS. Returns "" for no rows.
+    """
+    rows = list(rows)
+    if not rows:
         return ""
-    return f'<div class="table-wrap"><table><tbody>{body}</tbody></table></div>'
+    thead = ""
+    if headers:
+        head = []
+        for idx, label in enumerate(headers):
+            if idx in sortable:
+                head.append(f'<th class="sortable" aria-sort="none"><button type="button" class="sort-btn">{_esc_text(label)}</button></th>')
+            elif idx in numeric:
+                head.append(f'<th class="n">{_esc_text(label)}</th>')
+            else:
+                head.append(f"<th>{_esc_text(label)}</th>")
+        thead = f"<thead><tr>{''.join(head)}</tr></thead>"
+    body = []
+    for r_idx, row in enumerate(rows):
+        row_cls = row_classes[r_idx] if row_classes and r_idx < len(row_classes) else None
+        out = [f'<tr class="{_esc_attr(row_cls)}">' if row_cls else "<tr>"]
+        for c_idx, cell in enumerate(row):
+            if isinstance(cell, tuple):
+                content, attrs = cell[0], cell[1] if len(cell) > 1 else ""
+                tag = cell[2] if len(cell) > 2 else "td"
+            else:
+                content, tag, attrs = cell, "td", 'class="n"' if c_idx in numeric else ""
+            out.append(f"<{tag} {attrs}>{content}</{tag}>" if attrs else f"<{tag}>{content}</{tag}>")
+        out.append("</tr>")
+        body.append("".join(out))
+    table_cls = f' class="{table_class}"' if table_class else ""
+    wrap_attrs = f' id="{_esc_attr(wrap_id)}"' if wrap_id else ""
+    return f'<div class="table-wrap"{wrap_attrs}><table{table_cls}>{thead}<tbody>{"".join(body)}</tbody></table></div>'
+
+
+def _scalar_table(rows: Sequence[tuple[str, str]]) -> str:
+    return _data_table((), [((_esc_text(label), "", "th"), value) for label, value in rows if value])
+
+
+def _panel_open(prefix: str, slug: str, title: str, level: int) -> str:
+    return f'<section class="panel" id="{prefix}{slug}"><h{level}>{title}</h{level}>'
+
+
+def _h3_list(title: str, items, level: int = 3) -> str:
+    return f"<h{level}>{title}</h{level}><ul>{''.join(items)}</ul>"
+
+
+def _banner(title: str, body: str) -> str:
+    heading = f"<h3>{title}</h3>" if title else ""
+    return f'<div class="banner" role="note">{heading}{body}</div>'
+
+
+def _figure(svg: str, caption: str) -> str:
+    return f'<figure class="chart">{svg}<figcaption>{caption}</figcaption></figure>'
+
+
+def _card(label: str, value: str, sub: str = "", *, value_class=None, style=None) -> str:
+    cls = "value" if value_class is None else f"value {value_class}"
+    style_attr = f' style="{style}"' if style else ""
+    return f'<div class="card"><div class="label">{label}</div><div class="{cls}"{style_attr}>{value}</div><div class="sub">{sub}</div></div>'
+
+
+def _details(summary: str, body: str) -> str:
+    return f"<details><summary>{summary}</summary><div class=\"details-body\">{body}</div></details>"
 
 
 def _dict_scalar_rows(data: Mapping[str, Any], limit: int = 30) -> list[tuple[str, str]]:
@@ -1052,6 +1111,17 @@ def _svg_open(width: int, height: int, title: str) -> str:
     return f'<svg viewBox="0 0 {width} {height}" width="{width}" height="{height}" role="img" aria-label="{_esc_attr(title)}"><title>{_esc_text(title)}</title>'
 
 
+def _padded_domain(lo: float, hi: float, pad_frac: float, fallback: float = 1.0, guard: bool = True) -> tuple[float, float]:
+    if guard and hi == lo:
+        hi = lo + fallback
+    pad = (hi - lo) * pad_frac or fallback
+    return lo - pad, hi + pad
+
+
+def _linear_scale(lo: float, hi: float, start: float, length: float):
+    return lambda v: start + (v - lo) / (hi - lo) * length
+
+
 def _range_svg(ctx: Mapping[str, Any]) -> str:
     if ctx["withheld"]:
         return ""
@@ -1065,18 +1135,10 @@ def _range_svg(ctx: Mapping[str, Any]) -> str:
     values = [v for v in (low, high, base, price if price_comparable else None, _num(plausible.get("low")), _num(plausible.get("high"))) if v is not None]
     if not values:
         return ""
-    lo, hi = min(values), max(values)
-    if hi == lo:
-        hi = lo + 1.0
-    pad = (hi - lo) * 0.08 or 1.0
-    lo -= pad
-    hi += pad
+    lo, hi = _padded_domain(min(values), max(values), 0.08)
     width, height, y = 760, 150, 62
     plot_left, plot_right = 30, 730
-    plot_w = plot_right - plot_left
-
-    def x_of(v: float) -> float:
-        return plot_left + (v - lo) / (hi - lo) * plot_w
+    x_of = _linear_scale(lo, hi, plot_left, plot_right - plot_left)
 
     cur = ctx["currency"]
     parts = [_svg_open(width, height, "Valuation range versus market price")]
@@ -1126,18 +1188,10 @@ def _method_svg(ctx: Mapping[str, Any], methods: list) -> str:
             for endpoint in (_num(value_range[0]), _num(value_range[1])):
                 if endpoint is not None:
                     domain_values.append(endpoint)
-    lo = min(domain_values)
-    hi = max(domain_values)
-    if hi == lo:
-        hi = lo + 1.0
-    pad = (hi - lo) * 0.08 or 1.0
-    lo -= pad
-    hi += pad
+    lo, hi = _padded_domain(min(domain_values), max(domain_values), 0.08)
     width, label_w, plot_w = 760, 210, 470
     height = 70 + len(rows) * 44
-
-    def x_of(v: float) -> float:
-        return label_w + (v - lo) / (hi - lo) * plot_w
+    x_of = _linear_scale(lo, hi, label_w, plot_w)
 
     zero_x = x_of(0.0)
     parts = [_svg_open(width, height, "Valuation by method versus market price")]
@@ -1210,18 +1264,12 @@ def _forecast_svg(result: Mapping[str, Any]) -> str:
     values = [v for _, rev, ebit, _ in categories for v in (rev, ebit) if v is not None]
     if not categories or not values:
         return ""
-    vmin = min([0.0, *values])
-    vmax = max([0.0, *values])
-    pad = (vmax - vmin) * 0.12 or 1.0
-    vmin -= pad
-    vmax += pad
+    vmin, vmax = _padded_domain(min([0.0, *values]), max([0.0, *values]), 0.12, guard=False)
     width, height = 760, 310
     left, bottom, plot_h = 80, 250, 185
     step = 620 / max(1, len(categories))
     bar_w = max(10.0, step * 0.55)
-
-    def y_of(value: float) -> float:
-        return bottom - (value - vmin) / (vmax - vmin) * plot_h
+    y_of = _linear_scale(vmin, vmax, bottom, -plot_h)
 
     zero_y = y_of(0.0)
     parts = [_svg_open(width, height, "Historical and forecast revenue and EBIT")]
@@ -1271,12 +1319,7 @@ def _line_svg(title: str, series: list[tuple[str, list[float | None]]], fmt: str
     points_all = [v for _, vals in series for v in vals if v is not None]
     if not points_all:
         return ""
-    lo, hi = min(points_all), max(points_all)
-    if hi == lo:
-        hi = lo + 0.01
-    pad = (hi - lo) * 0.15 or 0.01
-    lo -= pad
-    hi += pad
+    lo, hi = _padded_domain(min(points_all), max(points_all), 0.15, fallback=0.01)
     width, height, left, bottom, plot_h, plot_w = 700, 230, 70, 175, 120, 560
     parts = [_svg_open(width, height, title)]
     for frac in (0.0, 1.0):
@@ -1317,16 +1360,11 @@ def _tornado_svg(drivers: list[dict], base: float | None) -> str:
         return ""
     rows.sort(key=lambda item: abs(item[1] - base), reverse=True)
     values = [v for _, v, _ in rows] + [base]
-    lo, hi = min(values), max(values)
-    pad = (hi - lo) * 0.1 or 1.0
-    lo -= pad
-    hi += pad
+    lo, hi = _padded_domain(min(values), max(values), 0.1, guard=False)
     width, label_w, plot_w = 760, 220, 430
     height = 60 + len(rows) * 40
     parts = [_svg_open(width, height, "Tornado chart of value drivers versus base value")]
-
-    def x_of(v: float) -> float:
-        return label_w + (v - lo) / (hi - lo) * plot_w
+    x_of = _linear_scale(lo, hi, label_w, plot_w)
 
     bx = x_of(base)
     for index, (label, value, change) in enumerate(rows):
@@ -1414,8 +1452,7 @@ def _fmt_metric_value(key: str, value: Any, currency: str | None = None) -> str:
     if k == "cash_conversion":
         return f"{number:.2f}×"
     if _is_money_metric(k):
-        amount = f"{number:,.0f}"
-        return f"{amount} {currency}" if currency else amount
+        return format_number(number, 0, suffix=f" {currency}" if currency else "")
     if _is_fraction_metric(k):
         return _fmt_frac_pct(number, 1)
     return _fmt_general(number)
@@ -1471,49 +1508,33 @@ def _overview_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: 
     valuation_range = _as_dict(ctx["range"])
     range_low = _num(valuation_range.get("low"))
     range_high = _num(valuation_range.get("high"))
-    cards: list[str] = []
-    cards.append(
-        f'<div class="card"><div class="label">Market price</div><div class="value">{_esc_text(_fmt_money(ctx["price"], ctx.get("price_currency")))}</div>'
-        f'<div class="sub">{_esc_text(_join_present([_str_val(ctx["market"].get("latest_market_date"))]))}</div></div>'
-    )
+    cards: list[str] = [_card("Market price", _esc_text(_fmt_money(ctx["price"], ctx.get("price_currency"))), _esc_text(_join_present([_str_val(ctx["market"].get("latest_market_date"))])))]
     if ctx["withheld"]:
         suppressed_word = _suppressed_word(ctx)
         suppressed_sub = "No publishable point estimate (see reasons below)" if ctx.get("pub_state") == "refused" else "Diagnostic only — not published as intrinsic value"
-        cards.append(
-            f'<div class="card"><div class="label">Base value (per share)</div><div class="value warn">{_esc_text(suppressed_word)}</div><div class="sub">{_esc_text(suppressed_sub)}</div></div>'
-        )
-        cards.append(f'<div class="card"><div class="label">Upside / downside</div><div class="value warn">{_esc_text(suppressed_word)}</div><div class="sub">{_esc_text(suppressed_sub)}</div></div>')
+        cards.append(_card("Base value (per share)", _esc_text(suppressed_word), _esc_text(suppressed_sub), value_class="warn"))
+        cards.append(_card("Upside / downside", _esc_text(suppressed_word), _esc_text(suppressed_sub), value_class="warn"))
     else:
-        cards.append(
-            f'<div class="card"><div class="label">Base value (per share)</div><div class="value">{_esc_text(_fmt_money(ctx["base"], ctx["currency"]))}</div><div class="sub">Published base case</div></div>'
-        )
+        cards.append(_card("Base value (per share)", _esc_text(_fmt_money(ctx["base"], ctx["currency"])), "Published base case"))
         upside = ctx["upside"]
         cls = "pos" if isinstance(upside, (int, float)) and upside >= 0 else ("neg" if isinstance(upside, (int, float)) else "")
-        cards.append(
-            f'<div class="card"><div class="label">Upside / downside</div><div class="value {cls}">{_esc_text(_fmt_pct_points(upside, 1))}</div><div class="sub">{_esc_text(ctx.get("upside_note") or "Base value versus market price")}</div></div>'
-        )
+        cards.append(_card("Upside / downside", _esc_text(_fmt_pct_points(upside, 1)), _esc_text(ctx.get("upside_note") or "Base value versus market price"), value_class=cls))
     if range_low is not None and range_high is not None and not ctx["withheld"]:
         range_text = f"{_fmt_money(range_low, ctx['currency'])} – {_fmt_money(range_high, ctx['currency'])}"
     else:
         range_text = _suppressed_word(ctx) if ctx["withheld"] else _UNAVAILABLE
-    cards.append(
-        f'<div class="card"><div class="label">Valuation range</div><div class="value" style="font-size:1.05rem">{_esc_text(range_text)}</div><div class="sub">See Valuation section for basis</div></div>'
-    )
+    cards.append(_card("Valuation range", _esc_text(range_text), "See Valuation section for basis", style="font-size:1.05rem"))
     if score is not None:
-        cards.append(
-            f'<div class="card"><div class="label">Confidence</div><div class="value">{_esc_text(_fmt_general(score))}</div><div class="sub">{_esc_text(label or "")} confidence (score /100)</div></div>'
-        )
+        cards.append(_card("Confidence", _esc_text(_fmt_general(score)), f"{_esc_text(label or '')} confidence (score /100)"))
     # Review status card
     if ctx["withheld"]:
-        review_html = f'<div class="card"><div class="label">Review status</div><div class="value warn" style="font-size:1.1rem">{_esc_text(_suppressed_word(ctx))}</div><div class="sub">Point estimate not publishable</div></div>'
+        review_html = _card("Review status", _esc_text(_suppressed_word(ctx)), "Point estimate not publishable", value_class="warn", style="font-size:1.1rem")
     elif eligibility.get("manual_review_required") is True:
-        review_html = (
-            '<div class="card"><div class="label">Review status</div><div class="value warn" style="font-size:1.1rem">Manual review</div><div class="sub">Required before allocation use</div></div>'
-        )
+        review_html = _card("Review status", "Manual review", "Required before allocation use", value_class="warn", style="font-size:1.1rem")
     elif ctx.get("conditional"):
-        review_html = '<div class="card"><div class="label">Review status</div><div class="value warn" style="font-size:1.1rem">Conditional</div><div class="sub">See warnings below</div></div>'
+        review_html = _card("Review status", "Conditional", "See warnings below", value_class="warn", style="font-size:1.1rem")
     elif eligibility:
-        review_html = '<div class="card"><div class="label">Review status</div><div class="value" style="font-size:1.1rem">See Confidence</div><div class="sub">Eligibility flags in Confidence section</div></div>'
+        review_html = _card("Review status", "See Confidence", "Eligibility flags in Confidence section", style="font-size:1.1rem")
     else:
         review_html = ""
     if review_html:
@@ -1524,7 +1545,7 @@ def _overview_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: 
         shown = warnings[:8]
         items = "".join(f"<li>{_esc_text(w)}</li>" for w in shown)
         extra = f'<p class="muted">+{len(warnings) - len(shown)} further warnings in the Valuation, Risks and Confidence sections.</p>' if len(warnings) > len(shown) else ""
-        banner = f'<div class="banner" role="note"><h3>Material warnings</h3><ul>{items}</ul>{extra}</div>'
+        banner = _banner("Material warnings", f"<ul>{items}</ul>{extra}")
     # Thesis / counter-thesis short form
     research = _research(result)
     synthesis = _as_list(research.get("synthesis_claims"))
@@ -1586,7 +1607,7 @@ def _overview_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: 
             )
         else:
             range_caption = "Published valuation range (dark) and combined plausible range (light) versus market price and base value."
-        range_chart = f'<figure class="chart">{range_svg}<figcaption>{_esc_text(range_caption)}</figcaption></figure>'
+        range_chart = _figure(range_svg, _esc_text(range_caption))
     else:
         range_chart = ""
     if ctx.get("pub_state") == "withheld":
@@ -1600,8 +1621,8 @@ def _overview_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: 
     else:
         status_text = _UNAVAILABLE
     body = (
-        f'<section class="panel" id="{prefix}overview"><h{level}>Overview</h{level}>'
-        f'<p class="muted"><strong>{_esc_text(ctx["name"])}</strong> ({_esc_text(ctx["ticker"])})'
+        _panel_open(prefix, "overview", "Overview", level)
+        + f'<p class="muted"><strong>{_esc_text(ctx["name"])}</strong> ({_esc_text(ctx["ticker"])})'
         + (f" · As of {_esc_text(_str_val(result.get('as_of')) or '')}" if _str_val(result.get("as_of")) else "")
         + f" · Valuation status: {_esc_text(status_text)}</p>"
         f'<div class="cards">{"".join(cards)}</div>{range_chart}{banner}'
@@ -1631,7 +1652,7 @@ def _thesis_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: in
     challenges.sort(key=lambda c: _SEVERITY_RANK.get(str(c.get("severity") or "medium").lower(), 2))
     if not (classification or summary or synthesis or counter or challenges):
         return ""
-    parts = [f'<section class="panel" id="{ctx["prefix"]}thesis"><h{level}>Investment thesis</h{level}>']
+    parts = [_panel_open(ctx["prefix"], "thesis", "Investment thesis", level)]
     if classification:
         tag_text = _join_present([str(t) for t in tags if isinstance(t, str)], ", ")
         parts.append(f"<p><strong>Business classification:</strong> {_esc_text(classification)}" + (f' <span class="muted">({_esc_text(tag_text)})</span>' if tag_text else "") + "</p>")
@@ -1650,7 +1671,7 @@ def _thesis_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: in
             text = _esc_text(_truncate(challenge.get("challenge") or "", 320))
             badges = _cite_badges(ctx, challenge.get("evidence_ids") or [])
             items.append(f'<li><span class="badge warn">{severity}</span> <strong>{metric}:</strong> {text} {badges}</li>')
-        parts.append(f"<h3>Material challenges</h3><ul>{''.join(items)}</ul>")
+        parts.append(_h3_list("Material challenges", items))
     parts.append("</section>")
     return "".join(parts)
 
@@ -1680,39 +1701,17 @@ def _business_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: 
         periods = _as_dict(facts.get("_metric_periods"))
     currency = _str_val(ctx.get("reporting_currency")) or ""
     display_unit, _unit_suffix, scale_label = _amount_unit_info(result)
-    parts = [f'<section class="panel" id="{ctx["prefix"]}financials"><h{level}>Business and financials</h{level}>']
+    parts = [_panel_open(ctx["prefix"], "financials", "Business and financials", level)]
     business = _as_dict(research.get("business_model"))
     if _str_val(business.get("classification")):
         parts.append(f"<p><strong>Classification:</strong> {_esc_text(business.get('classification'))}</p>")
-    fact_rows = []
-    for key in facts:
-        if key.startswith("_"):
-            continue
-        value = _fact_value(facts.get(key))
-        if value is None:
-            continue
-        period_label = _metric_period_label(key, periods, metrics)
-        display_value = _fmt_metric_value(key, value, display_unit)
-        fact_rows.append(f'<tr><td>{_esc_text(_humanize(key))}</td><td class="n">{_esc_text(display_value)}</td><td>{_esc_text(period_label)}</td></tr>')
+    fact_rows = [(_esc_text(_humanize(k)), _esc_text(_fmt_metric_value(k, v, display_unit)), _esc_text(_metric_period_label(k, periods, metrics))) for k in facts if not k.startswith("_") and (v := _fact_value(facts.get(k))) is not None]
     if fact_rows:
         unit_text = _esc_text(display_unit) if display_unit else _esc_text(currency or "reporting currency")
-        parts.append(
-            '<h3>Financial snapshot</h3><div class="table-wrap"><table><thead><tr><th>Metric</th><th class="n">Value</th><th>Period</th></tr></thead>'
-            f"<tbody>{''.join(fact_rows)}</tbody></table></div>"
-            f'<p class="muted">Monetary values are in {unit_text} ({_esc_text(scale_label)}); margins and ratios are percentages and are not currency amounts. Periods come from the stored metric periods (TTM = trailing twelve months, Annual = latest annual period).</p>'
-        )
-    metric_rows = []
-    for key, raw in metrics.items():
-        if key.endswith("suppressed_reason"):
-            continue
-        if _num(raw) is None:
-            continue
-        period_label = _metric_period_label(key, periods, metrics)
-        metric_rows.append(f'<tr><td>{_esc_text(_humanize(key))}</td><td class="n">{_esc_text(_fmt_metric_value(key, raw, display_unit))}</td><td>{_esc_text(period_label)}</td></tr>')
+        parts.append('<h3>Financial snapshot</h3>' + _data_table(("Metric", "Value", "Period"), fact_rows, numeric={1}) + f'<p class="muted">Monetary values are in {unit_text} ({_esc_text(scale_label)}); margins and ratios are percentages and are not currency amounts. Periods come from the stored metric periods (TTM = trailing twelve months, Annual = latest annual period).</p>')
+    metric_rows = [(_esc_text(_humanize(k)), _esc_text(_fmt_metric_value(k, raw, display_unit)), _esc_text(_metric_period_label(k, periods, metrics))) for k, raw in metrics.items() if not k.endswith("suppressed_reason") and _num(raw) is not None]
     if metric_rows:
-        parts.append(
-            f'<h3>Financial ratios</h3><div class="table-wrap"><table><thead><tr><th>Ratio</th><th class="n">Value</th><th>Period</th></tr></thead><tbody>{"".join(metric_rows)}</tbody></table></div>'
-        )
+        parts.append('<h3>Financial ratios</h3>' + _data_table(("Ratio", "Value", "Period"), metric_rows, numeric={1}))
         suppressed = _str_val(metrics.get("fcf_margin_suppressed_reason"))
         if suppressed:
             parts.append(f'<p class="muted">Free cash flow margin: {_UNAVAILABLE} — {_esc_text(_sentence(suppressed))}.</p>')
@@ -1721,37 +1720,17 @@ def _business_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: 
             parts.append(f'<p class="muted">{_esc_text(_sentence(mix))}.</p>')
     chart = _forecast_svg(result)
     if chart:
-        parts.append(
-            f'<figure class="chart">{chart}<figcaption>Historical revenue and EBIT (solid) with base-case forecast (hatched bars). The EBIT line breaks at missing periods. Forecast values are in the table below.</figcaption></figure>'
-        )
+        parts.append(_figure(chart, "Historical revenue and EBIT (solid) with base-case forecast (hatched bars). The EBIT line breaks at missing periods. Forecast values are in the table below."))
     if history:
-        hist_rows = "".join(
-            f'<tr><td>{_esc_text(label)}</td><td class="n">{_esc_text(_fmt_general(revenue))}</td><td class="n">{_esc_text(_fmt_general(ebit))}</td></tr>' for label, revenue, ebit in history
-        )
-        parts.append(
-            '<h3>Historical data</h3><div class="table-wrap"><table><thead><tr><th>Period</th><th class="n">Revenue</th><th class="n">EBIT</th></tr></thead>'
-            f"<tbody>{hist_rows}</tbody></table></div>"
-            f'<p class="muted">Historical values as stored ({_esc_text(display_unit or currency or "reporting currency as stored")}).</p>'
-        )
+        hist_rows = [(_esc_text(label), _esc_text(_fmt_general(revenue)), _esc_text(_fmt_general(ebit))) for label, revenue, ebit in history]
+        parts.append('<h3>Historical data</h3>' + _data_table(("Period", "Revenue", "EBIT"), hist_rows, numeric={1, 2}) + f'<p class="muted">Historical values as stored ({_esc_text(display_unit or currency or "reporting currency as stored")}).</p>')
     if rows:
         f_rows = []
         for row in rows:
             revenue = _num(row.get("adjusted_revenue")) if _num(row.get("adjusted_revenue")) is not None else _num(row.get("revenue"))
-            ebit = _num(row.get("ebit"))
-            growth = _num(row.get("revenue_growth"))
-            margin = _num(row.get("ebit_margin"))
-            fcff = _num(row.get("fcff"))
-            f_rows.append(
-                f"<tr><td>Year {_esc_text(row.get('year') if row.get('year') is not None else '')}</td>"
-                f'<td class="n">{_esc_text(_fmt_general(revenue))}</td><td class="n">{_esc_text(_fmt_general(ebit))}</td>'
-                f'<td class="n">{_esc_text(_fmt_frac_pct(growth, 1))}</td><td class="n">{_esc_text(_fmt_frac_pct(margin, 1))}</td>'
-                f'<td class="n">{_esc_text(_fmt_general(fcff))}</td></tr>'
-            )
-        parts.append(
-            '<h3>Base forecast</h3><div class="table-wrap"><table><thead><tr><th>Period</th><th class="n">Revenue</th><th class="n">EBIT</th><th class="n">Revenue growth</th><th class="n">EBIT margin</th><th class="n">FCFF</th></tr></thead>'
-            f"<tbody>{''.join(f_rows)}</tbody></table></div>"
-            f'<p class="muted">Forecast amounts use the stored reporting unit ({_esc_text(display_unit or currency or "reporting currency as stored")}; {_esc_text(scale_label)}); growth and margin are fractions of the row values.</p>'
-        )
+            ebit, growth, margin, fcff = _num(row.get("ebit")), _num(row.get("revenue_growth")), _num(row.get("ebit_margin")), _num(row.get("fcff"))
+            f_rows.append((f"Year {_esc_text(row.get('year') if row.get('year') is not None else '')}", _esc_text(_fmt_general(revenue)), _esc_text(_fmt_general(ebit)), _esc_text(_fmt_frac_pct(growth, 1)), _esc_text(_fmt_frac_pct(margin, 1)), _esc_text(_fmt_general(fcff))))
+        parts.append('<h3>Base forecast</h3>' + _data_table(("Period", "Revenue", "EBIT", "Revenue growth", "EBIT margin", "FCFF"), f_rows, numeric={1, 2, 3, 4, 5}) + f'<p class="muted">Forecast amounts use the stored reporting unit ({_esc_text(display_unit or currency or "reporting currency as stored")}; {_esc_text(scale_label)}); growth and margin are fractions of the row values.</p>')
     # Forecast assumptions table (compact; rationale lives in appendix)
     assumption_rows = []
     for item in assumptions[:12]:
@@ -1767,9 +1746,7 @@ def _business_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: 
                 continue
             formatted.append(_fmt_frac_pct(number, 1) if abs(number) <= 2 else _fmt_general(number))
         badges = _cite_badges(ctx, record.get("evidence_ids") or [])
-        assumption_rows.append(
-            f"<tr><td>{_esc_text(_humanize(metric))}</td><td>{_esc_text(', '.join(formatted) or _UNAVAILABLE)}</td><td>{_esc_text(_humanize(record.get('confidence')) if _str_val(record.get('confidence')) else _UNAVAILABLE)}</td><td>{badges}</td></tr>"
-        )
+        assumption_rows.append((_esc_text(_humanize(metric)), _esc_text(", ".join(formatted) or _UNAVAILABLE), _esc_text(_humanize(record.get("confidence")) if _str_val(record.get("confidence")) else _UNAVAILABLE), badges))
     if not assumption_rows:
         fixture = _as_dict(_forecast(result).get("assumptions_fixture"))
         fixture_assumptions = _as_dict(fixture.get("assumptions"))
@@ -1777,12 +1754,9 @@ def _business_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: 
             if not isinstance(values, list):
                 continue
             formatted = [_fmt_frac_pct(v, 1) if _num(v) is not None and abs(float(v)) <= 2 else _fmt_general(v) for v in values[:6]]  # type: ignore[arg-type]
-            assumption_rows.append(f"<tr><td>{_esc_text(_humanize(metric))}</td><td>{_esc_text(', '.join(formatted))}</td><td>{_UNAVAILABLE}</td><td></td></tr>")
+            assumption_rows.append((_esc_text(_humanize(metric)), _esc_text(", ".join(formatted)), _UNAVAILABLE, ""))
     if assumption_rows:
-        parts.append(
-            '<h3>Forecast assumptions</h3><div class="table-wrap"><table><thead><tr><th>Assumption</th><th>Values by forecast year</th><th>Confidence</th><th>Evidence</th></tr></thead>'
-            f"<tbody>{''.join(assumption_rows)}</tbody></table></div>"
-        )
+        parts.append('<h3>Forecast assumptions</h3>' + _data_table(("Assumption", "Values by forecast year", "Confidence", "Evidence"), assumption_rows))
     parts.append("</section>")
     return "".join(parts)
 
@@ -1815,7 +1789,7 @@ def _dependencies_section(result: Mapping[str, Any], ctx: Mapping[str, Any], lev
                     return source.get(key)
         return None
 
-    parts = [f'<section class="panel" id="{ctx["prefix"]}dependencies"><h{level}>Economic dependencies</h{level}>']
+    parts = [_panel_open(ctx["prefix"], "dependencies", "Economic dependencies", level)]
 
     # Concise summary: recorded lifecycle counts where available, otherwise
     # counts derived from the extracted edges (never invented zeros beyond
@@ -1857,28 +1831,12 @@ def _dependencies_section(result: Mapping[str, Any], ctx: Mapping[str, Any], lev
         parts.append(figure)
 
     if edges:
-        rows: list[str] = []
-        for edge in edges[:12]:
-            active = edge.get("active")
-            active_text = _fmt_bool(active) if isinstance(active, bool) else _UNAVAILABLE
-            sensitivity_text = _humanize_tokens(_truncate(edge.get("sensitivity_text") or "", 160)) or _UNAVAILABLE
-            mechanism_text = _humanize_tokens(_truncate(edge.get("mechanism") or "", 300)) or _UNAVAILABLE
-            method_text = _humanize(edge.get("method")) if _str_val(edge.get("method")) else _UNAVAILABLE
-            rows.append(
-                f"<tr><td>{_esc_text(_dep_label(edge.get('financial_line') or edge.get('target_label')))}</td>"
-                f"<td>{_esc_text(_dep_label(edge.get('source_label') or edge.get('source_id')))}</td>"
-                f"<td>{_esc_text(_humanize(edge.get('direction') or 'ambiguous'))}</td>"
-                f"<td>{_esc_text(method_text)}</td>"
-                f"<td>{_esc_text(_fmt_bool(bool(edge.get('quantified'))))}</td>"
-                f"<td>{_esc_text(active_text)}</td>"
-                f"<td>{_esc_text(sensitivity_text)}</td>"
-                f"<td>{_esc_text(mechanism_text)}</td></tr>"
-            )
-        parts.append(
-            '<h3>Dependency edges</h3><div class="table-wrap"><table><thead><tr><th>Financial line</th><th>Driver / factor</th>'
-            '<th>Direction</th><th>Method</th><th>Quantified</th><th>Active</th><th>Sensitivity</th><th>Mechanism</th></tr></thead>'
-            f"<tbody>{''.join(rows)}</tbody></table></div>"
-        )
+        rows = [
+            (_esc_text(_dep_label(edge.get("financial_line") or edge.get("target_label"))), _esc_text(_dep_label(edge.get("source_label") or edge.get("source_id"))), _esc_text(_humanize(edge.get("direction") or "ambiguous")), _esc_text(_humanize(edge.get("method")) if _str_val(edge.get("method")) else _UNAVAILABLE),
+             _esc_text(_fmt_bool(bool(edge.get("quantified")))), _esc_text(_fmt_bool(edge.get("active")) if isinstance(edge.get("active"), bool) else _UNAVAILABLE), _esc_text(_humanize_tokens(_truncate(edge.get("sensitivity_text") or "", 160)) or _UNAVAILABLE), _esc_text(_humanize_tokens(_truncate(edge.get("mechanism") or "", 300)) or _UNAVAILABLE))
+            for edge in edges[:12]
+        ]
+        parts.append('<h3>Dependency edges</h3>' + _data_table(("Financial line", "Driver / factor", "Direction", "Method", "Quantified", "Active", "Sensitivity", "Mechanism"), rows))
         if len(edges) > 12:
             parts.append(f'<p class="muted">Showing 12 of {len(edges)} dependency edges; the remaining edges are in the result JSON.</p>')
 
@@ -1916,7 +1874,7 @@ def _dependencies_section(result: Mapping[str, Any], ctx: Mapping[str, Any], lev
             financial_label = _dep_label(edge.get("financial_line") or edge.get("target_label"))
             driver_label = _dep_label(edge.get("source_label") or edge.get("source_id"))
             items.append(f"<li><strong>{_esc_text(driver_label)}</strong> → {_esc_text(financial_label)}: {_esc_text(reason_text)}</li>")
-        parts.append(f"<h3>Inactive, blocked or unresolved dependencies</h3><ul>{''.join(items)}</ul>")
+        parts.append(_h3_list("Inactive, blocked or unresolved dependencies", items))
 
     if isolated:
         items = []
@@ -1927,7 +1885,7 @@ def _dependencies_section(result: Mapping[str, Any], ctx: Mapping[str, Any], lev
             change_text = _fmt_money(value_change, ctx.get("currency")) if value_change is not None else _UNAVAILABLE
             label = _dep_label(factor_id)
             items.append(f"<li><strong>{_esc_text(label)}</strong>: {_esc_text(status_text)}; value change {_esc_text(change_text)}.</li>")
-        parts.append(f"<h3>Isolated factor sensitivities</h3><ul>{''.join(items)}</ul>")
+        parts.append(_h3_list("Isolated factor sensitivities", items))
 
     if impacts:
         items = []
@@ -1937,7 +1895,7 @@ def _dependencies_section(result: Mapping[str, Any], ctx: Mapping[str, Any], lev
             delta_text = _fmt_money(delta, ctx.get("currency")) if delta is not None else _UNAVAILABLE
             label = _humanize(scenario_id)
             items.append(f"<li><strong>{_esc_text(label)}</strong>: value delta {_esc_text(delta_text)} per share.</li>")
-        parts.append(f"<h3>Combined dependency valuation effects</h3><ul>{''.join(items)}</ul>")
+        parts.append(_h3_list("Combined dependency valuation effects", items))
 
     parts.append("</section>")
     return "".join(parts)
@@ -1963,24 +1921,14 @@ def _valuation_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level:
     has_core = any(v is not None for _, v in core_values)
     if not (methods or has_core or valuation_range or ctx["withheld"]):
         return ""
-    parts = [f'<section class="panel" id="{ctx["prefix"]}valuation"><h{level}>Valuation</h{level}>']
+    parts = [_panel_open(ctx["prefix"], "valuation", "Valuation", level)]
     if ctx["withheld"]:
         reasons = _refusal_reasons(result)
         suppressed_word = _suppressed_word(ctx)
-        parts.append(
-            f'<div class="banner" role="note"><h3>Point estimate {_esc_text(suppressed_word.lower())}</h3><p>The authoritative (publishable) valuation is {_esc_text(suppressed_word.lower())}. '
-            "Diagnostic calculations are not displayed as intrinsic value, upside/downside or allocation input.</p>"
-            + (f"<ul>{''.join(f'<li>{_esc_text(r)}</li>' for r in reasons[:6])}</ul>" if reasons else "")
-            + "</div>"
-        )
+        parts.append(_banner(f"Point estimate {_esc_text(suppressed_word.lower())}", f"<p>The authoritative (publishable) valuation is {_esc_text(suppressed_word.lower())}. Diagnostic calculations are not displayed as intrinsic value, upside/downside or allocation input.</p>" + (f"<ul>{''.join(f'<li>{_esc_text(r)}</li>' for r in reasons[:6])}</ul>" if reasons else "")))
         if methods:
-            rows = []
-            for method in methods:
-                record = _as_dict(method)
-                rows.append(
-                    f"<tr><td>{_esc_text(_humanize(record.get('template_id') or 'method'))}</td><td>{_esc_text(_humanize(record.get('status')) if _str_val(record.get('status')) else _UNAVAILABLE)}</td><td>{_esc_text(_suppressed_word(ctx))}</td></tr>"
-                )
-            parts.append(f'<h3>Methods</h3><div class="table-wrap"><table><thead><tr><th>Method</th><th>Status</th><th>Value per share</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>')
+            rows = [(_esc_text(_humanize(_as_dict(m).get("template_id") or "method")), _esc_text(_humanize(_as_dict(m).get("status")) if _str_val(_as_dict(m).get("status")) else _UNAVAILABLE), _esc_text(suppressed_word)) for m in methods]
+            parts.append('<h3>Methods</h3>' + _data_table(("Method", "Status", "Value per share"), rows))
     else:
         chart = _method_svg(ctx, methods)
         if chart:
@@ -1999,7 +1947,7 @@ def _valuation_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level:
                     f"Value per share by valuation method versus market price ({_fmt_money(ctx['price'], ctx.get('price_currency'))}). "
                     + whisker_note
                 )
-            parts.append(f'<figure class="chart">{chart}<figcaption>{_esc_text(method_caption)}</figcaption></figure>')
+            parts.append(_figure(chart, _esc_text(method_caption)))
         if methods:
             rows = []
             for method in methods:
@@ -2035,16 +1983,8 @@ def _valuation_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level:
                         range_text = f"{float(stored_range[0]):,.2f}–{float(stored_range[1]):,.2f}"
                     value_text = _fmt_money(value, ctx["currency"])
                     term_text = _fmt_frac_pct(term, 1)
-                rows.append(
-                    f"<tr><td>{_esc_text(_humanize(record.get('template_id') or 'method'))}</td><td>{_esc_text(_humanize(record.get('status')) if _str_val(record.get('status')) else _UNAVAILABLE)}</td>"
-                    f'<td class="n">{_esc_text(value_text)}</td>'
-                    f'<td class="n">{_esc_text(range_text)}</td>'
-                    f'<td class="n">{_esc_text(term_text)}</td><td>{_esc_text(notes)}</td></tr>'
-                )
-            parts.append(
-                '<h3>Method comparison</h3><div class="table-wrap"><table><thead><tr><th>Method (template)</th><th>Status</th><th class="n">Value / share</th><th class="n">Stored output range / share</th><th class="n">Terminal share</th><th>Warnings / refusal</th></tr></thead>'
-                f"<tbody>{''.join(rows)}</tbody></table></div>"
-            )
+                rows.append((_esc_text(_humanize(record.get("template_id") or "method")), _esc_text(_humanize(record.get("status")) if _str_val(record.get("status")) else _UNAVAILABLE), _esc_text(value_text), _esc_text(range_text), _esc_text(term_text), _esc_text(notes)))
+            parts.append('<h3>Method comparison</h3>' + _data_table(("Method (template)", "Status", "Value / share", "Stored output range / share", "Terminal share", "Warnings / refusal"), rows, numeric={2, 3, 4}))
         # Range comparison table
         range_rows = []
         for label, low_key, high_key, source in (
@@ -2055,32 +1995,18 @@ def _valuation_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level:
             low, high = _num(source.get(low_key)), _num(source.get(high_key))
             if low is None and high is None:
                 continue
-            range_rows.append(f'<tr><td>{_esc_text(label)}</td><td class="n">{_esc_text(_fmt_money(low, ctx["currency"]))}</td><td class="n">{_esc_text(_fmt_money(high, ctx["currency"]))}</td></tr>')
+            range_rows.append((_esc_text(label), _esc_text(_fmt_money(low, ctx["currency"])), _esc_text(_fmt_money(high, ctx["currency"]))))
         if range_rows:
-            parts.append(
-                f'<h3>Valuation ranges</h3><div class="table-wrap"><table><thead><tr><th>Range</th><th class="n">Low / share</th><th class="n">High / share</th></tr></thead><tbody>{"".join(range_rows)}</tbody></table></div>'
-            )
+            parts.append('<h3>Valuation ranges</h3>' + _data_table(("Range", "Low / share", "High / share"), range_rows, numeric={1, 2}))
             basis = _str_val(valuation_range.get("basis")) or _str_val(plausible.get("basis"))
             if basis:
                 parts.append(f'<p class="muted">{_esc_text(basis)}</p>')
     # Core assumptions (shown even when withheld: inputs, not the withheld output)
     if has_core:
-        rows = []
-        for label, value in core_values:
-            if value is None:
-                continue
-            formatted = _fmt_general(value) if label == "Beta (selected)" else _fmt_frac_pct(value, 1)
-            rows.append(f'<tr><td>{_esc_text(label)}</td><td class="n">{_esc_text(formatted)}</td></tr>')
-        extra = [
-            ("Risk-free rate", _num(cost.get("risk_free_rate")), "frac"),
-            ("Equity risk premium", _num(cost.get("equity_risk_premium")), "frac"),
-            ("Tax rate", _num(cost.get("tax_rate")), "frac"),
-            ("After-tax cost of debt", _num(cost.get("after_tax_cost_of_debt")), "frac"),
-        ]
-        for label, value, _kind in extra:
-            if value is not None:
-                rows.append(f'<tr><td>{_esc_text(label)}</td><td class="n">{_esc_text(_fmt_frac_pct(value, 1))}</td></tr>')
-        parts.append(f'<h3>Core assumptions</h3><div class="table-wrap"><table><tbody>{"".join(rows)}</tbody></table></div>')
+        rows = [(_esc_text(label), _esc_text(_fmt_general(value) if label == "Beta (selected)" else _fmt_frac_pct(value, 1))) for label, value in core_values if value is not None]
+        extra = [("Risk-free rate", _num(cost.get("risk_free_rate"))), ("Equity risk premium", _num(cost.get("equity_risk_premium"))), ("Tax rate", _num(cost.get("tax_rate"))), ("After-tax cost of debt", _num(cost.get("after_tax_cost_of_debt")))]
+        rows += [(_esc_text(label), _esc_text(_fmt_frac_pct(value, 1))) for label, value in extra if value is not None]
+        parts.append('<h3>Core assumptions</h3>' + _data_table((), rows, numeric={1}))
     terminal_dep = _as_dict(model.get("terminal_value_dependence")) or _as_dict(valuation.get("terminal_value_dependence"))
     if term_share is not None:
         note = _str_val(terminal_dep.get("note"))
@@ -2169,12 +2095,7 @@ def _reverse_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: i
         count = record.get("solution_count")
         count_text = _fmt_scalar(count) if count is not None else _UNAVAILABLE
         base_col = _UNAVAILABLE if withheld else _fmt_money(_num(record.get("target_value_per_share")), ctx["currency"])
-        rows.append(
-            f'<tr><td>{_esc_text(label)}</td><td class="n">{_esc_text(internal_text)}</td>'
-            f'<td class="n">{_esc_text(implied_text)}</td><td class="n">{_esc_text(adjustment_text)}</td>'
-            f'<td>{_esc_text(bounds_text)}</td><td class="n">{_esc_text(count_text)}</td>'
-            f'<td class="n">{_esc_text(base_col)}</td></tr>'
-        )
+        rows.append((_esc_text(label), _esc_text(internal_text), _esc_text(implied_text), _esc_text(adjustment_text), _esc_text(bounds_text), _esc_text(count_text), _esc_text(base_col)))
         if not withheld:
             path = [_num(v) for v in _as_list(record.get("implied_path"))]
             path = [v for v in path if v is not None]
@@ -2185,17 +2106,15 @@ def _reverse_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: i
                     series.append(("Base forecast", base_path))
                 chart = _line_svg(f"Market-implied trajectory: {label}", series, fmt="pct")
                 if chart:
-                    charts.append(
-                        f'<figure class="chart">{chart}<figcaption>Market-implied {label.lower()} path{" versus base forecast" if len(base_path) >= 2 else ""} (independent single-unknown solve).</figcaption></figure>'
-                    )
+                    charts.append(_figure(chart, f'Market-implied {label.lower()} path{" versus base forecast" if len(base_path) >= 2 else ""} (independent single-unknown solve).'))
     if not rows:
         return ""
     return (
-        f'<section class="panel" id="{ctx["prefix"]}expectations"><h{level}>Market expectations (reverse DCF)</h{level}>'
-        "<p>Each row solves <strong>one</strong> unknown independently, holding all other base assumptions fixed, to reproduce the market price. "
+        _panel_open(ctx["prefix"], "expectations", "Market expectations (reverse DCF)", level)
+        + "<p>Each row solves <strong>one</strong> unknown independently, holding all other base assumptions fixed, to reproduce the market price. "
         "Internal base is the stored base-case assumption for that unknown; market-implied is the level that reproduces the price, and the adjustment is the difference in percentage points (pp). "
         "These are independent single-unknown solves, not a joint scenario: implied values from different rows must not be combined into one path.</p>"
-        f'<div class="table-wrap"><table><thead><tr><th>Unknown solved</th><th class="n">Internal base</th><th class="n">Market-implied</th><th class="n">Adjustment</th><th>Bounds searched</th><th class="n">Solutions</th><th class="n">Target (price) / share</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
+        + _data_table(("Unknown solved", "Internal base", "Market-implied", "Adjustment", "Bounds searched", "Solutions", "Target (price) / share"), rows, numeric={1, 2, 3, 5, 6})
         + "".join(charts)
         + "</section>"
     )
@@ -2303,7 +2222,7 @@ def _sensitivity_section(result: Mapping[str, Any], ctx: Mapping[str, Any], leve
         scenarios = [(str(_as_dict(v).get("shared_scenario_id") or _as_dict(v).get("scenario_label") or f"scenario-{i}"), _as_dict(v)) for i, v in enumerate(scenarios_raw) if _as_dict(v)]
     if not (grids or drivers or scenarios):
         return ""
-    parts = [f'<section class="panel" id="{ctx["prefix"]}sensitivity"><h{level}>Sensitivity and scenarios</h{level}>']
+    parts = [_panel_open(ctx["prefix"], "sensitivity", "Sensitivity and scenarios", level)]
     # Heatmaps
     for grid_index, (grid_key, grid) in enumerate(grids):
         row_param = _str_val(grid.get("row_parameter")) or "row"
@@ -2332,27 +2251,23 @@ def _sensitivity_section(result: Mapping[str, Any], ctx: Mapping[str, Any], leve
         grid_id = f"{ctx['prefix']}heatmap-{grid_index}"
         col_labels = _param_label(col_param, col_values)
         row_labels = _param_label(row_param, row_values) if row_values else [str(_as_dict(c).get("row_value")) for c in cells_raw]
-        header = f"<th>{_esc_text(_humanize(row_param))} \\ {_esc_text(_humanize(col_param))}</th>" + "".join(f'<th class="n">{_esc_text(x)}</th>' for x in col_labels)
         body_rows = []
         for r_index, row_vals in enumerate(matrix):
             label = row_labels[r_index] if r_index < len(row_labels) else str(r_index)
-            cells_html = [f"<th>{_esc_text(label)}</th>"]
+            cells = [(_esc_text(label), "", "th")]
             for c_index in range(len(col_values)):
                 v = row_vals[c_index] if c_index < len(row_vals) else None
                 if ctx["withheld"]:
-                    cells_html.append(f'<td class="n" data-value="" data-upside="" data-change="">{_esc_text(_suppressed_word(ctx))}</td>')
+                    cells.append((_esc_text(_suppressed_word(ctx)), 'class="n" data-value="" data-upside="" data-change=""'))
                     continue
                 if v is None:
-                    cells_html.append(f'<td class="n">{_UNAVAILABLE}</td>')
+                    cells.append((_UNAVAILABLE, 'class="n"'))
                     continue
                 value_text = f"{v:,.2f}"
                 upside_text = _fmt_pct_points((v / ctx["price"] - 1.0) * 100.0, 1) if ctx["price"] not in (None, 0) and not ctx.get("currencies_differ") else ""
                 change_text = f"{v - ctx['base']:+,.2f}" if ctx["base"] is not None else ""
-                style = _heat_color(v, lo, hi)
-                cells_html.append(
-                    f'<td class="n" style="{style}" data-value="{_esc_attr(value_text)}" data-upside="{_esc_attr(upside_text)}" data-change="{_esc_attr(change_text)}">{_esc_text(value_text)}</td>'
-                )
-            body_rows.append(f"<tr>{''.join(cells_html)}</tr>")
+                cells.append((_esc_text(value_text), f'class="n" style="{_heat_color(v, lo, hi)}" data-value="{_esc_attr(value_text)}" data-upside="{_esc_attr(upside_text)}" data-change="{_esc_attr(change_text)}"'))
+            body_rows.append(tuple(cells))
         controls = ""
         caption = ""
         valuation_currency = ctx.get("valuation_currency") or ctx.get("currency") or "valuation currency"
@@ -2378,12 +2293,8 @@ def _sensitivity_section(result: Mapping[str, Any], ctx: Mapping[str, Any], leve
                 '<span class="muted">Values shown without JavaScript; use the selector to switch units.</span></div>'
             )
             caption = f'<p class="heatmap-caption muted" id="{grid_id}-caption" aria-live="polite">Showing: Value per share ({_esc_text(valuation_currency)}).</p>'
-        parts.append(
-            f'<div class="heatmap-wrap">{controls}{caption}'
-            f"<h3>Sensitivity: {_esc_text(_humanize(grid_key))}</h3>"
-            f'<div class="table-wrap" id="{grid_id}"><table><thead><tr>{header}</tr></thead><tbody>{"".join(body_rows)}</tbody></table></div>'
-            f'<p class="muted">Cell values are value per share in the valuation currency ({_esc_text(ctx.get("valuation_currency") or ctx["currency"] or "valuation currency")}). Upside vs price and change vs base are derived from the stored price/base for display only and are unavailable when those inputs or comparable currencies are missing. Without JavaScript, cells always show Value.</p></div>'
-        )
+        headers = (f"{_humanize(row_param)} \\ {_humanize(col_param)}", *col_labels)
+        parts.append(f'<div class="heatmap-wrap">{controls}{caption}<h3>Sensitivity: {_esc_text(_humanize(grid_key))}</h3>' + _data_table(headers, body_rows, numeric=set(range(1, len(col_labels) + 1)), wrap_id=grid_id) + f'<p class="muted">Cell values are value per share in the valuation currency ({_esc_text(ctx.get("valuation_currency") or ctx["currency"] or "valuation currency")}). Upside vs price and change vs base are derived from the stored price/base for display only and are unavailable when those inputs or comparable currencies are missing. Without JavaScript, cells always show Value.</p></div>')
     # Tornado
     base_value = ctx["base"]
     if drivers and not ctx["withheld"]:
@@ -2401,22 +2312,14 @@ def _sensitivity_section(result: Mapping[str, Any], ctx: Mapping[str, Any], leve
                 derived.append({"driver": driver_name, "value": value, "value_change": change, "contribution_pct_of_base": record.get("contribution_pct_of_base")})
         chart = _tornado_svg(derived, base_value) if base_value is not None else ""
         if chart:
-            parts.append(
-                f'<figure class="chart">{chart}<figcaption>One-at-a-time driver impacts versus base value per share. Contributions are marginal and not additive when drivers interact.</figcaption></figure>'
-            )
+            parts.append(_figure(chart, "One-at-a-time driver impacts versus base value per share. Contributions are marginal and not additive when drivers interact."))
         rows = []
         for record in derived:
             change = _num(record.get("value_change"))
             contrib = _num(record.get("contribution_pct_of_base"))
-            rows.append(
-                f'<tr><td>{_esc_text(_humanize(record["driver"]))}</td><td class="n">{_esc_text(_fmt_money(_num(record.get("value")), ctx["currency"]))}</td>'
-                f'<td class="n">{_esc_text(f"{change:+,.2f}" if change is not None else _UNAVAILABLE)}</td>'
-                f'<td class="n">{_esc_text(_fmt_pct_points(contrib, 1))}</td></tr>'
-            )
+            rows.append((_esc_text(_humanize(record["driver"])), _esc_text(_fmt_money(_num(record.get("value")), ctx["currency"])), _esc_text(f"{change:+,.2f}" if change is not None else _UNAVAILABLE), _esc_text(_fmt_pct_points(contrib, 1))))
         if rows:
-            parts.append(
-                f'<h3>Driver contributions (tornado table)</h3><div class="table-wrap"><table><thead><tr><th>Driver</th><th class="n">Value / share</th><th class="n">Change vs base</th><th class="n">Contribution</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
-            )
+            parts.append('<h3>Driver contributions (tornado table)</h3>' + _data_table(("Driver", "Value / share", "Change vs base", "Contribution"), rows, numeric={1, 2, 3}))
     elif drivers and ctx["withheld"]:
         parts.append('<h3>Driver contributions</h3><p class="muted">Withheld with the point estimate; driver names are listed in the Confidence section.</p>')
     # Scenarios
@@ -2425,11 +2328,7 @@ def _sensitivity_section(result: Mapping[str, Any], ctx: Mapping[str, Any], leve
         shared_macro = semantics.get("shared_macro_scenarios_are_factor_direction_not_company_level_bear_bull") is True
         needs_warning = shared_macro or any((s.get("is_comprehensive_company_level_bear_bull") is False) or ("factor_direction" in str(s.get("scenario_semantics") or "")) for _, s in scenarios)
         if needs_warning:
-            parts.append(
-                '<div class="banner" role="note"><h3>Scenario semantics warning</h3><p>Shared macro scenarios are <strong>factor-direction</strong> scenarios, '
-                "not comprehensive company-level bear/bull cases. “Bear” / “bull” labels describe the shared factor direction and may invert relative to the base case "
-                "when the mapped factor is economically favourable or adverse for this company. Read each scenario’s company outcome label and interpretation before use.</p></div>"
-            )
+            parts.append(_banner("Scenario semantics warning", '<p>Shared macro scenarios are <strong>factor-direction</strong> scenarios, not comprehensive company-level bear/bull cases. “Bear” / “bull” labels describe the shared factor direction and may invert relative to the base case when the mapped factor is economically favourable or adverse for this company. Read each scenario’s company outcome label and interpretation before use.</p>'))
         group = f"{ctx['prefix']}scenarios"
         buttons = []
         panels = []
@@ -2449,15 +2348,9 @@ def _sensitivity_section(result: Mapping[str, Any], ctx: Mapping[str, Any], leve
                 upside = None
             panel_id = f"{ctx['prefix']}scenario-{s_index}"
             button_id = f"{ctx['prefix']}scenario-btn-{s_index}"
-            buttons.append(
-                f'<button type="button" class="scenario-btn{" active" if s_index == 0 else ""}" id="{_esc_attr(button_id)}" data-group="{_esc_attr(group)}" data-target="{panel_id}" aria-pressed="{"true" if s_index == 0 else "false"}" aria-controls="{_esc_attr(panel_id)}">{_esc_text(label)}</button>'
-            )
+            buttons.append(f'<button type="button" class="scenario-btn{" active" if s_index == 0 else ""}" id="{_esc_attr(button_id)}" data-group="{_esc_attr(group)}" data-target="{panel_id}" aria-pressed="{"true" if s_index == 0 else "false"}" aria-controls="{_esc_attr(panel_id)}">{_esc_text(label)}</button>')
             suppressed_word = _suppressed_word(ctx)
-            table_rows.append(
-                f'<tr><td>{_esc_text(label)}</td><td class="n">{_esc_text(suppressed_word if ctx["withheld"] else _fmt_money(value, ctx["currency"]))}</td>'
-                f'<td class="n">{_esc_text(suppressed_word if ctx["withheld"] else (f"{change:+,.2f}" if change is not None else _UNAVAILABLE))}</td>'
-                f'<td class="n">{_esc_text(suppressed_word if ctx["withheld"] else _fmt_pct_points(upside, 1))}</td><td>{_esc_text(_humanize(outcome))}</td></tr>'
-            )
+            table_rows.append((_esc_text(label), _esc_text(suppressed_word if ctx["withheld"] else _fmt_money(value, ctx["currency"])), _esc_text(suppressed_word if ctx["withheld"] else (f"{change:+,.2f}" if change is not None else _UNAVAILABLE)), _esc_text(suppressed_word if ctx["withheld"] else _fmt_pct_points(upside, 1)), _esc_text(_humanize(outcome))))
             detail_bits = []
             if _str_val(scenario.get("interpretation_note")):
                 detail_bits.append(f"<p>{_esc_text(scenario.get('interpretation_note'))}</p>")
@@ -2486,9 +2379,7 @@ def _sensitivity_section(result: Mapping[str, Any], ctx: Mapping[str, Any], leve
                 y1, y5 = _num(vals.get("year1")), _num(vals.get("year5"))
                 if y1 is not None or y5 is not None:
                     meta_rows.append((f"{_humanize(line_name)} ({start_label} / {end_label})", _esc_text(f"{_fmt_general(y1)} / {_fmt_general(y5)}")))
-            panels.append(
-                f'<div class="scenario-panel" id="{panel_id}" data-group="{_esc_attr(group)}" role="region" aria-labelledby="{_esc_attr(button_id)}"><h4>{_esc_text(label)}</h4>{"".join(detail_bits)}{_scalar_table(meta_rows)}</div>'
-            )
+            panels.append(f'<div class="scenario-panel" id="{panel_id}" data-group="{_esc_attr(group)}" role="region" aria-labelledby="{_esc_attr(button_id)}"><h4>{_esc_text(label)}</h4>{"".join(detail_bits)}{_scalar_table(meta_rows)}</div>')
         parts.append("<h3>Scenario explorer</h3>")
         parts.append(f'<div class="scenario-buttons no-print" role="group" aria-label="Scenarios">{"".join(buttons)}</div>')
         _display_unit, _sfx, _scale_label = _amount_unit_info(result)
@@ -2496,9 +2387,7 @@ def _sensitivity_section(result: Mapping[str, Any], ctx: Mapping[str, Any], leve
             parts.append(
                 f'<p class="muted">Scenario financial estimates use the stored reporting unit ({_esc_text(_display_unit or "as stored")}; {_esc_text(_scale_label)}), the same scale as the base forecast.</p>'
             )
-        parts.append(
-            f'<div class="table-wrap"><table><thead><tr><th>Scenario</th><th class="n">Value / share</th><th class="n">Change vs base</th><th class="n">Upside vs price</th><th>Company outcome</th></tr></thead><tbody>{"".join(table_rows)}</tbody></table></div>'
-        )
+        parts.append(_data_table(("Scenario", "Value / share", "Change vs base", "Upside vs price", "Company outcome"), table_rows, numeric={1, 2, 3}))
         parts.append("".join(panels))
     parts.append("</section>")
     return "".join(parts)
@@ -2515,18 +2404,10 @@ def _peer_margin_svg(subject_label: str, subject_value: float | None, peers: lis
     if not rows:
         return ""
     rows.sort(key=lambda item: item[1], reverse=True)
-    lo = min([0.0] + [v for _, v, _ in rows])
-    hi = max([v for _, v, _ in rows] + ([median] if median is not None else []))
-    if hi == lo:
-        hi = lo + 0.01
-    pad = (hi - lo) * 0.08 or 0.01
-    lo -= pad
-    hi += pad
+    lo, hi = _padded_domain(min([0.0] + [v for _, v, _ in rows]), max([v for _, v, _ in rows] + ([median] if median is not None else [])), 0.08, fallback=0.01)
     width, label_w, plot_w = 760, 230, 440
     height = 60 + len(rows) * 38
-
-    def x_of(v: float) -> float:
-        return label_w + (v - lo) / (hi - lo) * plot_w
+    x_of = _linear_scale(lo, hi, label_w, plot_w)
 
     parts = [_svg_open(width, height, "Operating margin: subject versus peers")]
     zero_x = x_of(0.0) if lo < 0 < hi else label_w
@@ -2578,14 +2459,13 @@ def _peers_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: int
             subject_margin = income / revenue
     if not (primary_peers or baskets or subject_info):
         return ""
-    parts = [f'<section class="panel" id="{ctx["prefix"]}peers"><h{level}>Competitive comparison</h{level}>']
+    parts = [_panel_open(ctx["prefix"], "peers", "Competitive comparison", level)]
     subject_label = f"{ctx['ticker']} (subject)"
     median_margin = _num(median.get("operating_margin"))
     chart = _peer_margin_svg(subject_label, subject_margin, primary_peers, median_margin)
     if chart:
-        parts.append(f'<figure class="chart">{chart}<figcaption>Operating margin: subject (highlighted) versus peers in the primary basket; dashed line is the peer median.</figcaption></figure>')
+        parts.append(_figure(chart, "Operating margin: subject (highlighted) versus peers in the primary basket; dashed line is the peer median."))
     # Subject vs median summary
-    summary_rows = []
     anchors = _as_dict(_as_dict(_forecast(result).get("economic_validation")).get("history_anchors"))
     subject_cagr = _num(anchors.get("revenue_cagr"))
     comparisons = [
@@ -2595,21 +2475,14 @@ def _peers_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: int
         ("EV / EBIT (peer median only)", None, _num(median.get("ev_ebit")), "multiple"),
         ("P / E (peer median only)", None, _num(median.get("pe")), "multiple"),
     ]
-    for label, subject_value, median_value, kind in comparisons:
-        if subject_value is None and median_value is None:
-            continue
 
-        def fmt_val(kind: str, value: float | None) -> str:
-            if value is None:
-                return _UNAVAILABLE
-            return _fmt_frac_pct(value, 1) if kind == "frac" else f"{value:.1f}×"
+    def fmt_val(kind: str, value: float | None) -> str:
+        return _UNAVAILABLE if value is None else _fmt_frac_pct(value, 1) if kind == "frac" else f"{value:.1f}×"
 
-        summary_rows.append(f'<tr><td>{_esc_text(label)}</td><td class="n">{_esc_text(fmt_val(kind, subject_value))}</td><td class="n">{_esc_text(fmt_val(kind, median_value))}</td></tr>')
+    summary_rows = [(_esc_text(label), _esc_text(fmt_val(kind, subject_value)), _esc_text(fmt_val(kind, median_value))) for label, subject_value, median_value, kind in comparisons if not (subject_value is None and median_value is None)]
     if summary_rows:
         basket_label = str(primary_key or "primary basket").replace("_", " ")
-        parts.append(
-            f'<h3>Subject versus peer median ({_esc_text(basket_label)})</h3><div class="table-wrap"><table><thead><tr><th>Metric</th><th class="n">Subject</th><th class="n">Peer median</th></tr></thead><tbody>{"".join(summary_rows)}</tbody></table></div>'
-        )
+        parts.append(f'<h3>Subject versus peer median ({_esc_text(basket_label)})</h3>' + _data_table(("Metric", "Subject", "Peer median"), summary_rows, numeric={1, 2}))
     # Sortable peer table
     if primary_peers:
         columns = [
@@ -2622,39 +2495,25 @@ def _peers_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: int
             ("Capex % revenue", "capex_pct_revenue"),
             ("Period end", "period_end"),
         ]
-        header_cells = []
-        for label, key in columns:
-            if key is None:
-                header_cells.append(f"<th>{_esc_text(label)}</th>")
-            else:
-                header_cells.append(f'<th class="sortable" aria-sort="none"><button type="button" class="sort-btn">{_esc_text(label)}</button></th>')
         body_rows = []
         for peer in primary_peers:
             ticker = _str_val(peer.get("ticker")) or ""
             name = _str_val(peer.get("name")) or ticker
-            cells = [f"<td>{_esc_text(name)} <code>{_esc_text(ticker)}</code></td>"]
+            cells = [f"{_esc_text(name)} <code>{_esc_text(ticker)}</code>"]
             for _label, key in columns[1:]:
-                raw = peer.get(key)
-                number = _num(raw)
+                raw, number = peer.get(key), _num(peer.get(key))
                 if key == "period_end":
-                    cells.append(f'<td data-sort="{_esc_attr(raw or "")}">{_esc_text(raw or _UNAVAILABLE)}</td>')
+                    cells.append((_esc_text(raw or _UNAVAILABLE), f'data-sort="{_esc_attr(raw or "")}"'))
                 elif number is None:
-                    cells.append(f'<td class="n">{_UNAVAILABLE}</td>')
+                    cells.append((_UNAVAILABLE, 'class="n"'))
                 elif key in ("operating_margin", "revenue_cagr", "capex_pct_revenue"):
-                    cells.append(f'<td class="n" data-sort="{number}">{_esc_text(_fmt_frac_pct(number, 1))}</td>')
+                    cells.append((_esc_text(_fmt_frac_pct(number, 1)), f'class="n" data-sort="{number}"'))
                 else:
-                    cells.append(f'<td class="n" data-sort="{number}">{_esc_text(f"{number:.1f}×")}</td>')
-            body_rows.append(f"<tr>{''.join(cells)}</tr>")
+                    cells.append((_esc_text(f"{number:.1f}×"), f'class="n" data-sort="{number}"'))
+            body_rows.append(tuple(cells))
         period_ends = sorted({str(p.get("period_end")) for p in primary_peers if _str_val(p.get("period_end"))})
-        period_note = (
-            f'<p class="muted">Peer period ends range from {_esc_text(period_ends[0])} to {_esc_text(period_ends[-1])}; margins and multiples are not strictly period-aligned.</p>'
-            if len(period_ends) > 1
-            else ""
-        )
-        parts.append(
-            '<h3>Peer table (sortable)</h3><p class="muted">Select a column header to sort. Values remain visible without JavaScript.</p>'
-            f'<div class="table-wrap"><table class="sortable-table"><thead><tr>{"".join(header_cells)}</tr></thead><tbody>{"".join(body_rows)}</tbody></table></div>{period_note}'
-        )
+        period_note = f'<p class="muted">Peer period ends range from {_esc_text(period_ends[0])} to {_esc_text(period_ends[-1])}; margins and multiples are not strictly period-aligned.</p>' if len(period_ends) > 1 else ""
+        parts.append('<h3>Peer table (sortable)</h3><p class="muted">Select a column header to sort. Values remain visible without JavaScript.</p>' + _data_table(tuple(label for label, _ in columns), body_rows, sortable=set(range(1, len(columns))), table_class="sortable-table") + period_note)
     # Basket selector / details
     if baskets:
         group = f"{ctx['prefix']}baskets"
@@ -2665,27 +2524,12 @@ def _peers_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: int
             label = _humanize(basket_key)
             panel_id = f"{ctx['prefix']}basket-{b_index}"
             button_id = f"{ctx['prefix']}basket-btn-{b_index}"
-            buttons.append(
-                f'<button type="button" class="basket-btn{" active" if b_index == 0 else ""}" id="{_esc_attr(button_id)}" data-group="{_esc_attr(group)}" data-target="{panel_id}" aria-pressed="{"true" if b_index == 0 else "false"}" aria-controls="{_esc_attr(panel_id)}">{_esc_text(label)}</button>'
-            )
+            buttons.append(f'<button type="button" class="basket-btn{" active" if b_index == 0 else ""}" id="{_esc_attr(button_id)}" data-group="{_esc_attr(group)}" data-target="{panel_id}" aria-pressed="{"true" if b_index == 0 else "false"}" aria-controls="{_esc_attr(panel_id)}">{_esc_text(label)}</button>')
             members = _as_list(basket.get("members")) or _as_list(basket.get("included"))
             member_text = ", ".join(str(m) for m in members) or _UNAVAILABLE
-            b_rows = []
-            for metric in ("ev_ebitda", "ev_ebit", "pe", "revenue_cagr", "operating_margin", "capex_pct_revenue"):
-                value = _num(_as_dict(basket.get("median")).get(metric))
-                if value is None:
-                    continue
-                formatted = _fmt_frac_pct(value, 1) if metric in ("revenue_cagr", "operating_margin", "capex_pct_revenue") else f"{value:.1f}×"
-                b_rows.append(f'<tr><td>{_esc_text(_humanize(metric))}</td><td class="n">{_esc_text(formatted)}</td></tr>')
+            b_rows = [(_esc_text(_humanize(m)), _esc_text(_fmt_frac_pct(v, 1) if m in ("revenue_cagr", "operating_margin", "capex_pct_revenue") else f"{v:.1f}×")) for m in ("ev_ebitda", "ev_ebit", "pe", "revenue_cagr", "operating_margin", "capex_pct_revenue") if (v := _num(_as_dict(basket.get("median")).get(m))) is not None]
             refusal = _str_val(basket.get("refusal_reason"))
-            panels.append(
-                f'<div class="basket-panel" id="{panel_id}" data-group="{_esc_attr(group)}" role="region" aria-labelledby="{_esc_attr(button_id)}"><h4>{_esc_text(label)}</h4>'
-                f"<p>Members: {_esc_text(member_text)} · Count: {_esc_text(_fmt_scalar(basket.get('count')))} · Adequate: {_esc_text(_fmt_bool(basket.get('adequate')))}</p>"
-                + (f'<p class="warn">{_esc_text(refusal)}</p>' if refusal else "")
-                + (_scalar_table([(f"Median {a}", b) for a, b in []]) if False else "")
-                + (f'<div class="table-wrap"><table><thead><tr><th>Median metric</th><th class="n">Value</th></tr></thead><tbody>{"".join(b_rows)}</tbody></table></div>' if b_rows else "")
-                + "</div>"
-            )
+            panels.append(f'<div class="basket-panel" id="{panel_id}" data-group="{_esc_attr(group)}" role="region" aria-labelledby="{_esc_attr(button_id)}"><h4>{_esc_text(label)}</h4><p>Members: {_esc_text(member_text)} · Count: {_esc_text(_fmt_scalar(basket.get("count")))} · Adequate: {_esc_text(_fmt_bool(basket.get("adequate")))}</p>' + (f'<p class="warn">{_esc_text(refusal)}</p>' if refusal else "") + _data_table(("Median metric", "Value"), b_rows, numeric={1}) + "</div>")
         parts.append("<h3>Peer baskets</h3>")
         parts.append(f'<div class="basket-buttons no-print" role="group" aria-label="Peer baskets">{"".join(buttons)}</div>')
         parts.append("".join(panels))
@@ -2700,7 +2544,7 @@ def _peers_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: int
                 peer_warnings.append(f"{peer.get('ticker')}: {warning}")
     all_warnings = warnings + peer_warnings
     if all_warnings:
-        parts.append(f'<div class="banner" role="note"><h3>Peer warnings</h3><ul>{"".join(f"<li>{_esc_text(w)}</li>" for w in all_warnings[:10])}</ul></div>')
+        parts.append(_banner("Peer warnings", f"<ul>{''.join(f'<li>{_esc_text(w)}</li>' for w in all_warnings[:10])}</ul>"))
     parts.append("</section>")
     return "".join(parts)
 
@@ -2755,14 +2599,12 @@ def _risks_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: int
     categories = _as_dict(coverage.get("categories"))
     if not (coverage or findings or challenges or unknowns):
         return ""
-    parts = [f'<section class="panel" id="{ctx["prefix"]}risks"><h{level}>Risks and red flags</h{level}>']
+    parts = [_panel_open(ctx["prefix"], "risks", "Risks and red flags", level)]
     assessed = _num(coverage.get("assessed_fraction"))
     if coverage:
         chart = _coverage_svg(coverage)
         if chart:
-            parts.append(
-                f'<figure class="chart">{chart}<figcaption>Risk-rule coverage: {_esc_text(_fmt_frac_pct(assessed, 1))} assessed overall. Insufficient coverage is not low risk.</figcaption></figure>'
-            )
+            parts.append(_figure(chart, f"Risk-rule coverage: {_esc_text(_fmt_frac_pct(assessed, 1))} assessed overall. Insufficient coverage is not low risk."))
         elif assessed is not None:
             parts.append(f"<p>Risk coverage: <strong>{_esc_text(_fmt_frac_pct(assessed, 1))}</strong> assessed ({_esc_text(_str_val(coverage.get('overall')) or '')}).</p>")
     if challenges:
@@ -2772,11 +2614,8 @@ def _risks_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: int
             badge_cls = "badge bad" if severity in ("high", "critical") else ("badge warn" if severity == "medium" else "badge")
             badges = _cite_badges(ctx, challenge.get("evidence_ids") or [])
             review = _str_val(challenge.get("suggested_review"))
-            items.append(
-                f'<li><span class="{badge_cls}">{_esc_text(severity)}</span> <strong>{_esc_text(_humanize(challenge.get("assumption_metric") or "challenge"))}:</strong> '
-                f"{_esc_text(challenge.get('challenge') or '')} {badges}" + (f'<br><span class="muted">Suggested review: {_esc_text(review)}</span>' if review else "") + "</li>"
-            )
-        parts.append(f"<h3>Prioritized adversarial challenges</h3><ul>{''.join(items)}</ul>")
+            items.append(f'<li><span class="{badge_cls}">{_esc_text(severity)}</span> <strong>{_esc_text(_humanize(challenge.get("assumption_metric") or "challenge"))}:</strong> {_esc_text(challenge.get("challenge") or "")} {badges}' + (f'<br><span class="muted">Suggested review: {_esc_text(review)}</span>' if review else "") + "</li>")
+        parts.append(_h3_list("Prioritized adversarial challenges", items))
     if findings:
 
         def finding_rank(finding: Mapping[str, Any]) -> tuple:
@@ -2793,10 +2632,8 @@ def _risks_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: int
             status = _str_val(finding.get("status")) or _UNAVAILABLE
             severity = _str_val(finding.get("severity")) or _UNAVAILABLE
             badges = _cite_badges(ctx, finding.get("evidence_ids") or finding.get("evidence") or [])
-            rows.append(f"<tr><td>{_esc_text(_humanize(name))}</td><td>{_esc_text(status)}</td><td>{_esc_text(severity)}</td><td>{_esc_text(_humanize_tokens(statement))} {badges}</td></tr>")
-        parts.append(
-            f'<h3>Red-flag findings</h3><div class="table-wrap"><table><thead><tr><th>Finding</th><th>Status</th><th>Severity</th><th>Statement</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
-        )
+            rows.append((_esc_text(_humanize(name)), _esc_text(status), _esc_text(severity), f"{_esc_text(_humanize_tokens(statement))} {badges}"))
+        parts.append('<h3>Red-flag findings</h3>' + _data_table(("Finding", "Status", "Severity", "Statement"), rows))
     if categories:
         rows = []
         for key, raw in categories.items():
@@ -2805,13 +2642,9 @@ def _risks_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: int
             state = _str_val(category.get("state")) or _UNAVAILABLE
             frac = _num(category.get("assessed_fraction"))
             applicable = category.get("applicable_rules")
-            rows.append(
-                f'<tr><td>{_esc_text(label)}</td><td>{_esc_text(_humanize(state))}</td><td class="n">{_esc_text(_fmt_frac_pct(frac, 1))}</td><td class="n">{_esc_text(_fmt_scalar(applicable))}</td></tr>'
-            )
+            rows.append((_esc_text(label), _esc_text(_humanize(state)), _esc_text(_fmt_frac_pct(frac, 1)), _esc_text(_fmt_scalar(applicable))))
         if rows:
-            parts.append(
-                f'<h3>Coverage by category</h3><div class="table-wrap"><table><thead><tr><th>Category</th><th>State</th><th class="n">Assessed</th><th class="n">Applicable rules</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
-            )
+            parts.append('<h3>Coverage by category</h3>' + _data_table(("Category", "State", "Assessed", "Applicable rules"), rows, numeric={2, 3}))
     # Unassessed items
     unassessed: list[str] = []
     per_rule = _as_dict(coverage.get("per_rule"))
@@ -2826,12 +2659,9 @@ def _risks_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: int
                     unassessed.append(rule)
     if unassessed:
         chips = "".join(f"<li>{_esc_text(u)}</li>" for u in unassessed[:60])
-        parts.append(
-            f'<details><summary>Unassessed / insufficient-evidence items ({len(unassessed)})</summary><div class="details-body"><ul class="chips">{chips}</ul><p class="muted">Unassessed is not the same as clear: these rules lack sufficient evidence.</p></div></details>'
-        )
+        parts.append(_details(f"Unassessed / insufficient-evidence items ({len(unassessed)})", f'<ul class="chips">{chips}</ul><p class="muted">Unassessed is not the same as clear: these rules lack sufficient evidence.</p>'))
     if unknowns:
-        items = "".join(f"<li>{_esc_text(u)}</li>" for u in unknowns[:20])
-        parts.append(f"<h3>Open unknowns</h3><ul>{items}</ul>")
+        parts.append(_h3_list("Open unknowns", [f"<li>{_esc_text(u)}</li>" for u in unknowns[:20]]))
     consequences = _as_dict(result.get("redflag_consequences"))
     if consequences:
         eligibility_note = _as_dict(consequences.get("purchase_eligibility"))
@@ -2878,7 +2708,7 @@ def _management_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level
     capital_facts = [(k, _fact_value(facts.get(k))) for k in ("buybacks", "dividends_paid", "capex") if _fact_value(facts.get(k)) is not None]
     if not (combined or reviews or invalidations or capital_claims or capital_facts):
         return ""
-    parts = [f'<section class="panel" id="{ctx["prefix"]}management"><h{level}>Management and monitoring</h{level}>']
+    parts = [_panel_open(ctx["prefix"], "management", "Management and monitoring", level)]
     claims_html = _claims_list(ctx, combined, limit=8)
     if claims_html:
         parts.append(f"<h3>Management and guidance evidence</h3>{claims_html}")
@@ -2891,12 +2721,11 @@ def _management_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level
         if cap_html:
             parts.append(cap_html)
         if capital_facts:
-            fact_rows = "".join(f'<tr><td>{_esc_text(_humanize(k))}</td><td class="n">{_esc_text(_fmt_general(v))}</td></tr>' for k, v in capital_facts)
-            parts.append(f'<div class="table-wrap"><table><tbody>{fact_rows}</tbody></table></div>')
+            parts.append(_data_table((), [(_esc_text(_humanize(k)), _esc_text(_fmt_general(v))) for k, v in capital_facts], numeric={1}))
     if invalidations:
-        parts.append(f"<h3>Thesis-invalidating conditions (from adversarial review)</h3><ul>{''.join(f'<li>{_esc_text(x)}</li>' for x in invalidations[:8])}</ul>")
+        parts.append(_h3_list("Thesis-invalidating conditions (from adversarial review)", [f"<li>{_esc_text(x)}</li>" for x in invalidations[:8]]))
     if reviews:
-        parts.append(f"<h3>Suggested reviews to monitor</h3><ul>{''.join(f'<li>{_esc_text(x)}</li>' for x in reviews[:10])}</ul>")
+        parts.append(_h3_list("Suggested reviews to monitor", [f"<li>{_esc_text(x)}</li>" for x in reviews[:10]]))
     parts.append("</section>")
     return "".join(parts)
 
@@ -2909,7 +2738,7 @@ def _confidence_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level
     score = _num(confidence.get("overall_score_0_100"))
     if not (confidence or eligibility or analysis_status):
         return ""
-    parts = [f'<section class="panel" id="{ctx["prefix"]}confidence"><h{level}>Confidence and research status</h{level}>']
+    parts = [_panel_open(ctx["prefix"], "confidence", "Confidence and research status", level)]
     if score is not None:
         label = _str_val(confidence.get("confidence_label")) or ""
         width_pct = max(0.0, min(100.0, score))
@@ -2927,13 +2756,8 @@ def _confidence_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level
             category = _as_dict(raw)
             issues = _as_list(category.get("issues"))
             issue_text = "; ".join(str(x) for x in issues if isinstance(x, str) and x.strip())
-            rows.append(
-                f'<tr><td>{_esc_text(_humanize(key))}</td><td class="n">{_esc_text(_fmt_general(_num(category.get("score"))))}</td>'
-                f"<td>{_esc_text(_str_val(category.get('label')) or _UNAVAILABLE)}</td><td>{_esc_text(issue_text)}</td></tr>"
-            )
-        parts.append(
-            f'<h3>Confidence by category</h3><div class="table-wrap"><table><thead><tr><th>Category</th><th class="n">Score</th><th>Label</th><th>Issues</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
-        )
+            rows.append((_esc_text(_humanize(key)), _esc_text(_fmt_general(_num(category.get("score")))), _esc_text(_str_val(category.get("label")) or _UNAVAILABLE), _esc_text(issue_text)))
+        parts.append('<h3>Confidence by category</h3>' + _data_table(("Category", "Score", "Label", "Issues"), rows, numeric={1}))
     status_rows: list[tuple[str, str]] = []
     publication = _as_dict(result.get("publication"))
     publishable = eligibility.get("point_estimate_publishable")
@@ -2963,17 +2787,15 @@ def _confidence_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level
     if status_rows:
         parts.append(f"<h3>Research status</h3>{_scalar_table(status_rows)}")
     if eligibility.get("manual_review_required") is True:
-        parts.append('<div class="banner" role="note"><strong>Manual review required.</strong> Do not use this valuation for automatic allocation until the flagged items are reviewed.</div>')
+        parts.append(_banner("", "<strong>Manual review required.</strong> Do not use this valuation for automatic allocation until the flagged items are reviewed."))
     for field, heading in (("restrictions", "Allocation restrictions"), ("flags", "Eligibility flags"), ("conditions", "Eligibility conditions")):
         items = [str(x) for x in _as_list(eligibility.get(field)) if isinstance(x, str) and x.strip()]
         if items:
-            human_items = "".join(f"<li>{_esc_text(_flag_label(x))}</li>" for x in items)
-            parts.append(f"<h3>{_esc_text(heading)}</h3><ul>{human_items}</ul>")
-            raw_items = "".join(f"<li><code>{_esc_text(x)}</code></li>" for x in items)
-            parts.append(f'<details><summary>Technical codes: {_esc_text(heading.lower())}</summary><div class="details-body"><ul>{raw_items}</ul></div></details>')
+            parts.append(_h3_list(_esc_text(heading), [f"<li>{_esc_text(_flag_label(x))}</li>" for x in items]))
+            parts.append(_details(f"Technical codes: {_esc_text(heading.lower())}", f"<ul>{''.join(f'<li><code>{_esc_text(x)}</code></li>' for x in items)}</ul>"))
     reasons = [str(x) for x in _as_list(confidence.get("reasons")) if isinstance(x, str) and x.strip()]
     if reasons:
-        parts.append(f"<h3>Confidence reasons</h3><ul>{''.join(f'<li>{_esc_text(_humanize_prefix(_truncate(r, 300)))}</li>' for r in reasons[:8])}</ul>")
+        parts.append(_h3_list("Confidence reasons", [f"<li>{_esc_text(_humanize_prefix(_truncate(r, 300)))}</li>" for r in reasons[:8]]))
     parts.append("</section>")
     return "".join(parts)
 
@@ -3010,15 +2832,15 @@ def _evidence_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: 
     has_appendix = bool(evidence or summary or cost or quality or limitations or interventions or error_items or result.get("claim_bounds") or result.get("cache") or result.get("ai_usage"))
     if not has_appendix:
         return ""
-    parts = [f'<section class="panel" id="{ctx["prefix"]}evidence"><h{level}>Evidence and methodology</h{level}>']
+    parts = [_panel_open(ctx["prefix"], "evidence", "Evidence and methodology", level)]
     if evidence:
         total = summary.get("total_records", len(evidence))
         parts.append(f"<p>{len(evidence)} evidence records ({_esc_text(_fmt_scalar(total))} in summary). Citation badges elsewhere link to the records below by evidence ID.</p>")
         by_kind = _as_dict(summary.get("by_kind"))
         if by_kind:
-            kind_rows = "".join(f'<tr><td>{_esc_text(_humanize(str(k)))}</td><td class="n">{_esc_text(_fmt_scalar(v))}</td></tr>' for k, v in sorted(by_kind.items()) if _num(v) is not None)
+            kind_rows = [(_esc_text(_humanize(str(k))), _esc_text(_fmt_scalar(v))) for k, v in sorted(by_kind.items()) if _num(v) is not None]
             if kind_rows:
-                parts.append(f'<div class="table-wrap"><table><thead><tr><th>Evidence kind</th><th class="n">Count</th></tr></thead><tbody>{kind_rows}</tbody></table></div>')
+                parts.append(_data_table(("Evidence kind", "Count"), kind_rows, numeric={1}))
         details_parts = []
         for record in evidence:
             eid = _str_val(record.get("evidence_id")) or "evidence"
@@ -3079,8 +2901,8 @@ def _evidence_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: 
             record = _as_dict(item)
             metric = _str_val(record.get("metric")) or "assumption"
             reasons = ", ".join(_humanize(str(x)) for x in _as_list(record.get("material_reasons")) if isinstance(x, str))
-            rows.append(f"<tr><td>{_esc_text(_humanize(metric))}</td><td>{_esc_text(reasons)}</td></tr>")
-        methodology_parts.append("<h4>Material forecast departures</h4>" + f'<div class="table-wrap"><table><tbody>{"".join(rows)}</tbody></table></div>')
+            rows.append((_esc_text(_humanize(metric)), _esc_text(reasons)))
+        methodology_parts.append("<h4>Material forecast departures</h4>" + _data_table((), rows))
     fixture = _as_dict(_forecast(result).get("assumptions_fixture"))
     if fixture:
         fixture_rows = []
@@ -3095,7 +2917,7 @@ def _evidence_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: 
         if fallback_notes:
             methodology_parts.append(f"<ul>{''.join(f'<li>{_esc_text(x)}</li>' for x in fallback_notes[:8])}</ul>")
     if methodology_parts:
-        parts.append(f'<details><summary>Methodology</summary><div class="details-body">{"".join(methodology_parts)}</div></details>')
+        parts.append(_details("Methodology", "".join(methodology_parts)))
     if cost:
         rows = _dict_scalar_rows(cost, limit=24)
         warning_items = [str(w) for w in _as_list(cost.get("warnings")) if isinstance(w, str)]
@@ -3105,7 +2927,7 @@ def _evidence_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: 
         if warning_items:
             details += f"<ul>{''.join(f'<li>{_esc_text(_truncate(w, 300))}</li>' for w in warning_items[:12])}</ul>"
         if details:
-            parts.append(f'<details><summary>Cost of capital</summary><div class="details-body">{details}</div></details>')
+            parts.append(_details("Cost of capital", details))
     if quality:
         rows = []
         for key in ("reporting_currency", "annual_report_date", "anchor_basis", "missing_metric_count", "stale_metric_count"):
@@ -3125,10 +2947,10 @@ def _evidence_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: 
                 inner += f"<p>{_esc_text(note)}</p>"
         periods = _as_dict(quality.get("metric_periods"))
         if periods:
-            p_rows = "".join(f"<tr><td>{_esc_text(_humanize(str(k)))}</td><td>{_esc_text(_period_label(str(v)))}</td></tr>" for k, v in sorted(periods.items()))
-            inner += f'<h4>Metric periods</h4><div class="table-wrap"><table><tbody>{p_rows}</tbody></table></div>'
+            p_rows = [(_esc_text(_humanize(str(k))), _esc_text(_period_label(str(v)))) for k, v in sorted(periods.items())]
+            inner += "<h4>Metric periods</h4>" + _data_table((), p_rows)
         if inner:
-            parts.append(f'<details><summary>Data quality</summary><div class="details-body">{inner}</div></details>')
+            parts.append(_details("Data quality", inner))
     claim_bounds = _as_dict(result.get("claim_bounds"))
     if claim_bounds:
         _cb_keys = (
@@ -3143,15 +2965,15 @@ def _evidence_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: 
         if method_text:
             inner += f"<p>{_esc_text(method_text)}</p>"
         if inner:
-            parts.append(f'<details><summary>Claim bounds</summary><div class="details-body">{inner}</div></details>')
+            parts.append(_details("Claim bounds", inner))
     if limitations:
-        parts.append(f'<details><summary>Limitations</summary><div class="details-body"><ul>{"".join(f"<li>{_esc_text(x)}</li>" for x in limitations[:20])}</ul></div></details>')
+        parts.append(_details("Limitations", f"<ul>{''.join(f'<li>{_esc_text(x)}</li>' for x in limitations[:20])}</ul>"))
     if interventions:
-        parts.append(f'<details><summary>Interventions</summary><div class="details-body"><ul>{"".join(f"<li>{_esc_text(x)}</li>" for x in interventions[:20])}</ul></div></details>')
+        parts.append(_details("Interventions", f"<ul>{''.join(f'<li>{_esc_text(x)}</li>' for x in interventions[:20])}</ul>"))
     # Diagnostics (technical appendix only)
     diag_parts: list[str] = []
     if error_items:
-        diag_parts.append(f"<h4>Run errors</h4><ul>{''.join(f'<li>{_esc_text(x)}</li>' for x in error_items[:20])}</ul>")
+        diag_parts.append(_h3_list("Run errors", [f"<li>{_esc_text(x)}</li>" for x in error_items[:20]], level=4))
     ai_usage = _as_dict(result.get("ai_usage"))
     if ai_usage:
         rows = _dict_scalar_rows(ai_usage, limit=12)
@@ -3173,7 +2995,7 @@ def _evidence_section(result: Mapping[str, Any], ctx: Mapping[str, Any], level: 
         if rows:
             diag_parts.append("<h4>Valuation reliability</h4>" + _scalar_table(rows))
     if diag_parts:
-        parts.append(f'<details><summary>Diagnostics</summary><div class="details-body">{"".join(diag_parts)}</div></details>')
+        parts.append(_details("Diagnostics", "".join(diag_parts)))
     parts.append("</section>")
     return "".join(parts)
 
@@ -3230,20 +3052,6 @@ def _company_article(result: Mapping[str, Any], prefix: str, multi: bool, errors
 
 
 def _dashboard(results: list, contexts: list[dict]) -> str:
-    header_cells = []
-    for label, key in (
-        ("Ticker", None),
-        ("Company", "company"),
-        ("Price", "price"),
-        ("Base value", "base"),
-        ("Upside / downside", "upside"),
-        ("Confidence", "confidence"),
-        ("Review status", "review"),
-    ):
-        if key is None:
-            header_cells.append(f"<th>{_esc_text(label)}</th>")
-        else:
-            header_cells.append(f'<th class="sortable" aria-sort="none"><button type="button" class="sort-btn">{_esc_text(label)}</button></th>')
     body_rows = []
     for result, ctx in zip(results, contexts, strict=False):
         anchor = f"company-{ctx['slug']}"
@@ -3272,20 +3080,9 @@ def _dashboard(results: list, contexts: list[dict]) -> str:
             upside_sort = str(upside) if upside is not None else ""
         label = _str_val(confidence.get("confidence_label")) or ""
         score_text = f"{_fmt_general(score)} ({label})" if score is not None else _UNAVAILABLE
-        body_rows.append(
-            f"<tr><td><code>{_esc_text(ctx['ticker'])}</code></td>"
-            f'<td data-sort="{_esc_attr(ctx["name"])}"><a href="#{_esc_attr(anchor)}">{_esc_text(ctx["name"])}</a></td>'
-            f'<td class="n" data-sort="{_esc_attr(price if price is not None else "")}">{_esc_text(_fmt_money(price, ctx.get("price_currency")))}</td>'
-            f'<td class="n" data-sort="{_esc_attr(base_sort)}">{_esc_text(base_text)}</td>'
-            f'<td class="n" data-sort="{_esc_attr(upside_sort)}">{_esc_text(upside_text)}</td>'
-            f'<td class="n" data-sort="{_esc_attr(score if score is not None else "")}">{_esc_text(score_text)}</td>'
-            f"<td>{_esc_text(review)}</td></tr>"
-        )
-    return (
-        '<section class="panel" id="dashboard"><h2>Comparison dashboard</h2>'
-        '<p class="muted">Select a column header to sort. Each company below is a full investor report anchored from this dashboard.</p>'
-        f'<div class="table-wrap"><table class="sortable-table"><thead><tr>{"".join(header_cells)}</tr></thead><tbody>{"".join(body_rows)}</tbody></table></div></section>'
-    )
+        body_rows.append((f"<code>{_esc_text(ctx['ticker'])}</code>", (f'<a href="#{_esc_attr(anchor)}">{_esc_text(ctx["name"])}</a>', f'data-sort="{_esc_attr(ctx["name"])}"'), (_esc_text(_fmt_money(price, ctx.get("price_currency"))), f'class="n" data-sort="{_esc_attr(price if price is not None else "")}"'),
+                          (_esc_text(base_text), f'class="n" data-sort="{_esc_attr(base_sort)}"'), (_esc_text(upside_text), f'class="n" data-sort="{_esc_attr(upside_sort)}"'), (_esc_text(score_text), f'class="n" data-sort="{_esc_attr(score if score is not None else "")}"'), _esc_text(review)))
+    return _panel_open("", "dashboard", "Comparison dashboard", 2) + '<p class="muted">Select a column header to sort. Each company below is a full investor report anchored from this dashboard.</p>' + _data_table(("Ticker", "Company", "Price", "Base value", "Upside / downside", "Confidence", "Review status"), body_rows, sortable={1, 2, 3, 4, 5, 6}, table_class="sortable-table") + "</section>"
 
 
 def _document(title: str, nav_html: str, body_html: str) -> str:
@@ -3326,10 +3123,10 @@ def render_analysis_html(
             bits.append(f"As of: {as_of}")
         errors_html = ""
         if error_items:
-            errors_html = f"<h3>Errors</h3><ul>{''.join(f'<li>{_esc_text(x)}</li>' for x in error_items[:20])}</ul>"
+            errors_html = _h3_list("Errors", [f"<li>{_esc_text(x)}</li>" for x in error_items[:20]])
         body = (
-            '<section class="panel" id="status"><h2>No analysis results available</h2>'
-            "<p>No completed company results were available to render. "
+            _panel_open("", "status", "No analysis results available", 2)
+            + "<p>No completed company results were available to render. "
             "If a run failed, the errors below summarise the failure; otherwise re-run the analysis.</p>"
             + (f'<p class="muted">{_esc_text(_join_present(bits, " · "))}</p>' if bits else "")
             + errors_html

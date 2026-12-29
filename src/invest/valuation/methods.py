@@ -9,6 +9,7 @@ from ..artifacts import iso_utc
 from ..coercion import float_or_default, optional_text
 from ..dependencies.factors import FactorKey
 from ..errors import ValidationError
+from .common import equity_bridge
 from .consistency import (
     check_buybacks_financing,
     check_cash_taxes,
@@ -28,18 +29,7 @@ from .metrics import classify_metric, tax_basis
 
 
 def _ps_from_ev(enterprise_value: float, claims: dict) -> float:
-    """Convert enterprise value to per-share equity value after all claims."""
-    equity = (
-        float(enterprise_value)
-        + float(claims.get("excess_cash", 0.0))
-        + float(claims.get("nonoperating_assets", 0.0))
-        - float(claims.get("total_debt", 0.0))
-        - float(claims.get("leases", 0.0))
-        - float(claims.get("minority_interest", 0.0))
-        - float(claims.get("preferred_stock", 0.0))
-        - float(claims.get("other_claims", 0.0))
-    )
-    return equity / float(claims["diluted_shares"])
+    return equity_bridge(enterprise_value, claims, include_preferred_stock=True) / float(claims["diluted_shares"])
 
 
 def select_adjustment_lines(lines: dict) -> dict:

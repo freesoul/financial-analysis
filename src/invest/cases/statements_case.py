@@ -6,15 +6,14 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from ..artifacts import (
-    attach_replay_verification,
     build_core_payload,
     file_digests,
     iso_utc,
     manifest_from_core,
-    prepare_replay,
+    replay_report,
     report_envelope,
     report_meta,
-    sha256_file,
+    verify_digests,
 )
 from ..artifacts import cost_summary as build_cost_summary
 from ..config import fixtures_dir
@@ -777,19 +776,15 @@ def build_statements_case_report(
 
 def replay_statements_case_report(report: dict, fixtures: Path | None = None) -> dict:
     """Replay the statements report from recorded snapshots and verify digests."""
-    manifest, fingerprint, as_of = prepare_replay(report)
     fixtures = fixtures or fixtures_dir()
     statements_dir = fixtures / "statements"
-    expected = manifest.get("input_digests", {})
-    for path in sorted(statements_dir.iterdir()):
-        if path.is_file() and sha256_file(path) != expected.get(path.name):
-            raise EvidenceError(f"replay statement fixture digest mismatch for {path.name}")
-    replayed = build_statements_case_report(as_of=as_of, fixtures=fixtures)
-    if replayed["manifest"]["fingerprint"] != fingerprint:
-        raise EvidenceError("replay fingerprint mismatch: recomputed statements report differs from manifest")
-    return attach_replay_verification(
-        replayed,
-        manifest,
-        fingerprint,
-        ("Replayed from recorded local statement snapshots with verified input digests and zero external calls."),
+    return replay_report(
+        report,
+        lambda as_of, _manifest: build_statements_case_report(as_of=as_of, fixtures=fixtures),
+        diagnostic="Replayed from recorded local statement snapshots with verified input digests and zero external calls.",
+        fingerprint_subject="statements report",
+        verify=lambda manifest: verify_digests(
+            ((path, manifest.get("input_digests", {}).get(path.name), path.name) for path in sorted(statements_dir.iterdir()) if path.is_file()),
+            "replay statement fixture digest mismatch for {name}",
+        ),
     )

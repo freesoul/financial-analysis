@@ -3129,104 +3129,50 @@ def _peer_stage_kwargs(document: dict) -> dict:
     return {"config": config, "cache_dir": cache_dir}
 
 
-def stage_economic_profile(document: dict) -> dict:
-    from invest.analysis.peer_intelligence import build_economic_profile_stage
+def _peer_stage_runner(name: str, impl_name: str, *, snapshot_key: str | None = None, snapshot_kwarg: str = "ai_snapshot", mode: str = "plain"):
+    """Return a stage runner bound to one production peer-intelligence component (lazy import per call)."""
 
-    return build_economic_profile_stage(document, economic_profile_ai_snapshot=document.get("economic_profile_ai_snapshot"))
+    def _runner(document: dict) -> dict:
+        from invest.analysis import peer_intelligence
 
+        impl = getattr(peer_intelligence, impl_name)
+        if mode == "snapshot":
+            return impl(document, **{snapshot_kwarg: document.get(snapshot_key)})
+        if mode in ("peer_kwargs", "forecast"):
+            kwargs = _peer_stage_kwargs(document)
+            extra = (
+                {"allow_revision": bool(kwargs["config"].get("allow_revision")), "revision_basis_evidence_ids": kwargs["config"].get("revision_basis_evidence_ids")}
+                if mode == "forecast"
+                else {}
+            )
+            return impl(document, config=kwargs["config"], cache_dir=kwargs["cache_dir"], **extra)
+        return impl(document)
 
-def stage_peer_discovery(document: dict) -> dict:
-    from invest.analysis.peer_intelligence import stage_peer_discovery as _impl
-
-    return _impl(document, ai_snapshot=document.get("peer_discovery_ai_snapshot"))
-
-
-def stage_peer_identity_resolution(document: dict) -> dict:
-    from invest.analysis.peer_intelligence import stage_peer_identity_resolution as _impl
-
-    return _impl(document)
-
-
-def stage_peer_business_verification(document: dict) -> dict:
-    from invest.analysis.peer_intelligence import stage_peer_business_verification as _impl
-
-    return _impl(document)
-
-
-def stage_peer_similarity(document: dict) -> dict:
-    from invest.analysis.peer_intelligence import stage_peer_similarity as _impl
-
-    kwargs = _peer_stage_kwargs(document)
-    return _impl(document, config=kwargs["config"], cache_dir=kwargs["cache_dir"])
+    _runner.__name__ = name
+    _runner.__doc__ = f"Run production peer component {impl_name} on frozen evidence."
+    return _runner
 
 
-def stage_peer_baskets(document: dict) -> dict:
-    from invest.analysis.peer_intelligence import stage_peer_baskets as _impl
-
-    kwargs = _peer_stage_kwargs(document)
-    return _impl(document, config=kwargs["config"], cache_dir=kwargs["cache_dir"])
-
-
-def stage_peer_financial_acquisition(document: dict) -> dict:
-    from invest.analysis.peer_intelligence import stage_peer_financial_acquisition as _impl
-
-    kwargs = _peer_stage_kwargs(document)
-    return _impl(document, cache_dir=kwargs["cache_dir"], config=kwargs["config"])
+stage_economic_profile = _peer_stage_runner(
+    "stage_economic_profile", "build_economic_profile_stage", snapshot_key="economic_profile_ai_snapshot", snapshot_kwarg="economic_profile_ai_snapshot", mode="snapshot"
+)
+stage_peer_discovery = _peer_stage_runner("stage_peer_discovery", "stage_peer_discovery", snapshot_key="peer_discovery_ai_snapshot", mode="snapshot")
+stage_peer_identity_resolution = _peer_stage_runner("stage_peer_identity_resolution", "stage_peer_identity_resolution")
+stage_peer_business_verification = _peer_stage_runner("stage_peer_business_verification", "stage_peer_business_verification")
 
 
-def stage_peer_financial_normalization(document: dict) -> dict:
-    from invest.analysis.peer_intelligence import stage_peer_financial_normalization as _impl
-
-    kwargs = _peer_stage_kwargs(document)
-    return _impl(document, cache_dir=kwargs["cache_dir"], config=kwargs["config"])
-
-
-def stage_peer_metrics(document: dict) -> dict:
-    from invest.analysis.peer_intelligence import stage_peer_metrics as _impl
-
-    kwargs = _peer_stage_kwargs(document)
-    return _impl(document, config=kwargs["config"], cache_dir=kwargs["cache_dir"])
+stage_peer_similarity = _peer_stage_runner("stage_peer_similarity", "stage_peer_similarity", mode="peer_kwargs")
+stage_peer_baskets = _peer_stage_runner("stage_peer_baskets", "stage_peer_baskets", mode="peer_kwargs")
+stage_peer_financial_acquisition = _peer_stage_runner("stage_peer_financial_acquisition", "stage_peer_financial_acquisition", mode="peer_kwargs")
+stage_peer_financial_normalization = _peer_stage_runner("stage_peer_financial_normalization", "stage_peer_financial_normalization", mode="peer_kwargs")
+stage_peer_metrics = _peer_stage_runner("stage_peer_metrics", "stage_peer_metrics", mode="peer_kwargs")
+stage_peer_operating_comparison = _peer_stage_runner("stage_peer_operating_comparison", "stage_peer_operating_comparison", mode="peer_kwargs")
 
 
-def stage_peer_operating_comparison(document: dict) -> dict:
-    from invest.analysis.peer_intelligence import stage_peer_operating_comparison as _impl
-
-    kwargs = _peer_stage_kwargs(document)
-    return _impl(document, config=kwargs["config"], cache_dir=kwargs["cache_dir"])
-
-
-def stage_peer_forecast_challenge(document: dict) -> dict:
-    from invest.analysis.peer_intelligence import stage_peer_forecast_challenge as _impl
-
-    kwargs = _peer_stage_kwargs(document)
-    return _impl(
-        document,
-        config=kwargs["config"],
-        cache_dir=kwargs["cache_dir"],
-        allow_revision=bool(kwargs["config"].get("allow_revision")),
-        revision_basis_evidence_ids=kwargs["config"].get("revision_basis_evidence_ids"),
-    )
-
-
-def stage_peer_relative_valuation(document: dict) -> dict:
-    from invest.analysis.peer_intelligence import stage_peer_relative_valuation as _impl
-
-    kwargs = _peer_stage_kwargs(document)
-    return _impl(document, config=kwargs["config"], cache_dir=kwargs["cache_dir"])
-
-
-def stage_peer_beta(document: dict) -> dict:
-    from invest.analysis.peer_intelligence import stage_peer_beta as _impl
-
-    kwargs = _peer_stage_kwargs(document)
-    return _impl(document, config=kwargs["config"], cache_dir=kwargs["cache_dir"])
-
-
-def stage_peer_integration(document: dict) -> dict:
-    from invest.analysis.peer_intelligence import stage_peer_integration as _impl
-
-    kwargs = _peer_stage_kwargs(document)
-    return _impl(document, config=kwargs["config"], cache_dir=kwargs["cache_dir"])
+stage_peer_forecast_challenge = _peer_stage_runner("stage_peer_forecast_challenge", "stage_peer_forecast_challenge", mode="forecast")
+stage_peer_relative_valuation = _peer_stage_runner("stage_peer_relative_valuation", "stage_peer_relative_valuation", mode="peer_kwargs")
+stage_peer_beta = _peer_stage_runner("stage_peer_beta", "stage_peer_beta", mode="peer_kwargs")
+stage_peer_integration = _peer_stage_runner("stage_peer_integration", "stage_peer_integration", mode="peer_kwargs")
 
 
 # Milestone 7.5.4B event-intelligence component stages ---------------------------------------
@@ -4105,6 +4051,31 @@ def run_stage(
         raise ValueError(f"unknown stage {stage!r}; supported stages: {', '.join(STAGE_RUNNERS)}")
     if not offline:
         raise ValueError("run-stage is offline-only; external acquisition/AI calls are not supported")
+
+    def _load_object_document(explicit, label: str):
+        path = Path(explicit)
+        if not path.exists():
+            raise FileNotFoundError(f"evidence file not found: {path}")
+        raw = path.read_text(encoding="utf-8")
+        document = json.loads(raw)
+        if not isinstance(document, dict):
+            raise ValueError(f"{label} evidence must be a JSON object")
+        return path, raw, document
+
+    def _frozen_company(ticker_arg):
+        path, document, digest = load_evidence(ticker_arg, evidence)
+        stage_document = dict(document)
+        stage_document["_dev_stage_mode"] = str(mode or "recompute").strip().lower()
+        source = {
+            "path": str(path),
+            "sha256": digest,
+            "ticker": _ticker_of(document) or ticker_arg.upper(),
+            "mode": document.get("mode"),
+            "as_of": document.get("as_of"),
+            "kind": "frozen_company_analysis",
+        }
+        return STAGE_RUNNERS[canonical](stage_document), source
+
     payload: dict[str, Any]
     if canonical == "portfolio_coverage":
         path = _coverage_report_path(report)
@@ -4123,13 +4094,7 @@ def run_stage(
         explicit = evidence or report
         if not explicit:
             raise ValueError("--evidence JSON document is required for briefing component stages")
-        path = Path(explicit)
-        if not path.exists():
-            raise FileNotFoundError(f"evidence file not found: {path}")
-        raw = path.read_text(encoding="utf-8")
-        document = json.loads(raw)
-        if not isinstance(document, dict):
-            raise ValueError("briefing component evidence must be a JSON object")
+        path, raw, document = _load_object_document(explicit, "briefing component")
         payload = STAGE_RUNNERS[canonical](document)
         source = {
             "path": str(path),
@@ -4142,13 +4107,7 @@ def run_stage(
     elif canonical == "event_portfolio_exposure":
         explicit = evidence or report
         if explicit:
-            path = Path(explicit)
-            if not path.exists():
-                raise FileNotFoundError(f"evidence file not found: {path}")
-            raw = path.read_text(encoding="utf-8")
-            portfolio_document = json.loads(raw)
-            if not isinstance(portfolio_document, dict):
-                raise ValueError("event_portfolio_exposure evidence must be a JSON object")
+            path, raw, portfolio_document = _load_object_document(explicit, "event_portfolio_exposure")
             results_list = portfolio_document.get("results")
             if isinstance(results_list, list) and results_list and isinstance(results_list[0], dict) and "positions" in results_list[0]:
                 portfolio_document = results_list[0]
@@ -4164,33 +4123,11 @@ def run_stage(
         else:
             if not ticker:
                 raise ValueError("--evidence or --ticker is required for event_portfolio_exposure")
-            path, document, digest = load_evidence(ticker, evidence)
-            stage_document = dict(document)
-            stage_document["_dev_stage_mode"] = str(mode or "recompute").strip().lower()
-            payload = STAGE_RUNNERS[canonical](stage_document)
-            source = {
-                "path": str(path),
-                "sha256": digest,
-                "ticker": _ticker_of(document) or ticker.upper(),
-                "mode": document.get("mode"),
-                "as_of": document.get("as_of"),
-                "kind": "frozen_company_analysis",
-            }
+            payload, source = _frozen_company(ticker)
     else:
         if not ticker:
             raise ValueError("--ticker is required for company component stages")
-        path, document, digest = load_evidence(ticker, evidence)
-        stage_document = dict(document)
-        stage_document["_dev_stage_mode"] = str(mode or "recompute").strip().lower()
-        payload = STAGE_RUNNERS[canonical](stage_document)
-        source = {
-            "path": str(path),
-            "sha256": digest,
-            "ticker": _ticker_of(document) or ticker.upper(),
-            "mode": document.get("mode"),
-            "as_of": document.get("as_of"),
-            "kind": "frozen_company_analysis",
-        }
+        payload, source = _frozen_company(ticker)
     elapsed = round(time.perf_counter() - started, 4)
     return {
         "schema": SCHEMA,

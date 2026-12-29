@@ -53,6 +53,7 @@ from ..data.http import OfflineViolation
 from ..errors import ValidationError
 from ..resources import data_json
 from .classification import is_boilerplate_or_cover
+from .support import evidence_ids as _collect_evidence_ids
 
 NEWS_VERDICTS = ("verified_event", "single_source", "discovery_only", "conflicting", "irrelevant", "stale", "unknown")
 VERDICT_SUMMARY_KEYS = {
@@ -598,11 +599,7 @@ def _event_category(text: str) -> tuple[str, list[str], list[str], list[str]]:
 
 
 def _str_list(value) -> list[str]:
-    if isinstance(value, str) and value.strip():
-        return [value.strip()]
-    if isinstance(value, (list, tuple)):
-        return [str(item).strip() for item in value if str(item or "").strip()]
-    return []
+    return _collect_evidence_ids(value, keys=(), dedupe_ids=False, strip=True) if isinstance(value, (str, list, tuple)) else []
 
 
 def _enrichment(records: list[dict], *, verdict: str, relevance: str, terms: dict) -> dict:

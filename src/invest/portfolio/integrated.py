@@ -24,7 +24,7 @@ from urllib.parse import quote as _url_quote
 from .. import progress
 from ..coercion import to_float
 from ..formatting import format_number, format_ratio_percent
-from ..markdown import markdown_table
+from ..markdown import markdown_cell, markdown_table
 from ..redflags.portfolio_service import DEFAULT_ANALYSES_DIR, DEFAULT_CACHE_DIR
 from ..reporting.render import report_to_json
 from ..valuation.workbook import write_xlsx
@@ -1458,33 +1458,8 @@ def _next_actions(report: dict, execution: dict, stress_summary: dict) -> list[s
 # ---------------------------------------------------------------------------
 
 
-def _cell(value):
-    if value is None:
-        return "n/a"
-    if isinstance(value, bool):
-        return "True" if value else "False"
-    if isinstance(value, float):
-        return f"{value:.4f}"
-    if isinstance(value, dict):
-        # Never stringify nested containers: the report is human-facing and must not
-        # expose Python/JSON object representations. Summarize nested values instead.
-        parts = []
-        for index, (key, item) in enumerate(value.items()):
-            if index >= 6:
-                parts.append(f"+{len(value) - 6} more")
-                break
-            if isinstance(item, dict):
-                parts.append(f"{key}: {len(item)} entries" if item else f"{key}: none")
-            elif isinstance(item, (list, tuple)):
-                parts.append(f"{key}: {len(item)} item(s)" if item else f"{key}: none")
-            elif isinstance(item, float):
-                parts.append(f"{key}: {item:.4f}")
-            else:
-                parts.append(f"{key}: {'n/a' if item is None else item}")
-        return "; ".join(parts) if parts else "none"
-    if isinstance(value, (list, tuple)):
-        return f"{len(value)} item(s)"
-    return str(value)
+# Dict/list-safe summariser; never stringify nested containers (see ``markdown_cell``).
+_cell = markdown_cell
 
 
 def _names_summary(values, *, limit: int = 5) -> str:
@@ -1500,20 +1475,16 @@ def _table(headers: list[str], rows: list[list]) -> list[str]:
 
 
 def _pct(value):
-    number = _num(value)
-    return "n/a" if number is None else format_ratio_percent(number, digits=2)
+    # ``_num`` rejects booleans/malformed; the formatting helpers map ``None`` to ``"n/a"``.
+    return format_ratio_percent(_num(value), digits=2)
 
 
 def _nav(value):
-    number = _num(value)
-    return "n/a" if number is None else format_number(number, 2)
+    return format_number(_num(value), 2)
 
 
 def _quantity(value):
-    number = _num(value)
-    if number is None:
-        return "n/a"
-    return format_number(number, 6).rstrip("0").rstrip(".") or "0"
+    return format_number(_num(value), 6).rstrip("0").rstrip(".") or "0"
 
 
 def _identity_linker(label, *candidates):  # pylint: disable=unused-argument

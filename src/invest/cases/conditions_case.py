@@ -5,16 +5,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..artifacts import (
-    attach_replay_verification,
     build_core_payload,
     file_digests,
     iso_utc,
     load_json,
     manifest_from_core,
-    prepare_replay,
+    replay_report,
     report_envelope,
     report_meta,
-    sha256_file,
+    verify_digests,
 )
 from ..artifacts import cost_summary as build_cost_summary
 from ..conditions.cache import ConditionDependencyCache
@@ -349,18 +348,15 @@ def build_conditions_case_report(
 
 def replay_conditions_case_report(report: dict, fixtures: Path | None = None) -> dict:
     """Replay the conditions report from recorded snapshots and verify digests."""
-    manifest, fingerprint, as_of = prepare_replay(report)
     fixtures = fixtures or fixtures_dir()
-    expected = manifest.get("input_digests", {})
-    for name, path in _condition_files(fixtures).items():
-        if sha256_file(path) != expected.get(name):
-            raise EvidenceError(f"replay conditions fixture digest mismatch for {name}")
-    replayed = build_conditions_case_report(as_of=as_of, fixtures=fixtures)
-    if replayed["manifest"]["fingerprint"] != fingerprint:
-        raise EvidenceError("replay fingerprint mismatch: recomputed conditions report differs from manifest")
-    return attach_replay_verification(
-        replayed,
-        manifest,
-        fingerprint,
-        "Replayed from recorded condition snapshots with verified input digests and zero external calls.",
+    return replay_report(
+        report,
+        lambda as_of, _manifest: build_conditions_case_report(as_of=as_of, fixtures=fixtures),
+        diagnostic="Replayed from recorded condition snapshots with verified input digests and zero external calls.",
+        fingerprint_subject="conditions report",
+        verify=lambda manifest: verify_digests(
+            ((path, manifest.get("input_digests", {}).get(name), name) for name, path in _condition_files(fixtures).items()),
+            "replay conditions fixture digest mismatch for {name}",
+            require_exists=False,
+        ),
     )

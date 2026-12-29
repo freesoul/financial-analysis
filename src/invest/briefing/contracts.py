@@ -242,6 +242,67 @@ def round_or_none(value: Any, digits: int = 6) -> float | None:
     return round(number, digits)
 
 
+def as_dict(value: Any) -> dict:
+    """Return ``value`` when it is a dict, else an empty dict."""
+    return value if isinstance(value, dict) else {}
+
+
+def as_list(value: Any) -> list:
+    """Return ``value`` when it is a list, else an empty list."""
+    return value if isinstance(value, list) else []
+
+
+def record_rows(value: Any) -> list[dict]:
+    """Return the dict rows of a list value, else an empty list."""
+    return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
+
+
+def bounded_text(value: Any, *, limit: int = 400) -> str | None:
+    """Return a bounded stripped string, or ``None`` for empty input."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text[:limit] if text else None
+
+
+def rounded_number(value: Any, digits: int = 10) -> float | None:
+    """Coerce a finite non-boolean number rounded to ``digits``, else ``None``."""
+    return round_or_none(value, digits)
+
+
+def relative_change(current: float | None, previous: float | None) -> float | None:
+    """Return fractional change, or ``None`` when either side is unavailable."""
+    if current is None or previous is None or previous == 0:
+        return None
+    return round_or_none(current / previous - 1.0, 6)
+
+
+def as_of_text(value: Any, *, limit: int = 30) -> str | None:
+    """Return ISO date text for an as_of supplied as datetime/date/str."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()[:limit]
+    return bounded_text(value, limit=limit)
+
+
+def compact_value(value: Any, *, depth: int = 0, limit: int = 12, dict_limit: int = 24, text_limit: int = 400) -> Any:  # pylint: disable=too-many-arguments
+    """Bound a value for JSON-safe compact summaries (depth/list/dict/text caps)."""
+    if isinstance(value, str):
+        return value[:text_limit]
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    if depth >= 3:
+        return "..." if value else value
+    if isinstance(value, list):
+        return [compact_value(item, depth=depth + 1, limit=limit, dict_limit=dict_limit, text_limit=text_limit) for item in value[:limit]]
+    if isinstance(value, dict):
+        return {str(k): compact_value(v, depth=depth + 1, limit=limit, dict_limit=dict_limit, text_limit=text_limit) for k, v in list(value.items())[:dict_limit]}
+    return str(value)[:text_limit]
+
+
 def first_present(mapping: dict | None, *keys: str, default=None):
     """Return the first non-None value among ``keys`` in ``mapping``."""
     mapping = mapping if isinstance(mapping, dict) else {}
@@ -377,7 +438,12 @@ __all__ = [
     "STATE_SCHEMA",
     "THESIS_STATES",
     "THESIS_STATE_ALIASES",
+    "as_dict",
+    "as_list",
+    "as_of_text",
+    "bounded_text",
     "canonical_json",
+    "compact_value",
     "date_text",
     "first_present",
     "iso_utc",
@@ -385,7 +451,10 @@ __all__ = [
     "make_development",
     "parse_datetime",
     "priority_rank",
+    "record_rows",
+    "relative_change",
     "round_or_none",
+    "rounded_number",
     "sha256_json",
     "short_hash",
     "sort_developments",

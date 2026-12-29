@@ -29,6 +29,8 @@ from __future__ import annotations
 
 import math
 
+from .linalg import covariance_from_volatilities, covariance_times_vector, dot, fraction_of_variance_contributions, jacobi_eigen, portfolio_volatility
+
 ASSET_ORDER = ("equities", "government_bonds", "corporate_bonds", "cash", "gold", "commodities", "crypto", "real_estate")
 
 # Correlations between asset classes (long-run, configurable). Symmetric, diagonal 1.
@@ -89,29 +91,15 @@ def correlation_matrix() -> list[list[float]]:
 
 def covariance_matrix(vols: dict[str, float]) -> list[list[float]]:
     vols_list = [float(vols.get(a, 0.0)) for a in ASSET_ORDER]
-    rho = correlation_matrix()
-    n = len(ASSET_ORDER)
-    return [[rho[i][j] * vols_list[i] * vols_list[j] for j in range(n)] for i in range(n)]
+    return covariance_from_volatilities(vols_list, correlation_matrix())
 
 
 def _portfolio_stats(weights: list[float], mu: list[float], cov: list[list[float]]) -> tuple[float, float]:
-    n = len(weights)
-    expected = sum(weights[i] * mu[i] for i in range(n))
-    var = sum(weights[i] * weights[j] * cov[i][j] for i in range(n) for j in range(n))
-    return expected, math.sqrt(max(0.0, var))
+    return dot(weights, mu), portfolio_volatility(weights, cov)
 
 
 def _risk_contributions(weights: list[float], cov: list[list[float]]) -> list[float]:
-    n = len(weights)
-    port_var = sum(weights[i] * weights[j] * cov[i][j] for i in range(n) for j in range(n))
-    port_vol = math.sqrt(max(0.0, port_var))
-    if port_vol <= 1e-12:
-        return [0.0] * n
-    contrib = []
-    for i in range(n):
-        sigma_iw = sum(cov[i][j] * weights[j] for j in range(n))
-        contrib.append(weights[i] * (sigma_iw / port_vol) / port_vol)  # fraction of variance
-    return contrib
+    return fraction_of_variance_contributions(weights, cov)
 
 
 def _apply_bounds_and_normalise(weights: list[float], constraints: dict) -> list[float]:
@@ -183,22 +171,27 @@ def _apply_bounds_and_normalise(weights: list[float], constraints: dict) -> list
     return [x / total for x in result] if total > 0 else result
 
 
-def _solve_linear(matrix: list[list[float]], rhs: list[float]) -> list[float] | None:
-    """Solve matrix x = rhs for a small system via Gauss-Jordan (None if singular)."""
-    n = len(matrix)
-    aug = [[*list(matrix[i]), rhs[i]] for i in range(n)]
+def _gauss_jordan(aug: list[list[float]], n: int, pivot_tol: float) -> bool:
+    """In-place Gauss-Jordan elimination of the first ``n`` columns; False if singular."""
     for col in range(n):
         pivot = max(range(col, n), key=lambda r: abs(aug[r][col]))
-        if abs(aug[pivot][col]) < 1e-15:
-            return None
+        if abs(aug[pivot][col]) < pivot_tol:
+            return False
         aug[col], aug[pivot] = aug[pivot], aug[col]
         pv = aug[col][col]
         aug[col] = [value / pv for value in aug[col]]
         for r in range(n):
             if r != col and abs(aug[r][col]) > 1e-15:
                 factor = aug[r][col]
-                aug[r] = [aug[r][k] - factor * aug[col][k] for k in range(n + 1)]
-    return [aug[i][n] for i in range(n)]
+                aug[r] = [aug[r][k] - factor * aug[col][k] for k in range(len(aug[col]))]
+    return True
+
+
+def _solve_linear(matrix: list[list[float]], rhs: list[float]) -> list[float] | None:
+    """Solve matrix x = rhs for a small system via Gauss-Jordan (None if singular)."""
+    n = len(matrix)
+    aug = [[*list(matrix[i]), rhs[i]] for i in range(n)]
+    return [aug[i][n] for i in range(n)] if _gauss_jordan(aug, n, 1e-15) else None
 
 
 def _project_to_constraints(raw: list[float], constraints: dict) -> list[float]:
@@ -231,7 +224,7 @@ def min_variance(constraints: dict, cov: list[list[float]], iters: int = 500, lr
     step = lr if lr is not None else 1.0 / (2.0 * max(max_var, 1e-9) * 2.0 + 1e-9)
     w = [1.0 / n] * n
     for _ in range(max(iters, 4000)):
-        grad = [2.0 * sum(cov[i][j] * w[j] for j in range(n)) for i in range(n)]
+        grad = [2.0 * sigma_i for sigma_i in covariance_times_vector(cov, w)]
         w = _project_to_constraints([w[i] - step * grad[i] for i in range(n)], constraints)
     return w
 
@@ -276,7 +269,7 @@ def mean_variance(constraints: dict, mu: list[float], cov: list[list[float]], ri
     step = lr if lr is not None else 1.0 / (2.0 * risk_aversion * max(max_var, 1e-9) * 4.0 + 1e-9)
     w = [1.0 / n] * n
     for _ in range(max(iters, 5000)):
-        grad = [-mu[i] + risk_aversion * sum(cov[i][j] * w[j] for j in range(n)) for i in range(n)]
+        grad = [-mu[i] + risk_aversion * sigma_i for i, sigma_i in enumerate(covariance_times_vector(cov, w))]
         w_next = _project_to_constraints([w[i] - step * grad[i] for i in range(n)], constraints)
         if sum(abs(w_next[i] - w[i]) for i in range(n)) < 1e-11:
             w = w_next
@@ -295,27 +288,7 @@ def _mat_inverse(matrix: list[list[float]]) -> list[list[float]] | None:
     """Gauss-Jordan inverse of a small square matrix; None if singular."""
     n = len(matrix)
     aug = [list(matrix[i]) + [1.0 if i == j else 0.0 for j in range(n)] for i in range(n)]
-    for col in range(n):
-        pivot = max(range(col, n), key=lambda r: abs(aug[r][col]))
-        if abs(aug[pivot][col]) < 1e-12:
-            return None
-        aug[col], aug[pivot] = aug[pivot], aug[col]
-        pv = aug[col][col]
-        aug[col] = [value / pv for value in aug[col]]
-        for r in range(n):
-            if r != col and abs(aug[r][col]) > 1e-15:
-                factor = aug[r][col]
-                aug[r] = [aug[r][k] - factor * aug[col][k] for k in range(2 * n)]
-    return [row[n:] for row in aug]
-
-
-def _mat_vec(matrix: list[list[float]], vector: list[float]) -> list[float]:
-    return [sum(matrix[i][j] * vector[j] for j in range(len(vector))) for i in range(len(matrix))]
-
-
-def _mat_add(a: list[list[float]], b: list[list[float]], scale_b: float = 1.0) -> list[list[float]]:
-    n = len(a)
-    return [[a[i][j] + scale_b * b[i][j] for j in range(n)] for i in range(n)]
+    return [row[n:] for row in aug] if _gauss_jordan(aug, n, 1e-12) else None
 
 
 def black_litterman(
@@ -379,7 +352,7 @@ def black_litterman(
             p_t_omega_p[a][b] = sum(P[r][a] * omega_inv[r][r] * P[r][b] for r in range(k))
     # P' Omega^-1 Q  (n)
     p_t_omega_q = [sum(P[r][a] * omega_inv[r][r] * Q[r] for r in range(k)) for a in range(n)]
-    left = _mat_add(tau_cov_inv, p_t_omega_p)
+    left = [[tau_cov_inv[i][j] + p_t_omega_p[i][j] for j in range(n)] for i in range(n)]
     left_inv = _mat_inverse(left)
     if left_inv is None:
         return {
@@ -390,9 +363,9 @@ def black_litterman(
             "formulation": "full_black_litterman",
             "status": "singular_posterior_precision",
         }
-    prior_term = _mat_vec(tau_cov_inv, mu_prior)
+    prior_term = covariance_times_vector(tau_cov_inv, mu_prior)
     rhs = [prior_term[i] + p_t_omega_q[i] for i in range(n)]
-    posterior = _mat_vec(left_inv, rhs)
+    posterior = covariance_times_vector(left_inv, rhs)
     return {
         "posterior_returns": posterior,
         "prior_returns": list(mu_prior),
@@ -410,6 +383,10 @@ def _profile_risk_aversion(profile: dict) -> float:
     return round(8.0 - 6.0 * tol, 4)
 
 
+def _mix(weights: dict[str, float]) -> list[float]:
+    return [weights.get(a, 0.0) for a in ASSET_ORDER]
+
+
 def _reference_mix(profile: dict) -> list[float]:
     """Policy mix anchored on profile: equities scaled by tolerance, remainder bonds/cash/gold."""
     tol = float(profile.get("risk_tolerance", 0.5) or 0.5)
@@ -421,36 +398,13 @@ def _reference_mix(profile: dict) -> list[float]:
     remainder = max(0.0, 1.0 - equity - cash - gold)
     govt = remainder * 0.65
     corp = remainder * 0.35
-    w = {a: 0.0 for a in ASSET_ORDER}
-    w.update({"equities": equity, "cash": cash, "gold": gold, "government_bonds": govt, "corporate_bonds": corp})
-    return [w[a] for a in ASSET_ORDER]
+    return _mix({"equities": equity, "cash": cash, "gold": gold, "government_bonds": govt, "corporate_bonds": corp})
 
 
 def _is_psd(matrix: list[list[float]]) -> bool:
     """Jacobi eigenvalue check; returns True when the symmetric matrix is PSD."""
-    n = len(matrix)
-    a = [row[:] for row in matrix]
-    for _sweep in range(60):
-        off = sum(abs(a[i][j]) for i in range(n) for j in range(i + 1, n))
-        if off < 1e-10:
-            break
-        for p in range(n):
-            for q in range(p + 1, n):
-                if abs(a[p][q]) < 1e-15:
-                    continue
-                theta = (a[q][q] - a[p][p]) / (2.0 * a[p][q])
-                t = (1.0 if theta >= 0 else -1.0) / (abs(theta) + math.sqrt(theta * theta + 1.0))
-                c = 1.0 / math.sqrt(t * t + 1.0)
-                s = t * c
-                for k in range(n):
-                    akp, akq = a[k][p], a[k][q]
-                    a[k][p] = c * akp - s * akq
-                    a[k][q] = s * akp + c * akq
-                for k in range(n):
-                    apk, aqk = a[p][k], a[q][k]
-                    a[p][k] = c * apk - s * aqk
-                    a[q][k] = s * apk + c * aqk
-    return min(a[i][i] for i in range(n)) >= -1e-9
+    eigenvalues, _vectors = jacobi_eigen(matrix, max_sweeps=60, off_tol=1e-10)
+    return min(eigenvalues) >= -1e-9
 
 
 def _build_covariance(vols: dict[str, float], override: dict | None) -> tuple[list[list[float]], dict]:
@@ -522,9 +476,7 @@ def _traditional_mix() -> list[float]:
     """
     from .assumptions import ASSET_CLASSES  # noqa: F401 - documents taxonomy
 
-    w = {a: 0.0 for a in ASSET_ORDER}
-    w.update({"equities": 0.60, "government_bonds": 0.30, "corporate_bonds": 0.08, "cash": 0.02})
-    return [w[a] for a in ASSET_ORDER]
+    return _mix({"equities": 0.60, "government_bonds": 0.30, "corporate_bonds": 0.08, "cash": 0.02})
 
 
 def _scenario_constrained(constraints: dict, mu: list[float], mu_down: list[float], cov: list[list[float]], risk_aversion: float, annual_budget: float) -> tuple[list[float], dict]:
@@ -545,7 +497,7 @@ def _scenario_constrained(constraints: dict, mu: list[float], mu_down: list[floa
     step = 0.02
     for _ in range(200):
         iterations += 1
-        down_loss = sum(w[i] * mu_down[i] for i in range(len(ASSET_ORDER)))
+        down_loss = dot(w, mu_down)
         if down_loss >= -annual_budget:
             break
         moved = False
@@ -560,7 +512,7 @@ def _scenario_constrained(constraints: dict, mu: list[float], mu_down: list[floa
         if not moved:
             break
         w = _apply_bounds_and_normalise(w, constraints)
-    down_loss = sum(w[i] * mu_down[i] for i in range(len(ASSET_ORDER)))
+    down_loss = dot(w, mu_down)
     satisfied = down_loss >= -annual_budget - 1e-6
     return w, {
         "constraint": "downside_scenario_loss >= -annual_budget",

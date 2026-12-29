@@ -24,6 +24,7 @@ import math
 
 from ..coercion import to_float as _num
 from .expected_returns import RETURN_BASIS_GROUPS, canonical_return_basis
+from .linalg import portfolio_volatility, sum_of_squares
 
 BASELINE_ANNUAL_VOL = 0.15
 MIN_VOL = 0.05
@@ -293,14 +294,9 @@ def _portfolio_volatility(weights: dict[str, float], expected_returns: dict[str,
     matrix = (covariance or {}).get("covariance") or []
     if order and matrix and len(order) == len(matrix):
         idx = {aid: i for i, aid in enumerate(order)}
-        var = 0.0
-        for a, wa in weights.items():
-            if a not in idx:
-                continue
-            for b, wb in weights.items():
-                if b in idx:
-                    var += wa * wb * matrix[idx[a]][idx[b]]
-        return math.sqrt(max(0.0, var))
+        assets = [a for a in weights if a in idx]
+        sub_matrix = [[matrix[idx[a]][idx[b]] for b in assets] for a in assets]
+        return portfolio_volatility([weights[a] for a in assets], sub_matrix)
     vol_sq = 0.0
     for asset_id, weight in weights.items():
         vol_sq += (weight * _security_vol(expected_returns.get(asset_id) or {})) ** 2
@@ -308,7 +304,7 @@ def _portfolio_volatility(weights: dict[str, float], expected_returns: dict[str,
 
 
 def _concentration(weights: dict[str, float]) -> dict:
-    hhi = sum(value * value for value in weights.values() if value > 0)
+    hhi = sum_of_squares(value for value in weights.values() if value > 0)
     return {"hhi": hhi, "effective_positions": (1.0 / hhi) if hhi > 0 else None, "largest_weight": max(weights.values()) if weights else 0.0}
 
 

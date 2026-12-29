@@ -8,14 +8,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..artifacts import (
-    attach_replay_verification,
     build_core_payload,
     iso_utc,
     manifest_from_core,
-    prepare_replay,
+    replay_report,
     report_envelope,
     report_meta,
-    sha256_file,
+    verify_relative_digests,
 )
 from ..artifacts import cost_summary as build_cost_summary
 from ..company.ai import OpenAIClient
@@ -47,7 +46,7 @@ from ..dependencies.research_workflow import (
     run_live_research_snapshot,
 )
 from ..dependencies.scenarios import evaluate_shared_scenarios
-from ..errors import EvidenceError, ValidationError
+from ..errors import ValidationError
 from ..valuation.metrics import validate_metric_propagation
 from .conditions_case import build_conditions_case_report
 
@@ -467,27 +466,23 @@ def build_dependencies_research_report(  # pylint: disable=too-many-locals,too-m
 
 def replay_dependencies_research_report(report: dict, fixtures: Path | None = None) -> dict:
     """Replay Milestone 5.1 report deterministically from verified fixtures/frozen snapshot."""
-    manifest, fingerprint, as_of = prepare_replay(report)
     fixtures = fixtures or fixtures_dir()
-    for relative, digest in manifest.get("input_digests", {}).items():
-        path = fixtures / relative
-        if not path.exists() or sha256_file(path) != digest:
-            raise EvidenceError(f"replay research fixture digest mismatch for {relative}")
-    config_payload = manifest.get("configuration", {})
-    rconfig_payload = config_payload.get("research_config", {})
-    rconfig = ResearchConfig(**rconfig_payload) if rconfig_payload else None
-    replayed = build_dependencies_research_report(
-        as_of=as_of,
-        fixtures=fixtures,
-        snapshot_fixture=manifest.get("research_snapshot", {}),
-        config=rconfig,
-        company_filter=config_payload.get("company_filter"),
-    )
-    if replayed["manifest"]["fingerprint"] != fingerprint:
-        raise EvidenceError("replay fingerprint mismatch: recomputed research report differs from manifest")
-    return attach_replay_verification(
-        replayed,
-        manifest,
-        fingerprint,
-        "Replayed Milestone 5.1 research report from verified fixtures and frozen AI snapshot with deterministic estimation and zero external calls.",
+
+    def _rebuild(as_of, manifest: dict) -> dict:
+        config_payload = manifest.get("configuration", {})
+        rconfig_payload = config_payload.get("research_config", {})
+        return build_dependencies_research_report(
+            as_of=as_of,
+            fixtures=fixtures,
+            snapshot_fixture=manifest.get("research_snapshot", {}),
+            config=ResearchConfig(**rconfig_payload) if rconfig_payload else None,
+            company_filter=config_payload.get("company_filter"),
+        )
+
+    return replay_report(
+        report,
+        _rebuild,
+        diagnostic="Replayed Milestone 5.1 research report from verified fixtures and frozen AI snapshot with deterministic estimation and zero external calls.",
+        fingerprint_subject="research report",
+        verify=lambda manifest: verify_relative_digests(manifest.get("input_digests", {}), fixtures, message="replay research fixture digest mismatch for {name}"),
     )
