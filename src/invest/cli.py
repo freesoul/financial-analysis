@@ -344,7 +344,7 @@ def _add_security_options(sub: argparse.ArgumentParser, *, analyze: bool = False
         sub.add_argument("--plan-only", "--estimate-only", dest="estimate_only", action="store_true", default=False, help="Produce the research plan/estimates without executing new research or AI")
         sub.add_argument("--scenario", action="append", default=None, help="Stress scenario name (repeatable; defaults to the integrated scenario set)")
         sub.add_argument("--risk-config", default=None, help="Optional risk/stress configuration JSON")
-        sub.add_argument("--refresh-missing", action="store_true", default=False, help="Refresh only missing/stale/incompatible research caches")
+        sub.add_argument("--refresh-missing", action="store_true", default=False, help="Refresh current files with missing required research outcomes at the requested depth (statements-only, incomplete or shallower depth); evidence-blocked/refused cases stay in triage unless explicitly refreshed")
         sub.add_argument("--refresh-all", dest="refresh_all", action="store_true", default=False, help="Refresh all research caches (subject to budget/offline)")
         sub.add_argument("--state-path", default=None, help="Private research resume-state path (default under --out-dir)")
     else:

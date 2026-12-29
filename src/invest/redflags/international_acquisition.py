@@ -164,4 +164,96 @@ def acquire_statements_only(ticker: str, *, cik: str, identity_name: str, http, 
     return {"analysis": analysis, "source": "sec_statements", "partial": True}
 
 
-__all__ = ["IssuerResolver", "acquire_statements_only"]
+def acquire_financial_statements(
+    issuer: dict,
+    *,
+    ticker: str,
+    http,
+    as_of,
+    cache_root: str | Path | None = None,
+) -> dict:
+    """Resolve a verified issuer and acquire as-of-bounded statements through the primary-report route.
+
+    The normal full analysis path remains responsible for valuation. Here a truthful statements-only
+    document is persisted for deterministic diagnostics, with exact missing inputs and provenance;
+    an extraction gap is never reported as a completed valuation.
+    """
+    from ..analysis.financial_acquisition import acquire_financials
+
+    as_of_dt = _parse_as_of(as_of)
+    root = Path(cache_root) if cache_root else ANALYSIS_CACHE / ticker.casefold()
+    query = {
+        key: issuer.get(key)
+        for key in (
+            "issuer_id", "ticker", "symbol", "name", "isin", "exchange", "canonical_ticker",
+            "canonical_cik", "canonical_name", "resolved_identity",
+        )
+        if issuer.get(key) is not None
+    }
+    query.setdefault("ticker", ticker)
+    try:
+        result = acquire_financials(query, as_of=as_of_dt, mode="statements", http=http, cache_dir=root)
+    except Exception as exc:  # provider/cache failure is explicit, never fabricated evidence
+        return {"analysis": None, "source": None, "partial": False, "error": f"{type(exc).__name__}: {exc}", "root_cause": "provider_or_format_failure"}
+    identity = result.get("identity") if isinstance(result.get("identity"), dict) else {}
+    package = result.get("package") if isinstance(result.get("package"), dict) else None
+    if package is None:
+        reason = str(result.get("root_cause") or result.get("failure_classification") or result.get("status") or "financial statements unavailable")
+        return {
+            "analysis": None,
+            "source": None,
+            "partial": False,
+            "error": reason,
+            "status": result.get("status"),
+            "failure_classification": result.get("failure_classification"),
+            "identity": identity,
+            "source_evidence": result.get("source_evidence") or [],
+        }
+    completeness = result.get("completeness") if isinstance(result.get("completeness"), dict) else {}
+    canonical_ticker = str(identity.get("canonical_ticker") or ticker or "").upper()
+    analysis = {
+        "mode": "statements_only",
+        "as_of": as_of_dt.isoformat(),
+        "ticker": canonical_ticker,
+        "identity": {
+            "ticker": canonical_ticker,
+            "name": identity.get("canonical_name") or identity.get("legal_name") or ticker,
+            "cik": identity.get("canonical_cik"),
+            "isin": identity.get("isin"),
+            "lei": identity.get("lei"),
+            "exchange": identity.get("exchange"),
+            "reporting_currency": package.get("reporting_currency"),
+            "acquisition_route": identity.get("route"),
+        },
+        "market": {"ticker": canonical_ticker, "company_name": identity.get("canonical_name") or ticker, "price": None, "price_currency": package.get("reporting_currency")},
+        "financial_package": package,
+        "financial_data_quality": package.get("financial_data_quality") or {},
+        "research": {},
+        "point_in_time": {"requested_as_of": as_of_dt.isoformat(), "basis": "issuer/primary-report statements filtered by as-of cutoff"},
+        "acquisition": {
+            "route": identity.get("route"),
+            "status": result.get("status"),
+            "root_cause": result.get("root_cause"),
+            "failure_classification": result.get("failure_classification"),
+            "source_evidence": result.get("source_evidence") or [],
+        },
+        "completeness": completeness,
+        "limitations": [
+            "statements-only acquisition: deterministic financial diagnostics only; valuation, peers and governance are not acquired (partial coverage)",
+            f"statement acquisition status: {result.get('status') or 'unknown'}",
+            *([f"missing statement observations: {', '.join(completeness.get('missing_observations') or [])}"] if completeness.get("missing_observations") else []),
+            *([f"root cause: {result.get('root_cause')}"] if result.get("root_cause") else []),
+        ],
+    }
+    write_json_atomic(root / "analysis.json", analysis, sort_keys=True, ensure_ascii=True)
+    return {
+        "analysis": analysis,
+        "source": f"statements_acquire:{identity.get('route') or 'primary_report'}",
+        "partial": True,
+        "ticker": canonical_ticker,
+        "limitation": f"statements-only acquisition ({identity.get('route') or 'primary report'}); diagnostics available but valuation/peers/governance remain missing"
+        + (f"; {result.get('root_cause')}" if result.get("root_cause") else ""),
+    }
+
+
+__all__ = ["IssuerResolver", "acquire_financial_statements", "acquire_statements_only"]

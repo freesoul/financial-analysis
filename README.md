@@ -138,8 +138,9 @@ uv run invest events TICKER --live --depth standard --format markdown \
   --output .cache/reports/research/TICKER_events.md
 
 # 3. Preview and execute priority-ranked company research automatically.
-#    --refresh-missing refreshes stale/missing research only; use --refresh-all
-#    for every holding or --refresh-tickers A,B,C for explicit names.
+#    --refresh-missing refreshes stale or partial research (statements-only,
+#    incomplete or below requested depth); use --refresh-all for every holding
+#    or --refresh-tickers A,B,C for explicit names.
 uv run invest portfolio analyze --latest --offline --plan-only --format json
 uv run invest portfolio analyze --latest --refresh-missing \
   --research-depth standard --budget 3 --format markdown \
@@ -164,9 +165,13 @@ Pipeline notes:
   Markdown targets), `--html PATH` for the HTML destination, or `--format json`
   to keep structured JSON on stdout for machine consumers.
 - `portfolio analyze` ranks the research plan by NAV weight, concentration, staleness,
-  missing evidence and cost. The briefing's research priorities also incorporate risk,
-  red flags and events; pass those tickers explicitly with `--refresh-tickers A,B,C`
-  when you want its ranking followed.
+  missing evidence and cost. With `--refresh-missing`, cached statements-only/incomplete research
+  and depth gaps at the requested depth are refreshed; refused or diagnostic cases remain in
+  targeted-evidence triage without an automatic paid rerun. The report separates estimated
+  reservations from settled AI spend, run completion from research completeness, and
+  publication/withheld/eligibility status. The briefing's research priorities also incorporate
+  risk, red flags and events; pass those tickers explicitly with `--refresh-tickers A,B,C` when
+  you want its ranking followed.
 - `briefing --refresh` already performs the bounded broker sync; run
   `portfolio refresh` and `validate` explicitly when you want the standalone
   accounting view and reconciliation checks.

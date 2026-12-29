@@ -27,6 +27,7 @@ never absolute portfolio balances.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -51,6 +52,7 @@ from ..redflags.portfolio_service import (
     _union_groups,
     resolve_positions,
 )
+from .research_outcomes import STAGE_NAMES as _STAGE_NAMES, derive_outcome, outcome_fields, stage_presence
 
 PLAN_SCHEMA = "portfolio_research_plan_v1"
 EXECUTION_SCHEMA = "portfolio_research_execution_v1"
@@ -61,18 +63,6 @@ DEFAULT_STALE_AFTER_DAYS = 90
 _DEPTHS = ("quick", "standard", "deep")
 _PROVIDER_REQUESTS = {"quick": 14, "standard": 26, "deep": 40}
 _SEVERITY_NORM = {"critical": 1.0, "high": 0.75, "medium": 0.4, "low": 0.15, "none": 0.0}
-_STAGE_NAMES = (
-    "identity",
-    "market",
-    "financial_statements",
-    "research",
-    "valuation",
-    "red_flags",
-    "peers",
-    "dependencies",
-    "management_governance",
-    "guidance",
-)
 
 
 # --------------------------------------------------------------------------------------
@@ -110,27 +100,7 @@ def _source_label(source) -> str | None:
 
 
 def _stage_presence(analysis: dict | None) -> tuple[list[str], list[str]]:
-    if not isinstance(analysis, dict):
-        return [], list(_STAGE_NAMES)
-    research = analysis.get("research") if isinstance(analysis.get("research"), dict) else {}
-    package = analysis.get("financial_package") if isinstance(analysis.get("financial_package"), dict) else {}
-    present: list[str] = []
-    checks = {
-        "identity": bool(analysis.get("identity")),
-        "market": bool(analysis.get("market")),
-        "financial_statements": bool(package or analysis.get("company_inputs")),
-        "research": bool(research),
-        "valuation": bool(analysis.get("valuation") or analysis.get("frozen_valuation") or analysis.get("valuation_model")),
-        "red_flags": bool(analysis.get("red_flags") or research.get("red_flags") or research.get("ai_red_flag_claims")),
-        "peers": bool(analysis.get("peers") or analysis.get("peer_metrics_for_engine")),
-        "dependencies": bool(analysis.get("dependencies") or analysis.get("dependency_summary")),
-        "management_governance": bool(research.get("management_and_governance")),
-        "guidance": bool(research.get("management_guidance_and_accuracy") or analysis.get("guidance")),
-    }
-    for stage in _STAGE_NAMES:
-        if checks.get(stage):
-            present.append(stage)
-    return present, [stage for stage in _STAGE_NAMES if stage not in present]
+    return stage_presence(analysis)
 
 
 def _estimate(depth: str | None, *, model: str, reuse_discount: bool) -> dict:
@@ -199,26 +169,48 @@ def _resume_completed(resume_state: dict | None) -> dict[str, dict]:
     return {}
 
 
+def _resume_attempts(resume_state: dict | None) -> dict[str, dict]:
+    if not isinstance(resume_state, dict):
+        return {}
+    attempts = resume_state.get("attempts")
+    return {str(key): dict(value) for key, value in attempts.items() if isinstance(value, dict)} if isinstance(attempts, dict) else {}
+
+
 def load_research_state(path: str | Path) -> dict:
     """Load a lightweight research resume state previously written by this module."""
     try:
         document = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return {"schema": RESUME_SCHEMA, "completed": {}}
+        return {"schema": RESUME_SCHEMA, "completed": {}, "attempts": {}}
     if not isinstance(document, dict):
-        return {"schema": RESUME_SCHEMA, "completed": {}}
-    return {"schema": RESUME_SCHEMA, "completed": _resume_completed(document)}
+        return {"schema": RESUME_SCHEMA, "completed": {}, "attempts": {}}
+    return {"schema": RESUME_SCHEMA, "completed": _resume_completed(document), "attempts": _resume_attempts(document)}
 
 
 def save_research_state(state: dict, path: str | Path) -> Path:
     """Persist a lightweight resume state (no balances, analyses or secrets) to ``path``."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"schema": RESUME_SCHEMA, "completed": _resume_completed(state)}
+    payload = {"schema": RESUME_SCHEMA, "completed": _resume_completed(state), "attempts": _resume_attempts(state)}
     tmp = target.with_suffix(target.suffix + ".tmp")
     tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     tmp.replace(target)
     return target
+
+
+def _attempt_fingerprint(row: dict, as_of_text: str) -> str:
+    material = {
+        "issuer_id": row.get("issuer_id"),
+        "ticker": row.get("ticker"),
+        "canonical_ticker": row.get("canonical_ticker"),
+        "canonical_cik": row.get("canonical_cik"),
+        "identity_status": row.get("identity_status"),
+        "planned_depth": row.get("planned_depth"),
+        "as_of": as_of_text,
+        "analysis_as_of": row.get("analysis_as_of"),
+        "cache_status": row.get("cache_status"),
+    }
+    return hashlib.sha256(json.dumps(material, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
 
 
 # --------------------------------------------------------------------------------------
@@ -329,6 +321,13 @@ def _normalise_unique_issuers(source, *, base_total: float | None, as_of_text: s
                 "canonical_name": canonical_name,
                 "issuer_aliases": issuer_aliases,
                 "resolved_identity": merged_resolved,
+                "resolved_identities": resolved_records,
+                "identity_conflict": next((row.get("identity_conflict") for row in group if isinstance(row.get("identity_conflict"), dict)), None),
+                "identity_status": next((row.get("identity_status") for row in group if row.get("identity_status") in {"conflict", "verified"}), None) or "unverified",
+                "identity_verified": bool(resolved_records and all(record.get("evidence_validated") is True for record in resolved_records)),
+                "listings": [listing for row in group for listing in (row.get("listings") or []) if isinstance(listing, dict)],
+                "exchanges": sorted({_text(listing.get("exchange")) for row in group for listing in (row.get("listings") or []) if isinstance(listing, dict) and _text(listing.get("exchange"))}),
+                "broker_tickers": sorted({_text(listing.get("symbol")) for row in group for listing in (row.get("listings") or []) if isinstance(listing, dict) and _text(listing.get("symbol"))}),
                 "issuer_identifiers": next((row.get("issuer_identifiers") for row in group if isinstance(row.get("issuer_identifiers"), dict)), None),
                 "asset_class": _text(group[0].get("asset_class")) or ("equity" if eligible else "other"),
                 "research_eligible": eligible,
@@ -563,6 +562,7 @@ def build_research_plan(
     model: str = DEFAULT_MODEL,
     base_currency: str | None = None,
     full_refresh: bool = False,
+    refresh_missing: bool = False,
     resume_state: dict | None = None,
     state_path: str | Path | None = None,
     **kwargs,
@@ -617,8 +617,11 @@ def build_research_plan(
         if analysis_as_of_dt is not None and as_of_dt is not None:
             age_days = max(0, (as_of_dt.date() - analysis_as_of_dt.date()).days)
         reason_code = lookup.get("reason_code")
+        identity_status = issuer.get("identity_status") or ("conflict" if isinstance(issuer.get("identity_conflict"), dict) else "unverified")
         if analysis is not None:
             cache_status = "available_stale" if age_days is not None and age_days > stale_after_days else "available_current"
+        elif reason_code == "identity_conflict" or identity_status == "conflict":
+            cache_status = "identity_conflict"
         elif reason_code == "point_in_time_refused":
             cache_status = "point_in_time_refused"
         elif reason_code in {"legacy_schema", "incompatible_schema", "superseded", "ambiguous_name"}:
@@ -627,6 +630,7 @@ def build_research_plan(
             cache_status = "incompatible_schema"
         else:
             cache_status = "missing"
+        outcome_info = derive_outcome(analysis, identity_status=identity_status, limitation=lookup.get("reason"))
         refresh_selected = bool(full_refresh) or _refresh_selected(refresh_tickers, issuer)
         relative_weight = (float(issuer.get("nav_weight") or 0.0) / eligible_total) if eligible_total > 0 else float(issuer.get("nav_weight") or 0.0)
         risk = float(_num(signals.get("risk_contribution")) or 0.0)
@@ -638,14 +642,40 @@ def build_research_plan(
         material_trigger = relative_weight >= 0.05 or risk_scaled >= 0.3 or severity in {"high", "critical"} or recent or decision_impact >= 0.5
 
         depth_reasons: list[str] = []
-        needs_refresh = bool(refresh_selected or cache_status in {"available_stale", "missing", "incompatible_schema", "legacy_schema", "superseded", "point_in_time_refused"})
-        if effective_mode == "cached_only":
+        existing_depth_raw = _text(analysis.get("research_depth")).casefold() if isinstance(analysis, dict) else ""
+        needs_refresh = bool(
+            refresh_selected
+            or cache_status
+            in {"available_stale", "missing", "incompatible_schema", "legacy_schema", "superseded", "point_in_time_refused", "identity_conflict"}
+        )
+        if identity_status == "conflict":
+            planned_depth = "cached"
+            needs_refresh = False
+            depth_reasons.append("verified identity conflict: resolve the issuer before cache reuse or paid research")
+        elif effective_mode == "cached_only":
             planned_depth = "cached_only"
             depth_reasons.append("cached-only mode: no new research expenditure")
         elif cache_status == "available_current" and not refresh_selected:
+            existing_depth_rank = {"quick": 1, "standard": 2, "deep": 3}.get(existing_depth_raw, 0)
+            requested_rank = {"quick": 1, "standard": 2, "deep": 3}.get(effective_mode, 0) if effective_mode in _DEPTHS else 0
             if effective_mode in _DEPTHS:
-                planned_depth = "cached"
-                depth_reasons.append("compatible current research reused; use refresh_tickers/full_refresh to re-research")
+                outcome_key = outcome_info["outcome"]
+                triage_only = outcome_key in {"refused", "diagnostic", "published"}
+                depth_upgrade = bool(requested_rank > existing_depth_rank and existing_depth_raw in _DEPTHS)
+                partial_research = outcome_key in {"statements_only", "incomplete"}
+                if refresh_missing and not triage_only and (depth_upgrade or partial_research):
+                    planned_depth = effective_mode
+                    needs_refresh = True
+                    if depth_upgrade:
+                        depth_reasons.append(f"requested {effective_mode} research upgrades cached {existing_depth_raw} research")
+                    if partial_research:
+                        depth_reasons.append(f"missing required research outcomes: {outcome_key}")
+                elif refresh_missing and triage_only:
+                    planned_depth = "cached"
+                    depth_reasons.append(f"cached research retained for targeted review: {outcome_key}; no automatic paid rerun until the named blocker changes")
+                else:
+                    planned_depth = "cached"
+                    depth_reasons.append("compatible current research reused; use refresh_tickers/full_refresh to re-research")
             elif missing_critical and material_trigger:
                 planned_depth, auto_reasons = _auto_depth(
                     relative_weight=relative_weight, risk_scaled=risk_scaled, severity=severity, recent=recent, decision_impact=decision_impact, missing_critical=missing_critical
@@ -669,13 +699,12 @@ def build_research_plan(
                 depth_reasons.append(f"cached research is stale ({age_days} days > {stale_after_days} days)")
             elif refresh_selected:
                 depth_reasons.append("selected/full refresh requested")
-        if refresh_selected and effective_mode != "cached_only" and planned_depth == "cached":
+        if refresh_selected and effective_mode != "cached_only" and planned_depth == "cached" and identity_status != "conflict":
             planned_depth = "standard"
             depth_reasons.append("selected refresh requested")
 
-        existing_depth_raw = _text(analysis.get("research_depth")).casefold() if isinstance(analysis, dict) else ""
         existing_depth = existing_depth_raw if existing_depth_raw in _DEPTHS else (existing_depth_raw or None)
-        reuse_discount = bool(analysis is not None and planned_depth in _DEPTHS)
+        reuse_discount = bool(analysis is not None and planned_depth in _DEPTHS and not needs_refresh and not refresh_selected and not full_refresh)
         estimate = _estimate(planned_depth if planned_depth in _DEPTHS else None, model=model, reuse_discount=reuse_discount)
         is_resume_completed = _text(issuer.get("issuer_id")) in completed
         if is_resume_completed:
@@ -753,6 +782,17 @@ def build_research_plan(
                 "isin": issuer.get("isin"),
                 "cik": issuer.get("cik"),
                 "company_id": issuer.get("company_id"),
+                "canonical_ticker": issuer.get("canonical_ticker"),
+                "canonical_cik": issuer.get("canonical_cik"),
+                "canonical_name": issuer.get("canonical_name"),
+                "identity_status": identity_status,
+                "identity_verified": issuer.get("identity_verified") is True,
+                "identity_conflict": issuer.get("identity_conflict"),
+                "exchange": (issuer.get("listings") or [{}])[0].get("exchange") if isinstance((issuer.get("listings") or [{}])[0], dict) else issuer.get("exchange"),
+                "listings": issuer.get("listings") or [],
+                "broker_tickers": issuer.get("broker_tickers") or [],
+                "resolved_identity": issuer.get("resolved_identity"),
+                "issuer_identifiers": issuer.get("issuer_identifiers"),
                 "nav_weight": round(float(issuer.get("nav_weight") or 0.0), 6),
                 "research_eligible_weight": round(relative_weight, 6),
                 "position_count": int(issuer.get("position_count") or 1),
@@ -765,8 +805,8 @@ def build_research_plan(
                 "analysis_as_of": lookup.get("analysis_as_of"),
                 "analysis_age_days": age_days,
                 "existing_research_depth": existing_depth,
-                "present_stages": present_stages,
-                "missing_stages": missing_stages,
+                **outcome_fields(outcome_info),
+                "paid_research_useful": outcome_info["paid_research_useful"],
                 "missing_information": sorted(set(context_missing)),
                 "needs_refresh": needs_refresh,
                 "refresh_selected": refresh_selected,
@@ -804,7 +844,7 @@ def build_research_plan(
             row["within_budget"] = True
             row["budget_status"] = "resume_completed"
         elif row["planned_depth"] in _DEPTHS:
-            if not budget_exhausted and cost <= remaining_budget + 1e-9:
+            if cost <= remaining_budget + 1e-9:
                 row["within_budget"] = True
                 row["budget_status"] = "planned_within_budget"
                 remaining_budget -= cost
@@ -829,9 +869,18 @@ def build_research_plan(
     coverage_after_budget = _coverage(lambda row: row["cache_status"] == "available_current" or (row["planned_depth"] in _DEPTHS and row.get("within_budget")))
     planned_rows = [row for row in rows if row["planned_depth"] in _DEPTHS]
     within_rows = [row for row in planned_rows if row.get("within_budget")]
+    outcome_counts: dict[str, int] = {}
+    for row in rows:
+        outcome_counts[row["research_outcome"]] = outcome_counts.get(row["research_outcome"], 0) + 1
+    triage_priorities = [row["issuer_id"] for row in rows if row.get("triage_required")]
     summary = {
         "mode": effective_mode,
         "depth_mode": effective_mode,
+        "refresh_missing": bool(refresh_missing),
+        "outcome_counts": outcome_counts,
+        "identity_conflict_count": sum(1 for row in rows if row.get("identity_status") == "conflict"),
+        "triage_only_count": len(triage_priorities),
+        "budget_deferred_count": sum(1 for row in rows if row.get("budget_status") == "deferred_budget"),
         "as_of": as_of_text,
         "base_currency": currency,
         "budget_eur": round(budget, 6),
@@ -870,7 +919,7 @@ def build_research_plan(
     }
     remaining_priorities = [row["issuer_id"] for row in rows if row["planned_depth"] in _DEPTHS and not row.get("within_budget")]
     ordered_completed = {str(key): dict(value) for key, value in completed.items()}
-    resume_state_out = {"schema": RESUME_SCHEMA, "completed": ordered_completed}
+    resume_state_out = {"schema": RESUME_SCHEMA, "completed": ordered_completed, "attempts": _resume_attempts(resume_state)}
     plan = {
         "schema": PLAN_SCHEMA,
         "version": 1,
@@ -881,6 +930,7 @@ def build_research_plan(
         "summary": summary,
         "issuers": rows,
         "remaining_priorities": remaining_priorities,
+        "triage_priorities": triage_priorities,
         "resume_state": resume_state_out,
     }
     if state_path:
@@ -922,9 +972,49 @@ def _issuer_stub_from_plan_row(row: dict) -> dict:
         "isin": row.get("isin"),
         "cik": row.get("cik"),
         "company_id": row.get("company_id"),
+        "canonical_ticker": row.get("canonical_ticker"),
+        "canonical_cik": row.get("canonical_cik"),
+        "canonical_name": row.get("canonical_name"),
+        "identity_status": row.get("identity_status"),
+        "identity_verified": row.get("identity_verified") is True,
+        "identity_conflict": row.get("identity_conflict"),
+        "resolved_identity": row.get("resolved_identity"),
+        "issuer_identifiers": row.get("issuer_identifiers"),
+        "exchange": row.get("exchange"),
+        "listings": row.get("listings") or [],
+        "broker_tickers": row.get("broker_tickers") or [],
         "asset_class": "equity",
         "research_eligible": True,
     }
+
+
+def _client_spend(client) -> float | None:
+    """Settled EUR spend for this client if the implementation exposes it."""
+    if client is None:
+        return None
+    try:
+        usage = client.usage_summary()
+        if isinstance(usage, dict):
+            value = _num(usage.get("estimated_cost_eur") if usage.get("estimated_cost_eur") is not None else usage.get("cost_eur"))
+            if value is not None:
+                return float(value)
+        value = _num(getattr(client, "spent_eur", None))
+        return float(value) if value is not None else None
+    except Exception:
+        return None
+
+
+def _auth_failed(client, outcome: dict | None = None) -> bool:
+    if getattr(client, "auth_failed", False) is True:
+        return True
+    text = " ".join(str((outcome or {}).get(key) or "") for key in ("limitation", "rejection_reason", "error")).casefold()
+    return "auth_failed" in text or "authentication failed" in text or "invalid api key" in text
+
+
+def _apply_outcome_fields(row: dict, analysis: dict | None, *, acquisition_kind=None, limitation=None, identity_status=None) -> dict:
+    derived = derive_outcome(analysis, acquisition_kind=acquisition_kind, limitation=limitation, identity_status=identity_status)
+    row.update(outcome_fields(derived))
+    return derived
 
 
 def execute_research_plan(
@@ -968,7 +1058,15 @@ def execute_research_plan(
     outcomes: dict[str, dict] = {}
     analyses: dict[str, dict] = {}
     spent_estimate = 0.0
-    budget_blocked = False
+    spent_actual = 0.0
+    previous_attempts = _resume_attempts(resume_state)
+    attempts = dict(previous_attempts)
+    actual_known = _client_spend(ai_client) is not None
+    auth_blocked = False
+    client_before = _client_spend(ai_client)
+    if client_before is not None:
+        actual_known = True
+        client_start = client_before
 
     for item in items:
         issuer_id = _text(item.get("issuer_id"))
@@ -985,15 +1083,38 @@ def execute_research_plan(
         row: dict = {
             "issuer_id": issuer_id,
             "ticker": item.get("ticker"),
+            "identity_status": item.get("identity_status") or "unverified",
             "planned_depth": planned_depth,
             "research_depth": planned_depth if planned_depth in _DEPTHS else None,
             "estimated_cost_eur": round(estimated_cost, 6),
+            "actual_cost_eur": None,
+            "cost_basis": None,
+            "budget_status": None,
             "source_label": item.get("cache_source_label"),
             "cache_match_basis": item.get("cache_match_basis"),
             "schema_status": item.get("schema_status"),
             "analysis_as_of": item.get("analysis_as_of"),
             "limitation": None,
+            "attempt_fingerprint": _attempt_fingerprint({**item, "planned_depth": planned_depth}, as_of_text),
         }
+        if row.get("identity_status") == "conflict":
+            row.update(
+                {
+                    "status": "blocked_identity",
+                    "limitation": "identity_conflict: confirm the issuer identity and canonical research ticker/CIK before cache reuse or paid research",
+                    "budget_status": "blocked_before_research",
+                }
+            )
+            _apply_outcome_fields(row, None, identity_status="conflict", limitation=row["limitation"])
+            rows.append(row)
+            outcomes[issuer_id] = {
+                "status": row["status"],
+                "analysis_available": False,
+                "identity_status": "conflict",
+                "limitation": row["limitation"],
+                "research_outcome": row["research_outcome"],
+            }
+            continue
         try:
             if _text(issuer_id) in completed and _text(issuer_id) not in analyses:
                 prior = completed.get(_text(issuer_id)) or {}
@@ -1050,6 +1171,8 @@ def execute_research_plan(
                             "analysis_as_of": lookup.get("analysis_as_of"),
                         }
                     )
+                    _apply_outcome_fields(row, lookup.get("analysis"), identity_status=row.get("identity_status"))
+                    row["budget_status"] = "not_required_cached"
                     completed[issuer_id] = {
                         "status": "cached",
                         "planned_depth": planned_depth,
@@ -1080,6 +1203,8 @@ def execute_research_plan(
                     row["estimated_cost_eur"] = round(estimated_cost, 6)
                     row["estimated"] = fallback_estimate
                     raise _ResearchNeeded()
+                if planned_depth == "cached_only":
+                    _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row.get("limitation"))
                 rows.append(row)
                 outcomes[issuer_id] = {
                     "status": row["status"],
@@ -1090,6 +1215,11 @@ def execute_research_plan(
                     "schema_status": row.get("schema_status"),
                     "analysis_as_of": row.get("analysis_as_of"),
                     "limitation": row.get("limitation"),
+                    "research_outcome": row.get("research_outcome"),
+                    "publishable": row.get("publishable"),
+                    "withheld": row.get("withheld"),
+                    "allocation_eligible": row.get("allocation_eligible"),
+                    "publication_evidence": row.get("publication_evidence"),
                 }
                 continue
             if planned_depth in _DEPTHS:
@@ -1103,17 +1233,51 @@ def execute_research_plan(
             continue
 
         # --- research path (planned quick/standard/deep, or cache disappeared) ---
+        previous = previous_attempts.get(issuer_id) if isinstance(previous_attempts.get(issuer_id), dict) else {}
+        if previous.get("status") == "failed" and previous.get("fingerprint") == row.get("attempt_fingerprint") and not row.get("refresh_selected"):
+            row.update(
+                {
+                    "status": "skipped_repeat_failure",
+                    "budget_status": "skipped_repeat_failure",
+                    "limitation": previous.get("limitation") or "identical failed attempt recorded; retry requires changed inputs, cutoff or explicit refresh",
+                }
+            )
+            _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
+            rows.append(row)
+            outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "limitation": row["limitation"], "research_outcome": row["research_outcome"], "skipped_repeat_failure": True}
+            continue
         if offline:
-            row.update({"status": "deferred_offline", "limitation": "offline mode: planned research not executed; issuer remains explicitly unassessed for the missing/stale stages"})
+            row.update({"status": "deferred_offline", "budget_status": "deferred_offline", "limitation": "offline mode: planned research not executed; issuer remains explicitly unassessed for the missing/stale stages"})
+            _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
             rows.append(row)
-            outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "research_depth": row.get("research_depth"), "limitation": row["limitation"]}
+            outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "research_depth": row.get("research_depth"), "limitation": row["limitation"], "research_outcome": row["research_outcome"]}
             continue
-        if budget_blocked or spent_estimate + estimated_cost > effective_budget + 1e-9:
-            budget_blocked = True
-            row.update({"status": "deferred_budget", "limitation": f"budget exhausted: estimated spend would exceed the EUR {effective_budget:.6f} cap; completed work is preserved"})
+        if auth_blocked:
+            row.update(
+                {
+                    "status": "deferred_auth",
+                    "budget_status": "deferred_auth",
+                    "limitation": "paid research stopped after an authentication failure; remaining work was not attempted and no further paid calls were made",
+                }
+            )
+            _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
             rows.append(row)
-            outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "research_depth": row.get("research_depth"), "limitation": row["limitation"]}
+            outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "limitation": row["limitation"], "research_outcome": row["research_outcome"]}
             continue
+        accounted_spend = spent_actual if actual_known else spent_estimate
+        if accounted_spend + estimated_cost > effective_budget + 1e-9:
+            row.update(
+                {
+                    "status": "deferred_budget",
+                    "budget_status": "deferred_budget",
+                    "limitation": f"estimated cost EUR {estimated_cost:.6f} does not fit the remaining EUR {max(0.0, effective_budget - accounted_spend):.6f} cap; completed work is preserved",
+                }
+            )
+            _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
+            rows.append(row)
+            outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "research_depth": row.get("research_depth"), "limitation": row["limitation"], "research_outcome": row["research_outcome"]}
+            continue
+        attempt_before = _client_spend(ai_client)
         try:
             if acquire_fn is not None:
                 outcome = acquire_fn(stub)
@@ -1125,7 +1289,7 @@ def execute_research_plan(
                     as_of_text=as_of_text,
                     offline=False,
                     ai_client=ai_client,
-                    budget_eur=max(0.0, effective_budget - spent_estimate),
+                    budget_eur=max(0.0, effective_budget - accounted_spend),
                     skip_governance=skip_governance,
                     max_workers=1,
                     resolve_ticker=resolve_ticker,
@@ -1136,13 +1300,57 @@ def execute_research_plan(
                     research_depth=planned_depth if planned_depth in _DEPTHS else effective_research_depth,
                 )
                 outcome = single.get(issuer_id) or {}
-        except Exception as exc:
+            outcome = outcome if isinstance(outcome, dict) else {}
+            attempt_after = _client_spend(ai_client)
+            outcome_usage = outcome.get("ai_usage") if isinstance(outcome.get("ai_usage"), dict) else {}
+            explicit_actual = _num(outcome.get("actual_cost_eur"))
+            if explicit_actual is None:
+                explicit_actual = _num(outcome_usage.get("estimated_cost_eur"))
+            if attempt_before is not None and attempt_after is not None:
+                actual_cost = max(0.0, attempt_after - attempt_before)
+                actual_known = True
+                cost_basis = "actual_ai_settled"
+            elif explicit_actual is not None:
+                actual_cost = max(0.0, float(explicit_actual))
+                actual_known = True
+                cost_basis = "actual_reported"
+            else:
+                actual_cost = estimated_cost
+                cost_basis = "estimated_fallback"
             spent_estimate += estimated_cost
+            spent_actual += actual_cost
+            row["actual_cost_eur"] = round(actual_cost, 6)
+            row["cost_basis"] = cost_basis
+            row["budget_status"] = "executed_within_budget"
+        except Exception as exc:
+            attempt_after = _client_spend(ai_client)
+            if attempt_before is not None and attempt_after is not None:
+                actual_cost = max(0.0, attempt_after - attempt_before)
+                actual_known = True
+                cost_basis = "actual_ai_settled"
+            else:
+                actual_cost = estimated_cost
+                cost_basis = "estimated_fallback"
+            spent_estimate += estimated_cost
+            spent_actual += actual_cost
+            row["actual_cost_eur"] = round(actual_cost, 6)
+            row["cost_basis"] = cost_basis
             row.update({"status": "failed", "limitation": f"{type(exc).__name__}: {exc}; issuer is unassessed, not healthy"})
+            if _auth_failed(ai_client, {"limitation": row["limitation"]}):
+                auth_blocked = True
+            attempts[issuer_id] = {
+                "status": "failed",
+                "fingerprint": row.get("attempt_fingerprint"),
+                "limitation": row["limitation"],
+                "research_outcome": "failed",
+                "at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            }
+            _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
             rows.append(row)
-            outcomes[issuer_id] = {"status": "failed", "analysis_available": False, "research_depth": row.get("research_depth"), "limitation": row["limitation"]}
+            outcomes[issuer_id] = {"status": "failed", "analysis_available": False, "research_depth": row.get("research_depth"), "limitation": row["limitation"], "research_outcome": row["research_outcome"], "actual_cost_eur": row["actual_cost_eur"], "cost_basis": cost_basis}
             continue
-        spent_estimate += estimated_cost
+        if _auth_failed(ai_client, outcome):
+            auth_blocked = True
         analysis = outcome.get("analysis") if isinstance(outcome, dict) else None
         if analysis is not None:
             analyses[issuer_id] = analysis
@@ -1185,6 +1393,13 @@ def execute_research_plan(
                     "limitation": outcome.get("limitation"),
                 }
             )
+            _apply_outcome_fields(
+                row,
+                analysis,
+                acquisition_kind=acquisition_kind,
+                limitation=outcome.get("limitation"),
+                identity_status=row.get("identity_status"),
+            )
             completed[issuer_id] = {
                 "status": status,
                 "planned_depth": planned_depth,
@@ -1195,6 +1410,7 @@ def execute_research_plan(
                 "schema_status": row["schema_status"],
                 "analysis_as_of": row["analysis_as_of"],
             }
+            attempts.pop(issuer_id, None)
         else:
             row.update(
                 {
@@ -1205,6 +1421,14 @@ def execute_research_plan(
                     "schema_status": (outcome.get("schema_status") if isinstance(outcome, dict) else None) or row.get("schema_status"),
                 }
             )
+            _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
+            attempts[issuer_id] = {
+                "status": "failed",
+                "fingerprint": row.get("attempt_fingerprint"),
+                "limitation": row["limitation"],
+                "research_outcome": row.get("research_outcome") or "failed",
+                "at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            }
         rows.append(row)
         outcomes[issuer_id] = {
             "status": row["status"],
@@ -1216,44 +1440,92 @@ def execute_research_plan(
             "schema_status": row.get("schema_status"),
             "analysis_as_of": row.get("analysis_as_of"),
             "limitation": row.get("limitation"),
+            "research_outcome": row.get("research_outcome"),
+            "publishable": row.get("publishable"),
+            "withheld": row.get("withheld"),
+            "allocation_eligible": row.get("allocation_eligible"),
+            "publication_status": row.get("publication_status"),
+            "publication_reason": row.get("publication_reason"),
+            "publication_evidence": row.get("publication_evidence"),
+            "actual_cost_eur": row.get("actual_cost_eur"),
+            "cost_basis": row.get("cost_basis"),
         }
 
     counts: dict[str, int] = {}
     for row in rows:
         counts[row["status"]] = counts.get(row["status"], 0) + 1
-    remaining = [row["issuer_id"] for row in rows if str(row.get("status") or "").startswith("deferred")]
-    if counts.get("deferred_budget"):
+    remaining = [
+        row["issuer_id"]
+        for row in rows
+        if str(row.get("status") or "").startswith("deferred")
+        or row.get("status") in {"failed", "blocked_identity", "skipped_repeat_failure"}
+    ]
+    triage = [row["issuer_id"] for row in rows if row.get("triage_required") and row.get("research_outcome") not in {"allocation_eligible"}]
+    if counts.get("deferred_auth"):
+        overall_status = "partial"
+    elif counts.get("deferred_budget"):
         overall_status = "budget_exhausted"
-    elif counts.get("failed") or remaining:
+    elif counts.get("failed") or any(str(row.get("status") or "").startswith("deferred") for row in rows):
         overall_status = "partial"
     else:
         overall_status = "complete"
-    resume_out = {"schema": RESUME_SCHEMA, "completed": completed}
+    stop_reason = "complete"
+    if counts.get("deferred_auth"):
+        stop_reason = "authentication_failure"
+    elif counts.get("deferred_budget"):
+        stop_reason = "budget_cap"
+    elif counts.get("skipped_repeat_failure"):
+        stop_reason = "unchanged_failed_attempts_skipped"
+    elif counts.get("failed"):
+        stop_reason = "issuer_failures_or_blockers"
+    elif any(str(row.get("status") or "").startswith("deferred") for row in rows):
+        stop_reason = "deferred_by_mode_or_policy"
+    elif triage:
+        stop_reason = "triage_or_targeted_evidence_required"
+    resume_out = {"schema": RESUME_SCHEMA, "completed": completed, "attempts": attempts}
     if state_path:
         save_research_state(resume_out, state_path)
+    actual_spent_value = round(spent_actual, 6) if actual_known else None
     return {
         "schema": EXECUTION_SCHEMA,
         "version": 1,
         "status": overall_status,
+        "stop_reason": stop_reason,
         "offline": bool(offline),
         "as_of": as_of_text,
         "budget_eur": round(effective_budget, 6),
         "estimated_spent_eur": round(spent_estimate, 6),
+        "actual_spent_eur": actual_spent_value,
+        "actual_spent_complete": bool(actual_known),
+        "remaining_budget_eur": round(max(0.0, effective_budget - (spent_actual if actual_known else spent_estimate)), 6),
         "summary": {
             "issuers": len(rows),
             "attempted": len(rows),
+            "executed_attempts": sum(
+                1
+                for row in rows
+                if row.get("cost_basis") in {"actual_ai_settled", "actual_reported", "estimated_fallback"}
+                and row.get("status") in {"researched", "cached_reused", "failed"}
+            ),
             "succeeded": sum(1 for row in rows if row["status"] in {"cached", "researched", "cached_reused", "skipped_completed"}),
             "failed": counts.get("failed", 0),
+            "blocked_identity": counts.get("blocked_identity", 0),
             "cached": counts.get("cached", 0) + counts.get("cached_reused", 0),
             "researched": counts.get("researched", 0),
             "deferred_offline": counts.get("deferred_offline", 0),
             "deferred_budget": counts.get("deferred_budget", 0),
             "deferred_cached_only": counts.get("deferred_cached_only", 0),
+            "deferred_auth": counts.get("deferred_auth", 0),
             "skipped_completed": counts.get("skipped_completed", 0),
+            "skipped_repeat_failure": counts.get("skipped_repeat_failure", 0),
+            "research_complete": sum(1 for row in rows if row.get("research_complete") is True),
+            "requires_targeted_evidence": len(triage),
             "by_status": counts,
+            "by_research_outcome": {key: sum(1 for row in rows if row.get("research_outcome") == key) for key in sorted({row.get("research_outcome") for row in rows if row.get("research_outcome")})},
         },
         "issuers": rows,
         "remaining_priorities": remaining,
+        "triage_priorities": triage,
         "outcomes": outcomes,
         "analyses": analyses,
         "resume_state": resume_out,

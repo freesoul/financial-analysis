@@ -21,6 +21,7 @@ from .expected_returns import (
     market_baseline_fallback,
     valuation_publication,
 )
+from .research_outcomes import derive_outcome
 
 AVAILABLE = "available"
 PARTIAL = "partial"
@@ -614,6 +615,7 @@ def build_security_assessment(
         "expected_return_bounded": expected,
         "diagnostic_expected_return": diagnostic_expected,
         "research_eligible": issuer.get("research_eligible") if isinstance(issuer, dict) else None,
+        "research_outcome": derive_outcome(analysis, publication=publication)["outcome"],
         "publication_evidence": publication,
         "eligibility": {
             "valuation_available": valuation_available,
@@ -671,6 +673,7 @@ def market_baseline_assessment(issuer: dict, positions: list[dict] | None, *, ba
         "expected_return_bounded": fallback,
         "diagnostic_expected_return": None,
         "research_eligible": issuer.get("research_eligible") if isinstance(issuer, dict) else None,
+        "research_outcome": "excluded" if issuer and issuer.get("research_eligible") is False else ("failed" if issuer else "missing"),
         "publication_evidence": {"publishable": False, "withheld": False, "status": "no_valuation", "reason": reason},
         "eligibility": {
             "valuation_available": False,

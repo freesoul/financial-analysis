@@ -602,5 +602,42 @@ class AnalysisContractTests(unittest.TestCase):
         self.assertTrue(legacy["legacy"])
 
 
+class StructuredResearchRootCauseTests(unittest.TestCase):
+    def _report(self, outcome, **extra):
+        assessment = withhold(make_full())
+        assessment["research_outcome"] = outcome
+        assessment.update(extra)
+        return coverage_report([assessment], base=make_base(), permissions_by_issuer={"FULL": FULL_PERMS}, denominators=DENOMS)
+
+    def test_statements_only_has_its_own_primary_cause_not_management_evidence(self):
+        row = row_for(self._report("statements_only"), "FULL")
+        self.assertEqual(row["primary_root_cause"], "statement_acquisition_only")
+
+    def test_refused_valuation_has_named_input_cause(self):
+        row = row_for(self._report("refused"), "FULL")
+        self.assertEqual(row["primary_root_cause"], "valuation_inputs_missing")
+
+    def test_diagnostic_publication_has_publication_evidence_cause(self):
+        assessed = self._report("diagnostic", publication_evidence={"withheld": True, "status": "withheld_authoritative_point_estimate"})
+        row = row_for(assessed, "FULL")
+        self.assertEqual(row["primary_root_cause"], "publication_evidence_required")
+
+    def test_published_but_not_allocatable_is_distinct_from_missing_research(self):
+        reports = coverage_report(
+            [make_full()],
+            base=make_base(),
+            permissions_by_issuer={},
+            denominators=DENOMS,
+        )
+        assessed = withhold(make_full())
+        assessed["research_outcome"] = "published"
+        assessed["eligibility"] = {"valuation_available": True, "point_estimate_publishable": True, "eligible_for_valuation_driven_allocation": False}
+        assessed["components"]["intrinsic_valuation"] = {"state": "available", "base_value_per_share": 120.0}
+        assessed["expected_return_bounded"] = {"available": True, "company_specific": True, "expected_return": 0.08, "basis": "dcf_roll_forward_company_valuation"}
+        report = coverage_report([assessed], base=make_base(), permissions_by_issuer={}, denominators=DENOMS)
+        row = row_for(report, "FULL")
+        self.assertEqual(row["primary_root_cause"], "allocation_eligibility_blocked")
+
+
 if __name__ == "__main__":
     unittest.main()

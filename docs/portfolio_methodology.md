@@ -34,13 +34,32 @@ coverage, risk, expected return, allocation eligibility and execution feasibilit
 - Per-holding funnel: accounting identification → economic classification → issuer identity →
   price/history → statements → research → guidance/management/red flags → peers/dependencies →
   publishable valuation → expected return → allocation/purchase eligibility → limitations.
-- Missing coverage is grouped by primary root cause with NAV impact: missing company research,
-  missing filing/observation, insufficient management evidence, unsupported specialized
-  methodology, unavailable provider, budget, stale data, ambiguous classification, validation
-  failure, material red flags or unresolved claims.
+- Missing coverage is grouped by primary root cause with NAV impact: identity conflict or ambiguous
+  classification, statement-acquisition-only, missing valuation inputs, publication evidence required,
+  missing company research, missing filing/observation, insufficient management evidence, unsupported
+  specialized methodology, unavailable provider, budget, stale data, validation failure, material red
+  flags, unresolved claims or allocation-eligibility blockers. Structured outcome evidence takes
+  precedence over generic prose keyword matches.
 - Statement availability, research availability, publishable valuation, allocation eligibility and
   purchase eligibility are distinct; the funnel never treats a generic baseline as company-specific
   research.
+- Research has one explicit outcome: excluded, missing, failed, statements-only, incomplete,
+  refused, diagnostic, published or allocation-eligible. Blockers retain structured codes and required
+  evidence; structured outcomes take precedence over prose keyword classification.
+- Broker listing symbol/exchange and the verified canonical research ticker/CIK stay separate.
+  Verified identifier conflicts block cache reuse and paid acquisition until confirmed; cache
+  reuse requires a compatible identity, and the most complete valid as-of result is preferred.
+- `--refresh-missing` completes missing required outcomes at the requested depth (statements-only,
+  incomplete or a depth upgrade), not merely missing files or stale dates. Refused/diagnostic and
+  published-but-not-allocatable cases go to targeted-evidence triage instead of automatic paid reruns.
+- Research budget admission uses estimates as reservations. Settled AI spend is reported separately
+  when measurable; a failed pre-AI identity lookup consumes no AI budget. Unaffordable items are
+  skipped without starving cheaper later work, authentication failures stop remaining paid attempts,
+  and unchanged failed attempts are not repeated until identity/evidence or the cutoff changes.
+- Statements-only acquisition may persist normalized primary-report evidence with exact missing
+  observations, but it remains partial and never counts as a valuation. Cached specialized-input
+  recovery and deterministic revaluation run only from already-acquired evidence and are revalidated
+  through the same publication gates.
 
 ## Historical performance and risk
 

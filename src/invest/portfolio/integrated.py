@@ -32,7 +32,8 @@ from .company_report_artifacts import write_company_research_reports
 from .decision_engine import build_decision_report
 from .factors import economic_factor_exposure_analysis
 from .integrated_html import render_integrated_html
-from .research_orchestration import build_research_plan, execute_research_plan
+from .research_orchestration import build_research_plan, execute_research_plan, load_research_state
+from .research_outcomes import assessment_outcome
 from .sector_reporting import build_sector_analysis, render_sector_analysis
 from .selective_inputs import build_selective_invalidation_plan
 from .stress import default_stress_scenarios, stress_test
@@ -295,10 +296,14 @@ def _valuation_summary(assessments: list[dict]) -> dict:
                     "method_dispersion": dispersion.get("dispersion_pct"),
                 },
                 "reverse_dcf": reverse,
+                "research_outcome": assessment.get("research_outcome") or (assessment_outcome(assessment) or {}).get("outcome"),
+                "publishable": bool((assessment.get("publication_evidence") or {}).get("publishable")),
+                "withheld": bool((assessment.get("publication_evidence") or {}).get("withheld")),
+                "allocation_eligible": (assessment.get("eligibility") or {}).get("eligible_for_valuation_driven_allocation"),
                 "expected_return_publishable": bounded.get("point_estimate_publishable"),
                 "publication_evidence": assessment.get("publication_evidence"),
                 "diagnostic_expected_return": assessment.get("diagnostic_expected_return"),
-                "valuation_withheld": (assessment.get("expected_returns") or {}).get("valuation_withheld"),
+                "valuation_withheld": (assessment.get("publication_evidence") or {}).get("withheld"),
                 "missing_information": intrinsic.get("missing_information") or [],
                 "unresolved_claims": intrinsic.get("unresolved_claims") or [],
             }
@@ -344,7 +349,11 @@ def _expected_return_summary(assessments: list[dict], provenance: dict | None) -
                 "return_limitations": full.get("return_limitations") or [],
                 "company_specific": bounded.get("company_specific"),
                 "company_specific_observation": bounded.get("company_specific_observation"),
-                "point_estimate_publishable": full.get("point_estimate_publishable"),
+                "point_estimate_publishable": bool((assessment.get("publication_evidence") or {}).get("publishable")),
+                "publishable": bool((assessment.get("publication_evidence") or {}).get("publishable")),
+                "withheld": bool((assessment.get("publication_evidence") or {}).get("withheld")),
+                "publication_status": (assessment.get("publication_evidence") or {}).get("status"),
+                "publication_reason": (assessment.get("publication_evidence") or {}).get("reason"),
                 "publication_evidence": assessment.get("publication_evidence"),
                 "return_lifecycle": assessment.get("return_lifecycle"),
                 "diagnostic_expected_return": assessment.get("diagnostic_expected_return"),
@@ -1053,6 +1062,7 @@ def build_integrated_analysis(
 
     # 1. Research plan (always deterministic/estimate-only; no paid call is made here).
     progress.step("portfolio analysis: building research plan")
+    resume_state = load_research_state(state_path) if state_path and Path(state_path).is_file() else None
     plan = build_research_plan(
         computed,
         base=computed,
@@ -1063,23 +1073,10 @@ def build_integrated_analysis(
         budget_eur=research_cap,
         refresh_tickers=refresh_tickers,
         full_refresh=force_refresh,
+        refresh_missing=refresh_missing,
+        resume_state=resume_state,
         base_currency=base_currency,
     )
-    if refresh_missing and not force_refresh:
-        missing_ids = [row.get("issuer_id") or row.get("ticker") for row in (plan.get("issuers") or []) if row.get("cache_status") != "available_current"]
-        if missing_ids:
-            plan = build_research_plan(
-                computed,
-                base=computed,
-                cache_root=cache_root,
-                analyses_dir=analyses_root,
-                as_of=as_of_text,
-                mode=depth_mode,
-                budget_eur=research_cap,
-                refresh_tickers=missing_ids,
-                full_refresh=False,
-                base_currency=base_currency,
-            )
     # 2. Execute the plan (offline or live if permitted and budgeted). In plan/estimate-only mode the
     # research execution is forced cache-only so planning never incurs paid expenditure.
     progress.step("portfolio analysis: executing research plan and selective acquisition")
@@ -1093,6 +1090,7 @@ def build_integrated_analysis(
             as_of=as_of_text,
             budget_eur=0.0 if estimate_only else research_cap,
             state_path=state_path,
+            resume_state=resume_state,
             skip_governance=True,
         )
     if estimate_only:
@@ -1100,7 +1098,9 @@ def build_integrated_analysis(
         execution["estimate_only"] = True
         execution["note"] = "estimate-only plan: no new research or AI expenditure was executed."
     estimated_spend = float(execution.get("estimated_spent_eur") or 0.0)
-    remaining_budget = max(0.0, float(budget_eur or 0.0) - estimated_spend) if not offline else 0.0
+    actual_spend = execution.get("actual_spent_eur")
+    spent_for_remaining = float(actual_spend) if isinstance(actual_spend, (int, float)) and not isinstance(actual_spend, bool) else estimated_spend
+    remaining_budget = max(0.0, float(budget_eur or 0.0) - spent_for_remaining) if not offline else 0.0
 
     # Per-company research artifacts (available individual stock research HTML
     # links): generate/report-link them from the executed analyses. Failures
@@ -1158,7 +1158,7 @@ def build_integrated_analysis(
     report["view"] = "analyze"
     report["milestone"] = "7.4"
     report["schema_version"] = INTEGRATED_SCHEMA
-    report["status"] = "estimate_only" if estimate_only else "complete"
+    report["status"] = "estimate_only" if estimate_only else ("partial" if execution.get("status") != "complete" else "complete")
 
     # 4. Integrated economic exposure and shared-factor stress testing.
     stress_summary = {"status": "unavailable", "reason": "no market data supplied", "scenarios": {}, "shared_factor_scenarios": {}}
@@ -1205,20 +1205,33 @@ def build_integrated_analysis(
         "secondary_root_causes": research.get("secondary_coverage_root_causes"),
         "capability_readiness": research.get("capability_readiness"),
     }
+    outcome_rows = [assessment_outcome(assessment) for assessment in assessments]
+    outcome_counts = {}
+    for row in outcome_rows:
+        key = row.get("outcome") or "unknown"
+        outcome_counts[key] = outcome_counts.get(key, 0) + 1
     research_summary = {
         "plan": plan,
         "execution": {
             "status": execution.get("status"),
+            "stop_reason": execution.get("stop_reason"),
             "offline": execution.get("offline"),
             "budget_eur": execution.get("budget_eur"),
             "estimated_spent_eur": execution.get("estimated_spent_eur"),
+            "actual_spent_eur": execution.get("actual_spent_eur"),
+            "actual_spent_complete": execution.get("actual_spent_complete"),
+            "remaining_budget_eur": execution.get("remaining_budget_eur"),
             "summary": execution.get("summary"),
             "remaining_priorities": execution.get("remaining_priorities"),
+            "triage_priorities": execution.get("triage_priorities"),
             "issuers": execution.get("issuers"),
             "estimate_only": execution.get("estimate_only", False),
             "note": execution.get("note"),
         },
-        "note": "Research planning, estimates, execution and remaining priorities are shared across the entire portfolio; cached work is reused and budget exhaustion preserves completed work.",
+        "outcome_counts": outcome_counts,
+        "research_complete_count": sum(1 for row in outcome_rows if row.get("research_complete")),
+        "readiness": "complete" if assessments and all(row.get("research_complete") for row in outcome_rows if row.get("outcome") != "excluded") else "incomplete",
+        "note": "Research run completion is reported separately from company research completeness and allocation eligibility. Estimates are reservations; actual settled spend is reported when the client exposes it.",
     }
     risk_summary = {
         "covariance": construction.get("covariance"),
@@ -1325,6 +1338,8 @@ def build_integrated_analysis(
             "coverage": coverage_overview,
             "research_plan_cost_estimate_eur": (plan.get("summary") or {}).get("estimated_expenditure_eur"),
             "research_execution_status": execution.get("status"),
+            "research_stop_reason": execution.get("stop_reason"),
+            "research_readiness": research_summary.get("readiness"),
             "next_actions": _next_actions(report, execution, stress_summary),
         },
         "inputs_and_provenance": provenance,
@@ -1419,6 +1434,10 @@ def build_integrated_analysis(
             "budget_eur": round(float(budget_eur or 0.0), 6),
             "research_budget_eur": research_cap,
             "budget_spent_estimate_eur": round(estimated_spend, 6),
+            "budget_spent_actual_eur": actual_spend,
+            "budget_actual_complete": execution.get("actual_spent_complete"),
+            "budget_remaining_eur": execution.get("remaining_budget_eur"),
+            "research_stop_reason": execution.get("stop_reason"),
             "covariance_fingerprint": construction.get("covariance_fingerprint"),
             "correlation_fingerprint": construction.get("stress_fingerprint") or construction.get("correlation_fingerprint"),
             "selective_invalidation": invalidation_plan,
@@ -1798,24 +1817,31 @@ def _render_research_plan_section(lines, execution, plan, linker=None):
             ["Estimated provider requests", (plan.get("summary") or {}).get("estimated_provider_requests")],
             ["Estimated AI calls", (plan.get("summary") or {}).get("estimated_ai_calls")],
             ["Estimated cost (EUR)", (plan.get("summary") or {}).get("estimated_expenditure_eur")],
+            ["Actual settled spend (EUR)", execution.get("actual_spent_eur") if execution.get("actual_spent_complete") else "not available; estimates were used for budget gating"],
             ["Budget (EUR)", plan.get("budget_eur")],
+            ["Research outcomes", (plan.get("summary") or {}).get("outcome_counts")],
             ["Issuers", (plan.get("summary") or {}).get("unique_issuers")],
             ["Execution status", execution.get("status")],
+            ["Execution stop reason", execution.get("stop_reason")],
             ["Execution summary", execution.get("summary")],
             ["Remaining priorities", execution.get("remaining_priorities")],
+            ["Targeted-evidence triage priorities", execution.get("triage_priorities")],
         ],
     )
     priorities = (plan.get("issuers") or [])[:10]
     if priorities:
         lines += ["", "Top research priorities:"]
         lines += _table(
-            ["Rank", "Issuer", "Planned depth", "Cache status", "Priority score", "Reason"],
+            ["Rank", "Issuer", "Canonical ticker", "Identity", "Planned depth", "Cache status", "Outcome", "Priority score", "Reason"],
             [
                 [
                     row.get("priority_rank"),
                     link(row.get("issuer_id") or row.get("ticker"), row.get("issuer_id"), row.get("ticker"), row.get("symbol")),
+                    row.get("canonical_ticker"),
+                    row.get("identity_status"),
                     row.get("planned_depth"),
                     row.get("cache_status"),
+                    row.get("research_outcome"),
                     row.get("priority_score"),
                     row.get("priority_reason"),
                 ]
@@ -2102,7 +2128,7 @@ def _render_valuation_ranges_section(lines, integrated, valuation, linker=None):
     link = linker or _identity_linker
     lines += ["", "## 12. Valuation ranges", ""]
     lines += _table(
-        ["Issuer", "Ticker", "Value/share", "Price", "Upside", "Confidence", "Dispersion", "Publishable", "Withheld", "Missing"],
+        ["Issuer", "Ticker", "Value/share", "Price", "Upside", "Confidence", "Dispersion", "Outcome", "Publishable", "Withheld", "Publication status", "Publication reason", "Missing"],
         [
             [
                 row.get("issuer_id"),
@@ -2112,8 +2138,11 @@ def _render_valuation_ranges_section(lines, integrated, valuation, linker=None):
                 row.get("upside_to_base"),
                 (row.get("uncertainty") or {}).get("confidence_label"),
                 (row.get("uncertainty") or {}).get("method_dispersion"),
-                row.get("expected_return_publishable"),
-                row.get("valuation_withheld"),
+                row.get("research_outcome"),
+                row.get("publishable"),
+                row.get("withheld"),
+                row.get("publication_evidence", {}).get("status") if isinstance(row.get("publication_evidence"), dict) else row.get("publication_status"),
+                row.get("publication_evidence", {}).get("reason") if isinstance(row.get("publication_evidence"), dict) else row.get("publication_reason"),
                 row.get("missing_information"),
             ]
             for row in (valuation.get("rows") or [])
@@ -2646,13 +2675,16 @@ def _integrated_sheets(report: dict) -> list[dict]:
         },
         {
             "name": "Research Plan",
-            "rows": [["Rank", "Issuer", "Depth", "Cache status", "Priority score", "Estimated cost EUR", "Reason"]]
+            "rows": [["Rank", "Issuer", "Canonical ticker", "Identity", "Depth", "Cache status", "Outcome", "Priority score", "Estimated cost EUR", "Reason"]]
             + [
                 [
                     row.get("priority_rank"),
                     row.get("issuer_id") or row.get("ticker"),
+                    row.get("canonical_ticker"),
+                    row.get("identity_status"),
                     row.get("planned_depth"),
                     row.get("cache_status"),
+                    row.get("research_outcome"),
                     row.get("priority_score"),
                     (row.get("estimated") or {}).get("cost_eur"),
                     row.get("priority_reason"),
@@ -2678,8 +2710,28 @@ def _integrated_sheets(report: dict) -> list[dict]:
             ],
         },
         {
+            "name": "Valuation Ranges",
+            "rows": [["Issuer", "Ticker", "Outcome", "Publishable", "Withheld", "Publication status", "Publication reason", "Base value per share", "Price", "Price currency", "Upside"]]
+            + [
+                [
+                    row.get("issuer_id"),
+                    row.get("ticker"),
+                    row.get("research_outcome"),
+                    row.get("publishable"),
+                    row.get("withheld"),
+                    (row.get("publication_evidence") or {}).get("status"),
+                    (row.get("publication_evidence") or {}).get("reason"),
+                    row.get("base_value_per_share"),
+                    row.get("market_price"),
+                    row.get("market_price_currency"),
+                    row.get("upside_to_base"),
+                ]
+                for row in ((integrated.get("valuation") or {}).get("rows") or [])
+            ],
+        },
+        {
             "name": "Expected Returns",
-            "rows": [["Issuer", "Ticker", "Annual", "Downside", "Upside", "Basis", "Company specific", "Confidence"]]
+            "rows": [["Issuer", "Ticker", "Annual", "Downside", "Upside", "Basis", "Company specific", "Confidence", "Publishable", "Publication status", "Publication reason"]]
             + [
                 [
                     row.get("issuer_id"),
@@ -2690,6 +2742,9 @@ def _integrated_sheets(report: dict) -> list[dict]:
                     row.get("canonical_return_basis"),
                     row.get("company_specific"),
                     row.get("confidence"),
+                    row.get("publishable"),
+                    row.get("publication_status"),
+                    row.get("publication_reason"),
                 ]
                 for row in ((integrated.get("expected_returns") or {}).get("rows") or [])
             ],

@@ -849,6 +849,19 @@ class IntegratedAnalysisTests(unittest.TestCase):
             self.assertIn('id="report-search"', sibling_html)
             self.assertIn('class="sortable"', sibling_html)
 
+    def test_partial_research_run_is_distinct_from_completed_report_and_reports_spend_basis(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = self._build(tmp, offline=True, estimate_only=False, budget_eur=3.0)
+        self.assertEqual(report["status"], "partial")
+        execution = report["integrated"]["research"]["execution"]
+        self.assertEqual(execution["status"], "partial")
+        self.assertTrue(execution["note"] or execution["status"])
+        self.assertIn("actual_spent_complete", execution)
+        self.assertIn("stop_reason", execution)
+        markdown = render_integrated_markdown(report)
+        self.assertIn("Actual settled spend (EUR)", markdown)
+        self.assertIn("Execution stop reason", markdown)
+
 
 if __name__ == "__main__":
     unittest.main()

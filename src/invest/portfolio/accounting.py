@@ -1117,6 +1117,7 @@ def compute_portfolio(
                 "issuer_name": issuer.get("name") or issuer_id,
                 "symbol": listing.get("ticker") or instrument.get("name"),
                 "exchange": listing.get("exchange"),
+                "isin": instrument.get("isin") or listing.get("isin"),
                 "name": instrument.get("name") or listing.get("ticker"),
                 "asset_class": asset_class,
                 "instrument_type": instrument.get("instrument_type"),

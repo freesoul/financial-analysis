@@ -204,16 +204,49 @@ def load_verified_identities(path: str | Path | None = None, *, now: datetime | 
         canonical = record.get("canonical_ticker")
         if canonical:
             identities.setdefault(f"sym:{normalise_symbol(canonical)}", record)
+        for field, prefix in (("canonical_cik", "cik"), ("isin", "isin")):
+            value = normalise_symbol(record.get(field))
+            if value:
+                identities.setdefault(f"{prefix}:{value}", record)
     return identities
 
 
-def lookup_verified_identity(issuer: dict, identities: dict[str, dict] | None = None) -> dict | None:
-    """Find a verified identity for a broker/resolved issuer row."""
-    if identities is None:
-        identities = load_verified_identities()
-    if not identities or not isinstance(issuer, dict):
-        return None
+def _venue_compatible(issuer: dict, record: dict) -> bool:
+    """Reject a bare-symbol SEC fallback when it contradicts a non-US broker venue."""
+    requested = as_text(issuer.get("exchange"))
+    if not requested:
+        return True
+    try:
+        from .issuer_resolution import normalise_venue_to_mic
+
+        requested_mic = normalise_venue_to_mic(requested)
+        record_mic = as_text(record.get("mic")) or normalise_venue_to_mic(record.get("exchange"))
+    except Exception:
+        requested_mic = record_mic = None
+    if record_mic:
+        return requested_mic is None or requested_mic == record_mic
+    # A bare SEC ticker/name lookup without venue evidence must not capture a broker code
+    # listed on a non-US venue (for example MC on SBF vs Moelis & Co's US ticker).
+    basis = as_text(record.get("basis")).casefold()
+    if requested_mic and requested_mic not in {"XNYS", "XNAS", "XASE", "ARCX", "BATS", "IEXG"} and basis in {"sec_ticker", "sec_name_match"}:
+        # Cross-listings can legitimately map a local symbol to a US ADR ticker, but only
+        # when the verified record names the same company. A bare symbol collision does not.
+        issuer_tokens = _distinctive_tokens(as_text(issuer.get("name") or issuer.get("issuer_name")))
+        record_tokens = _distinctive_tokens(as_text(record.get("canonical_name")))
+        if issuer_tokens and record_tokens:
+            overlap = len(issuer_tokens & record_tokens) / min(len(issuer_tokens), len(record_tokens))
+            if overlap >= 0.5:
+                return True
+        return False
+    return True
+
+
+def _identity_candidate_keys(issuer: dict) -> list[str]:
     candidates: list[str] = []
+    for field, prefix in (("isin", "isin"), ("cik", "cik"), ("canonical_cik", "cik")):
+        value = normalise_symbol(issuer.get(field))
+        if value:
+            candidates.append(f"{prefix}:{value}")
     for field in ("symbol", "ticker", "issuer_id"):
         value = as_text(issuer.get(field))
         if value:
@@ -232,13 +265,26 @@ def lookup_verified_identity(issuer: dict, identities: dict[str, dict] | None = 
         if value:
             candidates.append(value.casefold())
             candidates.append(f"sym:{normalise_symbol(value)}")
+    return list(dict.fromkeys(candidates))
+
+
+def _identity_candidates(issuer: dict, identities: dict[str, dict]) -> list[dict]:
+    return [identities[key] for key in _identity_candidate_keys(issuer) if key in identities]
+
+
+def lookup_verified_identity(issuer: dict, identities: dict[str, dict] | None = None) -> dict | None:
+    """Find a venue-compatible verified identity for a broker/resolved issuer row."""
+    if identities is None:
+        identities = load_verified_identities()
+    if not identities or not isinstance(issuer, dict):
+        return None
     seen: set[str] = set()
-    for key in candidates:
-        if not key or key in seen:
+    for record in _identity_candidates(issuer, identities):
+        marker = str(record.get("key") or record.get("canonical_ticker") or id(record))
+        if marker in seen:
             continue
-        seen.add(key)
-        record = identities.get(key)
-        if record is not None:
+        seen.add(marker)
+        if _venue_compatible(issuer, record):
             return record
     return None
 
@@ -247,9 +293,21 @@ def enrich_issuer_identity(issuer: dict, identities: dict[str, dict] | None = No
     """Return a copy of an issuer row enriched with verified canonical identity information."""
     if not isinstance(issuer, dict):
         return issuer
+    records = _identity_candidates(issuer, identities if identities is not None else load_verified_identities())
     record = lookup_verified_identity(issuer, identities)
     updated = dict(issuer)
-    if record is None:
+    if record is None or record.get("evidence_validated") is not True or record.get("status") == "collision_rejected":
+        rejected = record or next((item for item in records if item.get("evidence_validated") is not True or item.get("status") == "collision_rejected"), None)
+        if rejected is not None:
+            detail = rejected.get("validation_reason") or rejected.get("detail") or "candidate identity was rejected by venue/name validation"
+            updated["identity_conflict"] = {
+                "code": "verified_identity_conflict",
+                "detail": f"identity_conflict: {detail}; cache reuse and paid acquisition blocked until confirmed",
+                "candidate_ticker": rejected.get("canonical_ticker"),
+                "candidate_cik": rejected.get("canonical_cik"),
+                "required_confirmation": "confirm the issuer identity and canonical research ticker/CIK for this broker listing",
+            }
+            updated["identity_status"] = "conflict"
         updated.setdefault("resolved_identity", None)
         return updated
     updated["resolved_identity"] = record

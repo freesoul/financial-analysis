@@ -190,64 +190,19 @@ def recompute_valuation(
     the folded assumption's horizon. Returns ``{"base_value_per_share_before", "base_value_per_share_after",
     "valuation", "overrides"}``.
     """
-    from ..analysis.orchestrator import _peer_metrics_for_engine, _scenario_schedule_provider
-    from ..cases.stock_valuation import GENERIC_SCENARIOS
-    from ..valuation.engine import value_company
+    from ..valuation.revaluation import RevaluationError, recompute_analysis_valuation
 
     result = select_result(report, ticker)
-    before = (result.get("valuation") or {}).get("base_value_per_share")
-    frozen_valuation = result.get("valuation") or {}
-    forecast = result.get("forecast") or {}
-    profile = copy.deepcopy(result.get("profile") or {})
-    cost_cap = copy.deepcopy(result.get("cost_of_capital"))
-    if cost_cap is None:
-        raise CheckpointError("frozen result has no cost_of_capital; cannot recompute valuation")
-    base_assumptions = copy.deepcopy(frozen_valuation.get("assumptions") or forecast.get("assumptions") or [])
-    assumptions_fixture = copy.deepcopy(forecast.get("assumptions_fixture") or {"assumptions": {}})
-    ai_validation = copy.deepcopy(frozen_valuation.get("ai_validation") or forecast.get("ai_validation") or {})
-    evidence_by_id = {e["evidence_id"]: e for e in (result.get("evidence") or []) if isinstance(e, dict) and e.get("evidence_id")}
-    peers = result.get("peers") or {}
-    dependencies = result.get("dependencies") or {}
-    horizon_years = result.get("horizon_years")
-    if horizon_years:
-        horizon = int(horizon_years)
-    elif base_assumptions:
-        horizon = len(base_assumptions[0].get("values") or []) or 5
-    else:
-        horizon = 5
-
-    applied: dict[str, list[float]] = {}
-    for assumption in base_assumptions:
-        metric = assumption.get("metric")
-        if assumption_overrides and metric in assumption_overrides:
-            replacement = list(assumption_overrides[metric])
-            length = len(assumption.get("values") or []) or horizon
-            if not replacement:
-                raise CheckpointError(f"empty override for metric {metric!r}")
-            if len(replacement) < length:
-                replacement = replacement + [replacement[-1]] * (length - len(replacement))
-            assumption["values"] = replacement[:length]
-            applied[metric] = assumption["values"]
-
-    provider = _scenario_schedule_provider(profile, dependencies)
-    valuation = value_company(
-        profile,
-        cost_cap,
-        base_assumptions=base_assumptions,
-        assumptions_fixture=assumptions_fixture,
-        valuation_assumptions_all={"scenarios": GENERIC_SCENARIOS},
-        evidence_by_id=evidence_by_id,
-        peer_metrics=_peer_metrics_for_engine(peers),
-        ai_validation=ai_validation,
-        horizon=horizon,
-        dependency_schedule_provider=provider,
-    )
+    try:
+        recomputed = recompute_analysis_valuation(result, assumption_overrides=assumption_overrides)
+    except RevaluationError as exc:
+        raise CheckpointError(str(exc)) from exc
     return {
         "ticker": result.get("ticker"),
-        "base_value_per_share_before": before,
-        "base_value_per_share_after": valuation.get("base_value_per_share"),
-        "overrides": applied,
-        "valuation": valuation,
+        "base_value_per_share_before": recomputed.get("base_value_per_share_before"),
+        "base_value_per_share_after": recomputed.get("base_value_per_share_after"),
+        "overrides": recomputed.get("overrides") or {},
+        "valuation": recomputed.get("valuation"),
     }
 
 

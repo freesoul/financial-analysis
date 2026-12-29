@@ -86,10 +86,14 @@ _RESEARCH_DEPENDENT_STAGES = (
 
 #: WP6 root-cause categories (task list, order preserved) plus the honest fallback.
 ROOT_CAUSE_CATEGORIES = (
+    "identity_conflict",
     "missing_instrument_identity",
     "missing_issuer_mapping",
     "missing_filing",
     "missing_financial_observation",
+    "statement_acquisition_only",
+    "valuation_inputs_missing",
+    "publication_evidence_required",
     "insufficient_management_evidence",
     "unsupported_specialized_methodology",
     "unavailable_external_provider",
@@ -99,6 +103,7 @@ ROOT_CAUSE_CATEGORIES = (
     "economic_validation_failure",
     "material_red_flags",
     "unresolved_claims",
+    "allocation_eligibility_blocked",
     "missing_company_research",
 )
 UNSPECIFIED_ROOT_CAUSE = "unspecified_missing_coverage"
@@ -1286,6 +1291,16 @@ def _funnel_root_cause_candidates(stages, assessment, critical_red_flags, flags,
         econ_validation_failure = any(block.get("material_validation_failures") for block in econ_blocks) or any(
             _text(flag).startswith("economic_validation:") for flag in (flags if isinstance(flags, list) else [])
         )
+    outcome = _text(assessment.get("research_outcome")).casefold()
+    for category, condition in (
+        ("identity_conflict", bool(assessment.get("identity_conflict")) or outcome == "identity_conflict"),
+        ("statement_acquisition_only", outcome == "statements_only"),
+        ("valuation_inputs_missing", outcome == "refused"),
+        ("publication_evidence_required", outcome == "diagnostic" or _text((assessment.get("publication_evidence") or {}).get("status")).casefold() == "withheld"),
+        ("allocation_eligibility_blocked", outcome == "published"),
+    ):
+        if condition:
+            add_candidate(category)
     # Ordered (category, condition) checks; candidate insertion order is observable downstream.
     # Financial/management causes require surfaced evidence (a phrase), never a bare absent analysis.
     checks = (
@@ -1418,9 +1433,11 @@ def _funnel_assemble_row(
         "material_red_flags" in candidates and publishable and (stages["purchase_eligibility"]["status"] == "unavailable" or stages["allocation_eligibility"]["status"] == "unavailable")
     )
     priority = [
+        "identity_conflict",
         "missing_instrument_identity",
         "missing_issuer_mapping",
         "ambiguous_economic_classification",
+        "statement_acquisition_only",
         "research_budget",
         "unavailable_external_provider",
         "stale_data",
@@ -1435,7 +1452,10 @@ def _funnel_assemble_row(
             "unsupported_specialized_methodology",
             "missing_filing",
             "missing_financial_observation",
+            "valuation_inputs_missing",
             "insufficient_management_evidence",
+            "publication_evidence_required",
+            "allocation_eligibility_blocked",
             "material_red_flags",
         ]
     )

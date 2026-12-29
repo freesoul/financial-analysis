@@ -301,10 +301,34 @@ def _merge_positions(items: list[tuple[dict, bool, str, bool, set[str]]], ordina
     exchange = next((as_text(position.get("exchange")) for position in positions if as_text(position.get("exchange"))), None)
     accounts = {as_text(position.get("account_id")) for position in positions if as_text(position.get("account_id"))}
     resolved_records = [position.get("resolved_identity") for position in positions if isinstance(position.get("resolved_identity"), dict)]
-    canonical_ticker = next((as_text(record.get("canonical_ticker")) for record in resolved_records if as_text(record.get("canonical_ticker"))), None)
-    canonical_cik = next((as_text(record.get("canonical_cik")) for record in resolved_records if as_text(record.get("canonical_cik"))), None)
+    canonical_tickers = sorted({as_text(record.get("canonical_ticker")) for record in resolved_records if as_text(record.get("canonical_ticker"))})
+    canonical_ciks = sorted({_normalise_cik(record.get("canonical_cik")) for record in resolved_records if _normalise_cik(record.get("canonical_cik"))})
+    canonical_ticker = canonical_tickers[0] if len(canonical_tickers) == 1 else None
+    canonical_cik = canonical_ciks[0] if len(canonical_ciks) == 1 else None
     canonical_name = next((as_text(record.get("canonical_name")) for record in resolved_records if as_text(record.get("canonical_name"))), None)
     issuer_aliases = sorted({alias for position in positions for alias in (position.get("issuer_aliases") or []) if as_text(alias)})
+    listings = [
+        {
+            "listing_id": position.get("listing_id"),
+            "lot_id": position.get("lot_id"),
+            "account_id": position.get("account_id"),
+            "symbol": as_text(position.get("symbol") or position.get("ticker")),
+            "exchange": as_text(position.get("exchange")) or None,
+            "currency": as_text(position.get("currency")) or None,
+            "isin": as_text(position.get("isin")).upper() or None,
+            "market_value_base": position.get("market_value_base"),
+        }
+        for position in positions
+    ]
+    identity_conflict = None
+    if len(canonical_ciks) > 1 or len(canonical_tickers) > 1:
+        identity_conflict = {
+            "code": "verified_identity_conflict",
+            "detail": "grouped listings have conflicting verified issuer identifiers; research reuse and paid acquisition are blocked until confirmed",
+            "canonical_tickers": canonical_tickers,
+            "canonical_ciks": canonical_ciks,
+            "required_confirmation": "confirm the issuer identity and canonical research ticker/CIK for each broker listing",
+        }
     return {
         "issuer_id": issuer_id,
         "ticker": ticker or issuer_id,
@@ -328,6 +352,13 @@ def _merge_positions(items: list[tuple[dict, bool, str, bool, set[str]]], ordina
         "cik": canonical_cik or next((as_text(position.get("cik")) for position in positions if as_text(position.get("cik"))), None),
         "issuer_aliases": issuer_aliases,
         "resolved_identity": resolved_records[0] if resolved_records else None,
+        "resolved_identities": resolved_records,
+        "identity_verified": bool(resolved_records and all(record.get("evidence_validated") is True for record in resolved_records)),
+        "identity_conflict": identity_conflict,
+        "identity_status": "conflict" if identity_conflict else ("verified" if resolved_records and all(record.get("evidence_validated") is True for record in resolved_records) else "unverified"),
+        "listings": listings,
+        "exchanges": sorted({item["exchange"] for item in listings if item["exchange"]}),
+        "broker_tickers": sorted({item["symbol"] for item in listings if item["symbol"]}),
         "issuer_identifiers": next((position.get("issuer_identifiers") for position in positions if isinstance(position.get("issuer_identifiers"), dict)), None),
         "non_research_reason": next((position.get("non_research_reason") for position in positions if position.get("non_research_reason")), None),
     }
@@ -567,6 +598,79 @@ def _analysis_schema_status(document) -> tuple[str, str]:
     return "incompatible_schema", f"incompatible_schema: cached analysis is missing required full-schema field(s): {', '.join(missing) or 'financial_package'}"
 
 
+def _recover_specialized_valuation_inputs(analysis: dict) -> dict:
+    """Try deterministic evidence recovery for a refused specialized valuation.
+
+    Only already-acquired statements/profile evidence is used. If a specialized template was
+    refused solely because its inputs were not assembled from available data, re-run the same
+    valuation engine with those inputs and keep provenance. No assumptions are invented: when
+    an input is absent the refusal remains, with the named missing input.
+    """
+    profile = analysis.get("profile") if isinstance(analysis.get("profile"), dict) else None
+    package = analysis.get("financial_package") if isinstance(analysis.get("financial_package"), dict) else None
+    valuation = analysis.get("valuation") if isinstance(analysis.get("valuation"), dict) else None
+    if not profile or not package or not valuation or not profile.get("require_specialized"):
+        return analysis
+    if not isinstance(analysis.get("peers"), dict):
+        # Publication eligibility is revalidated by the caller; do not replace a valuation
+        # when the document lacks the rest of the schema required for that revalidation.
+        return analysis
+    from ..analysis.orchestrator import _acquire_specialized_inputs, _is_specialized_archetype
+
+    research = analysis.get("research") if isinstance(analysis.get("research"), dict) else {}
+    business_model = research.get("business_model") if isinstance(research.get("business_model"), dict) else {}
+    candidates = (
+        profile.get("specialized_archetype"),
+        business_model.get("canonical_archetype"),
+        business_model.get("classification"),
+        profile.get("business_model"),
+        profile.get("archetype"),
+    )
+    archetype = next((str(value) for value in candidates if _is_specialized_archetype(str(value or ""))), None)
+    if not archetype:
+        return analysis
+    existing = {key: value for key, value in (profile.get("specialized_inputs") or {}).items() if value is not None} if isinstance(profile.get("specialized_inputs"), dict) else {}
+    existing_reit = {key: value for key, value in (profile.get("reit_inputs") or {}).items() if value is not None} if isinstance(profile.get("reit_inputs"), dict) else {}
+    if not profile.get("actuals") and isinstance(package.get("company_inputs"), dict):
+        profile = {**profile, "actuals": (package.get("company_inputs") or {}).get("actuals") or {}}
+        analysis["profile"] = profile
+    assembled = _acquire_specialized_inputs(archetype, profile, package)
+    assembled_inputs = {key: value for key, value in assembled.items() if value is not None and key != "reit_inputs"}
+    assembled_reit = {key: value for key, value in (assembled.get("reit_inputs") or {}).items() if value is not None} if isinstance(assembled.get("reit_inputs"), dict) else {}
+    merged_inputs = {**existing, **assembled_inputs}
+    merged_reit = {**existing_reit, **assembled_reit}
+    if merged_inputs == existing and merged_reit == existing_reit:
+        return analysis
+    previous_specialized = existing
+    profile["specialized_inputs"] = merged_inputs
+    if merged_reit:
+        profile["reit_inputs"] = merged_reit
+    try:
+        from ..valuation.revaluation import recompute_analysis_valuation
+
+        recomputed = recompute_analysis_valuation(analysis)
+        new_valuation = recomputed.get("valuation")
+        if isinstance(new_valuation, dict):
+            new_valuation["automatic_recovery"] = {
+                "performed": True,
+                "action": "specialized_inputs_from_acquired_evidence",
+                "archetype": archetype,
+                "previous_specialized_inputs": sorted(previous_specialized),
+                "before_base_value_per_share": recomputed.get("base_value_per_share_before"),
+                "after_base_value_per_share": recomputed.get("base_value_per_share_after"),
+                "note": "Deterministic revaluation from evidence already acquired; publication gates are revalidated afterwards.",
+            }
+            analysis["valuation"] = new_valuation
+    except Exception:  # frozen inputs may be insufficient or the analysis may not be a replay document
+        # Keep the original valuation/refusal if the frozen inputs are insufficient for revaluation.
+        analysis["specialized_input_recovery"] = {
+            "performed": False,
+            "assembled_inputs": sorted(key for key, value in assembled.items() if value is not None),
+            "note": "Specialized inputs were assembled but the frozen document lacked the inputs required for a safe deterministic revaluation.",
+        }
+    return analysis
+
+
 def _revalidated_cached_analysis(analysis: dict, cache_root: str | Path | None = None) -> dict:
     """Refresh recovered financial evidence, completeness and deterministic eligibility for cached documents."""
     if not isinstance(analysis, dict):
@@ -649,6 +753,7 @@ def _revalidated_cached_analysis(analysis: dict, cache_root: str | Path | None =
             }
     except (KeyError, TypeError, ValueError, AttributeError):
         pass
+    corrected = _recover_specialized_valuation_inputs(corrected)
     if not (isinstance(corrected.get("profile"), dict) and isinstance(corrected.get("valuation"), dict) and isinstance(corrected.get("peers"), dict)):
         return corrected
     claims_rows = (completeness or {}).get("capital_claims") if isinstance(completeness, dict) else {}
@@ -1129,11 +1234,44 @@ def _collect_analysis_files(root: Path | None, cache_root: Path | None) -> list[
     return collected
 
 
+def _document_quality(document: dict | None) -> tuple[int, int, int]:
+    """Rank valid analyses by research completion before storage location or recency ties."""
+    if not isinstance(document, dict):
+        return (-1, 0, 0)
+    from ..portfolio.research_outcomes import derive_outcome
+
+    derived = derive_outcome(document)
+    outcome_rank = {
+        "allocation_eligible": 7,
+        "published": 6,
+        "diagnostic": 5,
+        "refused": 4,
+        "incomplete": 3,
+        "statements_only": 2,
+        "failed": 0,
+        "missing": 0,
+        "excluded": 0,
+    }.get(derived.get("outcome"), 0)
+    depth_rank = {"quick": 1, "standard": 2, "deep": 3}.get(as_text(document.get("research_depth")).casefold(), 0)
+    calculation = 1 if derived.get("publication_evidence", {}).get("has_valuation_calculation") else 0
+    return (outcome_rank, depth_rank, calculation)
+
+
 def _entry_sort_key(entry: dict) -> tuple:
-    # Compatible first, exported analyses before cache-root copies, newest as-of first.
+    # Compatible first, then the most complete research (not merely the export directory),
+    # then newest as-of. Exported and cache-root copies use the same validity rules.
     as_of = entry.get("as_of_dt")
     timestamp = as_of.timestamp() if as_of is not None else float("-inf")
-    return (0 if entry.get("schema_status") == "compatible" else 1, 0 if entry.get("source_kind") == "analyses_dir" else 1, -timestamp, str(entry.get("path")))
+    outcome_rank, depth_rank, calculation = _document_quality(entry.get("document"))
+    return (
+        0 if entry.get("schema_status") == "compatible" else 1,
+        -outcome_rank,
+        -depth_rank,
+        -calculation,
+        0 if entry.get("source_kind") == "analyses_dir" else 1,
+        -timestamp,
+        str(entry.get("path")),
+    )
 
 
 class _AnalysisLibrary:
@@ -1217,6 +1355,8 @@ class _AnalysisLibrary:
             "as_of_text": _analysis_as_of_text(document_for_keys),
             "ticker": ticker,
             "keys": _analysis_lookup_keys(document_for_keys, path) if document_for_keys else set(),
+            "ciks": {_normalise_cik(value) for kind, value in (_analysis_lookup_keys(document_for_keys, path) if document_for_keys else set()) if kind == "cik"},
+            "tickers": {value for kind, value in (_analysis_lookup_keys(document_for_keys, path) if document_for_keys else set()) if kind == "symbol"},
             "name_tokens": tokens,
             "fund_like": _doc_is_fund_like(document_for_keys) if document_for_keys else False,
             "source_kind": source_kind,
@@ -1295,8 +1435,39 @@ class _AnalysisLibrary:
         entry, basis, score = ordered[0]
         return None, {"reason_code": entry["reason_code"] or entry["schema_status"], "basis": basis, "fuzzy_score": score, "matched": True, "detail": entry["reason"]}
 
+    @staticmethod
+    def _identity_conflict(issuer: dict, entry: dict) -> bool:
+        """Reject a cache candidate whose issuer identifiers contradict verified identity."""
+        verified = issuer.get("identity_verified") is True
+        if not verified:
+            return False
+        resolved = issuer.get("resolved_identity") if isinstance(issuer.get("resolved_identity"), dict) else {}
+        canonical_cik = _normalise_cik(issuer.get("canonical_cik") or resolved.get("canonical_cik"))
+        canonical_ticker = _normalise_symbol(issuer.get("canonical_ticker") or resolved.get("canonical_ticker"))
+        candidate_ciks = entry.get("ciks") or set()
+        candidate_tickers = entry.get("tickers") or set()
+        if canonical_cik:
+            if candidate_ciks:
+                if canonical_cik not in candidate_ciks:
+                    return True
+            elif canonical_ticker and candidate_tickers and canonical_ticker not in candidate_tickers:
+                return True
+        elif canonical_ticker and candidate_tickers and canonical_ticker not in candidate_tickers and not candidate_ciks:
+            return True
+        return False
+
     def lookup(self, issuer: dict, as_of_dt: datetime | None = None) -> dict:
         """Resolve an issuer to a cached analysis with full match/rejection diagnostics."""
+        if isinstance(issuer.get("identity_conflict"), dict) or issuer.get("identity_status") == "conflict":
+            conflict = issuer.get("identity_conflict") if isinstance(issuer.get("identity_conflict"), dict) else {}
+            verdict = {
+                "reason_code": "identity_conflict",
+                "basis": None,
+                "fuzzy_score": None,
+                "matched": False,
+                "detail": conflict.get("detail") or "identity_conflict: conflicting verified issuer identifiers; cached research reuse refused",
+            }
+            return self._result(issuer, None, verdict, [])
         index = self._ensure_index()
         candidates: list[tuple[dict, str, float | None]] = []
         seen_paths: set[Path] = set()
@@ -1309,8 +1480,18 @@ class _AnalysisLibrary:
                 seen_paths.add(entry["path"])
                 candidates.append((entry, basis, None))
         if candidates:
-            chosen, verdict = self._select(candidates, as_of_dt)
-            return self._result(issuer, chosen, verdict, candidates)
+            usable = [item for item in candidates if not self._identity_conflict(issuer, item[0])]
+            if not usable:
+                verdict = {
+                    "reason_code": "identity_conflict",
+                    "basis": candidates[0][1],
+                    "fuzzy_score": None,
+                    "matched": True,
+                    "detail": "identity_conflict: cached candidates belong to a different issuer than the verified holding identity",
+                }
+                return self._result(issuer, None, verdict, candidates)
+            chosen, verdict = self._select(usable, as_of_dt)
+            return self._result(issuer, chosen, verdict, usable)
         # Conservative fuzzy name match: strong, unique, never fund-like.
         if _issuer_is_fund_like(issuer):
             verdict_fund = {
@@ -1584,6 +1765,18 @@ def _persist_analysis_atomic(target: Path, analysis: dict, *, cached_candidate: 
                 f"preserved newer cached analysis dated {existing_as_of_text}; "
                 f"older live analysis dated {new_as_of_text} was not persisted over it."
             )
+        if (
+            newest_existing is not None
+            and existing_as_of_dt is not None
+            and new_as_of_dt is not None
+            and existing_as_of_dt.date() == new_as_of_dt.date()
+            and _document_quality(newest_existing) > _document_quality(analysis)
+        ):
+            existing_as_of_text = _doc_as_of_text(newest_existing, existing_as_of_dt)
+            return (
+                f"preserved higher-quality cached analysis dated {existing_as_of_text}; "
+                "a less complete same-cutoff analysis was not persisted over it."
+            )
         tmp_path: Path | None = None
         try:
             fd, tmp_name = tempfile.mkstemp(dir=target, prefix="analysis.", suffix=".tmp")
@@ -1622,6 +1815,20 @@ def _acquire_one(
     effective_research_depth = str(research_depth or "standard").strip().casefold()
     if effective_research_depth not in {"quick", "standard", "deep"}:
         effective_research_depth = "standard"
+    if isinstance(issuer.get("identity_conflict"), dict) or as_text(issuer.get("identity_status")) == "conflict":
+        conflict = issuer.get("identity_conflict") if isinstance(issuer.get("identity_conflict"), dict) else {}
+        return {
+            "analysis": None,
+            "source": None,
+            "auto_analyzed": False,
+            "governance": None,
+            "cache_match_basis": None,
+            "schema_status": None,
+            "analysis_as_of": None,
+            "rejection_reason": "identity_conflict",
+            "cache_candidates": [],
+            "limitation": conflict.get("detail") or "identity_conflict: conflicting verified issuer identifiers; acquisition blocked until the issuer is confirmed",
+        }
     lookup = library.lookup(issuer, as_of_dt=as_of_dt) if hasattr(library, "lookup") else {}
     analysis = lookup.get("analysis")
     source = lookup.get("path")
@@ -1632,11 +1839,36 @@ def _acquire_one(
     limitation = None
     if lookup.get("matched") and analysis is None and lookup.get("reason"):
         limitation = lookup["reason"]
-    ticker = as_text(issuer.get("ticker") or issuer.get("issuer_id") or issuer.get("name"))
-    if resolve_ticker is not None and ticker and not issuer.get("ticker"):
-        resolved = resolve_ticker(ticker)
-        if resolved:
-            ticker = resolved
+    if as_text(lookup.get("reason_code")) == "identity_conflict":
+        return {
+            "analysis": None,
+            "source": None,
+            "auto_analyzed": False,
+            "governance": None,
+            "cache_match_basis": lookup.get("cache_match_basis"),
+            "schema_status": lookup.get("schema_status"),
+            "analysis_as_of": lookup.get("analysis_as_of"),
+            "rejection_reason": "identity_conflict",
+            "cache_candidates": lookup.get("candidates") or [],
+            "limitation": lookup.get("reason") or "identity_conflict: cached candidates belong to another issuer; acquisition blocked until the issuer is confirmed",
+        }
+    ticker = as_text(
+        issuer.get("canonical_ticker")
+        or (issuer.get("resolved_identity") or {}).get("canonical_ticker")
+        or issuer.get("ticker")
+        or issuer.get("issuer_id")
+        or issuer.get("name")
+    )
+    broker_ticker = as_text(issuer.get("ticker") or issuer.get("symbol") or issuer.get("issuer_id"))
+    has_verified_canonical = bool(issuer.get("canonical_ticker") or (issuer.get("resolved_identity") or {}).get("canonical_ticker"))
+    if resolve_ticker is not None and broker_ticker and not has_verified_canonical:
+        resolved_tick = resolve_ticker(broker_ticker)
+        if resolved_tick:
+            ticker = resolved_tick
+    exchange = as_text(issuer.get("exchange"))
+    if not exchange:
+        listings = issuer.get("listings") if isinstance(issuer.get("listings"), list) else []
+        exchange = next((as_text(item.get("exchange")) for item in listings if isinstance(item, dict) and as_text(item.get("exchange"))), None)
     if analysis is None and not force_refresh:
         fallback_analysis, cached_path = _analysis_from_cache_root(cache_root, ticker)
         if fallback_analysis is not None:
@@ -1689,7 +1921,7 @@ def _acquire_one(
             name=issuer.get("name"),
             symbol=issuer.get("ticker") or (primary_ticker or ticker),
             isin=issuer.get("isin"),
-            exchange=issuer.get("exchange"),
+            exchange=exchange or issuer.get("exchange"),
         )
         if resolved.get("resolved") and resolved.get("cik"):
             from .international_acquisition import acquire_statements_only
@@ -1729,6 +1961,7 @@ def _acquire_one(
             target.mkdir(parents=True, exist_ok=True)
             analysis = analyze_ticker(
                 primary_ticker.upper(),
+                exchange=exchange,
                 as_of=as_of_dt,
                 cache_dir=target,
                 ai_client=ai_client,
@@ -1755,6 +1988,36 @@ def _acquire_one(
             errors.append(f"{type(exc).__name__}: {exc}")
     else:
         errors.append(f"no SEC-usable ticker for '{issuer.get('issuer_id')}'")
+    # 3. Verified non-SEC / primary-report fallback. Preserve useful statements and the exact
+    # acquisition gap instead of losing the issuer behind one generic SEC failure.
+    if issuer.get("canonical_ticker") or issuer.get("canonical_cik") or isinstance(issuer.get("resolved_identity"), dict):
+        try:
+            from .international_acquisition import acquire_financial_statements
+
+            fallback_ticker = ticker or primary_ticker or as_text(issuer.get("issuer_id"))
+            if fallback_ticker:
+                acquired = acquire_financial_statements(
+                    {**issuer, "ticker": ticker, "symbol": as_text(issuer.get("symbol") or issuer.get("ticker"))},
+                    ticker=fallback_ticker,
+                    http=_issuer_http(cache_root),
+                    as_of=as_of_dt,
+                    cache_root=Path(cache_root) / fallback_ticker.casefold(),
+                )
+                if acquired.get("analysis"):
+                    return {
+                        "analysis": acquired["analysis"],
+                        "source": acquired.get("source"),
+                        "auto_analyzed": True,
+                        "acquisition_kind": "statements_only",
+                        "research_depth": None,
+                        "governance": None,
+                        "ticker": acquired.get("ticker") or fallback_ticker,
+                        "limitation": _join_note(acquired.get("limitation"), limitation),
+                        **cache_diagnostics,
+                    }
+                errors.append("primary-report statements: " + str(acquired.get("error") or acquired.get("root_cause") or acquired.get("status") or "unavailable"))
+        except Exception as exc:  # pylint: disable=broad-except
+            errors.append(f"primary-report statements: {type(exc).__name__}: {exc}")
     note = "automatic acquisition failed (" + "; ".join(errors) + "); issuer is unassessed, not healthy."
     return {"analysis": None, "source": None, "auto_analyzed": False, "governance": None, "limitation": f"{note} {limitation}" if limitation else note, **cache_diagnostics}
 
