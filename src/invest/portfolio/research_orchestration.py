@@ -27,9 +27,11 @@ never absolute portfolio balances.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import re
+import sys
 import time
 import uuid
 from collections import deque
@@ -38,6 +40,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from statistics import median
 
+from .. import progress as _progress
 from ..ai.cli import _DEFAULT_DEPTH_PROFILE
 from ..ai.pricing import compute_cost_usd, pricing_for, usd_to_eur
 from ..ai.provider import (
@@ -69,6 +72,7 @@ from ..redflags.portfolio_service import (
     _union_groups,
     resolve_positions,
 )
+from .memory_probe import MemorySample
 from .research_outcomes import (
     DEPTHS,
     POLICY_CONTRACT_VERSION,
@@ -96,6 +100,37 @@ _RATE_LIMIT_MAX_RETRIES = 3
 _RATE_LIMIT_BACKOFF_BASE_SECONDS = 0.1
 _RATE_LIMIT_BACKOFF_MAX_SECONDS = 30.0
 
+# Memory-pressure admission control for live issuer acquisition. A previous
+# ``--parallelize 8`` run was killed by the kernel at ~13.9 GiB RSS with swap
+# full, so the requested worker count is only a ceiling: real workloads start
+# with a single admitted issuer and earn each additional concurrent slot only
+# after a bounded observation — a terminal attempt has completed while later
+# periodic samples still show healthy headroom (see ``_refresh_memory``).
+# Headroom is the sampler's effective available bytes (Linux MemAvailable
+# and/or finite cgroup headroom with inactive-file reclaim credit; swap is
+# never counted). Fractions use the binding source's capacity as denominator
+# (host total or the binding cgroup limit), and the absolute byte thresholds
+# scale down to that fraction for small containers:
+#   critical  available <= min(1 GiB, 10% of reference)   -> admit 0, then defer
+#   pressure  available <= min(2 GiB, 20% of reference)   -> admit 1
+#   reduced   fraction < 35%                             -> admit ceil(requested/2)
+#   healthy   otherwise                                  -> admit requested (ramp permitting)
+#   unknown   no telemetry                               -> admit requested (ramp permitting)
+# There is no protection for already-running work: admission only gates new
+# launches, and a running acquisition may exhaust RAM or be killed.
+_MEMORY_STARTUP_CAP = 1
+_MEMORY_SAMPLE_INTERVAL_SECONDS = 2.0
+_MEMORY_MIN_SAMPLE_INTERVAL_SECONDS = 0.01
+_MEMORY_CRITICAL_FRACTION = 0.10
+_MEMORY_CRITICAL_BYTES = 1 << 30
+_MEMORY_PRESSURE_FRACTION = 0.20
+_MEMORY_PRESSURE_BYTES = 2 << 30
+_MEMORY_COMFORTABLE_FRACTION = 0.35
+_MEMORY_NO_INFLIGHT_GUARANTEE = (
+    "no protection for already-running work: memory admission only gates new launches, "
+    "and a running acquisition may exhaust RAM or be killed"
+)
+
 
 def resolve_parallel_workers(value=None, *, default: int = 1) -> int:
     """Normalise a ``--parallelize``/``max_workers`` value to a bounded worker count."""
@@ -107,6 +142,127 @@ def resolve_parallel_workers(value=None, *, default: int = 1) -> int:
         return max(1, min(MAX_PARALLEL_WORKERS, int(value)))
     except (TypeError, ValueError):
         return max(1, min(MAX_PARALLEL_WORKERS, int(default or 1)))
+
+
+def _probe_system_memory() -> MemorySample:
+    """Default memory sampler (Linux probe); tests may patch this name or the probe module."""
+    from .memory_probe import sample_memory  # pylint: disable=import-outside-toplevel
+
+    return sample_memory()
+
+
+def _coerce_memory_sample(value) -> MemorySample:
+    """Normalise a sampler result (probe sample, plain dict, byte count, or None)."""
+    if isinstance(value, MemorySample):
+        return value
+    if isinstance(value, bool) or value is None:
+        return MemorySample()
+    if isinstance(value, (int, float)):
+        available = max(0, int(value))
+        return MemorySample(effective_available_bytes=available, source="injected")
+    if isinstance(value, dict):
+        def _bytes(*keys: str) -> int | None:
+            for key in keys:
+                raw = value.get(key)
+                if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+                    return max(0, int(raw))
+            return None
+
+        mem_available = _bytes("mem_available_bytes")
+        cgroup_headroom = _bytes("cgroup_headroom_bytes")
+        explicit = _bytes("effective_available_bytes", "available_bytes", "headroom_bytes")
+        mem_total = _bytes("mem_total_bytes", "total_bytes")
+        cgroup_limit = _bytes("cgroup_limit_bytes")
+        # Minimum across every supplied headroom source, with the reference
+        # belonging to the binding (minimum) source — mirroring the probe.
+        candidates: list[tuple[int, int | None]] = []
+        if mem_available is not None:
+            candidates.append((mem_available, mem_total))
+        if cgroup_headroom is not None:
+            candidates.append((cgroup_headroom, cgroup_limit))
+        if explicit is not None:
+            candidates.append((explicit, _bytes("reference_total_bytes") or mem_total or cgroup_limit))
+        effective = min((available for available, _ref in candidates), default=None)
+        reference = None
+        if candidates:
+            minimum = min(available for available, _ref in candidates)
+            winning_refs = [ref for available, ref in candidates if available == minimum and ref]
+            fallback_refs = [ref for _available, ref in candidates if ref]
+            reference = max(winning_refs) if winning_refs else (max(fallback_refs) if fallback_refs else None)
+        return MemorySample(
+            mem_total_bytes=mem_total,
+            mem_available_bytes=mem_available,
+            cgroup_limit_bytes=cgroup_limit,
+            cgroup_current_bytes=_bytes("cgroup_current_bytes"),
+            cgroup_headroom_bytes=cgroup_headroom,
+            effective_available_bytes=effective,
+            reference_total_bytes=reference,
+            source=str(value.get("source") or "injected"),
+            cgroup_kind=str(value["cgroup_kind"]) if value.get("cgroup_kind") else None,
+            cgroup_inactive_file_bytes=_bytes("cgroup_inactive_file_bytes"),
+            cgroup_adjusted_current_bytes=_bytes("cgroup_adjusted_current_bytes"),
+        )
+    return MemorySample()
+
+
+def _memory_thresholds(sample: MemorySample) -> tuple[int, int]:
+    """Effective ``(critical, pressure)`` byte thresholds for a sample.
+
+    Absolute defaults (1 GiB / 2 GiB) scale down to the tier fraction of the
+    binding reference capacity, so a small cgroup limit is not permanently
+    critical merely because its total budget is below the host defaults.
+    """
+    reference = sample.reference_total_bytes
+    if not reference:
+        return _MEMORY_CRITICAL_BYTES, _MEMORY_PRESSURE_BYTES
+    return (
+        min(_MEMORY_CRITICAL_BYTES, int(_MEMORY_CRITICAL_FRACTION * reference)),
+        min(_MEMORY_PRESSURE_BYTES, int(_MEMORY_PRESSURE_FRACTION * reference)),
+    )
+
+
+def _classify_memory_sample(sample: MemorySample, requested_workers: int) -> tuple[str, int, str | None, float | None]:
+    """Map a sample to ``(tier, tier_cap, low_memory_reason, available_fraction)``."""
+    requested = max(1, int(requested_workers or 1))
+    available = sample.effective_available_bytes
+    if available is None:
+        return "unknown", requested, None, None
+    reference = sample.reference_total_bytes
+    fraction = (available / reference) if reference else None
+    gib = available / float(1 << 30)
+    context = (
+        f"effective available {gib:.2f} GiB"
+        + (f" ({fraction:.1%} of reference)" if fraction is not None else "")
+        + f" via {sample.source}"
+    )
+    critical_bytes, pressure_bytes = _memory_thresholds(sample)
+    if available <= critical_bytes:
+        return "critical", 0, f"critical_low_memory: {context} is at or below the critical threshold ({critical_bytes / float(1 << 30):.2f} GiB)", fraction
+    if available <= pressure_bytes:
+        return "pressure", 1, f"low_memory_pressure: {context} is at or below the pressure threshold ({pressure_bytes / float(1 << 30):.2f} GiB)", fraction
+    if fraction is not None and fraction < _MEMORY_COMFORTABLE_FRACTION:
+        return "reduced", max(1, (requested + 1) // 2), f"reduced_memory_headroom: {context}", fraction
+    return "healthy", requested, None, fraction
+
+
+def _warn_memory(message: str) -> None:
+    """Warn on stderr even when progress is disabled/non-TTY; throttling is the caller's job.
+
+    The progress reporter is thread-safe and writes to stderr, but ``info`` is a
+    no-op unless a task is active and progress is enabled (auto = TTY only).
+    Use it when observable, otherwise write the warning directly to stderr so
+    redirected/logged runs still surface falling headroom.
+    """
+    text = f"memory pressure: {message}"
+    try:
+        reporter = _progress.get_reporter()
+        if reporter.enabled and reporter.current_task() is not None:
+            reporter.info(text)
+            return
+    except Exception:  # pylint: disable=broad-except
+        pass
+    with contextlib.suppress(OSError, ValueError):
+        print(f"[invest] {text}", file=sys.stderr, flush=True)
 
 
 # --------------------------------------------------------------------------------------
@@ -867,6 +1023,7 @@ def build_research_plan(
     resume_state: dict | None = None,
     state_path: str | Path | None = None,
     preview: bool = False,
+    analysis_library: _AnalysisLibrary | None = None,
     **kwargs,
 ) -> dict:
     """Build a deterministic, estimate-only portfolio research plan (WP4).
@@ -909,7 +1066,7 @@ def build_research_plan(
     non_eligible = [row for row in unique if not row["research_eligible"]]
     eligible_total = sum(float(row.get("nav_weight") or 0.0) for row in eligible)
 
-    library = _AnalysisLibrary(Path(analyses_dir) if analyses_dir else DEFAULT_ANALYSES_DIR, cache_root=Path(cache_root) if cache_root else DEFAULT_CACHE_DIR)
+    library = analysis_library if analysis_library is not None else _AnalysisLibrary(Path(analyses_dir) if analyses_dir else DEFAULT_ANALYSES_DIR, cache_root=Path(cache_root) if cache_root else DEFAULT_CACHE_DIR)
     effective_mode = _normalise_mode(mode, depth)
     queue_state = _resume_queue(resume_state)
     queue_meta = _resume_state_meta(resume_state)
@@ -1680,7 +1837,7 @@ def _client_spend(client) -> float | None:
 def _execution_limitation_kind(limitation, outcome: dict | None = None) -> str | None:
     """Typed WP5 limitation kind for an execution row (provider quota / no route / …)."""
     explicit = _text((outcome or {}).get("limitation_kind") if isinstance(outcome, dict) else "")
-    if explicit in {"provider_quota", "no_route", "not_disclosed", "insufficient_evidence", "budget_deferred", "provider_restriction", "source_unavailable"}:
+    if explicit in {"provider_quota", "no_route", "not_disclosed", "insufficient_evidence", "budget_deferred", "memory_pressure", "provider_restriction", "source_unavailable"}:
         return explicit
     text = " ".join(
         [
@@ -1699,6 +1856,8 @@ def _execution_limitation_kind(limitation, outcome: dict | None = None) -> str |
         return "not_disclosed"
     if "budget" in text and ("defer" in text or "does not fit" in text or "exhaust" in text):
         return "budget_deferred"
+    if "memory_pressure" in text or "low memory" in text or "low_memory" in text:
+        return "memory_pressure"
     return None
 
 
@@ -1951,6 +2110,8 @@ def execute_research_plan(
     issuer_resolver=None,
     max_workers: int = 1,
     parallelize: int | bool | None = None,
+    memory_sampler=None,
+    analysis_library: _AnalysisLibrary | None = None,
 ) -> dict:
     """Execute a research plan in priority order with isolation and a budget cap.
 
@@ -1964,6 +2125,21 @@ def execute_research_plan(
     concurrently up to that bound; provider rate limits automatically lower the
     concurrency and retry the affected issuer after a bounded backoff. No shared caches
     are deleted.
+
+    Memory-pressure admission treats the requested bound as a ceiling only:
+    submissions start with one admitted issuer for real workloads and earn each
+    additional concurrent slot only after a terminal attempt completes under
+    healthy headroom and a later periodic sample (sampled while worker futures
+    are running, including the serial path before each launch) still shows
+    healthy headroom; falling below healthy tiers resets the ramp to the
+    startup cap. Admission stops launching new work when headroom falls —
+    already-running work is not protected and may exhaust RAM — and remaining
+    live work is deferred with an explicit low-memory reason once headroom is
+    critical. Sparse admission progress (admitted/total and actual workers) is
+    reported through the progress reporter when observable. ``memory_sampler``
+    may inject a probe sample/dict/byte count (or raise/return ``None`` for
+    unsupported telemetry); by default the Linux ``meminfo``/cgroup probe in
+    :mod:`.memory_probe` is used.
     """
     plan = plan or {}
     items = [row for row in (plan.get("issuers") or []) if isinstance(row, dict)]
@@ -1981,7 +2157,7 @@ def execute_research_plan(
     as_of_dt = _as_datetime(as_of_text)
     effective_budget = float(budget_eur) if budget_eur is not None else float(_num(plan.get("budget_eur")) or 0.0)
     completed: dict[str, dict] = {}
-    library = _AnalysisLibrary(Path(analyses_dir) if analyses_dir else DEFAULT_ANALYSES_DIR, cache_root=Path(cache_root) if cache_root else DEFAULT_CACHE_DIR)
+    library = analysis_library if analysis_library is not None else _AnalysisLibrary(Path(analyses_dir) if analyses_dir else DEFAULT_ANALYSES_DIR, cache_root=Path(cache_root) if cache_root else DEFAULT_CACHE_DIR)
 
     rows_by_index: dict[int, dict] = {}
     live_jobs: list[dict] = []
@@ -2269,6 +2445,7 @@ def execute_research_plan(
         )
 
     # --- execute live research (serial or bounded parallel with adaptive backoff) ---
+    requested_workers = workers
     initial_limit = max(1, min(workers, max(1, len(live_jobs))))
     limit = initial_limit
     pending: deque[dict] = deque(live_jobs)
@@ -2279,6 +2456,139 @@ def execute_research_plan(
     rate_limit_retries = 0
     rate_limit_reductions: list[dict] = []
     executor = ThreadPoolExecutor(max_workers=workers) if adaptive and len(live_jobs) > 1 else None
+
+    # Memory-pressure admission state. ``limit`` above stays the rate-limit
+    # ceiling; the effective admission cap is min(rate_limit, ramp, memory).
+    memory_enabled = bool(live_jobs)
+    ramp_ceiling = initial_limit if live_jobs else workers
+    ramp_cap = min(ramp_ceiling, _MEMORY_STARTUP_CAP) if live_jobs else ramp_ceiling
+    memory_cap = requested_workers
+    memory_tier = "unknown"
+    memory_reason: str | None = None
+    memory_fraction: float | None = None
+    memory_sample_latest = MemorySample()
+    memory_sample_count = 0
+    memory_pressure_events = 0
+    memory_reductions: list[dict] = []
+    memory_deferred_count = 0
+    memory_next_sample_at = 0.0
+    memory_last_warned_signature: tuple | None = None
+    peak_effective_workers = 0
+    peak_concurrent_workers = 0
+    initial_effective_workers: int | None = None
+    completed_since_ramp_reset = 0
+    admitted_count = 0
+    progress_last_signature: tuple | None = None
+
+    def _memory_interval() -> float:
+        try:
+            raw = float(_MEMORY_SAMPLE_INTERVAL_SECONDS)
+        except (TypeError, ValueError):
+            raw = 2.0
+        return max(_MEMORY_MIN_SAMPLE_INTERVAL_SECONDS, raw)
+
+    def _effective_worker_limit() -> int:
+        if not live_jobs:
+            return limit
+        return max(0, min(limit, ramp_cap, memory_cap))
+
+    def _progress_admission(actual_workers: int) -> None:
+        """Sparse scheduler progress: emit only when admitted/actual/effective changes."""
+        nonlocal progress_last_signature
+        if not memory_enabled:
+            return
+        signature = (admitted_count, len(live_jobs), actual_workers, _effective_worker_limit(), memory_tier)
+        if signature == progress_last_signature:
+            return
+        progress_last_signature = signature
+        with contextlib.suppress(Exception):
+            _progress.info(
+                f"research admission: admitted={admitted_count}/{len(live_jobs)} "
+                f"actual_workers={actual_workers} effective_workers={signature[3]} "
+                f"requested_workers={requested_workers} tier={memory_tier}"
+            )
+
+    def _refresh_memory(*, force: bool = False) -> MemorySample:
+        nonlocal ramp_cap, memory_cap, memory_tier, memory_reason, memory_fraction
+        nonlocal memory_sample_latest, memory_sample_count, memory_pressure_events
+        nonlocal memory_next_sample_at, memory_last_warned_signature, peak_effective_workers
+        nonlocal completed_since_ramp_reset
+        if not memory_enabled:
+            return memory_sample_latest
+        now = time.monotonic()
+        if not force and memory_sample_count and now < memory_next_sample_at:
+            return memory_sample_latest
+        effective_before = _effective_worker_limit()
+        try:
+            raw_sample = (memory_sampler() if callable(memory_sampler) else memory_sampler) if memory_sampler is not None else _probe_system_memory()
+        except Exception:  # pylint: disable=broad-except
+            raw_sample = None
+        sample = _coerce_memory_sample(raw_sample)
+        memory_sample_latest = sample
+        memory_sample_count += 1
+        memory_next_sample_at = now + _memory_interval()
+        previous_tier = memory_tier
+        tier, tier_cap, reason, fraction = _classify_memory_sample(sample, requested_workers)
+        memory_tier = tier
+        memory_cap = tier_cap
+        memory_reason = reason
+        memory_fraction = fraction
+        if tier != previous_tier and tier in {"pressure", "reduced", "critical"}:
+            # Reset the ramp on falling headroom: recovery must re-earn every
+            # additional slot from the startup cap, never resume at a stale
+            # high-water mark and burst.
+            ramp_cap = min(ramp_ceiling, _MEMORY_STARTUP_CAP)
+            completed_since_ramp_reset = 0
+        if (
+            memory_sample_count > 1
+            and not force
+            and tier in {"healthy", "unknown", "reduced"}
+            and completed_since_ramp_reset >= ramp_cap
+        ):
+            # Bounded observation: each extra slot requires a terminal attempt
+            # completed under safe (healthy/unknown/reduced) headroom since the
+            # last ramp reset, plus this fresh safe sample. Samples alone never
+            # raise the cap. The reduced tier earns only up to its half-cap
+            # (``tier_cap``); pressure/critical never earn and stay serial/off.
+            # Credit resets after every slot increase, so completions banked
+            # in a rapid burst can earn at most one additional slot.
+            increased_cap = min(ramp_ceiling, tier_cap, ramp_cap + 1)
+            if increased_cap > ramp_cap:
+                ramp_cap = increased_cap
+                completed_since_ramp_reset = 0
+        effective_after = _effective_worker_limit()
+        if tier != previous_tier:
+            if tier in {"pressure", "reduced", "critical"}:
+                memory_pressure_events += 1
+            signature = (tier, effective_after)
+            recovered = tier in {"healthy", "unknown"} and previous_tier in {"pressure", "reduced", "critical"}
+            # Warn only when admission is actually constrained below the request
+            # (a serial run at cap 1 under "reduced" headroom is not throttled),
+            # or when recovering from a tier we previously warned about.
+            constrained = tier == "critical" or effective_after < requested_workers
+            warn_now = (tier in {"pressure", "reduced", "critical"} and constrained) or (
+                recovered and memory_last_warned_signature is not None
+            )
+            if signature != memory_last_warned_signature and warn_now:
+                if recovered:
+                    _warn_memory(
+                        f"headroom recovered (tier={tier}, available={sample.effective_available_bytes} bytes via {sample.source}); "
+                        f"requested_workers={requested_workers} effective_workers={effective_after}; "
+                        f"admission resumes from startup cap {ramp_cap} and must re-earn additional slots"
+                    )
+                else:
+                    _warn_memory(
+                        f"{reason or tier}; tier={tier} requested_workers={requested_workers} "
+                        f"effective_workers={effective_after} startup_or_ramp_cap={ramp_cap} rate_limit_limit={limit}; "
+                        f"no new research beyond the effective cap; already-running work has no memory protection and may exhaust RAM"
+                    )
+                memory_last_warned_signature = signature
+        if effective_after < effective_before:
+            memory_reductions.append(
+                {"from": effective_before, "to": effective_after, "tier": tier, "available_bytes": sample.effective_available_bytes}
+            )
+        peak_effective_workers = max(peak_effective_workers, effective_after)
+        return sample
 
     def _auth_fully_blocked() -> bool:
         return bool(auth_blocked and auth_blocked >= _task_provider_universe(ai_client))
@@ -2351,6 +2661,7 @@ def execute_research_plan(
                     budget_eur=budget_for_job,
                     skip_governance=skip_governance,
                     max_workers=1,
+                    library=library,
                     resolve_ticker=resolve_ticker,
                     issuer_resolver=issuer_resolver,
                     # WP5: execution bypass follows the same shared cache/refresh
@@ -2466,8 +2777,71 @@ def execute_research_plan(
             "limitation_kind": row["limitation_kind"],
         }
 
+    def _defer_memory(job: dict) -> None:
+        nonlocal memory_deferred_count
+        row = job["row"]
+        issuer_id = job["issuer_id"]
+        reason = memory_reason or "critical_low_memory: effective available memory is critically low"
+        row.update(
+            {
+                "status": "deferred_memory",
+                "budget_status": "deferred_memory",
+                "coverage_action": "defer",
+                "limitation": (
+                    f"{reason}; remaining live research deferred without starting a new issuer; "
+                    f"already-running work has no memory protection and may exhaust RAM; completed and cached work is preserved"
+                ),
+            }
+        )
+        prior_actual = float(job.get("prior_actual_cost") or 0.0)
+        prior_calls = list(job.get("prior_job_calls") or [])
+        _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
+        row["coverage_action"] = "defer"
+        row["limitation_kind"] = "memory_pressure"
+        if prior_actual > 0 or prior_calls:
+            row["actual_cost_eur"] = round(prior_actual, 6)
+            row["cost_basis"] = "actual_ai_settled"
+            row["spend_type"] = "actual"
+            row.update(
+                _routing_provenance(
+                    prior_calls,
+                    routing_profile=_execution_routing_profile,
+                    routing_fingerprint=_execution_routing_fingerprint,
+                )
+            )
+        else:
+            row.update(
+                _routing_provenance(
+                    prior_calls,
+                    routing_profile=_execution_routing_profile,
+                    routing_fingerprint=_execution_routing_fingerprint,
+                )
+            )
+            _mark_no_spend(row, "memory_denied_no_spend", "memory_pressure")
+        memory_deferred_count += 1
+        rows_by_index[job["index"]] = row
+        outcomes[issuer_id] = {
+            "status": row["status"],
+            "analysis_available": False,
+            "research_depth": row.get("research_depth"),
+            "limitation": row["limitation"],
+            "research_outcome": row["research_outcome"],
+            "predicted_cost_eur": row["predicted_cost_eur"],
+            "actual_cost_eur": row["actual_cost_eur"],
+            "cost_basis": row["cost_basis"],
+            "spend_type": row["spend_type"],
+            "cache_decision": row["cache_decision"],
+            "limitation_kind": row["limitation_kind"],
+        }
+
     def _finalize_attempt(job: dict, result: dict) -> None:
-        nonlocal spent_estimate, spent_actual, actual_known, auth_blocked
+        nonlocal spent_estimate, spent_actual, actual_known, auth_blocked, completed_since_ramp_reset
+        if memory_enabled and memory_tier in {"healthy", "unknown", "reduced"}:
+            # A terminal attempt completed under safe headroom earns credit
+            # toward one additional concurrent slot (consumed and reset at
+            # the next fresh safe periodic sample in ``_refresh_memory``).
+            # Completions under pressure/critical earn nothing.
+            completed_since_ramp_reset += 1
         row = job["row"]
         item = job["item"]
         issuer_id = job["issuer_id"]
@@ -2736,13 +3110,32 @@ def execute_research_plan(
         _finalize_attempt(job, result)
 
     try:
+        if memory_enabled:
+            _refresh_memory(force=True)
+            initial_effective_workers = _effective_worker_limit()
         while pending or active:
+            _refresh_memory()
             if _auth_fully_blocked() and pending:
                 while pending:
                     _defer_auth(pending.popleft())
             if not pending and not active:
                 break
-            while pending and not _auth_fully_blocked() and len(active) < limit and time.monotonic() >= cooldown_until:
+            if memory_enabled and memory_tier == "critical" and pending and not active:
+                # Nothing running: take one fresh sample and, if still
+                # critical, defer rather than wait forever or launch one
+                # dangerously. Already-running work was left to finish on its
+                # own; that is not memory protection for it.
+                _refresh_memory(force=True)
+                if memory_tier == "critical":
+                    while pending:
+                        _defer_memory(pending.popleft())
+                    break
+            while pending and not _auth_fully_blocked() and len(active) < _effective_worker_limit() and time.monotonic() >= cooldown_until:
+                if executor is None and memory_enabled:
+                    # Serial path: a fresh pre-launch check for every issuer.
+                    _refresh_memory(force=True)
+                    if memory_tier == "critical":
+                        break
                 job = pending.popleft()
                 accounted_spend = spent_actual if actual_known else spent_estimate
                 if accounted_spend + reserved_estimates + job["estimated_cost"] > effective_budget + 1e-9:
@@ -2753,16 +3146,32 @@ def execute_research_plan(
                 if executor is not None:
                     future = executor.submit(_run_acquire, job, budget_for_job)
                     active[future] = job
+                    admitted_count += 1
+                    peak_concurrent_workers = max(peak_concurrent_workers, len(active))
+                    _progress_admission(len(active))
                 else:
+                    admitted_count += 1
+                    peak_concurrent_workers = max(peak_concurrent_workers, 1)
+                    peak_effective_workers = max(peak_effective_workers, _effective_worker_limit())
+                    _progress_admission(1)
                     result = _run_acquire(job, budget_for_job)
                     reserved_estimates -= job["estimated_cost"]
                     _handle_completed(job, result)
+                peak_effective_workers = max(peak_effective_workers, _effective_worker_limit())
                 if not pending and not active:
                     break
+            if executor is None and memory_enabled and memory_tier == "critical" and pending and not active:
+                while pending:
+                    _defer_memory(pending.popleft())
+                break
             if active:
-                timeout = None
+                # Bounded wait so memory is sampled periodically while futures
+                # are running, instead of waiting indefinitely for the next
+                # completion; sampling alone does not raise admission.
+                timeout = _memory_interval() if memory_enabled else None
                 if pending and cooldown_until > time.monotonic():
-                    timeout = max(0.0, cooldown_until - time.monotonic())
+                    cooldown_remaining = max(0.0, cooldown_until - time.monotonic())
+                    timeout = cooldown_remaining if timeout is None else min(timeout, cooldown_remaining)
                 done, _ = wait(list(active.keys()), timeout=timeout, return_when=FIRST_COMPLETED)
                 for future in done:
                     job = active.pop(future)
@@ -2772,11 +3181,19 @@ def execute_research_plan(
                         result = {"outcome": None, "error": exc, "attempt_before": None, "calls_before": 0, "auth_before": set()}
                     reserved_estimates -= job["estimated_cost"]
                     _handle_completed(job, result)
+                _progress_admission(len(active))
                 continue
             if pending:
                 remaining_delay = cooldown_until - time.monotonic()
                 if remaining_delay > 0:
-                    time.sleep(min(remaining_delay, _RATE_LIMIT_BACKOFF_MAX_SECONDS))
+                    sleep_slice = min(remaining_delay, _RATE_LIMIT_BACKOFF_MAX_SECONDS)
+                    if memory_enabled:
+                        sleep_slice = min(sleep_slice, _memory_interval())
+                    time.sleep(max(0.0, sleep_slice))
+                elif memory_enabled and memory_tier == "critical" and _effective_worker_limit() <= 0:
+                    while pending:
+                        _defer_memory(pending.popleft())
+                    break
     finally:
         if executor is not None:
             executor.shutdown(wait=True)
@@ -2795,6 +3212,8 @@ def execute_research_plan(
     triage = [row["issuer_id"] for row in rows if row.get("triage_required") and row.get("research_outcome") not in {"allocation_eligible"}]
     if counts.get("deferred_auth"):
         overall_status = "partial"
+    elif counts.get("deferred_memory"):
+        overall_status = "partial"
     elif counts.get("deferred_budget"):
         overall_status = "budget_exhausted"
     elif counts.get("failed") or any(str(row.get("status") or "").startswith("deferred") for row in rows):
@@ -2804,6 +3223,11 @@ def execute_research_plan(
     stop_reason = "complete"
     if counts.get("deferred_auth"):
         stop_reason = "authentication_failure"
+    elif counts.get("deferred_memory"):
+        # Low memory outranks budget at the top level: when critical admission
+        # deferred the remaining work, hiding it behind budget_exhausted would
+        # misstate why execution stopped.
+        stop_reason = "low_memory"
     elif counts.get("deferred_budget"):
         stop_reason = "budget_cap"
     elif counts.get("skipped_repeat_failure"):
@@ -2874,7 +3298,10 @@ def execute_research_plan(
         role = _text(row.get("research_depth")) if _text(row.get("research_depth")) in _DEPTHS else (
             _text(row.get("planned_depth")) if _text(row.get("planned_depth")) in _DEPTHS else (_text(row.get("acquisition_kind")) or "cached")
         )
-        bucket = by_role.setdefault(role, {"issuers": 0, "predicted_cost_eur": 0.0, "actual_cost_eur": 0.0, "researched": 0, "failed": 0, "deferred_budget": 0, "cache_hits": 0, "provider_quota": 0})
+        bucket = by_role.setdefault(
+            role,
+            {"issuers": 0, "predicted_cost_eur": 0.0, "actual_cost_eur": 0.0, "researched": 0, "failed": 0, "deferred_budget": 0, "deferred_memory": 0, "cache_hits": 0, "provider_quota": 0},
+        )
         bucket["issuers"] += 1
         bucket["predicted_cost_eur"] = round(bucket["predicted_cost_eur"] + float(_num(row.get("predicted_cost_eur")) or 0.0), 6)
         bucket["actual_cost_eur"] = round(bucket["actual_cost_eur"] + float(_num(row.get("actual_cost_eur")) or 0.0), 6)
@@ -2884,6 +3311,8 @@ def execute_research_plan(
             bucket["failed"] += 1
         if row.get("status") == "deferred_budget":
             bucket["deferred_budget"] += 1
+        if row.get("status") == "deferred_memory":
+            bucket["deferred_memory"] += 1
         if row.get("cost_basis") == "cache_hit_no_spend":
             bucket["cache_hits"] += 1
         if row.get("limitation_kind") == "provider_quota":
@@ -2895,6 +3324,37 @@ def execute_research_plan(
             provider_usage_by_role = client_usage["by_role"]
     except Exception:
         provider_usage_by_role = {}
+    final_effective_workers = _effective_worker_limit() if live_jobs else initial_limit
+    if initial_effective_workers is None:
+        initial_effective_workers = initial_limit
+    latest_critical_bytes, latest_pressure_bytes = _memory_thresholds(memory_sample_latest)
+    memory_report = {
+        **memory_sample_latest.to_dict(),
+        "tier": memory_tier,
+        "available_fraction": round(memory_fraction, 6) if memory_fraction is not None else None,
+        "sample_count": memory_sample_count,
+        "sample_interval_seconds": _memory_interval(),
+        "startup_cap": _MEMORY_STARTUP_CAP,
+        "ramp_cap": ramp_cap,
+        "completed_since_ramp_reset": completed_since_ramp_reset,
+        "admitted_issuers": admitted_count,
+        "total_live_issuers": len(live_jobs),
+        "memory_cap": memory_cap,
+        "pressure_events": memory_pressure_events,
+        "reductions": memory_reductions,
+        "deferred": counts.get("deferred_memory", 0),
+        "reason": memory_reason,
+        "critical_fraction": _MEMORY_CRITICAL_FRACTION,
+        "critical_bytes": latest_critical_bytes,
+        "critical_bytes_default": _MEMORY_CRITICAL_BYTES,
+        "pressure_fraction": _MEMORY_PRESSURE_FRACTION,
+        "pressure_bytes": latest_pressure_bytes,
+        "pressure_bytes_default": _MEMORY_PRESSURE_BYTES,
+        "comfortable_fraction": _MEMORY_COMFORTABLE_FRACTION,
+        "inflight_cancellable": False,
+        "inflight_protected": False,
+        "guarantee": _MEMORY_NO_INFLIGHT_GUARANTEE,
+    }
     return {
         "schema": EXECUTION_SCHEMA,
         "version": 1,
@@ -2909,13 +3369,25 @@ def execute_research_plan(
         "actual_spent_complete": bool(actual_known),
         "remaining_budget_eur": round(max(0.0, effective_budget - (spent_actual if actual_known else spent_estimate)), 6),
         "parallelization": {
-            "requested_workers": workers,
+            "requested_workers": requested_workers,
+            "effective_workers": final_effective_workers,
             "adaptive": adaptive,
-            "initial_workers": initial_limit,
-            "final_workers": limit,
+            "initial_workers": initial_effective_workers,
+            "final_workers": final_effective_workers,
+            "startup_workers": ramp_cap if not live_jobs else min(ramp_ceiling, _MEMORY_STARTUP_CAP),
+            "peak_effective_workers": peak_effective_workers,
+            "peak_concurrent_workers": peak_concurrent_workers,
+            "actual_workers": peak_concurrent_workers,
+            "admitted_issuers": admitted_count,
+            "total_live_issuers": len(live_jobs),
+            "rate_limit_limit": limit,
             "rate_limit_events": rate_limit_events,
             "rate_limit_retries": rate_limit_retries,
             "rate_limit_reductions": rate_limit_reductions,
+            "memory_deferred": counts.get("deferred_memory", 0),
+            "memory_pressure_events": memory_pressure_events,
+            "low_memory_reason": memory_reason,
+            "memory": memory_report,
         },
         "summary": {
             "issuers": len(rows),
@@ -2935,6 +3407,7 @@ def execute_research_plan(
             "deferred_budget": counts.get("deferred_budget", 0),
             "deferred_cached_only": counts.get("deferred_cached_only", 0),
             "deferred_auth": counts.get("deferred_auth", 0),
+            "deferred_memory": counts.get("deferred_memory", 0),
             "skipped_completed": counts.get("skipped_completed", 0),
             "skipped_repeat_failure": counts.get("skipped_repeat_failure", 0),
             "research_complete": sum(1 for row in rows if row.get("research_complete") is True),
@@ -2963,6 +3436,7 @@ def execute_research_plan(
                 "budget_denied": sum(1 for row in rows if row.get("cost_basis") == "budget_denied_no_spend"),
                 "offline": sum(1 for row in rows if row.get("cost_basis") == "offline_no_spend"),
                 "auth_denied": sum(1 for row in rows if row.get("cost_basis") == "auth_denied_no_spend"),
+                "memory_denied": sum(1 for row in rows if row.get("cost_basis") == "memory_denied_no_spend"),
                 "skipped_repeat_failure": sum(1 for row in rows if row.get("cost_basis") == "skipped_repeat_failure_no_spend"),
                 "blocked_identity": sum(1 for row in rows if row.get("cost_basis") == "blocked_before_research_no_spend"),
                 "cached_only": sum(1 for row in rows if row.get("cost_basis") == "cached_only_no_spend"),

@@ -21,6 +21,7 @@ import os
 import re
 import tempfile
 import threading
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -53,6 +54,14 @@ DEFAULT_OUT_DIR = Path(".cache/redflags/portfolio")
 # that landed between the first thread's read and its replace.
 _PERSIST_LOCKS: dict[str, threading.Lock] = {}
 _PERSIST_LOCKS_GUARD = threading.Lock()
+
+# Bounded retention for revalidated analysis bodies in _AnalysisLibrary.
+# Cached documents can be tens of MiB on disk (far larger as Python objects);
+# retaining every corpus body (the previous behaviour) measured ~0.8 GiB RSS
+# for two large files and ~1.3 GiB when a second library was also alive.
+# Metadata entries are retained for the whole corpus; full bodies only for
+# the most recently hydrated winners.
+_MAX_RETAINED_ANALYSES = 2
 
 _FUND_ASSET_CLASSES = frozenset({"fund", "etf", "etc", "etn", "mutual_fund", "mutual fund", "money_market", "money market"})
 _FUND_INSTRUMENT_TYPES = frozenset({"etf", "fund", "mutual fund", "mutualfund", "etc", "etn", "unit investment trust", "closed end fund", "money market fund"})
@@ -1001,12 +1010,14 @@ def _revalidated_cached_analysis(analysis: dict, cache_root: str | Path | None =
         return corrected
 
 
-def _load_analysis_file(path: Path) -> dict | None:
+def _load_analysis_file(path: Path, cache_root: str | Path | None = None) -> dict | None:
     """Load a cached analysis file, unwrapping wrapper exports and validating compatibility.
 
     Only documents classified ``compatible`` by :func:`_analysis_schema_status` are returned;
     legacy/incompatible/superseded documents return ``None`` here and are surfaced through the
-    library diagnostics instead of being silently reused.
+    library diagnostics instead of being silently reused. ``cache_root`` is forwarded to
+    revalidation (evidence recovery reads per-ticker cache data there); callers that omit
+    it keep the revalidator's default cache root.
     """
     try:
         document = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -1018,10 +1029,35 @@ def _load_analysis_file(path: Path) -> dict | None:
     status, _reason = _analysis_schema_status(analysis)
     if status != "compatible":
         return None
-    return _revalidated_cached_analysis(analysis)
+    return _revalidated_cached_analysis(analysis, cache_root=cache_root)
 
 
-def _analysis_lookup_keys(document: dict, path: Path) -> set[tuple[str, str]]:
+def _filename_identity_text(path: Path) -> str:
+    """Raw identity text implied by a cache filename/directory (no file read).
+
+    Handles ``<TICKER>.json``, ``<ticker>_analysis.json``/``<ticker>-analysis.json``
+    (any case) and ``<ticker>/analysis.json``. Malformed/uncanonical names simply
+    yield whatever text they carry; callers must verify it against document
+    content before trusting it (see ``_AnalysisLibrary``).
+    """
+    path = Path(path)
+    if path.name.casefold() == "analysis.json":
+        return path.parent.name
+    stem = path.stem
+    lowered = stem.casefold()
+    for suffix in ("_analysis", "-analysis"):
+        if lowered.endswith(suffix):
+            stem = stem[: -len(suffix)]
+            break
+    return stem
+
+
+def _filename_lookup_key(path: Path) -> tuple[str, str] | None:
+    symbol = _normalise_symbol(_filename_identity_text(path))
+    return ("symbol", symbol) if symbol else None
+
+
+def _analysis_lookup_keys(document: dict, path: Path, *, include_filename: bool = True) -> set[tuple[str, str]]:
     keys: set[tuple[str, str]] = set()
 
     def add_symbol(value) -> None:
@@ -1084,13 +1120,10 @@ def _analysis_lookup_keys(document: dict, path: Path) -> set[tuple[str, str]]:
     for value in (identity.get("cik"), market.get("cik"), profile.get("cik"), document.get("cik")):
         add_cik(value)
     # Filename / cache-directory identity: ``<TICKER>.json`` exports and ``<ticker>/analysis.json``.
-    if path.name == "analysis.json":
-        add_symbol(path.parent.name)
-    else:
-        stem = path.stem
-        if stem.casefold().endswith("_analysis"):
-            stem = stem[: -len("_analysis")]
-        add_symbol(stem)
+    if include_filename:
+        filename_key = _filename_lookup_key(path)
+        if filename_key is not None:
+            keys.add(filename_key)
     return keys
 
 
@@ -1414,9 +1447,14 @@ def _listing_identity_corroborated(held_facts: dict, entry: dict | None = None) 
 def _entry_sort_key(entry: dict) -> tuple:
     # Compatible first, then the most complete research (not merely the export directory),
     # then newest as-of. Exported and cache-root copies use the same validity rules.
+    # Metadata entries carry a precomputed ``quality`` tuple (derived from the
+    # transiently parsed document) so sorting never needs a retained body.
     as_of = entry.get("as_of_dt")
     timestamp = as_of.timestamp() if as_of is not None else float("-inf")
-    outcome_rank, depth_rank, calculation = _document_quality(entry.get("document"))
+    quality = entry.get("quality")
+    if quality is None:
+        quality = _document_quality(entry.get("document"))
+    outcome_rank, depth_rank, calculation = quality
     return (
         0 if entry.get("schema_status") == "compatible" else 1,
         -outcome_rank,
@@ -1429,54 +1467,96 @@ def _entry_sort_key(entry: dict) -> tuple:
 
 
 class _AnalysisLibrary:
-    """Lazy reader over exported company analyses and the per-ticker analysis cache.
+    """Lazy, metadata-first reader over exported analyses and the per-ticker cache.
 
     Indexes both ``analyses_dir`` (``*.json`` exports, including ``{results:[...]}``
-    wrappers, and ``*/analysis.json``) and ``cache_root`` (``*/analysis.json``).
-    Matching uses verified identity keys first (company_id, CIK, ISIN, ticker/symbols
-    including ``identity.tickers``, normalized exact name), then a conservative strong
-    token-overlap fuzzy name match that requires a unique top candidate and never
-    matches fund/ETF-like names. Every matched document is schema-validated; rejected
-    matches are reported through :meth:`lookup` diagnostics rather than silently reused.
+    wrappers, and ``*/analysis.json``) and ``cache_root`` (``*/analysis.json`` plus
+    ``*_analysis.json``). Matching uses verified identity keys first (company_id,
+    CIK, ISIN, ticker/symbols including ``identity.tickers``, normalized exact
+    name), then a conservative strong token-overlap fuzzy name match that requires
+    a unique top candidate and never matches fund/ETF-like names.
+
+    Memory contract: corpus entries are metadata only (identity keys, schema
+    status, as-of, venue/currency, quality tuple, name tokens, file
+    fingerprint) extracted from a transient parse whose body is discarded,
+    one file at a time. Winner selection always runs over the full shared
+    metadata index — every candidate (canonical or legacy-named) with an
+    equal/higher-priority key competes — and only the winning candidate is
+    revalidated, with its hydrated identity/PIT rechecked against the
+    snapshot before reuse. Retained revalidated bodies are bounded to
+    ``_MAX_RETAINED_ANALYSES`` (LRU). Share one library instance across
+    workers/planning/execution (see ``_acquire_analyses(library=...)``)
+    rather than constructing one per issuer: each instance otherwise
+    re-decodes the corpus metadata.
     """
 
     def __init__(self, root: Path | None, cache_root: Path | None = None) -> None:
         self.root = Path(root) if root else None
         self.cache_root = Path(cache_root) if cache_root else None
         self._files = _collect_analysis_files(self.root, self.cache_root)
-        self._loaded: dict[Path, dict | None] = {}
-        self._lock = threading.Lock()
+        # Bounded LRU of revalidated bodies (winners only); metadata for the
+        # whole corpus is kept separately in ``_metadata`` and is small.
+        self._loaded: OrderedDict[Path, dict | None] = OrderedDict()
+        self._lock = threading.RLock()
         self._index: dict[tuple[str, str], list[dict]] | None = None
         self._entries: list[dict] = []
+        self._metadata: dict[Path, dict] = {}
+        try:
+            self._root_resolved = self.root.resolve() if self.root is not None else None
+        except OSError:
+            self._root_resolved = self.root
+        try:
+            self._cache_root_resolved = self.cache_root.resolve() if self.cache_root is not None else None
+        except OSError:
+            self._cache_root_resolved = self.cache_root
 
     # -- loading ---------------------------------------------------------------
     def _load(self, path: Path) -> dict | None:
+        """Load+revalidate one candidate document, retaining at most a bounded LRU of bodies."""
         with self._lock:
             if path in self._loaded:
+                self._loaded.move_to_end(path)
                 return self._loaded[path]
-        document = _load_analysis_file(path)
-        with self._lock:
+            document = _load_analysis_file(path, cache_root=self.cache_root)
             self._loaded[path] = document
-        return document
+            self._loaded.move_to_end(path)
+            while len(self._loaded) > _MAX_RETAINED_ANALYSES:
+                self._loaded.popitem(last=False)
+            return document
 
-    def _entry_for_path(self, path: Path) -> dict:
+    def _metadata_entry_for_path(self, path: Path) -> dict:
+        """Metadata-only entry for one file: transient parse, body discarded, no revalidation.
+
+        Identity/schema/as-of/quality facts are extracted from the parsed
+        document and the parsed objects are released on return, so building
+        metadata for off-target files never retains (or revalidates) their
+        bodies. The winning candidate is revalidated lazily via :meth:`_load`.
+        Content identity wins over filename identity: a filename symbol is
+        only used as a lookup key when the document carries no symbol at all,
+        so a misnamed file cannot masquerade as another issuer.
+        """
+        try:
+            _stat_before = Path(path).stat()
+            file_size, file_mtime_ns = _stat_before.st_size, _stat_before.st_mtime_ns
+        except OSError:
+            file_size, file_mtime_ns = None, None
         try:
             raw = json.loads(Path(path).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             raw = None
         analysis = _unwrap_analysis_document(raw) if isinstance(raw, dict) else None
-        if analysis is not None and _analysis_schema_status(raw)[0] == "compatible":
-            analysis = _revalidated_cached_analysis(analysis, cache_root=self.cache_root)
         document_for_keys = analysis or (raw if isinstance(raw, dict) else {})
         status, reason = _analysis_schema_status(raw) if isinstance(raw, dict) else ("incompatible_schema", "incompatible_schema: unreadable cached analysis document")
         source_kind = "analyses_dir"
         if self.cache_root is not None and self.root != self.cache_root:
             try:
-                path.resolve().relative_to(Path(self.cache_root).resolve())
+                resolved = path.resolve()
+                cache_resolved = self._cache_root_resolved or Path(self.cache_root).resolve()
+                resolved.relative_to(cache_resolved)
                 under_root = False
                 if self.root is not None:
                     try:
-                        path.resolve().relative_to(Path(self.root).resolve())
+                        resolved.relative_to(self._root_resolved or Path(self.root).resolve())
                         under_root = True
                     except ValueError:
                         under_root = False
@@ -1499,7 +1579,14 @@ class _AnalysisLibrary:
         ticker = _analysis_ticker_of(document_for_keys)
         if not economic_key:
             economic_key = _normalise_symbol(ticker) or (_normalise_name(_analysis_names(document_for_keys)[0]) if _analysis_names(document_for_keys) else str(path))
-        lookup_keys = _analysis_lookup_keys(document_for_keys, path) if document_for_keys else set()
+        if document_for_keys:
+            lookup_keys = _analysis_lookup_keys(document_for_keys, path, include_filename=False)
+            if not any(kind == "symbol" for kind, _value in lookup_keys):
+                filename_key = _filename_lookup_key(path)
+                if filename_key is not None:
+                    lookup_keys.add(filename_key)
+        else:
+            lookup_keys = set()
         market = document_for_keys.get("market") if isinstance(document_for_keys.get("market"), dict) else {}
         venue_mics: set[str] = set()
         for container in (identity, market, profile):
@@ -1518,9 +1605,13 @@ class _AnalysisLibrary:
                 currency = as_text(container.get(field)).upper()
                 if currency:
                     trading_currencies.add(currency)
-        return {
+        # Quality was historically derived from the unwrapped analysis (or None);
+        # keep that exact basis so incompatible-entry ordering is unchanged.
+        quality = _document_quality(analysis) if analysis is not None else (-1, 0, 0)
+        entry = {
             "path": path,
-            "document": analysis,
+            "document": None,
+            "quality": quality,
             "schema_status": status,
             "reason": reason,
             "reason_code": status if status != "compatible" else None,
@@ -1539,7 +1630,40 @@ class _AnalysisLibrary:
             "fund_like": _doc_is_fund_like(document_for_keys) if document_for_keys else False,
             "source_kind": source_kind,
             "economic_key": economic_key,
+            "file_size": file_size,
+            "file_mtime_ns": file_mtime_ns,
         }
+        # Release the transiently parsed document before returning metadata.
+        del raw, analysis, document_for_keys
+        return entry
+
+    # Back-compatible alias: entries are metadata-only (see above).
+    def _entry_for_path(self, path: Path) -> dict:
+        return self._metadata_entry_for_path(path)
+
+    def _get_metadata(self, path: Path) -> dict:
+        with self._lock:
+            entry = self._metadata.get(path)
+            if entry is None:
+                entry = self._metadata_entry_for_path(path)
+                self._metadata[path] = entry
+                self._entries.append(entry)
+            return entry
+
+    def _snapshot_changed_for(self, path: Path) -> bool:
+        """True when a file's size/mtime no longer matches its metadata snapshot."""
+        entry = self._metadata.get(path)
+        if entry is None or entry.get("file_size") is None:
+            return False
+        try:
+            current = Path(path).stat()
+        except OSError:
+            return True
+        return current.st_size != entry.get("file_size") or current.st_mtime_ns != entry.get("file_mtime_ns")
+
+    def _evict_loaded(self, path: Path) -> None:
+        with self._lock:
+            self._loaded.pop(path, None)
 
     def _ensure_index(self) -> dict[tuple[str, str], list[dict]]:
         if self._index is not None:
@@ -1547,12 +1671,10 @@ class _AnalysisLibrary:
         with self._lock:
             if self._index is not None:
                 return self._index
-            entries = [self._entry_for_path(path) for path in self._files]
+            entries = [self._get_metadata(path) for path in self._files]
             entries.sort(key=_entry_sort_key)
             index: dict[tuple[str, str], list[dict]] = {}
             for entry in entries:
-                # Keep the compatible, unwrapped document as the loadable analysis.
-                self._loaded[entry["path"]] = entry["document"] if entry["schema_status"] == "compatible" else None
                 for key in entry["keys"]:
                     index.setdefault(key, []).append(entry)
             self._entries = entries
@@ -1560,7 +1682,12 @@ class _AnalysisLibrary:
             return self._index
 
     def diagnostics(self) -> dict:
-        """Index statistics for research planning (file counts only, no portfolio data)."""
+        """Index statistics for research planning (counts only, no bodies retained).
+
+        Building the metadata index is transient (each file is parsed once and
+        its body discarded; nothing is revalidated or retained here), so the
+        counts below never hold analysis documents in memory.
+        """
         self._ensure_index()
         rejected: dict[str, int] = {}
         compatible = 0
@@ -1569,7 +1696,52 @@ class _AnalysisLibrary:
                 compatible += 1
             else:
                 rejected[entry["schema_status"]] = rejected.get(entry["schema_status"], 0) + 1
-        return {"files_indexed": len(self._entries), "compatible_files": compatible, "rejected_files": rejected}
+        return {
+            "files_indexed": len(self._entries),
+            "compatible_files": compatible,
+            "rejected_files": rejected,
+            "files_collected": len(self._files),
+            "index_complete": self._index is not None,
+            "retained_bodies": len(self._loaded),
+        }
+
+    # -- candidate gathering -----------------------------------------------------
+    _BASIS_BY_KIND = {"company_id": "company_id", "cik": "cik", "isin": "isin", "symbol": "ticker", "name": "exact_name"}
+
+    def _gather_candidates(
+        self,
+        issuer_keys: list[tuple[str, str]],
+        entries_for_key,
+        *,
+        cache_root_only: bool = False,
+    ) -> list[tuple[dict, str, float | None, int]]:
+        """Candidates in original order: issuer-key priority, then _entry_sort_key within a key.
+
+        ``entries_for_key(key, basis_index)`` yields metadata entries for that key
+        (already preference-sorted where the caller can guarantee it). Each entry
+        is kept once, under its earliest matching issuer key.
+        """
+        seen: set[Path] = set()
+        gathered: list[tuple[dict, str, float | None, int]] = []
+        for basis_index, key in enumerate(issuer_keys):
+            basis = self._BASIS_BY_KIND.get(key[0], key[0])
+            matched = [entry for entry in entries_for_key(key, basis_index) if entry["path"] not in seen]
+            matched.sort(key=_entry_sort_key)
+            for entry in matched:
+                if cache_root_only and entry.get("source_kind") != "cache_root":
+                    continue
+                seen.add(entry["path"])
+                gathered.append((entry, basis, None, basis_index))
+        return gathered
+
+    def _full_candidates(
+        self,
+        issuer_keys: list[tuple[str, str]],
+        *,
+        cache_root_only: bool = False,
+    ) -> list[tuple[dict, str, float | None, int]]:
+        index = self._ensure_index()
+        return self._gather_candidates(issuer_keys, lambda key, _i: index.get(key, []), cache_root_only=cache_root_only)
 
     # -- matching --------------------------------------------------------------
     @staticmethod
@@ -1654,8 +1826,18 @@ class _AnalysisLibrary:
             return False
         return not _listing_identity_corroborated(held_facts, entry)
 
-    def lookup(self, issuer: dict, as_of_dt: datetime | None = None) -> dict:
-        """Resolve an issuer to a cached analysis with full match/rejection diagnostics."""
+    def lookup(self, issuer: dict, as_of_dt: datetime | None = None, *, cache_root_only: bool = False) -> dict:
+        """Resolve an issuer to a cached analysis with full match/rejection diagnostics.
+
+        Winner selection always runs over the full shared metadata index
+        (built once per library, one transient decode per file): every
+        candidate sharing an equal/higher-priority issuer key competes,
+        regardless of filename canonicity. Only the winner is revalidated,
+        and hydration fails closed if the file changed after its metadata
+        snapshot (see :meth:`_result`). ``cache_root_only`` restricts
+        candidates to cache-root entries and is used only by the
+        shared-library cache fallback.
+        """
         if isinstance(issuer.get("identity_conflict"), dict) or issuer.get("identity_status") == "conflict":
             conflict = issuer.get("identity_conflict") if isinstance(issuer.get("identity_conflict"), dict) else {}
             verdict = {
@@ -1666,21 +1848,14 @@ class _AnalysisLibrary:
                 "detail": conflict.get("detail") or "identity_conflict: conflicting verified issuer identifiers; cached research reuse refused",
             }
             return self._result(issuer, None, verdict, [])
-        index = self._ensure_index()
-        candidates: list[tuple[dict, str, float | None]] = []
-        seen_paths: set[Path] = set()
-        basis_by_kind = {"company_id": "company_id", "cik": "cik", "isin": "isin", "symbol": "ticker", "name": "exact_name"}
-        for key in _issuer_lookup_keys(issuer):
-            basis = basis_by_kind.get(key[0], key[0])
-            for entry in index.get(key, []):
-                if entry["path"] in seen_paths:
-                    continue
-                seen_paths.add(entry["path"])
-                candidates.append((entry, basis, None))
-        if candidates:
+        issuer_keys = _issuer_lookup_keys(issuer)
+
+        def exact_result(candidates4: list[tuple[dict, str, float | None, int]]):
+            """Result for exact-key candidates, or None when there are none."""
+            candidates = [(entry, basis, score) for entry, basis, score, _idx in candidates4]
             usable = [item for item in candidates if not self._identity_conflict(issuer, item[0])]
-            if not usable:
-                verdict = {
+            if candidates and not usable:
+                conflict_verdict = {
                     "reason_code": "identity_conflict",
                     "basis": candidates[0][1],
                     "fuzzy_score": None,
@@ -1692,9 +1867,15 @@ class _AnalysisLibrary:
                         "venue/trading currency and no corroborating identifier or verified issuer mapping links them"
                     ),
                 }
-                return self._result(issuer, None, verdict, candidates)
+                return self._result(issuer, None, conflict_verdict, candidates, as_of_dt)
+            if not usable:
+                return None
             chosen, verdict = self._select(usable, as_of_dt)
-            return self._result(issuer, chosen, verdict, usable)
+            return self._result(issuer, chosen, verdict, usable, as_of_dt)
+
+        candidates4 = self._full_candidates(issuer_keys, cache_root_only=cache_root_only)
+        if candidates4:
+            return exact_result(candidates4)
         # Conservative fuzzy name match: strong, unique, never fund-like.
         if _issuer_is_fund_like(issuer):
             verdict_fund = {
@@ -1705,17 +1886,119 @@ class _AnalysisLibrary:
                 "detail": "fund/ETF-like issuer is never fuzzy-matched to a company analysis",
             }
             return self._result(issuer, None, verdict_fund, [])
-        verdict = self._fuzzy_candidates(issuer, as_of_dt)
+        verdict = self._fuzzy_candidates(issuer, as_of_dt, cache_root_only=cache_root_only)
         if verdict is None:
             return self._result(issuer, None, {"reason_code": "no_match", "basis": None, "fuzzy_score": None, "matched": False, "detail": "no cached analysis matched this issuer"}, [])
         chosen, info, fuzzy_candidates = verdict
-        return self._result(issuer, chosen, info, fuzzy_candidates)
+        return self._result(issuer, chosen, info, fuzzy_candidates, as_of_dt)
 
-    def _result(self, issuer: dict, chosen: dict | None, verdict: dict, candidates: list) -> dict:
+    def _hydration_rejection(self, issuer: dict, chosen: dict, verdict: dict, candidates: list, reason_code: str, detail: str) -> dict:
+        """Fail-closed result for a winner whose hydration cannot be trusted."""
+        return {
+            "analysis": None,
+            "path": chosen["path"],
+            "source": str(chosen["path"]),
+            "source_kind": chosen["source_kind"],
+            "cache_match_basis": verdict.get("basis"),
+            "schema_status": chosen["schema_status"],
+            "reason_code": reason_code,
+            "reason": detail,
+            "analysis_as_of": chosen["as_of_text"],
+            "fuzzy_score": verdict.get("fuzzy_score"),
+            "matched": True,
+            "candidates": [self._candidate_summary(entry, basis, score) for entry, basis, score in candidates[:5]],
+        }
+
+    def _result(self, issuer: dict, chosen: dict | None, verdict: dict, candidates: list, as_of_dt: datetime | None = None) -> dict:
         if chosen is not None:
+            # Fail closed on any file change after the metadata snapshot: the
+            # indexed identity/as-of/selection no longer describe the file.
+            if self._snapshot_changed_for(chosen["path"]):
+                self._evict_loaded(chosen["path"])
+                return self._hydration_rejection(
+                    issuer,
+                    chosen,
+                    verdict,
+                    candidates,
+                    "cache_snapshot_changed",
+                    "cache_snapshot_changed: cached analysis file changed after indexing; refusing stale snapshot reuse",
+                )
             analysis = self._load(chosen["path"])
             if analysis is None:
-                analysis = chosen["document"]
+                # Metadata said compatible but revalidation/load failed (e.g. the
+                # file changed after indexing). Never fabricate a body: report
+                # an explicit rejection for the chosen candidate instead.
+                return self._hydration_rejection(
+                    issuer,
+                    chosen,
+                    verdict,
+                    candidates,
+                    chosen["reason_code"] or "incompatible_schema",
+                    chosen["reason"] or "incompatible_schema: cached analysis could not be loaded and revalidated",
+                )
+            # Recheck hydrated identity/PIT against the snapshot and issuer:
+            # catches same-stat content swaps and revalidation drift.
+            hydrated_keys = _analysis_lookup_keys(analysis, chosen["path"], include_filename=False)
+            if not any(kind == "symbol" for kind, _value in hydrated_keys):
+                filename_key = _filename_lookup_key(chosen["path"])
+                if filename_key is not None:
+                    hydrated_keys.add(filename_key)
+            snapshot_changed_detail = "cache_snapshot_changed: hydrated analysis identity differs from indexed snapshot; refusing reuse"
+            if not (hydrated_keys & set(chosen.get("keys") or set())):
+                return self._hydration_rejection(issuer, chosen, verdict, candidates, "cache_snapshot_changed", snapshot_changed_detail)
+            if verdict.get("basis") in ("ticker", "cik", "isin", "company_id", "exact_name") and not (hydrated_keys & set(_issuer_lookup_keys(issuer))):
+                return self._hydration_rejection(issuer, chosen, verdict, candidates, "cache_snapshot_changed", snapshot_changed_detail)
+            identity = analysis.get("identity") if isinstance(analysis.get("identity"), dict) else {}
+            profile = analysis.get("profile") if isinstance(analysis.get("profile"), dict) else {}
+            market = analysis.get("market") if isinstance(analysis.get("market"), dict) else {}
+            hydrated_venue_mics: set[str] = set()
+            for container in (identity, market, profile):
+                mic = _venue_mic_of(container)
+                if mic:
+                    hydrated_venue_mics.add(mic)
+            hydrated_currencies: set[str] = set()
+            for container, currency_fields in (
+                (market, ("price_currency", "trading_currency", "currency")),
+                (identity, ("price_currency", "trading_currency")),
+                (profile, ("price_currency", "trading_currency")),
+            ):
+                for field in currency_fields:
+                    currency = as_text(container.get(field)).upper()
+                    if currency:
+                        hydrated_currencies.add(currency)
+            hydrated_entry = {
+                "keys": hydrated_keys,
+                "ciks": {_normalise_cik(value) for kind, value in hydrated_keys if kind == "cik"},
+                "tickers": {value for kind, value in hydrated_keys if kind == "symbol"},
+                "isins": {value for kind, value in hydrated_keys if kind == "isin"},
+                "company_ids": {value for kind, value in hydrated_keys if kind == "company_id"},
+                "names": {value for kind, value in hydrated_keys if kind == "name"},
+                "venue_mics": hydrated_venue_mics,
+                "trading_currencies": hydrated_currencies,
+            }
+            if self._identity_conflict(issuer, hydrated_entry):
+                return self._hydration_rejection(
+                    issuer,
+                    chosen,
+                    verdict,
+                    candidates,
+                    "identity_conflict",
+                    (
+                        "identity_conflict: hydrated cached candidate belongs to a different issuer than the verified holding identity"
+                        if issuer.get("identity_verified") is True
+                        else "identity_conflict: hydrated ticker-only candidate conflicts with the held listing "
+                        "venue/trading currency and no corroborating identifier links them"
+                    ),
+                )
+            if as_of_dt is not None and not _analysis_is_current(analysis, as_of_dt):
+                return self._hydration_rejection(
+                    issuer,
+                    chosen,
+                    verdict,
+                    candidates,
+                    "point_in_time_refused",
+                    f"point_in_time_refused: hydrated cached analysis dated {_analysis_as_of_text(analysis)} is later than the requested as-of; point-in-time reuse refused.",
+                )
             return {
                 "analysis": analysis,
                 "path": chosen["path"],
@@ -1747,7 +2030,7 @@ class _AnalysisLibrary:
             "candidates": [self._candidate_summary(e, b, s) for e, b, s in candidates[:5]],
         }
 
-    def _fuzzy_candidates(self, issuer: dict, as_of_dt: datetime | None):
+    def _fuzzy_candidates(self, issuer: dict, as_of_dt: datetime | None, *, cache_root_only: bool = False):
         try:
             from .issuer_resolution import _distinctive_tokens
         except Exception:  # pragma: no cover
@@ -1760,6 +2043,8 @@ class _AnalysisLibrary:
         # Best entry per economic issuer (compatible entries preferred inside a group).
         groups: dict[str, tuple[dict, float, float]] = {}
         for entry in self._entries:
+            if cache_root_only and entry.get("source_kind") != "cache_root":
+                continue
             if entry["fund_like"]:
                 continue
             cand_tokens = entry["name_tokens"]
@@ -1811,23 +2096,58 @@ class _AnalysisLibrary:
         return self._ensure_index()
 
 
-def _analysis_from_cache_root(cache_root: Path | None, ticker: str) -> tuple[dict | None, Path | None]:
+def _direct_cache_doc_matches(document: dict, lookup_name: str, path: Path) -> bool:
+    """Verify a direct cache candidate really belongs to the requested identity.
+
+    Content keys (excluding filename identity) must intersect the stub keys
+    for ``lookup_name``; a compatible document always carries a content
+    ticker/name, so a misnamed directory/file cannot return another issuer's
+    analysis under this ticker.
+    """
+    stub: dict = {"name": lookup_name} if not _looks_like_ticker(lookup_name) else {"ticker": lookup_name}
+    stub_keys = set(_issuer_lookup_keys(stub))
+    if not stub_keys:
+        return False
+    content_keys = _analysis_lookup_keys(document, path, include_filename=False)
+    return bool(content_keys & stub_keys)
+
+
+def _analysis_from_cache_root(
+    cache_root: Path | None,
+    ticker: str,
+    library: _AnalysisLibrary | None = None,
+) -> tuple[dict | None, Path | None]:
+    """Cache-root fallback for one ticker/name, reusing ``library`` when supplied.
+
+    Direct ``<ticker>/analysis.json`` / ``<ticker>_analysis.json`` candidates are
+    tried first (content-verified), then an index scan by verified identity
+    keys. When a shared ``library`` is supplied it is used for both steps, so
+    a per-miss fallback never rebuilds a second corpus library; cache-root
+    entries only are considered in the scan, preserving previous provenance.
+    """
     if cache_root is None or not ticker:
         return None, None
     root = Path(cache_root)
-    # Direct ticker-directory candidates first (original behaviour, now wrapper-aware).
     lookup_name = as_text(ticker)
     candidates = (root / lookup_name.casefold() / "analysis.json", root / f"{lookup_name.casefold()}_analysis.json")
     for path in candidates:
         if path.is_file():
-            document = _load_analysis_file(path)
-            if document is not None:
+            if library is not None:
+                # Direct candidates are read fresh: never serve a body cached
+                # before a post-snapshot file change.
+                if library._snapshot_changed_for(path):
+                    library._evict_loaded(path)
+                document = library._load(path)
+            else:
+                document = _load_analysis_file(path)
+            if document is not None and _direct_cache_doc_matches(document, lookup_name, path):
                 return document, path
-    # Index scan: matches by verified identity keys (ticker/symbols, CIK, exact and
-    # conservative fuzzy names) across every ``*/analysis.json`` under the cache root.
-    library = _AnalysisLibrary(None, cache_root=root)
     issuer: dict = {"name": lookup_name} if not _looks_like_ticker(lookup_name) else {"ticker": lookup_name}
-    result = library.lookup(issuer)
+    if library is not None:
+        result = library.lookup(issuer, cache_root_only=True)
+    else:
+        standalone = _AnalysisLibrary(None, cache_root=root)
+        result = standalone.lookup(issuer)
     if result["analysis"] is not None:
         return result["analysis"], result["path"]
     return None, None
@@ -2075,7 +2395,7 @@ def _acquire_one(
         listings = issuer.get("listings") if isinstance(issuer.get("listings"), list) else []
         exchange = next((as_text(item.get("exchange")) for item in listings if isinstance(item, dict) and as_text(item.get("exchange"))), None)
     if analysis is None and not force_refresh:
-        fallback_analysis, cached_path = _analysis_from_cache_root(cache_root, ticker)
+        fallback_analysis, cached_path = _analysis_from_cache_root(cache_root, ticker, library=library)
         if fallback_analysis is not None:
             # The indexed library already covers the cache root; this fallback only adds
             # value for a ticker produced by resolve_ticker above.
@@ -2266,8 +2586,19 @@ def _acquire_analyses(
     issuer_resolver=None,
     force_refresh: bool = False,
     research_depth: str = "standard",
+    library: _AnalysisLibrary | None = None,
 ) -> dict[str, dict]:
-    library = _AnalysisLibrary(analyses_dir, cache_root=cache_root)
+    """Acquire analyses for ``issuers``.
+
+    ``library`` is an optional prebuilt shared :class:`_AnalysisLibrary`:
+    pass one instance (built for the same ``analyses_dir``/``cache_root``) to
+    reuse its metadata index and bounded body cache across every issuer and
+    per-issuer call, instead of constructing a fresh corpus library per call.
+    When omitted, one library is built for this call (previous behaviour).
+    A supplied library is used as-is and never rebuilt here.
+    """
+    if library is None:
+        library = _AnalysisLibrary(analyses_dir, cache_root=cache_root)
     as_of_dt = _as_datetime(as_of_text)
 
     def acquire(issuer: dict) -> dict:
@@ -2713,6 +3044,7 @@ def build_portfolio_report(
     max_workers: int = 1,
     resolve_ticker=None,
     preacquired_outcomes: dict | None = None,
+    analysis_library: _AnalysisLibrary | None = None,
 ) -> dict:
     """Build the private portfolio red-flag report.
 
@@ -2758,6 +3090,7 @@ def build_portfolio_report(
             max_workers=max_workers,
             resolve_ticker=resolve_ticker,
             issuer_resolver=_build_issuer_resolver(offline, resolve_ticker),
+            library=analysis_library,
         )
     per_issuer: dict[str, dict] = {}
     raw_findings: dict[str, list] = {}

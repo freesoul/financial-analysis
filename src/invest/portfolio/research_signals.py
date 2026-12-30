@@ -356,6 +356,7 @@ def collect_priority_context(
     include_events: bool = True,
     max_event_scan: int = 5,
     scan_cursor: int = 0,
+    analysis_library=None,
 ) -> tuple[dict, int]:
     """Assemble volume + cached news signals and an optional bounded auto-run scan."""
     from ..analysis.news import assess_news_evidence
@@ -366,7 +367,7 @@ def collect_priority_context(
     volume_by = dict(context.get("volume_by_issuer") or context.get("volume_signals_by_issuer") or {})
     news_by = dict(context.get("news_by_issuer") or context.get("news_signals_by_issuer") or {})
     event_root = Path(event_cache_dir) if event_cache_dir else Path(DEFAULT_EVENT_CACHE_DIR)
-    library = _AnalysisLibrary(Path(analyses_dir), cache_root=Path(cache_root))
+    library = analysis_library if analysis_library is not None else _AnalysisLibrary(Path(analyses_dir), cache_root=Path(cache_root))
     as_of_date = parse_date(as_of) or datetime.now(UTC).date()
     lookup_as_of = datetime(as_of_date.year, as_of_date.month, as_of_date.day, tzinfo=UTC)
     eligible = [issuer for issuer in issuers if isinstance(issuer, dict) and issuer.get("research_eligible", True) is not False]

@@ -356,7 +356,7 @@ def _add_security_options(sub: argparse.ArgumentParser, *, analyze: bool = False
             type=int,
             default=None,
             metavar="N",
-            help="Run per-company research in parallel with up to N concurrent companies (default 4 when passed without N); provider rate limits automatically reduce concurrency and retry",
+            help="Cap per-company research at N concurrent workers (4 if N is omitted); memory pressure reduces admission and may defer work; provider rate limits reduce concurrency and trigger retries",
         )
         sub.add_argument("--state-path", default=None, help="Private research resume-state path (default under --out-dir)")
     else:

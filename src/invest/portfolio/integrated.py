@@ -25,7 +25,7 @@ from .. import progress
 from ..coercion import to_float
 from ..formatting import format_number, format_ratio_percent
 from ..markdown import markdown_cell, markdown_table
-from ..redflags.portfolio_service import DEFAULT_ANALYSES_DIR, DEFAULT_CACHE_DIR
+from ..redflags.portfolio_service import DEFAULT_ANALYSES_DIR, DEFAULT_CACHE_DIR, _AnalysisLibrary
 from ..reporting.render import report_to_json
 from ..valuation.workbook import write_xlsx
 from .company_report_artifacts import write_company_research_reports
@@ -1338,6 +1338,8 @@ def _limitations(report: dict, execution: dict, stress_summary: dict) -> list[st
         out.append(f"{training['deferred_offline']} issuer(s) had research deferred because execution was offline or cached-only.")
     if training.get("deferred_budget"):
         out.append(f"{training['deferred_budget']} issuer(s) were deferred by the deterministic research budget cap; completed work was preserved.")
+    if training.get("deferred_memory"):
+        out.append(f"{training['deferred_memory']} issuer(s) were deferred by low-memory protection; completed and cached work was preserved and in-flight work was not cancelled.")
     if stress_summary.get("status") == "unavailable":
         out.append("Integrated stress testing is unavailable because market data was not supplied; no zero-impact assumption is made.")
     provenance = (report.get("counterfactuals") or {}).get("expected_return_provenance") or (report.get("research") or {}).get("expected_return_provenance")
@@ -1436,6 +1438,7 @@ def build_integrated_analysis(
     as_of_text = as_of or computed.get("as_of") or datetime.now(UTC).date().isoformat()
     cache_root = Path(cache) if cache else DEFAULT_CACHE_DIR
     analyses_root = Path(analyses_dir) if analyses_dir else DEFAULT_ANALYSES_DIR
+    analysis_library = _AnalysisLibrary(analyses_root, cache_root=cache_root)
     base_currency = computed.get("base_currency") or portfolio.get("base_currency") or "EUR"
 
     depth_mode = str(research_depth or "auto")
@@ -1471,6 +1474,7 @@ def build_integrated_analysis(
         include_events=include_events,
         max_event_scan=max_event_scan,
         scan_cursor=scan_cursor,
+        analysis_library=analysis_library,
     )
     if isinstance(resume_state, dict):
         resume_state = {**resume_state, "signal_scan_cursor": cursor_out}
@@ -1489,6 +1493,7 @@ def build_integrated_analysis(
         priority_context=research_context,
         base_currency=base_currency,
         preview=estimate_only,
+        analysis_library=analysis_library,
     )
     # 2. Execute the plan (offline or live if permitted and budgeted). In plan/estimate-only mode the
     # research execution is forced cache-only so planning never incurs paid expenditure.
@@ -1506,6 +1511,7 @@ def build_integrated_analysis(
             resume_state=resume_state,
             skip_governance=True,
             max_workers=worker_count,
+            analysis_library=analysis_library,
         )
     if estimate_only:
         # Retain the plan's cached availability; execution above used cached-only lookups.
@@ -1718,6 +1724,7 @@ def build_integrated_analysis(
             "estimated_spent_eur": execution.get("estimated_spent_eur"),
             "actual_spent_eur": execution.get("actual_spent_eur"),
             "actual_spent_complete": execution.get("actual_spent_complete"),
+            "parallelization": execution.get("parallelization"),
             "remaining_budget_eur": execution.get("remaining_budget_eur"),
             "summary": execution.get("summary"),
             "remaining_priorities": execution.get("remaining_priorities"),
@@ -1808,7 +1815,7 @@ def build_integrated_analysis(
         "issuers_assessed": research.get("issuers"),
         "research_plan_issuers": (plan.get("summary") or {}).get("unique_issuers"),
         "research_available": exec_summary.get("succeeded"),
-        "research_deferred": (exec_summary.get("deferred_offline") or 0) + (exec_summary.get("deferred_budget") or 0),
+        "research_deferred": (exec_summary.get("deferred_offline") or 0) + (exec_summary.get("deferred_budget") or 0) + (exec_summary.get("deferred_memory") or 0),
         "denominators": {k: (v.get("nav") if isinstance(v, dict) else v) for k, v in denominators.items()} if isinstance(denominators, dict) else denominators,
         "root_cause_count": len([row for row in (research.get("missing_coverage_root_causes") or []) if isinstance(row, dict) and row.get("issuers")]),
         "outcome_stage_summary": wp0_stage_summary,
@@ -2340,6 +2347,7 @@ def _render_data_quality_section(lines, integrated):
 def _render_research_plan_section(lines, execution, plan, linker=None):
     # 5 Research plan & acquisition
     link = linker or _identity_linker
+    parallel = execution.get("parallelization") or {}
     lines += ["", "## 6. Research plan and automatic acquisition", ""]
     lines += _table(
         ["Plan metric", "Value"],
@@ -2361,6 +2369,8 @@ def _render_research_plan_section(lines, execution, plan, linker=None):
             ["Issuers", (plan.get("summary") or {}).get("unique_issuers")],
             ["Execution status", execution.get("status")],
             ["Execution stop reason", execution.get("stop_reason")],
+            ["Workers (requested / peak concurrent)", f"{parallel.get('requested_workers')} / {parallel.get('peak_concurrent_workers')}" if parallel else None],
+            ["Memory admission", parallel.get("low_memory_reason")],
             ["Execution summary", execution.get("summary")],
             ["Remaining priorities", execution.get("remaining_priorities")],
             ["Targeted-evidence triage priorities", execution.get("triage_priorities")],

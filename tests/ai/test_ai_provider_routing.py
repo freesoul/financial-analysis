@@ -1481,6 +1481,20 @@ class LatestReview2Tests(unittest.TestCase):
 
 
 class LatestReview3Tests(unittest.TestCase):
+    @staticmethod
+    def _healthy_memory_sample():
+        """Deterministic healthy sampler: pins memory admission off the ambient host."""
+        from invest.portfolio.memory_probe import MemorySample
+
+        gib = 1 << 30
+        return MemorySample(
+            mem_total_bytes=16 * gib,
+            mem_available_bytes=12 * gib,
+            effective_available_bytes=12 * gib,
+            reference_total_bytes=16 * gib,
+            source="test",
+        )
+
     def _analysis(self, ticker):
         return {
             "ticker": ticker, "as_of": "2026-12-20", "research_depth": "standard",
@@ -1504,6 +1518,10 @@ class LatestReview3Tests(unittest.TestCase):
 
         class FakeClient:
             provider = "openai"
+            # Explicit baseline model: without it, routing-profile resolution falls
+            # back to ambient INVEST_AI_MODEL, which may have been loaded into the
+            # environment by an earlier test and be unsupported for "openai".
+            model = TERRA
 
             def __init__(self):
                 self.calls = []
@@ -1596,10 +1614,15 @@ class LatestReview3Tests(unittest.TestCase):
                 client._auth_failed_providers.add("openai")
                 return {"analysis": None, "limitation": "auth_failed: invalid API key", "source": None}
 
-            result = execute_research_plan(
-                plan, offline=False, ai_client=client, acquire_fn=acquire, cache_root=root / "cache",
-                analyses_dir=root / "analyses", as_of="2026-12-20", budget_eur=10.0, max_workers=2,
-            )
+            # Scenario requires both initial attempts admitted together (B's auth
+            # failure lands while A's retry is pending): pin the startup cap to
+            # the requested bound and admission to a deterministic healthy sample.
+            with mock.patch("invest.portfolio.research_orchestration._MEMORY_STARTUP_CAP", 2):
+                result = execute_research_plan(
+                    plan, offline=False, ai_client=client, acquire_fn=acquire, cache_root=root / "cache",
+                    analyses_dir=root / "analyses", as_of="2026-12-20", budget_eur=10.0, max_workers=2,
+                    memory_sampler=self._healthy_memory_sample,
+                )
         rows = {row["issuer_id"]: row for row in result["issuers"]}
         self.assertEqual(attempts.get("A"), 1)
         self.assertEqual(rows["A"]["status"], "deferred_auth")
@@ -1629,10 +1652,13 @@ class LatestReview3Tests(unittest.TestCase):
                 client.record("openai", TERRA, 0.01)
                 return {"analysis": self._analysis(issuer_id), "limitation": None, "source": "live", "auto_analyzed": True}
 
-            result = execute_research_plan(
-                plan, offline=False, ai_client=client, acquire_fn=acquire, cache_root=root / "cache",
-                analyses_dir=root / "analyses", as_of="2026-12-20", budget_eur=budget, max_workers=2,
-            )
+            # Both initial attempts admitted together (see auth scenario above).
+            with mock.patch("invest.portfolio.research_orchestration._MEMORY_STARTUP_CAP", 2):
+                result = execute_research_plan(
+                    plan, offline=False, ai_client=client, acquire_fn=acquire, cache_root=root / "cache",
+                    analyses_dir=root / "analyses", as_of="2026-12-20", budget_eur=budget, max_workers=2,
+                    memory_sampler=self._healthy_memory_sample,
+                )
         rows = {row["issuer_id"]: row for row in result["issuers"]}
         self.assertEqual(attempts.get("A"), 1)
         self.assertEqual(rows["A"]["status"], "deferred_budget")
@@ -1671,10 +1697,14 @@ class LatestReview3Tests(unittest.TestCase):
                 client.record("openai", TERRA, competing_charge)
                 return {"analysis": self._analysis(issuer_id), "limitation": None, "source": "live", "auto_analyzed": True}
 
-            result = execute_research_plan(
-                plan, offline=False, ai_client=client, acquire_fn=acquire, cache_root=root / "cache",
-                analyses_dir=root / "analyses", as_of="2026-12-20", budget_eur=budget, max_workers=2,
-            )
+            # Both initial attempts admitted together: B spends the cap in
+            # parallel while A's rate-limit retry cools down (see auth scenario).
+            with mock.patch("invest.portfolio.research_orchestration._MEMORY_STARTUP_CAP", 2):
+                result = execute_research_plan(
+                    plan, offline=False, ai_client=client, acquire_fn=acquire, cache_root=root / "cache",
+                    analyses_dir=root / "analyses", as_of="2026-12-20", budget_eur=budget, max_workers=2,
+                    memory_sampler=self._healthy_memory_sample,
+                )
         rows = {row["issuer_id"]: row for row in result["issuers"]}
         self.assertEqual(attempts.get("A"), 1)
         self.assertEqual(rows["A"]["status"], "deferred_budget")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tempfile
 import threading
+import time
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
@@ -13,9 +14,21 @@ from unittest import mock
 from invest import cli
 from invest.cli import build_parser
 from invest.errors import QuotaExhaustedError
+from invest.portfolio.memory_probe import MemorySample
 from invest.portfolio.research_orchestration import build_research_plan, execute_research_plan
 
 AS_OF = "2026-12-29"
+_GIB = 1 << 30
+
+
+def _healthy_memory() -> MemorySample:
+    return MemorySample(
+        mem_total_bytes=16 * _GIB,
+        mem_available_bytes=12 * _GIB,
+        effective_available_bytes=12 * _GIB,
+        reference_total_bytes=16 * _GIB,
+        source="fake",
+    )
 
 
 def _issuer(identifier: str, weight: float = 1.0) -> dict:
@@ -100,39 +113,54 @@ class ParallelExecutionTests(unittest.TestCase):
             self.assertEqual(kwargs.get("parallelize"), 3)
             self.assertEqual(kwargs.get("max_workers"), 3)
 
-    def test_execute_runs_companies_concurrently_up_to_worker_limit(self):
+    def test_execute_runs_companies_concurrently_after_earned_slots(self):
         plan = self._plan([f"C{index}" for index in range(6)])
         lock = threading.Lock()
         active = 0
         max_active = 0
-        reached_limit = threading.Event()
+        starts = 0
+        reached_three = threading.Event()
 
         def acquire(stub):
-            nonlocal active, max_active
+            nonlocal active, max_active, starts
             with lock:
                 active += 1
+                starts += 1
+                start_index = starts
                 max_active = max(max_active, active)
-                if active >= 4:
-                    reached_limit.set()
-            reached_limit.wait(timeout=0.5)
+                if active >= 3:
+                    reached_three.set()
+            if start_index == 2:
+                time.sleep(0.3)
+            elif start_index == 3:
+                time.sleep(0.6)
+            elif start_index >= 4:
+                reached_three.wait(timeout=5.0)
             with lock:
                 active -= 1
             return {"analysis": _analysis(stub["ticker"]), "source": "live_analysis", "auto_analyzed": True, "actual_cost_eur": 0.0}
 
-        result = execute_research_plan(
-            plan,
-            offline=False,
-            acquire_fn=acquire,
-            cache_root=self.cache,
-            analyses_dir=self.analyses,
-            as_of=AS_OF,
-            budget_eur=10.0,
-            max_workers=4,
-        )
+        with mock.patch("invest.portfolio.research_orchestration._MEMORY_SAMPLE_INTERVAL_SECONDS", 0.02):
+            result = execute_research_plan(
+                plan,
+                offline=False,
+                acquire_fn=acquire,
+                cache_root=self.cache,
+                analyses_dir=self.analyses,
+                as_of=AS_OF,
+                budget_eur=10.0,
+                max_workers=4,
+                memory_sampler=_healthy_memory,
+            )
         self.assertEqual(result["status"], "complete")
         self.assertEqual(result["parallelization"]["requested_workers"], 4)
-        self.assertEqual(result["parallelization"]["initial_workers"], 4)
-        self.assertEqual(max_active, 4)
+        # Requested workers are a ceiling: one issuer is admitted first and
+        # each further concurrent slot is earned by completed attempts under
+        # healthy headroom since the previous increase.
+        self.assertEqual(result["parallelization"]["initial_workers"], 1)
+        self.assertEqual(result["parallelization"]["startup_workers"], 1)
+        self.assertGreaterEqual(result["parallelization"]["peak_effective_workers"], 3)
+        self.assertEqual(max_active, 3)
         self.assertEqual([row["status"] for row in result["issuers"]], ["researched"] * 6)
 
     def test_rate_limit_reduces_parallelism_and_retries_successfully(self):
@@ -161,7 +189,10 @@ class ParallelExecutionTests(unittest.TestCase):
                 with lock:
                     active -= 1
 
-        with mock.patch("invest.portfolio.research_orchestration._RATE_LIMIT_BACKOFF_BASE_SECONDS", 0.0):
+        with (
+            mock.patch("invest.portfolio.research_orchestration._RATE_LIMIT_BACKOFF_BASE_SECONDS", 0.0),
+            mock.patch("invest.portfolio.research_orchestration._MEMORY_SAMPLE_INTERVAL_SECONDS", 0.02),
+        ):
             result = execute_research_plan(
                 plan,
                 offline=False,
@@ -171,14 +202,17 @@ class ParallelExecutionTests(unittest.TestCase):
                 as_of=AS_OF,
                 budget_eur=10.0,
                 max_workers=4,
+                memory_sampler=_healthy_memory,
             )
         self.assertEqual(result["status"], "complete")
         self.assertTrue(all(count >= 2 for count in attempts.values()))
         parallel = result["parallelization"]
         self.assertGreaterEqual(parallel["rate_limit_events"], 1)
         self.assertGreaterEqual(parallel["rate_limit_retries"], 1)
-        self.assertLess(parallel["final_workers"], parallel["initial_workers"])
-        self.assertLessEqual(max_active_after_first_retry, parallel["final_workers"])
+        self.assertEqual(parallel["initial_workers"], 1)
+        self.assertEqual(parallel["rate_limit_limit"], 1)
+        self.assertLess(parallel["rate_limit_limit"], parallel["requested_workers"])
+        self.assertLessEqual(max_active_after_first_retry, max(1, parallel["final_workers"]))
         self.assertEqual([row["status"] for row in result["issuers"]], ["researched"] * 6)
 
     def test_provider_quota_outcome_retries_and_reduces_concurrency(self):
@@ -195,7 +229,10 @@ class ParallelExecutionTests(unittest.TestCase):
                 return {"analysis": None, "limitation": "provider_quota: rate limit exceeded", "actual_cost_eur": 0.0, "source": None}
             return {"analysis": _analysis(ticker), "source": "live_analysis", "auto_analyzed": True, "actual_cost_eur": 0.0}
 
-        with mock.patch("invest.portfolio.research_orchestration._RATE_LIMIT_BACKOFF_BASE_SECONDS", 0.0):
+        with (
+            mock.patch("invest.portfolio.research_orchestration._RATE_LIMIT_BACKOFF_BASE_SECONDS", 0.0),
+            mock.patch("invest.portfolio.research_orchestration._MEMORY_SAMPLE_INTERVAL_SECONDS", 0.02),
+        ):
             result = execute_research_plan(
                 plan,
                 offline=False,
@@ -205,10 +242,12 @@ class ParallelExecutionTests(unittest.TestCase):
                 as_of=AS_OF,
                 budget_eur=10.0,
                 max_workers=4,
+                memory_sampler=_healthy_memory,
             )
         self.assertEqual(result["status"], "complete")
         self.assertTrue(all(count >= 2 for count in attempts.values()))
-        self.assertLess(result["parallelization"]["final_workers"], result["parallelization"]["initial_workers"])
+        self.assertEqual(result["parallelization"]["initial_workers"], 1)
+        self.assertLess(result["parallelization"]["rate_limit_limit"], result["parallelization"]["requested_workers"])
         self.assertEqual([row["status"] for row in result["issuers"]], ["researched"] * 5)
 
 
