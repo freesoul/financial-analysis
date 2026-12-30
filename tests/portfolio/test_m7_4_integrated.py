@@ -260,9 +260,13 @@ class IntegratedAnalysisTests(unittest.TestCase):
         self.assertIn("Asset-class mix by source", section)
         self.assertIn("Holdings by source", section)
         html_text = render_integrated_html(report)
-        self.assertIn("Combined NAV", html_text)
-        self.assertIn("IBKR NAV", html_text)
-        self.assertIn("eToro NAV", html_text)
+        header = html_text.split("<header", 1)[1].split("</header>", 1)[0]
+        self.assertIn("Portfolio value", header)
+        self.assertNotIn("IBKR", header)
+        sources_html = html_text.split('id="section-where-your-money-is-held"', 1)[1].split("<details", 1)[0]
+        self.assertIn("IBKR", sources_html)
+        self.assertIn("eToro", sources_html)
+        self.assertIn("<meter", sources_html)
 
     def test_estimate_only_plans_without_executing_new_research_or_ai(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -379,6 +383,38 @@ class IntegratedAnalysisTests(unittest.TestCase):
         for _index, title in REPORT_SECTIONS:
             self.assertIn(title, rendered)
         self.assertIn("Integrated portfolio analysis", rendered)
+        order = [
+            "investment-decision", "where-your-money-is-held", "shared-economic-exposures",
+            "holdings-and-research", "proposed-weight-changes",
+        ]
+        offsets = [rendered.index(f'id="section-{name}"') for name in order]
+        self.assertEqual(offsets, sorted(offsets))
+        generated = self._default_report["integrated"]["reproducibility"]["generated_at_utc"]
+        header = rendered.split("<header", 1)[1].split("</header>", 1)[0]
+        self.assertIn(f'<time datetime="{generated}">', header)
+        self.assertIn("Portfolio as of", header)
+        self.assertNotIn("Research coverage", header)
+        nav = rendered.split('<nav class="sidebar"', 1)[1].split("</nav>", 1)[0]
+        self.assertNotIn("Inputs and provenance", nav)
+        self.assertIn("Technical appendix", nav)
+        appendix = rendered.split('id="section-technical-appendix"', 1)[1]
+        self.assertIn('<details class="report-detail technical-detail"><summary>2. Inputs and provenance</summary>', appendix)
+        self.assertIn('<details class="report-detail technical-detail"><summary>4. Accounting and NAV reconciliation</summary>', appendix)
+        risk = rendered.split('id="section-portfolio-risk-and-stress-tests"', 1)[1].split("</section>", 1)[0]
+        self.assertNotIn("Risk and decision auditability", risk.split("<details", 1)[0])
+        self.assertIn("Risk and decision auditability", risk.split("<details", 1)[1])
+
+    def test_investor_stress_displays_percent_units_without_scaling_twice(self):
+        report = copy.deepcopy(self._default_report)
+        report["integrated"]["stress"]["scenarios"] = {
+            "example": {"label": "Market shock", "applicable": True, "loss_pct_nav": 4.2, "unresolved_exposure_pct_nav": 12.5},
+            "inapplicable": {"label": "Not applicable test", "applicable": False, "loss_pct_nav": 1.0},
+        }
+        risk = render_integrated_html(report).split('id="section-portfolio-risk-and-stress-tests"', 1)[1].split("<details", 1)[0]
+        self.assertIn("Market shock", risk)
+        self.assertIn("4.20%", risk)
+        self.assertIn("12.50%", risk)
+        self.assertNotIn("Not applicable test", risk)
 
     def test_ticker_links_render_in_markdown_and_html_with_relative_hrefs(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -403,9 +439,14 @@ class IntegratedAnalysisTests(unittest.TestCase):
                 section = markdown.split(start, 1)[1].split(end, 1)[0]
                 self.assertIn(expected_link, section, f"§{number} missing research link")
 
+            report["integrated"]["investor_holdings"]["rows"].append({"issuer_id": "RMS.PA", "ticker": "RMS.PA", "name": "Hermès"})
             html_text = render_integrated_html(report, link_base_dir=out_dir)
             self.assertIn(f'href="{href}"', html_text)
             self.assertIn(f'<a href="{href}">RMS.PA</a>', html_text)
+            holdings_html = html_text.split('id="section-holdings-and-research"', 1)[1].split("</section>", 1)[0]
+            self.assertIn(f'class="holding-research-link" href="{href}"', holdings_html)
+            self.assertIn(">View research</a>", holdings_html)
+            self.assertIn('data-label="Weight"', holdings_html)
 
             # Without research_links the output is the plain label, exactly as before.
             report["integrated"]["research_links"] = {}
@@ -414,6 +455,8 @@ class IntegratedAnalysisTests(unittest.TestCase):
             self.assertNotIn("[RMS.PA](", plain)
             self.assertIn("| RMS.PA |", plain)
             self.assertIn("**RMS.PA**", plain)
+            no_links_html = render_integrated_html(report, link_base_dir=out_dir)
+            self.assertNotIn('class="holding-research-link"', no_links_html)
 
     def test_ticker_link_path_with_spaces_and_hash_is_url_encoded(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -550,19 +593,18 @@ class IntegratedAnalysisTests(unittest.TestCase):
         self.assertNotIn("```mermaid", no_diagrams)
 
         html_text = render_integrated_html(report)
-        self.assertIn("<svg", html_text)
-        self.assertIn("exposure-diagram", html_text)
         self.assertNotIn("language-mermaid", html_text)
         self.assertNotIn("```mermaid", html_text)
         self.assertNotIn('src="http', html_text)
-        section9_html = html_text.split('id="section-9-economic-exposure-and-dependency-graph"', 1)[1].split('id="section-10-', 1)[0]
-        self.assertIn("<svg", section9_html)
-        self.assertIn("exposure-diagram", section9_html)
+        section9_html = html_text.split('id="section-shared-economic-exposures"', 1)[1].split("<details", 1)[0]
+        self.assertIn("Consumer demand", section9_html)
+        self.assertIn("SAP", section9_html)
+        self.assertNotIn("<path", section9_html)
 
         # Absent factor rows -> no diagram in either format.
         report["integrated"]["economic_exposure"]["factors"]["factor_exposure_rows"] = []
         self.assertNotIn("```mermaid", render_integrated_markdown(report).split("## 10.", 1)[0].split("## 9.", 1)[1])
-        self.assertNotIn("exposure-diagram", render_integrated_html(report))
+        self.assertNotIn("Consumer demand", render_integrated_html(report).split('id="section-shared-economic-exposures"', 1)[1].split("<details", 1)[0])
 
     def test_no_paid_ai_without_client_defers_research_without_acquisition(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -761,7 +803,7 @@ class IntegratedAnalysisTests(unittest.TestCase):
         self.assertIn("```mermaid", section9)
         self.assertIn("interest_rates", section9)
         html_text = render_integrated_html(report)
-        self.assertIn("exposure-diagram", html_text)
+        self.assertIn("Interest rates", html_text.split('id="section-shared-economic-exposures"', 1)[1].split("<details", 1)[0])
 
         # Malformed rows are guarded: only the valid mapping row is diagrammed.
         report["integrated"]["economic_exposure"]["factors"]["factor_exposure_rows"] = ["bad", 123, None, valid_row]
@@ -769,7 +811,7 @@ class IntegratedAnalysisTests(unittest.TestCase):
         section9 = markdown.split("## 9. Economic exposure and dependency graph", 1)[1].split("## 10.", 1)[0]
         self.assertIn("interest_rates", section9)
         html_text = render_integrated_html(report)
-        self.assertIn("exposure-diagram", html_text)
+        self.assertIn("Interest rates", html_text.split('id="section-shared-economic-exposures"', 1)[1].split("<details", 1)[0])
 
     def test_build_stores_research_links_map(self):
         links = self._default_report["integrated"].get("research_links")

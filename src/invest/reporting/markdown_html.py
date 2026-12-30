@@ -436,17 +436,16 @@ th[data-sort-dir="desc"] .sort-btn::after { content: " ↓"; color: var(--blue);
 @media print { body { background: #fff; } .layout { display: block; max-width: none; padding: 0; } nav.sidebar, .controls, .section-toggle, .back-to-top, .no-print { display: none !important; } [hidden] { display: block !important; } section.panel { border: none; border-radius: 0; break-inside: avoid-page; } header.site-header { border: none; } }
 """.strip()
 
-_INTERACTIVE_JS = """
+_INTERACTIVE_JS = r"""
 (function(){
 "use strict";
 function each(list,fn){for(var i=0;i<list.length;i++){fn(list[i],i);}}
 function cellSortValue(cell){
   if(!cell){return {n:null,s:""};}
   var raw=cell.getAttribute("data-sort");
-  if(raw!==null&&raw!==""){var n=parseFloat(raw);if(!isNaN(n)){return {n:n,s:""};}}
-  var text=cell.textContent.replace(/,/g,"").replace(/%/g,"").replace(/[+]/g,"").trim();
-  var n2=parseFloat(text);
-  if(!isNaN(n2)&&text!==""){return {n:n2,s:""};}
+  var text=(raw!==null?raw:cell.textContent).trim();
+  var numeric=text.replace(/,/g,"").replace(/\u2212/g,"-").replace(/\s*(%|pp)$/,"");
+  if(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(numeric)){return {n:Number(numeric),s:""};}
   return {n:null,s:text.toLowerCase()};
 }
 each(document.querySelectorAll("th.sortable .sort-btn"),function(btn){
@@ -554,7 +553,7 @@ def _slugify(text: str) -> str:
     return _SLUG_RE.sub("-", text.strip().lower()).strip("-")
 
 
-def _split_markdown_sections(markdown_text: str) -> tuple[list[str], list[tuple[str, list[str]]]]:
+def split_markdown_sections(markdown_text: str) -> tuple[list[str], list[tuple[str, list[str]]]]:
     """Split Markdown at level-2 headings, ignoring fenced code blocks."""
     lines = markdown_text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     preamble: list[str] = []
@@ -582,6 +581,11 @@ def _normalize_section_extra_key(key: object) -> str:
     return re.sub(r"[*_`]", "", text).strip()
 
 
+def render_markdown_fragment(markdown_text: str) -> str:
+    """Render report blocks with the interactive page's sortable table markup."""
+    return _render_blocks(markdown_text, sortable_tables=True)
+
+
 def render_interactive_markdown_html(
     markdown_text: str,
     *,
@@ -589,6 +593,7 @@ def render_interactive_markdown_html(
     header_html: str = "",
     include_intro: bool = False,
     section_extras: Mapping[str, str] | None = None,
+    extra_css: str = "",
 ) -> str:
     """Render a standalone interactive HTML document from report Markdown.
 
@@ -599,10 +604,10 @@ def render_interactive_markdown_html(
     ``section_extras`` appends trusted raw HTML to the section whose plain
     heading text matches the mapping key (e.g.
     ``"9. Economic exposure and dependency graph"``); default behaviour is
-    unchanged when it is not supplied.
+    unchanged when it is not supplied. ``extra_css`` adds trusted page styles.
     """
     document_title = title or _title_from_markdown(markdown_text, "Investment research report")
-    preamble, sections = _split_markdown_sections(markdown_text)
+    preamble, sections = split_markdown_sections(markdown_text)
     normalized_extras: dict[str, str] = {}
     if section_extras:
         for extra_key, extra_html in section_extras.items():
@@ -675,7 +680,7 @@ def render_interactive_markdown_html(
         '<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f"<title>{_escape(document_title)}</title>\n"
-        f"<style>\n{_INTERACTIVE_STYLE}\n</style>\n"
+        f"<style>\n{_INTERACTIVE_STYLE}\n{extra_css}\n</style>\n"
         "</head>\n"
         '<body id="top">\n'
         f"{body}"
@@ -685,4 +690,4 @@ def render_interactive_markdown_html(
     )
 
 
-__all__ = ["render_interactive_markdown_html", "render_markdown_html"]
+__all__ = ["render_interactive_markdown_html", "render_markdown_fragment", "render_markdown_html", "split_markdown_sections"]

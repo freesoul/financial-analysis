@@ -16,7 +16,7 @@ from invest.briefing.company import build_company_state_payload, extract_company
 from invest.portfolio.coverage import coverage_report
 from invest.portfolio.expected_returns import valuation_publication
 from invest.portfolio.integrated import _render_coverage_funnel_section
-from invest.portfolio.integrated_html import _render_header
+from invest.portfolio.integrated_html import render_integrated_html
 from invest.portfolio.research_outcomes import assessment_outcome, derive_outcome
 from invest.portfolio.security_assessment import build_security_assessment, market_baseline_assessment
 from tests.portfolio.test_m7_4_coverage import DENOMS, FULL_PERMS, make_base, make_full, row_for, withhold
@@ -425,24 +425,22 @@ class CoverageStageSummaryTests(unittest.TestCase):
         self.assertIn("| diagnostic_valuation | 1 |", markdown)
         self.assertIn("| decision_ready | 1 |", markdown)
 
-        header_html = _render_header(
+        html = render_integrated_html(
             {
                 "as_of": "2026-12-25",
                 "status": "complete",
                 "base_currency": "EUR",
                 "integrated": {
-                    "executive_summary": {
-                        "coverage": {
-                            "research_available": 4,
-                            "research_plan_issuers": 5,
-                            "outcome_stage_summary": report["outcome_stage_summary"],
-                        }
-                    }
+                    "coverage": coverage_view,
                 },
             }
         )
-        self.assertIn("published 2", header_html)
-        self.assertIn("decision-ready 1", header_html)
+        investor, appendix = html.split('id="section-technical-appendix"', 1)
+        self.assertNotIn("published_valuation</td>", investor)
+        self.assertIn("published_valuation</td>", appendix)
+        self.assertIn("decision_ready</td>", appendix)
+        self.assertRegex(appendix, r"published_valuation</td><td(?: [^>]*)?>2</td>")
+        self.assertRegex(appendix, r"decision_ready</td><td(?: [^>]*)?>1</td>")
 
 
 class BriefingPropagationTests(unittest.TestCase):

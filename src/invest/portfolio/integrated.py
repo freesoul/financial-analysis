@@ -504,6 +504,257 @@ def _wp0_outcome_stage_summary(research: dict, assessments: list[dict]) -> dict:
     return _outcome_stage_summary(merged, denominators_flat)
 
 
+def _investor_holdings_block(assessments: list[dict], plan: dict, execution: dict, source_breakdown: dict, risk_decision_audit: dict, nav) -> dict:
+    """Exact per-issuer research metrics for the investor holdings view.
+
+    Built only from objects already in memory during assembly (assessments,
+    plan/execution rows and the executed analyses); no cache is reopened.
+    Provenance is gated on acceptance: dates/depths/spend are published only
+    from the accepted analysis artifact (its own ``as_of`` first) or an
+    affirmative successful execution/assessment record.  Cache-candidate,
+    rejected, failed and deferred dates are never published, and requested
+    depth is recorded separately (``requested_depth``) instead of being
+    shown as achieved.  ``recorded_ai_spend_usd`` is the per-artifact USD
+    recorded in ``ai_usage`` (a recorded cost *estimate*, not cumulative
+    run cost) unless the execution cost basis is actual; positively
+    completed statements-only acquisition records a real zero, an EUR-only
+    estimate fallback is ``partial``, and anything else unrecorded stays
+    ``unknown``.  Dependencies are the accepted economic dependency edges
+    in the artifact: total ``dependencies_found`` split into quantitative
+    (with a quantified sensitivity) and qualitative (non-quantified) edges.
+    """
+    nav_value = _num(nav)
+    plan_rows = {str(row.get("issuer_id")): row for row in (plan.get("issuers") or []) if isinstance(row, dict) and row.get("issuer_id")}
+    non_eligible_rows = {
+        str(row.get("issuer_id")): row
+        for row in (plan.get("non_eligible") or [])
+        if isinstance(row, dict) and row.get("issuer_id")
+    }
+    execution_rows = {
+        str(row.get("issuer_id")): row for row in (execution.get("issuers") or []) if isinstance(row, dict) and row.get("issuer_id")
+    }
+    analyses = execution.get("analyses") or {}
+    outcomes = execution.get("outcomes") or {}
+    asset_by_symbol: dict[str, str] = {}
+    for row in source_breakdown.get("holdings") or []:
+        if isinstance(row, dict) and row.get("symbol") and row.get("asset_class"):
+            asset_by_symbol[str(row["symbol"]).upper()] = str(row["asset_class"])
+    audit_asset_by_issuer: dict[str, str] = {}
+    for row in (risk_decision_audit or {}).get("per_security") or []:
+        if isinstance(row, dict) and row.get("issuer_id") and row.get("asset_class"):
+            audit_asset_by_issuer[str(row["issuer_id"])] = str(row["asset_class"])
+
+    def _date_part(value) -> str | None:
+        if not value:
+            return None
+        text = str(value).strip()
+        try:
+            return datetime.fromisoformat(text[:10]).date().isoformat()
+        except ValueError:
+            return None
+
+    def _pick(row_map: dict, *keys):
+        for key in keys:
+            if key and str(key) in row_map:
+                return row_map[str(key)]
+        return {}
+
+    rows = []
+    for assessment in assessments or []:
+        if not isinstance(assessment, dict):
+            continue
+        issuer_id = str(assessment.get("issuer_id") or assessment.get("ticker") or "")
+        if not issuer_id:
+            continue
+        ticker = str(assessment.get("ticker") or assessment.get("analysis_ticker") or issuer_id)
+        keys = (issuer_id, assessment.get("analysis_ticker"), ticker)
+        exec_row = _pick(execution_rows, *keys)
+        plan_row = _pick(plan_rows, *keys)
+        non_eligible = _pick(non_eligible_rows, issuer_id, ticker)
+        analysis = {}
+        for key in keys:
+            candidate = analyses.get(str(key)) if isinstance(analyses, dict) else None
+            if isinstance(candidate, dict):
+                analysis = candidate
+                break
+        listings = [row for row in (assessment.get("listings") or []) if isinstance(row, dict)]
+        parts = [_num(row.get("market_value_base")) for row in listings]
+        value = sum(part or 0.0 for part in parts) if any(part is not None for part in parts) else None
+        weight = (value / nav_value) if value is not None and nav_value else None
+        if weight is None and _num(non_eligible.get("nav_weight")) is not None:
+            weight = _num(non_eligible.get("nav_weight"))
+            if value is None and nav_value is not None and weight is not None:
+                value = round(weight * nav_value, 2)
+        outcome = outcomes.get(issuer_id) if isinstance(outcomes, dict) else None
+        outcome = outcome if isinstance(outcome, dict) else {}
+        research_eligible = assessment.get("research_eligible") if isinstance(assessment.get("research_eligible"), bool) else (False if non_eligible else None)
+        exec_status = str(exec_row.get("status") or "")
+        successful_exec = exec_status in {"cached", "researched", "cached_reused", "skipped_completed"}
+        failed_exec = bool(exec_status) and not successful_exec
+        outcome_available = outcome.get("analysis_available") is True
+        accepted_artifact = bool(analysis) and not failed_exec and (successful_exec or outcome_available or not exec_row)
+        assessment_accepted = (
+            not failed_exec
+            and bool(assessment.get("as_of"))
+            and str(assessment.get("research_outcome") or "") not in {"failed", "missing", "excluded"}
+            and assessment.get("status") != "insufficient_evidence"
+        )
+        artifact_accepted = accepted_artifact or assessment_accepted
+        if artifact_accepted:
+            provenance = "accepted"
+        elif exec_status.startswith("deferred"):
+            provenance = "deferred"
+        elif failed_exec:
+            provenance = "failed"
+        elif research_eligible is False or non_eligible:
+            provenance = "none"
+        else:
+            provenance = "unknown"
+        spend_usd = None
+        spend_basis = None
+        spend_kind = None
+        actual_cost_bases = {"actual_ai_settled", "actual_reported"}
+        for source_row, fields, source_kind in (
+            (exec_row, ("recorded_ai_spend_usd", "actual_cost_usd", "ai_spend_usd"), "actual"),
+            (exec_row, ("estimated_cost_usd",), "estimate"),
+            (outcome.get("ai_usage") if isinstance(outcome.get("ai_usage"), dict) else {}, ("estimated_cost_usd",), "estimate"),
+            (analysis.get("ai_usage") if isinstance(analysis.get("ai_usage"), dict) else {}, ("estimated_cost_usd",), "estimate"),
+            (analysis.get("costs") if isinstance(analysis.get("costs"), dict) else {}, ("estimated_ai_cost_usd", "estimated_cost_usd"), "estimate"),
+        ):
+            for field in fields:
+                if _num(source_row.get(field)) is not None:
+                    spend_usd = _num(source_row.get(field))
+                    spend_basis = f"analysis_ai_usage.{field}" if source_row is (analysis.get("ai_usage") or {}) else field
+                    spend_kind = source_kind if not (source_kind == "actual" and exec_row.get("cost_basis") not in actual_cost_bases) else "estimate"
+                    break
+            if spend_usd is not None:
+                break
+        if not artifact_accepted:
+            # No accepted artifact: artifact USD is not publishable for this run.
+            spend_usd, spend_basis, spend_kind = None, None, None
+        raw_kind = exec_row.get("acquisition_kind") or assessment.get("acquisition_kind")
+        if not raw_kind and accepted_artifact and str(analysis.get("mode") or "") == "statements_only":
+            raw_kind = "statements_only"
+        acquisition_kind = raw_kind if artifact_accepted else None
+        statements_completed = artifact_accepted and acquisition_kind == "statements_only"
+        if spend_usd is not None:
+            spend_status = "real_zero" if spend_usd == 0.0 else "recorded"
+        elif statements_completed:
+            spend_usd, spend_status, spend_basis = 0.0, "real_zero", "statements_only_no_ai"
+        elif exec_row.get("cost_basis") == "estimated_fallback":
+            spend_status = "partial"
+        else:
+            spend_status = "unknown"
+        summary = analysis.get("dependency_summary") if isinstance(analysis.get("dependency_summary"), dict) else {}
+        component = ((assessment.get("components") or {}).get("economic_exposure") or {}) if isinstance(assessment.get("components"), dict) else {}
+        if summary and accepted_artifact:
+            quant = _num(summary.get("quantitative_edges"))
+            qual = _num(summary.get("qualitative_edges"))
+            found = _num(summary.get("accepted_edges"))
+            if found is None and quant is not None and qual is not None:
+                found = quant + qual
+            dependencies = {
+                "found": None if found is None else int(found),
+                "quantitative": None if quant is None else int(quant),
+                "qualitative": None if qual is None else int(qual),
+                "state": "available" if found is not None else "unknown",
+            }
+        elif isinstance(component, dict) and component.get("state") == "available" and artifact_accepted:
+            quant = _num(component.get("quantitative_edges"))
+            qual = _num(component.get("qualitative_edges"))
+            found = _num(component.get("accepted_edges"))
+            if found is None and quant is not None and qual is not None:
+                found = quant + qual
+            dependencies = {
+                "found": None if found is None else int(found),
+                "quantitative": None if quant is None else int(quant),
+                "qualitative": None if qual is None else int(qual),
+                "state": "available" if found is not None else "unknown",
+            }
+        elif research_eligible is False or non_eligible:
+            dependencies = {"found": None, "quantitative": None, "qualitative": None, "state": "no_company_research"}
+        else:
+            dependencies = {"found": None, "quantitative": None, "qualitative": None, "state": "unknown"}
+        achieved = exec_row.get("achieved_depth") or assessment.get("achieved_depth")
+        if artifact_accepted and achieved in ("quick", "standard", "deep"):
+            actual_depth = achieved
+        elif accepted_artifact and str(analysis.get("research_depth") or "") in ("quick", "standard", "deep"):
+            actual_depth = analysis.get("research_depth")
+        elif successful_exec and artifact_accepted and str(exec_row.get("research_depth") or "") in ("quick", "standard", "deep"):
+            actual_depth = exec_row.get("research_depth")
+        elif assessment_accepted and str(assessment.get("research_depth") or "") in ("quick", "standard", "deep"):
+            actual_depth = assessment.get("research_depth")
+        else:
+            # Requested depth on failed/deferred rows is never shown as achieved.
+            actual_depth = None
+        requested_depth = None
+        if not artifact_accepted:
+            for candidate in (exec_row.get("research_depth"), exec_row.get("planned_depth"), plan_row.get("planned_depth")):
+                if candidate in ("quick", "standard", "deep"):
+                    requested_depth = candidate
+                    break
+        if accepted_artifact:
+            last_research_date = _date_part(
+                analysis.get("as_of") or assessment.get("as_of") or (exec_row.get("analysis_as_of") if successful_exec else None)
+            )
+        elif assessment_accepted:
+            last_research_date = _date_part(assessment.get("as_of"))
+        else:
+            last_research_date = None
+        symbols = []
+        for row in listings:
+            symbol = row.get("symbol")
+            if symbol and str(symbol) not in symbols:
+                symbols.append(str(symbol))
+        asset_class = (
+            non_eligible.get("asset_class")
+            or assessment.get("asset_class")
+            or audit_asset_by_issuer.get(issuer_id)
+            or next((asset_by_symbol[symbol.upper()] for symbol in symbols if symbol.upper() in asset_by_symbol), None)
+        )
+        rows.append(
+            {
+                "issuer_id": issuer_id,
+                "ticker": ticker,
+                "name": assessment.get("issuer_name") or ticker,
+                "asset_class": asset_class,
+                "research_eligible": research_eligible,
+                "non_eligible_reason": non_eligible.get("reason") or assessment.get("reason"),
+                "value_base": value,
+                "weight_nav": weight,
+                "listings_count": len(listings),
+                "listing_symbols": symbols,
+                "last_research_date": last_research_date,
+                "actual_depth": actual_depth,
+                "acquisition_kind": acquisition_kind,
+                "requested_depth": requested_depth,
+                "research_provenance": provenance,
+                "execution_status": exec_status or None,
+                "planned_depth": plan_row.get("planned_depth") or exec_row.get("planned_depth"),
+                "target_depth": exec_row.get("target_depth") or assessment.get("target_depth") or plan_row.get("target_depth"),
+                "dependencies": dependencies,
+                "recorded_ai_spend_usd": spend_usd,
+                "recorded_ai_spend_status": spend_status,
+                "recorded_ai_spend_basis": spend_basis,
+                "recorded_ai_spend_kind": spend_kind,
+                "actual_cost_eur": exec_row.get("actual_cost_eur"),
+                "cost_basis": exec_row.get("cost_basis"),
+            }
+        )
+    rows.sort(key=lambda row: (-(float(row.get("weight_nav") or 0.0)), str(row.get("name") or "").casefold()))
+    return {
+        "schema": "investor_holdings_v1",
+        "rows": rows,
+        "note": (
+            "Exact per-issuer research metrics from accepted artifacts only: last_research_date is the accepted "
+            "artifact as-of (never a cache candidate, failed/deferred, or portfolio as-of), actual_depth is achieved "
+            "depth (requested/planned/target shown separately, never substituted), dependencies are accepted edges "
+            "in the artifact split quantitative/qualitative, and recorded_ai_spend_usd is the per-artifact recorded "
+            "cost estimate (actual only on an actual cost basis; real_zero vs partial vs unknown preserved)."
+        ),
+    }
+
+
 def _build_risk_decision_audit(report: dict, assessments: list[dict], construction: dict, counterfactuals: dict, optimizer: dict, computed: dict | None = None) -> dict:
     """Machine-readable per-security risk/decision auditability block (Milestone 7.5 WP3).
 
@@ -1363,6 +1614,10 @@ def build_integrated_analysis(
                 {
                     "target_depth": execution_row.get("target_depth"),
                     "achieved_depth": execution_row.get("achieved_depth"),
+                    "analysis_as_of": execution_row.get("analysis_as_of"),
+                    "research_depth": execution_row.get("research_depth"),
+                    "acquisition_kind": execution_row.get("acquisition_kind"),
+                    "planned_depth": execution_row.get("planned_depth"),
                     "coverage_status": execution_row.get("coverage_status"),
                     "coverage_contract_version": execution_row.get("coverage_contract_version"),
                     "coverage_action": execution_row.get("coverage_action"),
@@ -1379,6 +1634,8 @@ def build_integrated_analysis(
                 {
                     "target_depth": plan_row.get("target_depth"),
                     "achieved_depth": plan_row.get("achieved_depth"),
+                    "analysis_as_of": plan_row.get("analysis_as_of"),
+                    "planned_depth": plan_row.get("planned_depth"),
                     "coverage_status": plan_row.get("coverage_status"),
                     "coverage_contract_version": plan_row.get("coverage_contract_version"),
                     "coverage_action": plan_row.get("coverage_action"),
@@ -1558,6 +1815,7 @@ def build_integrated_analysis(
         "manual_review_required_issuers": ((wp0_stage_summary.get("stages") or {}).get("manual_review_required") or {}).get("issuers"),
     }
     risk_decision_audit = _build_risk_decision_audit(report, assessments, construction, counterfactuals, optimizer, computed)
+    investor_holdings = _investor_holdings_block(assessments, plan, execution, source_breakdown, risk_decision_audit, summary.get("nav"))
     sector_analysis = build_sector_analysis(computed=computed, decision_report=report, analysis_map=analysis_map)
     report["integrated"] = {
         "schema": INTEGRATED_SCHEMA,
@@ -1645,6 +1903,7 @@ def build_integrated_analysis(
         "expected_returns": _expected_return_summary(assessments, report.get("research", {}).get("expected_return_provenance")),
         "risk": risk_summary,
         "risk_decision_audit": risk_decision_audit,
+        "investor_holdings": investor_holdings,
         "stress": stress_summary,
         "strategic_allocation": strategic_summary,
         "feasibility": feasibility,
@@ -1766,17 +2025,16 @@ def _identity_linker(label, *candidates):  # pylint: disable=unused-argument
     return label
 
 
-def _make_research_linker(integrated, link_base_dir=None):
-    """Build a ticker -> Markdown-link resolver from ``integrated["research_links"]``.
+def _make_research_href_resolver(integrated, link_base_dir=None):
+    """Build an exact-key resolver for local research links in either report format.
 
     Only exact normalized (uppercase) keys link: no base-symbol derivation
     (``RMS.PA`` -> ``RMS``), no dotless fuzzy match and no suffix splitting,
     so suffixed tickers sharing a base (``BRK.A``/``BRK.B``) can never
-    cross-link.  The resolver returns ``[label](href)`` only when a mapped
+    cross-link. The resolver returns an href only when a mapped
     file exists; the href is computed relative to ``link_base_dir`` (default
     ``Path.cwd()``), converted to POSIX form, URL-encoded and guaranteed to
-    start with ``./``, ``../`` or ``/``.  With no usable link the original
-    label is returned unchanged.
+    start with ``./``, ``../`` or ``/``.
     """
     links_raw = integrated.get("research_links") if isinstance(integrated, dict) else None
     claims: dict[str, set[str]] = {}
@@ -1790,7 +2048,7 @@ def _make_research_linker(integrated, link_base_dir=None):
     # A normalized key claimed by two different files is ambiguous: omit it.
     links: dict[str, str] = {key: next(iter(paths)) for key, paths in claims.items() if len(paths) == 1}
     if not links:
-        return _identity_linker
+        return lambda *_candidates: None
     base_dir = Path(link_base_dir) if link_base_dir is not None else Path.cwd()
     try:
         base_abs = base_dir.resolve()
@@ -1838,12 +2096,9 @@ def _make_research_linker(integrated, link_base_dir=None):
             href = f"./{href}"
         return _url_quote(href, safe="/._-~")
 
-    def _link(label, *candidates):
-        if label is None or (isinstance(label, str) and label == ""):
-            return label
-        keys = candidates or (label,)
+    def _resolve(*candidates):
         ordered: list[str] = []
-        for cand in keys:
+        for cand in candidates:
             if cand is None:
                 continue
             norm = str(cand).strip().upper()
@@ -1855,14 +2110,25 @@ def _make_research_linker(integrated, link_base_dir=None):
                 continue
             href = _href_for(raw)
             if href:
-                # Strip brackets/newlines so the label cannot break the
-                # Markdown link syntax (escaping with backslashes would
-                # still terminate the label match in simple parsers).
-                label_text = str(label).replace("[", "").replace("]", "").replace("\r", " ").replace("\n", " ").strip()
-                if not label_text:
-                    return label
-                return f"[{label_text}]({href})"
-        return label
+                return href
+        return None
+
+    return _resolve
+
+
+def _make_research_linker(integrated, link_base_dir=None):
+    """Format the resolved local links for the Markdown report."""
+    resolve = _make_research_href_resolver(integrated, link_base_dir)
+
+    def _link(label, *candidates):
+        if label is None or label == "":
+            return label
+        href = resolve(*(candidates or (label,)))
+        if not href:
+            return label
+        # Brackets and newlines would break the Markdown link syntax.
+        label_text = str(label).replace("[", "").replace("]", "").replace("\r", " ").replace("\n", " ").strip()
+        return f"[{label_text}]({href})" if label_text else label
 
     return _link
 
