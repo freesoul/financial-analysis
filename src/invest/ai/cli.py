@@ -12,6 +12,15 @@ from pathlib import Path
 
 from ..ai.benchmark import reconstruct as _reconstruct
 from ..ai.pricing import MODEL_PRICING, compute_cost_usd, usd_to_eur
+from ..ai.provider import (
+    SUPPORTED_AI_PROVIDERS,
+    argparse_default_ai_model,
+    configured_ai_api_key,
+    global_ai_reasoning_effort,
+    parse_ai_task_routes,
+    resolve_ai_config,
+    resolve_ai_provider,
+)
 from ..ai.usage_ledger import UsageLedger, aggregate
 from ..config import env
 
@@ -121,15 +130,16 @@ def handle_ai_budget(args) -> None:
     _emit(payload, output=getattr(args, "output", None), output_format=getattr(args, "output_format", "text"))
 
 
-def _cache_stats_from_metrics(metrics_path: Path) -> dict:
+def _cache_stats_from_metrics(metrics_path: Path, provider: str | None = None) -> dict:
     try:
         data = json.loads(metrics_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return {}
-    openai = (data.get("providers") or {}).get("openai") or {}
+    selected = resolve_ai_provider(provider)
+    bucket = (data.get("providers") or {}).get(selected) or {}
     return {
-        "requests": int(openai.get("requests", 0)),
-        "cache_hits": int(openai.get("cache_hits", 0)),
+        "requests": int(bucket.get("requests", 0)),
+        "cache_hits": int(bucket.get("cache_hits", 0)),
     }
 
 
@@ -159,13 +169,17 @@ def handle_ai_cache_stats(args) -> None:
     _emit(payload, output=getattr(args, "output", None), output_format=getattr(args, "output_format", "text"))
 
 
-def estimate_ticker(ticker: str, depth: str, *, usage_root: Path | None = None, model: str = "gpt-6.1-terra", margin: float = 1.6) -> dict:
+def estimate_ticker(ticker: str, depth: str, *, usage_root: Path | None = None, model: str | None = None, provider: str | None = None, margin: float = 1.6) -> dict:
     """Project the cost of analysing ``ticker`` at ``depth`` without calling the provider.
 
     Uses the per-ticker history from the usage ledger when available (for the requested ticker, nearest depth
     by call count); otherwise a conservative depth default. The upper bound applies ``margin`` to expected.
+    The model defaults to the selected provider's default (``INVEST_AI_PROVIDER``/``INVEST_AI_MODEL``);
+    an explicit model determines the provider when no provider is configured, and a mismatched or
+    unpriced model fails closed instead of silently repricing at another provider's rates.
     """
-    model = model if model in MODEL_PRICING else "gpt-6.1-terra"
+    _config = resolve_ai_config(provider, model=model)
+    model = _config.model
     profile = dict(_DEFAULT_DEPTH_PROFILE.get(depth, _DEFAULT_DEPTH_PROFILE["standard"]))
     basis = "depth_default"
     root = usage_root or default_usage_root()
@@ -189,6 +203,7 @@ def estimate_ticker(ticker: str, depth: str, *, usage_root: Path | None = None, 
         "command": "estimate",
         "ticker": ticker.upper(),
         "research_depth": depth,
+        "provider": _config.provider,
         "model": model,
         "calls": profile["calls"],
         "input_tokens": profile["input_tokens"],
@@ -196,14 +211,14 @@ def estimate_ticker(ticker: str, depth: str, *, usage_root: Path | None = None, 
         "expected_eur": round(expected_eur, 6),
         "upper_bound_eur": round(expected_eur * margin, 6),
         "basis": basis,
-        "note": "--estimate-only performs no billable inference.",
+        "note": "--estimate-only performs no billable inference. Task routes (INVEST_AI_TASK_ROUTES) can alter actual per-role provider/model costs.",
     }
 
 
 def handle_ai_estimate(args) -> None:
     """Print a dry-run cost estimate for a ticker (no billable inference)."""
     root = Path(args.usage_root) if getattr(args, "usage_root", None) else default_usage_root()
-    payload = estimate_ticker(args.ticker, getattr(args, "research_depth", "standard"), usage_root=root, model=getattr(args, "model", "gpt-6.1-terra"))
+    payload = estimate_ticker(args.ticker, getattr(args, "research_depth", "standard"), usage_root=root, model=getattr(args, "model", None))
     _emit(payload, output=getattr(args, "output", None), output_format=getattr(args, "output_format", "text"))
 
 
@@ -213,13 +228,20 @@ def handle_ai_diagnostics(args) -> None:
     ledger_path = UsageLedger(root).path
     records = UsageLedger(root).read()
     agg = aggregate(records)
+    _config = resolve_ai_config()
     payload = {
         "command": "diagnostics",
         "usage_root": str(root),
         "ledger_path": str(ledger_path),
         "ledger_exists": ledger_path.exists(),
         "ledger_records": len(records),
-        "api_key_configured": bool(env("OPENAI_API_KEY")),
+        "provider": _config.provider,
+        "model": _config.model,
+        "reasoning_effort": global_ai_reasoning_effort(),
+        "task_routes": {key: route.to_dict() for key, route in sorted(parse_ai_task_routes().items())},
+        "api_key_env_var": _config.api_key_env_var,
+        "api_key_configured": bool((env(_config.api_key_env_var) or "").strip()),
+        "provider_keys": {provider_id: bool(configured_ai_api_key(provider_id)) for provider_id in SUPPORTED_AI_PROVIDERS},
         "configured_models": sorted(MODEL_PRICING),
         "budget_eur": float(env("INVEST_AI_ALLOWANCE_EUR", "15")),
         "spent_eur": round(agg["totals"]["cost_eur"], 6),
@@ -235,7 +257,7 @@ def handle_ai_benchmark(args) -> None:
     if cache_root is None:
         payload = {"command": "benchmark", "status": "no_cache_root", "note": "Pass --cache-root to reconstruct from stored responses."}
     else:
-        report = _reconstruct(cache_root, getattr(args, "model", "gpt-6.1-terra"))
+        report = _reconstruct(cache_root, getattr(args, "model", None), simulate=bool(getattr(args, "simulate", False)))
         payload = {"command": "benchmark", **report}
     _emit(payload, output=getattr(args, "output", None), output_format=getattr(args, "output_format", "text"))
 
@@ -254,7 +276,7 @@ def add_ai_parser(subparsers) -> None:
 
     usage = ai_sub.add_parser("usage", help="AI expenditure and token usage from the ledger")
     _common(usage)
-    usage.add_argument("--by", default=None, choices=("role", "model", "ticker", "stage", "cache_source", "period"), help="Group the breakdown")
+    usage.add_argument("--by", default=None, choices=("role", "model", "provider", "ticker", "stage", "cache_source", "period"), help="Group the breakdown")
     usage.set_defaults(ai_handler=handle_ai_usage)
 
     budget = ai_sub.add_parser("budget", help="Budget cap vs ledger spend and remaining")
@@ -270,13 +292,14 @@ def add_ai_parser(subparsers) -> None:
     estimate = ai_sub.add_parser("estimate", help="Dry-run cost estimate for a ticker (no billable inference)")
     estimate.add_argument("ticker")
     estimate.add_argument("--research-depth", dest="research_depth", choices=("quick", "standard", "deep"), default="standard")
-    estimate.add_argument("--model", default="gpt-6.1-terra")
+    estimate.add_argument("--model", default=argparse_default_ai_model())
     _common(estimate, with_period=False)
     estimate.set_defaults(ai_handler=handle_ai_estimate)
 
     benchmark = ai_sub.add_parser("benchmark", help="Reconstruct cost from a stored response cache (offline)")
     benchmark.add_argument("--cache-root", dest="cache_root", default=None, help="Response cache dir to reconstruct")
-    benchmark.add_argument("--model", default="gpt-6.1-terra")
+    benchmark.add_argument("--model", default=None, help="Expected stored model (default: price by stored provenance)")
+    benchmark.add_argument("--simulate", action="store_true", help="Deliberately reprice every stored body at --model")
     _common(benchmark, with_period=False)
     benchmark.set_defaults(ai_handler=handle_ai_benchmark)
 

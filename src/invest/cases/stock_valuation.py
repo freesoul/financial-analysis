@@ -17,7 +17,7 @@ from pathlib import Path
 from ..artifacts import iso_utc, load_json
 from ..coercion import clamp
 from ..company.ai import OpenAIClient
-from ..config import env, fixtures_dir, load_dotenv, sec_user_agent
+from ..config import fixtures_dir, load_dotenv, sec_user_agent
 from ..data.http import CachedHttpClient
 from ..data.sec import SecEdgarClient
 from ..dependencies.cold_start import resolve_unseen_company
@@ -503,7 +503,7 @@ def run_stock_valuation(  # pylint: disable=too-many-locals,too-many-statements,
         "missing_metrics": inputs.get("missing_metrics", []),
     }
     if ai_client is None:
-        ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=budget_eur, http=http, cache_dir=cache_dir)
+        ai_client = OpenAIClient(budget_eur=budget_eur, http=http, cache_dir=cache_dir)
     before_usage = ai_client.usage_summary()
     ai_result = propose_forecast_assumptions(
         ai_client,
@@ -663,7 +663,7 @@ def run_stock_valuation_report(
     budget_eur = min(float(budget_eur), 3.0)
     root = Path(cache_root) if cache_root else Path(tempfile.mkdtemp(prefix="invest_generic_valuation_"))
     root.mkdir(parents=True, exist_ok=True)
-    ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=budget_eur)
+    ai_client = OpenAIClient(budget_eur=budget_eur)
     results = []
     errors = []
     for ticker in tickers:

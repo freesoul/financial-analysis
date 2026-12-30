@@ -45,6 +45,8 @@ class _ConfigurableTransport:
 
 
 def _client(transport, **kwargs) -> OpenAIClient:
+    kwargs.setdefault("provider", "openai")
+    kwargs.setdefault("model", "gpt-6.1-terra")
     http = CachedHttpClient(
         transport=transport,
         policies={"openai": ProviderPolicy(provider="openai", display_name="OpenAI")},

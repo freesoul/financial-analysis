@@ -14,11 +14,21 @@ entitlement and acquisition outcome are recorded per observation.
 | Market/reference | Recorded price/FX histories and profiles; OpenFIGI (`OPENFIGI_API_KEY`); provider fundamentals from FMP/EODHD/Marketstack/Alpha Vantage/Finnhub where configured | Entitlements differ by plan; unavailable providers degrade explicitly. |
 | Structured enrichment | Equibles REST API (`EQUIBLES_API_KEY`, Free tier) | Filing-derived financial facts, segments/geography, operating KPIs, structured guidance, earnings-call transcripts, dividends/buybacks/splits, insider transactions, risk disclosures, analyst estimates and listing identity fallback. Complements, never replaces, authoritative filings. |
 | International identity | EDINET (`EDINET_API_KEY`), OpenDART (`OPENDART_API_KEY`), ESEF/UK sources | Coverage depends on structured filing availability; PDF-only or exempt filers remain unsupported. |
-| AI | OpenAI via `chat_json` client (`OPENAI_API_KEY`) | Advisory roles only, budgeted, cached, citation-grounded. No AI without explicit key/allowance. |
+| AI | OpenRouter (default) or OpenAI via `chat_json` client (`OPENROUTER_API_KEY` / `OPENAI_API_KEY`) | Advisory roles only, budgeted, cached, citation-grounded. No AI without explicit key/allowance. Provider/model/reasoning per task are configurable (see below); credentials never cross providers. |
 | Brokers (read-only) | IBKR Flex/Web API, eToro API | Import snapshots only; no orders or mutations. See `broker_integration.md`. |
 
 Configuration keys are documented in `.env.example`. Never commit real credentials, broker exports,
 account identifiers or private portfolio reports.
+
+AI provider defaults are OpenRouter + `meta/muse-ember-1.1` (OpenAI defaults to `gpt-6.1-terra`).
+`INVEST_AI_PROVIDER` (`openai`|`openrouter`), `INVEST_AI_MODEL`, and `INVEST_AI_REASONING_EFFORT`
+(`none|minimal|low|medium|high|xhigh`) set the global baseline. `INVEST_AI_TASK_ROUTES` is an
+optional JSON object mapping a task/role key to any of `provider`, `model`, `reasoning_effort`,
+for example `{"classification_analyst": {"provider": "openai", "reasoning_effort": "high"}}`.
+Matching is exact role, then role before `:`, then the base role with a trailing `_repair`
+removed. A route switching provider without a model uses that provider's default model; invalid
+route configuration fails closed. Dev replay/prompt capture pin the recorded OpenAI fixtures by
+default regardless of ambient AI configuration, with `--provider`/`--model` overrides.
 
 ## Entitlements and known operational limits
 

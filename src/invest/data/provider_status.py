@@ -181,6 +181,16 @@ PROVIDERS = [
         "live",
         "Live AI research with budget guard; token usage and estimated cost recorded",
     ),
+    ProviderDefinition(
+        "openrouter",
+        "OpenRouter",
+        "openrouter",
+        "OPENROUTER_API_KEY",
+        True,
+        True,
+        "live",
+        "Selectable via INVEST_AI_PROVIDER=openrouter; live AI research with budget guard; only the matching provider key is used",
+    ),
 ]
 
 

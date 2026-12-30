@@ -7,6 +7,7 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ..ai.provider import provenance_from_usage
 from ..artifacts import (
     build_core_payload,
     file_digests,
@@ -557,9 +558,13 @@ def build_dependencies_case_report(  # pylint: disable=too-many-locals,too-many-
         real_engine, real_discovery = _run_real_discovery(registry, real_companies, real_evidence_by_company, config, ai_client, {})
         snapshot_payload = real_engine.snapshot()
         usage = ai_client.usage_summary()
+        _provenance = provenance_from_usage(usage)
         snapshot_payload["metadata"] = {
             "generated_at": iso_utc(datetime.now(UTC)),
-            "model": usage.get("model"),
+            "provider": _provenance["provider"] or getattr(ai_client, "provider", None),
+            "model": _provenance["model"] or getattr(ai_client, "model", None),
+            "providers": _provenance["providers"],
+            "models": _provenance["models"],
             "calls": usage.get("calls"),
             "input_tokens": usage.get("input_tokens"),
             "output_tokens": usage.get("output_tokens"),

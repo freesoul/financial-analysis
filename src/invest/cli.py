@@ -21,6 +21,7 @@ from urllib.parse import quote
 
 from . import progress
 from .ai.cli import add_ai_parser, handle_ai
+from .ai.provider import ai_api_key_configured, argparse_default_ai_model, resolve_ai_config, resolve_ai_task_config
 from .analysis.orchestrator import analyze_ticker
 from .analysis.reporting import render_analysis_markdown, render_comparison_table, shared_factor_reuse_summary
 from .artifacts import iso_utc
@@ -520,7 +521,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     drivers_case.add_argument("--shock-duration", type=int, default=1, help="Duration in periods for CLI shocks")
     drivers_case.add_argument("--live-ai", action="store_true")
     drivers_case.add_argument("--save-ai-snapshot", default=None)
-    drivers_case.add_argument("--model", default="gpt-6.1-terra")
+    drivers_case.add_argument("--model", default=argparse_default_ai_model())
     drivers_case.add_argument("--ai-budget-eur", type=float, default=0.5)
     drivers_case.add_argument("--max-depth", type=int, default=2)
     drivers_case.add_argument("--max-nodes", type=int, default=8)
@@ -536,7 +537,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     drivers_research.add_argument("--live-ai", action="store_true")
     drivers_research.add_argument("--save-ai-snapshot", default=None)
     drivers_research.add_argument("--save-evidence", default=None)
-    drivers_research.add_argument("--model", default="gpt-6.1-terra")
+    drivers_research.add_argument("--model", default=argparse_default_ai_model())
     drivers_research.add_argument("--budget-eur", type=float, default=3.0)
     drivers_research.add_argument("--as-of", default=None)
     drivers_research.add_argument("--output", default=None)
@@ -795,7 +796,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     valuation_stock.add_argument("--output", default=None)
     valuation_templates = subparsers.add_parser("valuation-templates", help="List versioned valuation template contracts and status")
     _add_format_output(valuation_templates, dest="format")
-    company_case.add_argument("--model", default="gpt-6.1-terra")
+    company_case.add_argument("--model", default=argparse_default_ai_model())
     company_case.add_argument("--ai-budget-eur", type=float, default=3.0)
 
     providers_parser = subparsers.add_parser(
@@ -944,7 +945,7 @@ def _handle_company_case(args) -> None:
     progress.step("loading company case inputs")
     ai_client = None
     if args.live_ai:
-        ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), model=args.model, budget_eur=args.ai_budget_eur)
+        ai_client = OpenAIClient(model=args.model, budget_eur=args.ai_budget_eur)
     progress.step("building company intelligence report")
     report = build_company_case_report(
         company_ids=tuple(_csv_list(args.companies)),
@@ -966,7 +967,7 @@ def _handle_drivers_case(args) -> None:
     """Inspect dependency graph(s), exposures, unresolved risks and factor shocks."""
     ai_client = None
     if args.live_ai:
-        ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), model=args.model, budget_eur=args.ai_budget_eur)
+        ai_client = OpenAIClient(model=args.model, budget_eur=args.ai_budget_eur)
     custom_shocks = None
     if args.shock:
         custom_shocks = []
@@ -999,7 +1000,7 @@ def _handle_drivers_research(args) -> None:
     progress.step("loading dependency research inputs")
     ai_client = None
     if args.live_ai:
-        ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), model=args.model, budget_eur=args.budget_eur)
+        ai_client = OpenAIClient(model=args.model, budget_eur=args.budget_eur)
     company_filter = _csv_list(args.company)
     progress.step("building dependency research report")
     report = build_dependencies_research_report(
@@ -1354,12 +1355,17 @@ def _run_economic_intelligence(cmas: dict, weights: dict | None) -> dict:
     """Opt-in controlled AI economic interpretation (public facts + weights only, capped)."""
     from .portfolio.economic_intelligence import economic_intelligence  # pylint: disable=import-outside-toplevel
 
-    if not env("OPENAI_API_KEY"):
-        return {"status": "unavailable", "reason": "no OPENAI_API_KEY configured"}
+    try:
+        _ai_config = resolve_ai_config()
+        _effective = resolve_ai_task_config("portfolio_economic_intelligence", _ai_config.provider, _ai_config.model)
+    except ValueError as exc:
+        return {"status": "error", "error": f"{type(exc).__name__}: {str(exc)[:150]}"}
+    if not ai_api_key_configured(_effective.provider):
+        return {"status": "unavailable", "reason": f"no {_effective.api_key_env_var} configured"}
     try:
         from .company.ai import OpenAIClient  # pylint: disable=import-outside-toplevel
 
-        ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=4.0, http=CachedHttpClient(cache_dir=Path(".cache/invest/ai"), user_agent="invest/0.1"), cache_dir=Path(".cache/invest/ai"))
+        ai_client = OpenAIClient(budget_eur=4.0, http=CachedHttpClient(cache_dir=Path(".cache/invest/ai"), user_agent="invest/0.1"), cache_dir=Path(".cache/invest/ai"))
         facts = {k: (v.get("value") if isinstance(v, dict) else v) for k, v in (((cmas.get("acquisition") or {}).get("inputs")) or {}).items()}
         return economic_intelligence(ai_client, economic_facts=facts, asset_class_weights=weights, enabled=True)
     except Exception as exc:  # pylint: disable=broad-exception-caught
@@ -1810,7 +1816,7 @@ def _handle_portfolio_redflags(args) -> None:  # pylint: disable=too-many-locals
     ai_client = None
     budget = float(getattr(args, "budget_eur", 0.0) or 0.0) if getattr(args, "portfolio_ai", True) else 0.0
     if budget > 0:
-        ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=budget, cache_dir=(cache_root or Path(".cache/invest/analyze")) / "_ai_cache")
+        ai_client = OpenAIClient(budget_eur=budget, cache_dir=(cache_root or Path(".cache/invest/analyze")) / "_ai_cache")
     progress.step("evaluating portfolio red flags, theses and guidance")
     report = build_portfolio_report(
         portfolio,
@@ -1895,7 +1901,7 @@ def _handle_portfolio_security(args) -> None:  # pylint: disable=too-many-locals
     budget = float(getattr(args, "budget_eur", 0.0) or 0.0) if getattr(args, "portfolio_ai", True) else 0.0
     if budget > 0 and not offline:
         cache_root = Path(args.cache_dir) if getattr(args, "cache_dir", None) else Path(".cache/invest/analyze")
-        ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=budget, cache_dir=cache_root / "_ai_cache")
+        ai_client = OpenAIClient(budget_eur=budget, cache_dir=cache_root / "_ai_cache")
     constraints = _security_constraints(args)
     progress.step(f"running {view}: assessments, optimization and counterfactuals")
     report = build_decision_report(
@@ -1981,7 +1987,7 @@ def _handle_portfolio_analyze(args) -> None:  # pylint: disable=too-many-locals,
     ai_client = None
     if budget > 0 and getattr(args, "portfolio_ai", True) and not offline:
         cache_root = Path(args.cache_dir) if getattr(args, "cache_dir", None) else Path(".cache/invest/analyze")
-        ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=budget, cache_dir=cache_root / "_ai_cache")
+        ai_client = OpenAIClient(budget_eur=budget, cache_dir=cache_root / "_ai_cache")
     constraints = _security_constraints(args)
     strategic_allocation = json.loads(Path(args.strategic_allocation).read_text(encoding="utf-8")) if getattr(args, "strategic_allocation", None) else None
     user_target = json.loads(Path(args.user_target).read_text(encoding="utf-8")) if getattr(args, "user_target", None) else None
@@ -2431,7 +2437,6 @@ def _handle_analyze(args) -> None:
     # the global result cache with the usage ledger.
     result_cache_root = _analyze_result_cache_root(args, base_cache, usage_root)
     ai_client = OpenAIClient(
-        api_key=env("OPENAI_API_KEY"),
         budget_eur=args.budget_eur,
         http=ai_http,
         cache_dir=ai_cache,

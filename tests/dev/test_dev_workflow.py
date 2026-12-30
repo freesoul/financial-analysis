@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -177,7 +178,17 @@ class DevReportCommandTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("invest_dev_script", path)
         module = importlib.util.module_from_spec(spec)
         assert spec.loader is not None
-        spec.loader.exec_module(module)
+        # scripts/dev.py sets INVEST_OFFLINE=1 at import time (its runtime offline default).
+        # Isolate that side effect so it cannot leak into later in-process stub-client tests.
+        had_offline = "INVEST_OFFLINE" in os.environ
+        previous_offline = os.environ.get("INVEST_OFFLINE", "")
+        try:
+            spec.loader.exec_module(module)
+        finally:
+            if had_offline:
+                os.environ["INVEST_OFFLINE"] = previous_offline
+            else:
+                os.environ.pop("INVEST_OFFLINE", None)
         return module
 
     def test_html_only_report_does_not_require_markdown_renderer(self):
@@ -187,9 +198,8 @@ class DevReportCommandTests(unittest.TestCase):
             html_path = Path(tmp) / "out" / "report.html"
             report_path.write_text('{"results": [], "errors": []}', encoding="utf-8")
             args = argparse.Namespace(report=str(report_path), out=None, html_out=str(html_path))
-            with mock.patch("invest.dev.replay.regenerate_report", side_effect=AssertionError("Markdown must not be rendered")):
-                with redirect_stdout(StringIO()):
-                    self.assertEqual(dev.cmd_report(args), 0)
+            with mock.patch("invest.dev.replay.regenerate_report", side_effect=AssertionError("Markdown must not be rendered")), redirect_stdout(StringIO()):
+                self.assertEqual(dev.cmd_report(args), 0)
             self.assertTrue(html_path.is_file())
             self.assertIn("<!DOCTYPE html>", html_path.read_text(encoding="utf-8"))
 

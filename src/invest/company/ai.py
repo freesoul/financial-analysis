@@ -1,17 +1,29 @@
-"""Controlled OpenAI research client with budget, usage and citation validation."""
+"""Controlled AI research client (OpenAI/OpenRouter) with budget, usage and citation validation."""
 
 import contextlib
 import json
+import math
 import re
 import threading
 import time
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 from .. import progress
-from ..ai.pricing import MODEL_PRICING, compute_cost_usd, known_model, usd_to_eur
+from ..ai.pricing import compute_cost_usd, usd_to_eur
+from ..ai.provider import (
+    AI_PROVIDER_DISPLAY_NAMES,
+    AI_PROVIDER_ENDPOINTS,
+    SUPPORTED_AI_PROVIDERS,
+    ai_api_key_env_var,
+    configured_ai_api_key,
+    global_ai_reasoning_effort,
+    normalize_reasoning_effort,
+    resolve_ai_config,
+    resolve_ai_task_config,
+)
 from ..ai.result_cache import AIConclusionCache
 from ..ai.usage_ledger import LedgerRecord, UsageLedger, utc_now_iso
 from ..config import env
@@ -20,6 +32,8 @@ from ..data.policies import DEFAULT_PROVIDER_POLICIES
 from ..errors import AuthenticationError, ProviderError, QuotaExhaustedError, ValidationError
 
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+AI_PROVIDER_URLS = dict(AI_PROVIDER_ENDPOINTS)
 
 
 class BudgetExceededError(ValidationError):
@@ -273,6 +287,9 @@ class AICallRecord:
     ticker: str | None = None
     prompt_version: str | None = None
     repair: bool = False
+    provider: str = "openrouter"
+    reasoning_effort: str | None = None
+    context_tag: str | None = None
 
     def to_dict(self) -> dict:
         """Return a serializable call record."""
@@ -293,6 +310,9 @@ class AICallRecord:
             "prompt_version": self.prompt_version,
             "repair": self.repair,
             "error": self.error,
+            "provider": self.provider,
+            "reasoning_effort": self.reasoning_effort,
+            "context_tag": self.context_tag,
         }
 
 
@@ -318,13 +338,79 @@ def validate_citations(payload, allowed_ids: set[str]) -> None:
 
 
 class OpenAIClient:
-    """Minimal JSON-structured OpenAI client with budget and usage controls."""
+    """Minimal JSON-structured AI client (OpenAI/OpenRouter) with budget and usage controls.
+
+    The class name is retained for compatibility with existing isinstance checks and call sites;
+    ``provider`` selects the fixed endpoint, priced models and the only credential env var that may
+    be used. Resolution is fail-closed: an unsupported provider or a model that is not priced for
+    the selected provider raises ``ValueError`` instead of falling back to the other provider.
+    Per-call task routes may select a different provider/model/effort within the shared budget;
+    authentication failure is tracked per provider (``auth_failed`` reflects the baseline provider).
+    """
+
+    @property
+    def auth_failed(self) -> bool:
+        """Whether the baseline provider has previously denied authentication on this client."""
+        lock = getattr(self, "_state_lock", None)
+        if lock is None:
+            return self.provider in getattr(self, "_auth_failed_providers", set())
+        with lock:
+            return self.provider in getattr(self, "_auth_failed_providers", set())
+
+    @auth_failed.setter
+    def auth_failed(self, value: bool) -> None:
+        providers = getattr(self, "_auth_failed_providers", None)
+        if providers is None:
+            providers = set()
+            self._auth_failed_providers = providers
+        lock = getattr(self, "_state_lock", None)
+        if lock is None:
+            if value:
+                providers.add(self.provider)
+            else:
+                providers.discard(self.provider)
+            return
+        with lock:
+            if value:
+                providers.add(self.provider)
+            else:
+                providers.discard(self.provider)
+
+    def _mark_auth_failed(self, provider: str) -> None:
+        lock = getattr(self, "_state_lock", None)
+        if lock is None:
+            self._auth_failed_providers.add(provider)
+            return
+        with lock:
+            self._auth_failed_providers.add(provider)
+
+    def _record_call(self, record: AICallRecord) -> None:
+        with self._state_lock:
+            self.calls.append(record)
+
+    @contextlib.contextmanager
+    def job_context(self, tag: str | None) -> Iterator[None]:
+        """Bind a thread-local job tag recorded on every call made in this thread/context.
+
+        Supports concurrent portfolio jobs sharing one client: each worker thread carries its
+        own tag, so per-job call provenance never depends on call tickers or shared lists.
+        """
+        previous = getattr(self._context_local, "tag", None) if hasattr(self, "_context_local") else None
+        self._context_local.tag = tag
+        try:
+            yield
+        finally:
+            self._context_local.tag = previous
+
+    def _current_context_tag(self) -> str | None:
+        return getattr(self._context_local, "tag", None) if hasattr(self, "_context_local") else None
 
     def __init__(
         self,
-        api_key: str | None,
+        api_key: str | None = None,
         *,
-        model: str = "gpt-6.1-terra",
+        provider: str | None = None,
+        model: str | None = None,
         budget_eur: float | None = None,
         eur_per_usd: float = 1.0 / 1.0707,
         http: CachedHttpClient | None = None,
@@ -338,16 +424,39 @@ class OpenAIClient:
         max_calls: int | None = None,
     ) -> None:
         self._state_lock = threading.RLock()
-        self.api_key = (api_key or env("OPENAI_API_KEY") or "").strip()
-        self.model = model
-        if not known_model(model):  # Fail visibly on a misconfigured (unpriced / pre-GPT-6) model.
-            raise ValueError(f"unsupported or unpriced AI model {model!r}; configured models: {', '.join(sorted(MODEL_PRICING))}")
+        self._context_local = threading.local()
+        self._auth_failed_providers: set[str] = set()
+        # Explicit provider > INVEST_AI_PROVIDER > provider inferred from an explicit model > built-in default.
+        # Explicit api_key (tests/stubs) is honoured as before; otherwise only the matching
+        # provider's env var is read — never the other provider's key.
+        _config = resolve_ai_config(provider, model=model)
+        self.provider = _config.provider
+        self.model = _config.model
+        self.endpoint = _config.endpoint
+        self.url = _config.endpoint
+        self.api_key_env_var = _config.api_key_env_var
+        self.display_name = _config.display_name
+        # Credential binding: a legacy explicit api_key without an explicit provider binding may
+        # only ever be used for OpenAI (the historical default). It must never be sent to the
+        # built-in default (or env-selected) OpenRouter, nor to a model-inferred provider other
+        # than OpenAI; such constructions fail closed until provider= binds the credential.
+        _provider_bound = provider is not None and str(provider).strip() != ""
+        _explicit_key = api_key is not None and str(api_key).strip() != ""
+        if _explicit_key and not _provider_bound and self.provider != "openai":
+            raise ValueError(
+                "explicit api_key requires an explicit provider binding for non-OpenAI providers; "
+                "pass provider=... matching the credential, or omit api_key to use the configured provider key"
+            )
+        # An explicit non-empty key (bound tests/stubs, scripted pipelines) is honoured; otherwise
+        # only the matching provider's env var is read (legacy empty-key fallback, scoped).
+        self.api_key = str(api_key).strip() if api_key is not None else ""
+        if not self.api_key:
+            self.api_key = configured_ai_api_key(self.provider)
         self.budget_eur = float(budget_eur if budget_eur is not None else env("INVEST_AI_ALLOWANCE_EUR", "15"))
         self.eur_per_usd = eur_per_usd
         self.max_output_tokens = max_output_tokens
         self.calls: list[AICallRecord] = []
         self.spent_eur = 0.0
-        self.auth_failed = False
         self.max_calls = max_calls
         # Offline/hermetic mode: allow cache-only operation without a real key; any cache miss hits the
         # OfflineTransport and fails explicitly instead of going live. The invariant is enforced at the
@@ -366,15 +475,21 @@ class OpenAIClient:
         self.stage: str | None = None
         self.ticker: str | None = None
         self.prompt_cache_key = prompt_cache_key
-        self.reasoning_effort = reasoning_effort
+        # Baseline reasoning: explicit constructor argument wins, else the global env default.
+        self.reasoning_effort = normalize_reasoning_effort(reasoning_effort) if reasoning_effort is not None else global_ai_reasoning_effort()
         self.verbosity = verbosity
         if http is None:
             http = CachedHttpClient(
                 cache_dir=cache_dir,
                 user_agent="PersonalResearchInvest/0.1",
-                policies={"openai": DEFAULT_PROVIDER_POLICIES["openai"]},
+                policies={provider_id: DEFAULT_PROVIDER_POLICIES[provider_id] for provider_id in SUPPORTED_AI_PROVIDERS},
                 min_interval_seconds=0,
             )
+        elif isinstance(getattr(http, "policies", None), dict):
+            # Accommodate task-routed providers on an injected client without clobbering its
+            # caller-supplied policies: only fill in missing AI provider policies.
+            for provider_id in SUPPORTED_AI_PROVIDERS:
+                http.policies.setdefault(provider_id, DEFAULT_PROVIDER_POLICIES[provider_id])
         self.http = http
         # Usage ledger root: explicit > INVEST_AI_USAGE_ROOT env > the cache_dir (ephemeral if a temp dir).
         ledger_root: Path | None = None
@@ -391,10 +506,6 @@ class OpenAIClient:
         cache_root = Path(result_cache_root) if result_cache_root is not None else ledger_root
         self.result_cache = AIConclusionCache(cache_root) if cache_root is not None else None
 
-    def _record_call(self, record: AICallRecord) -> None:
-        with self._state_lock:
-            self.calls.append(record)
-
     def usage_summary(self) -> dict:
         """Return token usage, cache breakdown and estimated cost totals for this run."""
         with self._state_lock:
@@ -409,8 +520,29 @@ class OpenAIClient:
         prompt_cache_calls = sum(1 for c in calls if c.cache_source == "provider_prompt_cache")
         # "savings" = what would have been spent if locally-cached calls were billed at the exact same usage.
         local_cache_savings_eur = None
+        provider_breakdown: dict[str, dict] = {}
+        for call in calls:
+            bucket = provider_breakdown.setdefault(call.provider, {"calls": 0, "cost_eur": 0.0, "models": {}})
+            bucket["calls"] += 1
+            bucket["cost_eur"] = round(bucket["cost_eur"] + call.cost_eur, 6)
+            bucket["models"][call.model] = bucket["models"].get(call.model, 0) + 1
+        if len(provider_breakdown) > 1:
+            pricing_note = (
+                "Mixed providers (task-routed): each call is priced at its own provider/model rates "
+                "(OpenRouter reported usage.cost when present); cached input billed at the cached rate. Verify against provider invoices."
+            )
+        elif self.provider == "openrouter":
+            pricing_note = (
+                "OpenRouter: uses provider-reported usage.cost (USD) when present in a live response, "
+                "otherwise estimated from provider-reported token usage with configured OpenRouter prices "
+                "and EUR/USD rate; cached input billed at the cached rate. Verify against the provider invoice."
+            )
+        else:
+            pricing_note = "Estimated from provider-reported token usage with configured prices and EUR/USD rate; cached input billed at the cached rate. Verify against the provider invoice."
         return {
+            "provider": self.provider,
             "model": self.model,
+            "provider_breakdown": provider_breakdown,
             "calls": len(calls),
             "successful_calls": sum(1 for c in calls if c.status in {"ok", "cached"}),
             "cached_calls": sum(1 for c in calls if c.status == "cached"),
@@ -426,7 +558,7 @@ class OpenAIClient:
             "estimated_cost_eur": round(cost_eur, 6),
             "local_cache_savings_eur": local_cache_savings_eur,
             "budget_eur": self.budget_eur,
-            "pricing_note": "Estimated from provider-reported token usage with configured prices and EUR/USD rate; cached input billed at the cached rate. Verify against the provider invoice.",
+            "pricing_note": pricing_note,
             "call_records": [call.to_dict() for call in calls],
         }
 
@@ -440,9 +572,23 @@ class OpenAIClient:
         """
         return max(1, (len(system) + len(user) + 2) // 3 + 64)
 
-    def _reserve_eur(self, estimated_input_tokens: int, max_output_tokens: int | None = None) -> float:
+    def _api_key_for_provider(self, provider: str) -> str:
+        """Resolve the credential for one (possibly task-routed) provider, never cross-using keys.
+
+        The baseline provider uses this client's resolved baseline key (explicit bound key or its
+        env key). Any other provider uses only its own configured env key — the baseline explicit
+        key is never sent elsewhere. Offline mode uses the placeholder for every provider because
+        the offline transport blocks any cache miss before dispatch.
+        """
+        if provider == self.provider:
+            return self.api_key
+        if self.offline:
+            return "offline-placeholder"
+        return configured_ai_api_key(provider)
+
+    def _reserve_eur(self, estimated_input_tokens: int, max_output_tokens: int | None = None, *, model: str | None = None) -> float:
         output_tokens = max_output_tokens or self.max_output_tokens
-        worst_usd = compute_cost_usd(self.model, input_tokens=max(1, estimated_input_tokens), output_tokens=output_tokens)
+        worst_usd = compute_cost_usd(model or self.model, input_tokens=max(1, estimated_input_tokens), output_tokens=output_tokens)
         return usd_to_eur(worst_usd, self.eur_per_usd)
 
     def _acquire_budget(self, reserve: float) -> None:
@@ -476,29 +622,51 @@ class OpenAIClient:
         prompt_cache_key: str | None = None,
         reasoning_effort: str | None = None,
     ) -> dict:
-        """Call OpenAI and return parsed JSON; validates budget before requesting.
+        """Call the selected AI provider and return parsed JSON; validates budget before requesting.
 
         A deterministic result cache (keyed by model/role/prompt_version/system/user and generation controls)
         is consulted first, so an identical repeated analytical request is served locally at zero cost
         independent of the HTTP TTL. Exactly one usage record is recorded per call: a 200 response whose body
-        fails parsing/validation retains its billed token usage in that single error record.
+        fails parsing/validation retains its billed token usage in that single error record. Error messages
+        never include response bodies or credentials.
         """
         repair = repair or role.endswith("_repair")
         stage = stage if stage is not None else self.stage
         ticker = ticker if ticker is not None else self.ticker
+        # Per-task routing: matched INVEST_AI_TASK_ROUTES fields override this client's baseline
+        # (route reasoning wins over the per-call argument, which wins over the baseline).
+        _task = resolve_ai_task_config(
+            role,
+            self.provider,
+            self.model,
+            baseline_reasoning_effort=self.reasoning_effort,
+            call_reasoning_effort=reasoning_effort,
+        )
+        effective_provider = _task.provider
+        effective_model = _task.model
+        effective_reasoning_effort = _task.reasoning_effort
+        # An earlier authentication denial for this provider must not be masked by serving a
+        # cached result: fail closed before any result-cache read (other providers unaffected).
+        with self._state_lock:
+            auth_blocked = effective_provider in self._auth_failed_providers
+        if auth_blocked:
+            raise AuthenticationError(f"previous {AI_PROVIDER_DISPLAY_NAMES[effective_provider]} authentication failed")
         prompt_cache_key = prompt_cache_key if prompt_cache_key is not None else self.prompt_cache_key
-        effective_reasoning_effort = reasoning_effort if reasoning_effort is not None else self.reasoning_effort
+        # OpenRouter (for the configured Muse model) does not support verbosity/prompt_cache_key;
+        # omitting them from both the payload and the result-cache key keeps requests coherent.
+        effective_verbosity = self.verbosity if effective_provider == "openai" else None
+        supports_prompt_cache_key = effective_provider == "openai"
         cache_key = None
         if self.use_result_cache and self.result_cache is not None and validate is not None and not role.startswith("portfolio_"):
             cache_key = self.result_cache.key(
-                model=self.model,
+                model=effective_model,
                 role=role,
                 prompt_version=prompt_version,
                 system=system,
                 user=user,
                 max_output_tokens=max_output_tokens,
                 reasoning_effort=effective_reasoning_effort,
-                verbosity=self.verbosity,
+                verbosity=effective_verbosity,
                 as_of_cutoff=self.as_of_cutoff,
             )
             cached_payload = self.result_cache.get(cache_key, max_created_at=self.as_of_cutoff)
@@ -510,7 +678,7 @@ class OpenAIClient:
             if cached_payload is not None:
                 record = AICallRecord(
                     role,
-                    self.model,
+                    effective_model,
                     "cached",
                     input_tokens=0,
                     output_tokens=0,
@@ -521,20 +689,22 @@ class OpenAIClient:
                     ticker=ticker,
                     prompt_version=prompt_version,
                     repair=repair,
+                    provider=effective_provider,
+                    reasoning_effort=effective_reasoning_effort,
+                    context_tag=self._current_context_tag(),
                 )
                 self._record_call(record)
                 self._record_ledger(record, purpose=role)
                 ticker_suffix = f" [{ticker}]" if ticker else ""
                 progress.info(f"AI cache hit: {role}{ticker_suffix} (0 tokens, EUR 0.00)")
                 return cached_payload
-        if not self.api_key:
-            raise AuthenticationError("OPENAI_API_KEY is not configured")
-        if self.auth_failed:
-            raise AuthenticationError("previous OpenAI authentication failed")
+        effective_api_key = self._api_key_for_provider(effective_provider)
+        if not effective_api_key:
+            raise AuthenticationError(f"{ai_api_key_env_var(effective_provider)} is not configured")
         estimated_input_tokens = self._estimate_input_tokens_upper(system, user)
-        reserve = self._reserve_eur(estimated_input_tokens, max_output_tokens)
+        reserve = self._reserve_eur(estimated_input_tokens, max_output_tokens, model=effective_model)
         payload = {
-            "model": self.model,
+            "model": effective_model,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
@@ -542,29 +712,29 @@ class OpenAIClient:
             "response_format": {"type": "json_object"},
             "max_completion_tokens": max_output_tokens,
         }
-        if prompt_cache_key:
+        if prompt_cache_key and supports_prompt_cache_key:
             payload["prompt_cache_key"] = prompt_cache_key
         if effective_reasoning_effort:
             payload["reasoning_effort"] = effective_reasoning_effort
-        if self.verbosity:
-            payload["verbosity"] = self.verbosity
+        if effective_verbosity:
+            payload["verbosity"] = effective_verbosity
         started = time.monotonic()
         cost_eur = 0.0
         response_meta: dict = {}
         self._acquire_budget(reserve)
         ticker_suffix = f" [{ticker}]" if ticker else ""
-        progress.info(f"AI request: {role}{ticker_suffix} (model={self.model}, max_output_tokens={max_output_tokens}, budget_reserved=EUR {reserve:.4f})")
+        progress.info(f"AI request: {role}{ticker_suffix} (provider={effective_provider}, model={effective_model}, max_output_tokens={max_output_tokens}, budget_reserved=EUR {reserve:.4f})")
         try:
             response = self.http.post_json(
-                OPENAI_URL,
+                _task.endpoint,
                 payload,
-                headers={"Authorization": f"Bearer {self.api_key}"},
-                provider="openai",
+                headers={"Authorization": f"Bearer {effective_api_key}"},
+                provider=effective_provider,
             )
             latency_ms = (time.monotonic() - started) * 1000.0
             if response.status in (401, 403):
-                self.auth_failed = True
-                raise AuthenticationError("OpenAI authentication failed (401/403)")
+                self._mark_auth_failed(effective_provider)
+                raise AuthenticationError(f"{AI_PROVIDER_DISPLAY_NAMES[effective_provider]} authentication failed (401/403)")
             if response.status == 429:
                 retry_after = getattr(response, "retry_after_seconds", None)
                 headers = getattr(response, "headers", None)
@@ -575,29 +745,47 @@ class OpenAIClient:
                             retry_after = float(str(raw_retry_after).strip())
                         except ValueError:
                             retry_after = None
-                raise QuotaExhaustedError("OpenAI HTTP 429 rate limit", retry_after_seconds=retry_after)
+                raise QuotaExhaustedError(
+                    f"{AI_PROVIDER_DISPLAY_NAMES[effective_provider]} HTTP 429 rate limit",
+                    retry_after_seconds=retry_after,
+                )
             if response.status != 200:
-                raise ProviderError(f"OpenAI HTTP {response.status}")
+                # Status only: never echo a provider error body (it could contain echoed credentials).
+                raise ProviderError(f"{AI_PROVIDER_DISPLAY_NAMES[effective_provider]} HTTP {response.status}")
             data = response.json()
             usage = data.get("usage", {}) or {}
             input_tokens = int(usage.get("prompt_tokens", 0) or 0)
             output_tokens = int(usage.get("completion_tokens", 0) or 0)
             prompt_details = usage.get("prompt_tokens_details") or {}
             completion_details = usage.get("completion_tokens_details") or {}
-            cached_input_tokens = int(prompt_details.get("cached_tokens", 0) or 0)
-            reasoning_tokens = int(completion_details.get("reasoning_tokens", 0) or 0)
+            cached_input_tokens = int(prompt_details.get("cached_tokens", 0) or usage.get("cached_tokens", 0) or 0)
+            reasoning_tokens = int(completion_details.get("reasoning_tokens", 0) or usage.get("reasoning_tokens", 0) or 0)
             local_cache = bool(getattr(response, "from_cache", False))
             if local_cache:
                 cache_source = "local_cache"
                 cost_usd = 0.0  # never billed when served from the local HTTP cache
             else:
-                cost_usd = compute_cost_usd(
-                    self.model,
-                    input_tokens=input_tokens,
-                    cached_input_tokens=cached_input_tokens,
-                    output_tokens=output_tokens,
-                    reasoning_tokens=reasoning_tokens,
-                )
+                # OpenRouter may report the billed USD cost directly; prefer it when it is a
+                # finite non-negative number, otherwise price the reported tokens locally.
+                # OpenAI accounting is unchanged (token-priced estimates).
+                reported_cost_usd = None
+                if effective_provider == "openrouter" and "cost" in usage:
+                    try:
+                        _reported = float(usage.get("cost"))  # type: ignore[arg-type]
+                    except (TypeError, ValueError):
+                        _reported = None
+                    if _reported is not None and math.isfinite(_reported) and _reported >= 0:
+                        reported_cost_usd = _reported
+                if reported_cost_usd is not None:
+                    cost_usd = reported_cost_usd
+                else:
+                    cost_usd = compute_cost_usd(
+                        effective_model,
+                        input_tokens=input_tokens,
+                        cached_input_tokens=cached_input_tokens,
+                        output_tokens=output_tokens,
+                        reasoning_tokens=reasoning_tokens,
+                    )
                 cache_source = "provider_prompt_cache" if cached_input_tokens > 0 else "none"
             cost_eur = 0.0 if local_cache else usd_to_eur(cost_usd, self.eur_per_usd)
             response_meta = {
@@ -627,10 +815,10 @@ class OpenAIClient:
             # Hermetic replay is read-only for the persistent result cache: never write/overwrite entries offline.
             offline_transport = isinstance(getattr(self.http, "transport", None), OfflineTransport)
             if cache_key is not None and not self.offline and not offline_transport:
-                self.result_cache.put(cache_key, role=role, model=self.model, prompt_version=prompt_version, payload=parsed)
+                self.result_cache.put(cache_key, role=role, model=effective_model, prompt_version=prompt_version, payload=parsed)
             record = AICallRecord(
                 role,
-                self.model,
+                effective_model,
                 "cached" if local_cache else "ok",
                 input_tokens,
                 output_tokens,
@@ -644,6 +832,9 @@ class OpenAIClient:
                 ticker=ticker,
                 prompt_version=prompt_version,
                 repair=repair,
+                provider=effective_provider,
+                reasoning_effort=effective_reasoning_effort,
+                context_tag=self._current_context_tag(),
             )
             self._record_call(record)
             self._record_ledger(record, purpose=role)
@@ -652,8 +843,13 @@ class OpenAIClient:
             # Raised before the request; nothing was reserved.
             raise
         except AuthenticationError as exc:
-            self.auth_failed = True
-            record = AICallRecord(role, self.model, "auth_error", 0, 0, 0.0, 0.0, type(exc).__name__, stage=stage, ticker=ticker, prompt_version=prompt_version, repair=repair)
+            self._mark_auth_failed(effective_provider)
+            record = AICallRecord(
+                role, effective_model, "auth_error", 0, 0, 0.0, 0.0, type(exc).__name__,
+                stage=stage, ticker=ticker, prompt_version=prompt_version, repair=repair, provider=effective_provider,
+                reasoning_effort=effective_reasoning_effort,
+                context_tag=self._current_context_tag(),
+            )
             self._record_call(record)
             self._record_ledger(record, purpose=role)
             raise
@@ -662,7 +858,7 @@ class OpenAIClient:
             # its actual tokens/cost/cache provenance (so failed-but-billed usage is accounted honestly).
             record = AICallRecord(
                 role,
-                self.model,
+                effective_model,
                 "error",
                 int(response_meta.get("input_tokens", 0)),
                 int(response_meta.get("output_tokens", 0)),
@@ -677,6 +873,9 @@ class OpenAIClient:
                 ticker=ticker,
                 prompt_version=prompt_version,
                 repair=repair,
+                provider=effective_provider,
+                reasoning_effort=effective_reasoning_effort,
+                context_tag=self._current_context_tag(),
             )
             self._record_call(record)
             self._record_ledger(record, purpose=role)
@@ -686,7 +885,7 @@ class OpenAIClient:
             # usage record for a billed call. Record with the captured usage (if any) and re-raise.
             record = AICallRecord(
                 role,
-                self.model,
+                effective_model,
                 "error",
                 int(response_meta.get("input_tokens", 0)),
                 int(response_meta.get("output_tokens", 0)),
@@ -701,6 +900,9 @@ class OpenAIClient:
                 ticker=ticker,
                 prompt_version=prompt_version,
                 repair=repair,
+                provider=effective_provider,
+                reasoning_effort=effective_reasoning_effort,
+                context_tag=self._current_context_tag(),
             )
             self._record_call(record)
             self._record_ledger(record, purpose=role)
@@ -733,5 +935,7 @@ class OpenAIClient:
                     prompt_version=record.prompt_version,
                     repair=record.repair,
                     error=record.error,
+                    provider=record.provider,
+                    reasoning_effort=record.reasoning_effort,
                 )
             )

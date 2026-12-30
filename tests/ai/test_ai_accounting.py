@@ -49,6 +49,8 @@ class _ChatTransport:
 
 
 def _client(transport, **kwargs) -> OpenAIClient:
+    kwargs.setdefault("provider", "openai")
+    kwargs.setdefault("model", TERRA)
     http = CachedHttpClient(transport=transport, policies={"openai": ProviderPolicy(provider="openai", display_name="OpenAI")}, min_interval_seconds=0)
     return OpenAIClient(api_key="test-key", http=http, **kwargs)
 
@@ -279,6 +281,8 @@ class ResultCacheTests(unittest.TestCase):
             transport = self._transport_with_counter()
             client = OpenAIClient(
                 api_key="k",
+                provider="openai",
+                model=TERRA,
                 usage_root=Path(tmp),
                 http=CachedHttpClient(transport=transport, policies={"openai": ProviderPolicy(provider="openai", display_name="OpenAI")}, min_interval_seconds=0),
             )
@@ -293,9 +297,8 @@ class ResultCacheTests(unittest.TestCase):
     def test_changed_prompt_misses(self):
         with tempfile.TemporaryDirectory() as tmp:
             transport = self._transport_with_counter()
-            client = OpenAIClient(
-                api_key="k", usage_root=Path(tmp), http=CachedHttpClient(transport=transport, policies={"openai": ProviderPolicy(provider="openai", display_name="OpenAI")}, min_interval_seconds=0)
-            )
+            http = CachedHttpClient(transport=transport, policies={"openai": ProviderPolicy(provider="openai", display_name="OpenAI")}, min_interval_seconds=0)
+            client = OpenAIClient(api_key="k", provider="openai", model=TERRA, usage_root=Path(tmp), http=http)
             client.chat_json("forecast", "system", "user A")
             client.chat_json("forecast", "system", "user B")
             self.assertEqual(transport.calls, 2)

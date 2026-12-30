@@ -16,7 +16,7 @@ from pathlib import Path
 
 from ..coercion import mean, median
 from ..company.ai import OpenAIClient
-from ..config import env, sec_user_agent
+from ..config import sec_user_agent
 from ..data.http import CachedHttpClient
 from ..valuation.engine import value_company
 from ..valuation.forecast_ai import propose_forecast_assumptions
@@ -87,7 +87,7 @@ def _run_once(
     cache_dir = cache_root / f"run_{run_index}"
     cache_dir.mkdir(parents=True, exist_ok=True)
     http = CachedHttpClient(cache_dir=cache_dir, user_agent=sec_user_agent(), min_interval_seconds=0.0)
-    client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=budget_eur, http=http, cache_dir=cache_dir)
+    client = OpenAIClient(budget_eur=budget_eur, http=http, cache_dir=cache_dir)
     payload = payload or {}
     prompt_profile = payload.get("prompt_profile") or {
         "company_id": company_id,

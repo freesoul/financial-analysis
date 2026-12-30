@@ -369,6 +369,7 @@ def build_dependencies_research_report(  # pylint: disable=too-many-locals,too-m
                 "statement": "AI discovers/requests evidence and proposes estimation methods; acquisition, evidence storage, formula arithmetic, empirical statistics, unit checks and scenario compilation are deterministic and independently testable. Statistical relationships are not auto-promoted to causal dependencies.",
                 "ai_mode": "live" if live_mode else "recorded_live_snapshot",
                 "model": snapshot_meta.get("model", "gpt-6.1-terra"),
+                "provider": snapshot_meta.get("provider"),
                 "snapshot_metadata": snapshot_meta,
                 "method_hierarchy": METHOD_LABELS,
                 "deterministic_gates": [

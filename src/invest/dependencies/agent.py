@@ -46,6 +46,9 @@ class AICallRecord:
     estimated_cost_usd: float = 0.0
     estimated_cost_eur: float = 0.0
     error: str = ""
+    provider: str | None = None
+    model: str | None = None
+    reasoning_effort: str | None = None
 
     def to_dict(self) -> dict:
         """Return serializable call metadata."""
@@ -57,6 +60,9 @@ class AICallRecord:
             "estimated_cost_usd": self.estimated_cost_usd,
             "estimated_cost_eur": self.estimated_cost_eur,
             "error": self.error,
+            "provider": self.provider,
+            "model": self.model,
+            "reasoning_effort": self.reasoning_effort,
         }
 
 
@@ -107,17 +113,33 @@ def _series_context(series: dict[str, dict]) -> list[dict]:
     return rows
 
 
+def _effective_call_provenance(before: dict, after: dict, role: str) -> dict:
+    """Effective provider/model/reasoning of the call just made, from real client call records."""
+    records = after.get("call_records") or []
+    start = int(before.get("calls", 0) or 0)
+    for record in reversed(records[start:]):
+        if isinstance(record, dict) and record.get("role") == role:
+            return {
+                "provider": record.get("provider"),
+                "model": record.get("model"),
+                "reasoning_effort": record.get("reasoning_effort"),
+            }
+    # No actual call record for this attempt (e.g. failed before dispatch): leave routed
+    # provenance unset rather than misattributing the client's baseline provider/model.
+    return {"provider": None, "model": None, "reasoning_effort": None}
+
+
 def _chat_json(ai_client: OpenAIClient, role: str, system: str, user: str, *, max_output_tokens: int) -> tuple[dict | None, AICallRecord]:
     before = ai_client.usage_summary()
     try:
         payload = ai_client.chat_json(role, system, user, max_output_tokens=max_output_tokens)
         after = ai_client.usage_summary()
         delta = _usage_delta(before, after)
-        return payload, AICallRecord(role=role, ok=True, **delta)
+        return payload, AICallRecord(role=role, ok=True, **delta, **_effective_call_provenance(before, after, role))
     except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
         after = ai_client.usage_summary()
         delta = _usage_delta(before, after)
-        return None, AICallRecord(role=role, ok=False, error=f"{type(exc).__name__}: {exc}", **delta)
+        return None, AICallRecord(role=role, ok=False, error=f"{type(exc).__name__}: {exc}", **delta, **_effective_call_provenance(before, after, role))
 
 
 def validate_research_plan(payload: dict, company_id: str, catalog: dict, config: ResearchConfig) -> tuple[dict, list[dict]]:

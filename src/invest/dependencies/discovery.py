@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 
+from ..ai.provider import provenance_from_usage
 from ..company.ai import BudgetExceededError, OpenAIClient, evidence_supports_claim
 from ..errors import ProviderError, ValidationError
 from .factors import EconomicFactorRegistry
@@ -502,13 +503,18 @@ class DependencyDiscoveryEngine:
         result.ai_calls = self._calls_made
         if self.ai_client is not None:
             usage_end = self.ai_client.usage_summary()
+            _records = [record for record in usage_end.get("call_records", []) if str(record.get("role", "")).startswith("dependency_researcher")]
+            _provenance = provenance_from_usage({"call_records": _records}) if _records else provenance_from_usage(usage_end)
             result.usage = {
-                "model": usage_end.get("model"),
+                "provider": _provenance["provider"] or getattr(self.ai_client, "provider", None),
+                "model": _provenance["model"] or getattr(self.ai_client, "model", None),
+                "providers": _provenance["providers"],
+                "models": _provenance["models"],
                 "calls": usage_end.get("calls", 0) - self._usage_start.get("calls", 0),
                 "input_tokens": usage_end.get("input_tokens", 0) - self._usage_start.get("input_tokens", 0),
                 "output_tokens": usage_end.get("output_tokens", 0) - self._usage_start.get("output_tokens", 0),
                 "estimated_cost_eur": float(usage_end.get("estimated_cost_eur", 0.0)) - float(self._usage_start.get("estimated_cost_eur", 0.0)),
-                "call_records": [record for record in usage_end.get("call_records", []) if str(record.get("role", "")).startswith("dependency_researcher")],
+                "call_records": _records,
             }
         return result
 

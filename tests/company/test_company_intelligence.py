@@ -237,13 +237,15 @@ class CompanyCaseTests(unittest.TestCase):
 
         client = OpenAIClient(
             api_key="bad-key",
+            provider="openai",
+            model="gpt-6.1-terra",
             http=CachedHttpClient(transport=AuthTransport(), policies={"openai": ProviderPolicy(provider="openai", display_name="OpenAI")}, min_interval_seconds=0),
         )
         with self.assertRaises(AuthenticationError):
             client.chat_json("test", "s", "u")
         self.assertEqual(client.usage_summary()["total_tokens"], 0)
 
-        budget_client = OpenAIClient(api_key="x", budget_eur=0.000001)
+        budget_client = OpenAIClient(api_key="x", provider="openai", model="gpt-6.1-terra", budget_eur=0.000001)
         with self.assertRaises(BudgetExceededError):
             budget_client.chat_json("test", "system", "x" * 10000)
 

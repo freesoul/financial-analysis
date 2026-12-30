@@ -31,6 +31,7 @@ import hashlib
 import json
 import re
 import time
+import uuid
 from collections import deque
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import UTC, datetime
@@ -39,6 +40,16 @@ from statistics import median
 
 from ..ai.cli import _DEFAULT_DEPTH_PROFILE
 from ..ai.pricing import compute_cost_usd, pricing_for, usd_to_eur
+from ..ai.provider import (
+    DEFAULT_AI_PROVIDER,
+    PROVIDER_DEFAULT_MODELS,
+    ai_routing_fingerprint,
+    ai_routing_profile,
+    global_ai_reasoning_effort,
+    parse_ai_task_routes,
+    provider_for_model,
+    resolve_ai_config,
+)
 from ..coercion import as_text as _text
 from ..coercion import to_float as _num
 from ..errors import QuotaExhaustedError
@@ -168,12 +179,13 @@ def _estimate(depth: str | None, *, model: str, reuse_discount: bool = False, ca
     input_tokens = round(profile["input_tokens"] * factor)
     output_tokens = round(profile["output_tokens"] * factor)
     cached_tokens = round(profile.get("cached_input_tokens", 0) * factor)
-    effective_model = model if model in _DEFAULT_DEPTH_PROFILE or _known_model(model) else DEFAULT_MODEL
+    fallback_model = PROVIDER_DEFAULT_MODELS[provider_for_model(model) or "openrouter"]
+    effective_model = model if model in _DEFAULT_DEPTH_PROFILE or _known_model(model) else fallback_model
     try:
         cost_usd = compute_cost_usd(effective_model, input_tokens=input_tokens, cached_input_tokens=cached_tokens, output_tokens=output_tokens)
     except Exception:
-        cost_usd = compute_cost_usd(DEFAULT_MODEL, input_tokens=input_tokens, cached_input_tokens=cached_tokens, output_tokens=output_tokens)
-        effective_model = DEFAULT_MODEL
+        cost_usd = compute_cost_usd(fallback_model, input_tokens=input_tokens, cached_input_tokens=cached_tokens, output_tokens=output_tokens)
+        effective_model = fallback_model
     cost_eur = round(usd_to_eur(cost_usd), 6)
     if calibrated:
         cost_eur = round(float(calibrated_cost_eur), 6)
@@ -282,16 +294,64 @@ def _calibration_bucket(hint) -> str:
     return "full" if text in {"full", ""} else text
 
 
-def _settled_cost_calibration(settled_costs=None, resume_state: dict | None = None) -> dict:
+def _settled_cost_calibration(
+    settled_costs=None,
+    resume_state: dict | None = None,
+    *,
+    model: str | None = None,
+    provider: str | None = None,
+    reasoning_effort: str | None = None,
+    routing_profile: dict | None = None,
+    routing_fingerprint: str | None = None,
+) -> dict:
     """Median settled EUR cost per ``depth:bucket`` from explicit costs and resume records.
 
     Only records whose ``cost_basis`` is an actual settled/reported spend count as
     calibration samples (estimated fallbacks never calibrate themselves). Explicit
     ``settled_costs`` may be ``{depth_or_key: eur | {"cost_eur": eur, "samples": n}}``
     or a list of settled records.
+
+    Simple matching: a record that explicitly carries provider/model/reasoning provenance
+    (scalar or list form) that is not exactly the plan's resolved profile never calibrates
+    it — mixed-provider samples are excluded rather than qualified by partial overlap, so
+    settled spend at another provider's prices cannot reprice this plan. Samples carrying a
+    routing profile/fingerprint match only the identical current profile; legacy samples
+    without a profile may calibrate only when no task routes/global reasoning are configured
+    (production path) and their scalar provenance matches the baseline.
     """
     grouped: dict[str, list[float]] = {}
     direct: dict[str, dict] = {}
+
+    _effective_profile = routing_profile or {"provider": provider, "model": model, "reasoning_effort": reasoning_effort, "task_routes": {}}
+    _effective_fingerprint = routing_fingerprint or ai_routing_fingerprint(_effective_profile)
+
+    def _matches(record) -> bool:
+        if not isinstance(record, dict):
+            return True
+        sample_profile = record.get("routing_profile") if isinstance(record.get("routing_profile"), dict) else None
+        sample_fingerprint = record.get("routing_fingerprint")
+        if sample_profile is not None or sample_fingerprint:
+            # Profiled samples calibrate only under the exact current routing profile.
+            return (str(sample_fingerprint) if sample_fingerprint else ai_routing_fingerprint(sample_profile)) == _effective_fingerprint
+        if routing_profile is not None and (routing_profile.get("task_routes") or routing_profile.get("reasoning_effort")):
+            # Legacy samples without a profile cannot calibrate a routed/reasoning plan.
+            return False
+        for field, expected in (("provider", provider), ("model", model), ("reasoning_effort", reasoning_effort)):
+            values = record.get(f"{field}s")
+            if isinstance(values, (list, tuple, set)) and values:
+                # Mixed samples never qualify by partial overlap: only an exact single-value
+                # profile matching the plan's resolved values may calibrate it.
+                if len(set(values)) != 1:
+                    return False
+                if expected and next(iter(values)) != expected:
+                    return False
+                continue
+            scalar = record.get(field)
+            if scalar and _text(scalar) == "mixed":
+                return False
+            if expected and scalar and _text(scalar) != expected:
+                return False
+        return True
 
     def add(depth, cost, hint, source):
         if depth not in _DEPTHS:
@@ -307,6 +367,8 @@ def _settled_cost_calibration(settled_costs=None, resume_state: dict | None = No
 
     if isinstance(settled_costs, dict):
         for key, value in settled_costs.items():
+            if isinstance(value, dict) and not _matches(value):
+                continue
             text = _text(key)
             if isinstance(value, dict):
                 cost = value.get("cost_eur", value.get("actual_cost_eur", value.get("median_cost_eur")))
@@ -316,12 +378,14 @@ def _settled_cost_calibration(settled_costs=None, resume_state: dict | None = No
                 add(text.split(":")[0], value, text.split(":", 1)[1] if ":" in text else "full", "provided_settled_costs")
     elif isinstance(settled_costs, (list, tuple)):
         for record in settled_costs:
-            if not isinstance(record, dict):
+            if not isinstance(record, dict) or not _matches(record):
                 continue
             depth = _text(record.get("depth") or record.get("planned_depth") or record.get("research_depth"))
             add(depth, record.get("actual_cost_eur", record.get("cost_eur")), record.get("cache_decision") or record.get("coverage_action") or record.get("bucket"), "provided_settled_records")
     for section in (_resume_attempts(resume_state), _resume_completed(resume_state)):
         for record in section.values():
+            if not _matches(record):
+                continue
             if record.get("cost_basis") not in {"actual_ai_settled", "actual_reported"}:
                 continue
             depth = _text(record.get("research_depth") or record.get("planned_depth"))
@@ -794,7 +858,7 @@ def build_research_plan(
     refresh_tickers=None,
     priority_context: dict | None = None,
     stale_after_days: int = DEFAULT_STALE_AFTER_DAYS,
-    model: str = DEFAULT_MODEL,
+    model: str | None = None,
     base_currency: str | None = None,
     full_refresh: bool = False,
     refresh_missing: bool = False,
@@ -826,6 +890,10 @@ def build_research_plan(
     cross-company reusability and information gain per euro (see module docstring of
     ``_priority_score`` factors on each row). The returned plan is JSON-serializable.
     """
+    # Provider-aware default estimate: explicit model > INVEST_AI_MODEL > selected provider default.
+    _ai_config = resolve_ai_config(model=model)
+    model = _ai_config.model
+    _resolved_provider = _ai_config.provider
     depth = depth or kwargs.get("research_depth") or kwargs.get("planned_depth")
     stale_after_days = int(kwargs.get("stale_after_days") or stale_after_days or DEFAULT_STALE_AFTER_DAYS)
     if isinstance(issuers_or_resolved_positions, dict) and as_of is None:
@@ -845,7 +913,20 @@ def build_research_plan(
     effective_mode = _normalise_mode(mode, depth)
     queue_state = _resume_queue(resume_state)
     queue_meta = _resume_state_meta(resume_state)
-    calibration = _settled_cost_calibration(settled_costs if settled_costs is not None else cost_calibration, resume_state)
+    _routing_profile = ai_routing_profile(
+        baseline_provider=_resolved_provider,
+        baseline_model=model,
+        baseline_reasoning_effort=global_ai_reasoning_effort(),
+    )
+    calibration = _settled_cost_calibration(
+        settled_costs if settled_costs is not None else cost_calibration,
+        resume_state,
+        model=model,
+        provider=_resolved_provider,
+        reasoning_effort=global_ai_reasoning_effort(),
+        routing_profile=_routing_profile,
+        routing_fingerprint=ai_routing_fingerprint(_routing_profile),
+    )
     queue_sequence_input = queue_meta["queue_sequence"]
     queue_sequence = queue_sequence_input
     max_risk = max((float(_context_for(context, row).get("risk_contribution") or 0.0) for row in eligible), default=0.0)
@@ -1740,6 +1821,91 @@ def _auth_failed(client, outcome: dict | None = None) -> bool:
     return "auth_failed" in text or "authentication failed" in text or "invalid api key" in text
 
 
+def _client_auth_providers(client) -> set[str]:
+    """Providers that have auth-denied on this client (per-provider set; legacy bool fallback).
+
+    Defensive: clients that refuse attribute access (e.g. offline exploding doubles) yield no
+    blocked providers instead of raising.
+    """
+    try:
+        providers = getattr(client, "_auth_failed_providers", None)
+    except Exception:  # pylint: disable=broad-except
+        return set()
+    if isinstance(providers, (set, frozenset, list, tuple)) and providers:
+        return {str(provider) for provider in providers}
+    try:
+        if getattr(client, "auth_failed", False) is True:
+            return {str(getattr(client, "provider", None) or DEFAULT_AI_PROVIDER)}
+    except Exception:  # pylint: disable=broad-except
+        return set()
+    return set()
+
+
+def _new_auth_providers(client, outcome: dict | None, before: set[str]) -> set[str]:
+    """Providers newly auth-blocked by an attempt, from structured client state only.
+
+    Error text and the baseline provider are never used for attribution: an ``AuthenticationError``
+    raised for an already-blocked routed provider must not newly block the healthy baseline.
+    ``outcome`` is accepted for call-site symmetry but intentionally not consulted.
+    """
+    del outcome
+    return _client_auth_providers(client) - set(before)
+
+
+def _task_provider_universe(client) -> set[str]:
+    """All providers this client's tasks could use: baseline plus any routed providers."""
+    universe = {str(getattr(client, "provider", None) or DEFAULT_AI_PROVIDER)}
+    try:
+        for route in parse_ai_task_routes().values():
+            if route.provider:
+                universe.add(route.provider)
+    except Exception:  # pylint: disable=broad-except
+        pass
+    return universe
+
+
+def _routing_provenance(calls, outcome: dict | None = None, *, routing_profile: dict | None = None, routing_fingerprint: str | None = None) -> dict:
+    """Effective provider/model/reasoning provenance from an attempt's calls (or its usage)."""
+    providers: list[str] = []
+    models: list[str] = []
+    efforts: list[str] = []
+    for call in calls or []:
+        for values, field in ((providers, "provider"), (models, "model"), (efforts, "reasoning_effort")):
+            value = getattr(call, field, None)
+            if value and str(value) not in values:
+                values.append(str(value))
+    if not providers and isinstance(outcome, dict):
+        usage = outcome.get("ai_usage") if isinstance(outcome.get("ai_usage"), dict) else {}
+        breakdown = usage.get("provider_breakdown") if isinstance(usage.get("provider_breakdown"), dict) else {}
+        for provider_id, bucket in breakdown.items():
+            if isinstance(bucket, dict) and bucket.get("calls"):
+                providers.append(str(provider_id))
+                for model_id in (bucket.get("models") or {}):
+                    if str(model_id) not in models:
+                        models.append(str(model_id))
+        if not providers and usage.get("provider"):
+            providers.append(str(usage["provider"]))
+        if not models and usage.get("model"):
+            models.append(str(usage["model"]))
+
+    def _sole(values):
+        return values[0] if len(values) == 1 else ("mixed" if values else None)
+
+    provenance = {
+        "provider": _sole(providers),
+        "model": _sole(models),
+        "reasoning_effort": _sole(efforts),
+        "providers": providers,
+        "models": models,
+        "reasoning_efforts": efforts,
+    }
+    if routing_profile is not None:
+        provenance["routing_profile"] = routing_profile
+    if routing_fingerprint is not None:
+        provenance["routing_fingerprint"] = routing_fingerprint
+    return provenance
+
+
 def _apply_coverage_fields(row: dict, item: dict, analysis: dict | None, derived: dict | None = None) -> dict:
     """Update achieved depth/coverage from the resulting artifact, never from plan target alone."""
     target_depth = item.get("target_depth")
@@ -1826,7 +1992,16 @@ def execute_research_plan(
     previous_attempts = _resume_attempts(resume_state)
     attempts = dict(previous_attempts)
     actual_known = _client_spend(ai_client) is not None
-    auth_blocked = False
+    auth_blocked: set[str] = _client_auth_providers(ai_client)
+    try:
+        _execution_routing_profile = ai_routing_profile(
+            baseline_provider=getattr(ai_client, "provider", None),
+            baseline_model=getattr(ai_client, "model", None),
+            baseline_reasoning_effort=getattr(ai_client, "reasoning_effort", None),
+        )
+    except Exception:  # pylint: disable=broad-except
+        _execution_routing_profile = None
+    _execution_routing_fingerprint = ai_routing_fingerprint(_execution_routing_profile) if _execution_routing_profile else None
     client_before = _client_spend(ai_client)
     if client_before is not None:
         actual_known = True
@@ -1964,7 +2139,7 @@ def execute_research_plan(
                     fallback_cal_cost, fallback_cal_key = _calibrated_cost(plan_calibration if isinstance(plan_calibration, dict) else None, planned_depth, fallback_decision)
                     fallback_estimate = _estimate(
                         planned_depth,
-                        model=plan.get("model") or DEFAULT_MODEL,
+                        model=plan.get("model") or resolve_ai_config().model,
                         reuse_discount=False,
                         calibrated_cost_eur=fallback_cal_cost,
                         calibration_key=fallback_cal_key,
@@ -2106,10 +2281,17 @@ def execute_research_plan(
     executor = ThreadPoolExecutor(max_workers=workers) if adaptive and len(live_jobs) > 1 else None
 
     def _auth_fully_blocked() -> bool:
-        return bool(auth_blocked)
+        return bool(auth_blocked and auth_blocked >= _task_provider_universe(ai_client))
 
-    def _attempt_cost(job: dict, attempt_before: float | None, outcome: dict | None) -> tuple[float, str]:
+    def _attempt_cost(job: dict, attempt_before: float | None, outcome: dict | None, scoped_calls=None, scoped_authoritative: bool = False) -> tuple[float, str]:
         nonlocal actual_known, billed_cursor
+        if scoped_authoritative or scoped_calls:
+            # Parallel-safe spend: sum only this attempt's job-scoped call records, never a
+            # shared client-wide delta that concurrent jobs could swap between rows. An empty
+            # authoritative scope means this job truly spent nothing (never fall back shared).
+            actual = sum(max(0.0, float(getattr(call, "cost_eur", 0) or 0)) for call in (scoped_calls or []))
+            actual_known = True
+            return actual, "actual_ai_settled"
         attempt_after = _client_spend(ai_client)
         if workers > 1:
             if attempt_before is not None and attempt_after is not None and billed_cursor is not None:
@@ -2129,8 +2311,32 @@ def execute_research_plan(
             return max(0.0, float(explicit_actual)), "actual_reported"
         return job["estimated_cost"], "estimated_fallback"
 
+    def _job_scoped_calls(job: dict, before_ids: set[int], context_tag: str | None = None) -> list:
+        """Calls made by one job: by thread-local context tag when bound, else ticker/identity scope."""
+        current = list(getattr(ai_client, "calls", []) or [])
+        if context_tag is not None:
+            # Unique per attempt, and restricted to calls appended since this attempt's snapshot:
+            # prior executions of the same issuer/row can never leak into this attempt's scope.
+            return [call for call in current if getattr(call, "context_tag", None) == context_tag and id(call) not in before_ids]
+        new_calls = [call for call in current if id(call) not in before_ids]
+        if workers <= 1:
+            return new_calls
+        stub = job.get("stub") if isinstance(job.get("stub"), dict) else {}
+        keys = {str(stub.get(field) or "").casefold() for field in ("ticker", "symbol", "issuer_id", "company_id")} - {""}
+        return [call for call in new_calls if str(getattr(call, "ticker", "") or "").casefold() in keys]
+
     def _run_acquire(job: dict, budget_for_job: float) -> dict:
         attempt_before = _client_spend(ai_client)
+        calls_before = len(getattr(ai_client, "calls", []) or [])
+        before_call_ids = {id(call) for call in (getattr(ai_client, "calls", []) or [])}
+        auth_before = _client_auth_providers(ai_client)
+        _job_context_manager = None
+        _context_tag = None
+        _job_context = getattr(ai_client, "job_context", None)
+        if callable(_job_context):
+            _context_tag = f"portfolio:{job['issuer_id']}:{job['index']}:{uuid.uuid4().hex}"
+            _job_context_manager = _job_context(_context_tag)
+            _job_context_manager.__enter__()
         try:
             if acquire_fn is not None:
                 outcome = acquire_fn(job["stub"])
@@ -2159,9 +2365,23 @@ def execute_research_plan(
                     research_depth=job["planned_depth"] if job["planned_depth"] in _DEPTHS else job["effective_research_depth"],
                 )
                 outcome = single.get(job["issuer_id"]) or {}
-            return {"outcome": outcome, "error": None, "attempt_before": attempt_before}
+            _job_calls = _job_scoped_calls(job, before_call_ids, _context_tag)
+            if _job_context_manager is not None:
+                _job_context_manager.__exit__(None, None, None)
+            return {
+                "outcome": outcome, "error": None, "attempt_before": attempt_before, "calls_before": calls_before,
+                "auth_before": auth_before, "job_calls": _job_calls,
+                "scoped_authoritative": _context_tag is not None or (workers <= 1 and isinstance(getattr(ai_client, "calls", None), list)),
+            }
         except Exception as exc:
-            return {"outcome": None, "error": exc, "attempt_before": attempt_before}
+            _job_calls = _job_scoped_calls(job, before_call_ids, _context_tag)
+            if _job_context_manager is not None:
+                _job_context_manager.__exit__(type(exc), exc, exc.__traceback__)
+            return {
+                "outcome": None, "error": exc, "attempt_before": attempt_before, "calls_before": calls_before,
+                "auth_before": auth_before, "job_calls": _job_calls,
+                "scoped_authoritative": _context_tag is not None or (workers <= 1 and isinstance(getattr(ai_client, "calls", None), list)),
+            }
 
     def _defer_auth(job: dict) -> None:
         row = job["row"]
@@ -2176,9 +2396,30 @@ def execute_research_plan(
         )
         _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
         row["coverage_action"] = "defer"
-        _mark_no_spend(row, "auth_denied_no_spend")
+        _prior_actual = float(job.get("prior_actual_cost") or 0.0)
+        _prior_calls = list(job.get("prior_job_calls") or [])
+        if _prior_actual > 0 or _prior_calls:
+            # A paid prior attempt survives terminal auth deferral with its own cost/provenance.
+            row["actual_cost_eur"] = round(_prior_actual, 6)
+            row["cost_basis"] = "actual_ai_settled"
+            row["spend_type"] = "actual"
+            row["limitation_kind"] = "auth_deferred"
+            row.update(_routing_provenance(_prior_calls, routing_profile=_execution_routing_profile, routing_fingerprint=_execution_routing_fingerprint))
+        else:
+            _mark_no_spend(row, "auth_denied_no_spend")
         rows_by_index[job["index"]] = row
-        outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "limitation": row["limitation"], "research_outcome": row["research_outcome"], "predicted_cost_eur": row["predicted_cost_eur"], "actual_cost_eur": row["actual_cost_eur"], "cost_basis": row["cost_basis"], "spend_type": row["spend_type"], "cache_decision": row["cache_decision"], "limitation_kind": row["limitation_kind"]}
+        outcomes[issuer_id] = {
+            "status": row["status"],
+            "analysis_available": False,
+            "limitation": row["limitation"],
+            "research_outcome": row["research_outcome"],
+            "predicted_cost_eur": row["predicted_cost_eur"],
+            "actual_cost_eur": row["actual_cost_eur"],
+            "cost_basis": row["cost_basis"],
+            "spend_type": row["spend_type"],
+            "cache_decision": row["cache_decision"],
+            "limitation_kind": row["limitation_kind"],
+        }
 
     def _defer_budget(job: dict, accounted_spend: float) -> None:
         row = job["row"]
@@ -2193,13 +2434,21 @@ def execute_research_plan(
             }
         )
         prior_actual = float(job.get("prior_actual_cost") or 0.0)
+        prior_calls = list(job.get("prior_job_calls") or [])
         _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
         row["coverage_action"] = "defer"
-        if prior_actual > 0:
+        if prior_actual > 0 or prior_calls:
             row["actual_cost_eur"] = round(prior_actual, 6)
             row["cost_basis"] = "actual_ai_settled"
             row["spend_type"] = "actual"
             row["limitation_kind"] = "budget_deferred"
+            row.update(
+                _routing_provenance(
+                    prior_calls,
+                    routing_profile=_execution_routing_profile,
+                    routing_fingerprint=_execution_routing_fingerprint,
+                )
+            )
         else:
             _mark_no_spend(row, "budget_denied_no_spend", "budget_deferred")
         rows_by_index[job["index"]] = row
@@ -2228,9 +2477,15 @@ def execute_research_plan(
         outcome = result.get("outcome")
         error = result.get("error")
         attempt_before = result.get("attempt_before")
+        calls_before = int(result.get("calls_before") or 0)
+        auth_before = result.get("auth_before") or set()
         prior_actual = float(job.get("prior_actual_cost") or 0.0)
+        _current_calls = result.get("job_calls")
+        if _current_calls is None:
+            _current_calls = (getattr(ai_client, "calls", []) or [])[calls_before:] if workers <= 1 else []
+        calls = list(job.get("prior_job_calls") or []) + list(_current_calls or [])
         if error is not None:
-            actual_cost, cost_basis = _attempt_cost(job, attempt_before, None)
+            actual_cost, cost_basis = _attempt_cost(job, attempt_before, None, scoped_calls=_current_calls, scoped_authoritative=bool(result.get("scoped_authoritative")))
             spent_estimate += estimated_cost
             spent_actual += actual_cost
             row["actual_cost_eur"] = round(prior_actual + actual_cost, 6)
@@ -2238,8 +2493,8 @@ def execute_research_plan(
             row["spend_type"] = "actual" if cost_basis in {"actual_ai_settled", "actual_reported"} else "estimated_fallback"
             row.update({"status": "failed", "coverage_action": "defer", "limitation": f"{type(error).__name__}: {error}; issuer is unassessed, not healthy"})
             row["limitation_kind"] = _execution_limitation_kind(row["limitation"])
-            if _auth_failed(ai_client, {"limitation": row["limitation"]}):
-                auth_blocked = True
+            row.update(_routing_provenance(calls, routing_profile=_execution_routing_profile, routing_fingerprint=_execution_routing_fingerprint))
+            auth_blocked |= _new_auth_providers(ai_client, {"limitation": row["limitation"]}, auth_before)
             attempts[issuer_id] = {
                 "status": "failed",
                 "fingerprint": row.get("attempt_fingerprint"),
@@ -2256,6 +2511,14 @@ def execute_research_plan(
                 "cache_decision": row["cache_decision"],
                 "forced_refresh": bool(row["forced_refresh"]),
                 "coverage_action": item.get("coverage_action"),
+                "provider": row.get("provider"),
+                "model": row.get("model"),
+                "reasoning_effort": row.get("reasoning_effort"),
+                "providers": row.get("providers"),
+                "models": row.get("models"),
+                "reasoning_efforts": row.get("reasoning_efforts"),
+                "routing_profile": row.get("routing_profile"),
+                "routing_fingerprint": row.get("routing_fingerprint"),
                 "at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
             }
             _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
@@ -2276,7 +2539,7 @@ def execute_research_plan(
             }
             return
         outcome = outcome if isinstance(outcome, dict) else {}
-        actual_cost, cost_basis = _attempt_cost(job, attempt_before, outcome)
+        actual_cost, cost_basis = _attempt_cost(job, attempt_before, outcome, scoped_calls=_current_calls, scoped_authoritative=bool(result.get("scoped_authoritative")))
         spent_estimate += estimated_cost
         spent_actual += actual_cost
         row["actual_cost_eur"] = round(prior_actual + actual_cost, 6)
@@ -2284,8 +2547,8 @@ def execute_research_plan(
         row["spend_type"] = "actual" if cost_basis in {"actual_ai_settled", "actual_reported"} else "estimated_fallback"
         row["limitation_kind"] = _execution_limitation_kind(outcome.get("limitation"), outcome)
         row["budget_status"] = "executed_within_budget"
-        if _auth_failed(ai_client, outcome):
-            auth_blocked = True
+        row.update(_routing_provenance(calls, outcome, routing_profile=_execution_routing_profile, routing_fingerprint=_execution_routing_fingerprint))
+        auth_blocked |= _new_auth_providers(ai_client, outcome, auth_before)
         analysis = outcome.get("analysis")
         if analysis is not None:
             analyses[issuer_id] = analysis
@@ -2362,6 +2625,14 @@ def execute_research_plan(
                 "cache_decision": row.get("cache_decision"),
                 "forced_refresh": bool(row.get("forced_refresh")),
                 "coverage_action": item.get("coverage_action"),
+                "provider": row.get("provider"),
+                "model": row.get("model"),
+                "reasoning_effort": row.get("reasoning_effort"),
+                "providers": row.get("providers"),
+                "models": row.get("models"),
+                "reasoning_efforts": row.get("reasoning_efforts"),
+                "routing_profile": row.get("routing_profile"),
+                "routing_fingerprint": row.get("routing_fingerprint"),
             }
         else:
             row.update(
@@ -2393,6 +2664,14 @@ def execute_research_plan(
                 "cache_decision": row.get("cache_decision"),
                 "forced_refresh": bool(row.get("forced_refresh")),
                 "coverage_action": item.get("coverage_action"),
+                "provider": row.get("provider"),
+                "model": row.get("model"),
+                "reasoning_effort": row.get("reasoning_effort"),
+                "providers": row.get("providers"),
+                "models": row.get("models"),
+                "reasoning_efforts": row.get("reasoning_efforts"),
+                "routing_profile": row.get("routing_profile"),
+                "routing_fingerprint": row.get("routing_fingerprint"),
                 "at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
             }
         rows_by_index[job["index"]] = row
@@ -2433,10 +2712,15 @@ def execute_research_plan(
         error = result.get("error")
         rate_limited = _is_rate_limit_exception(error) or (error is None and _is_rate_limit_outcome(outcome))
         if adaptive and rate_limited and job["rate_limit_retries"] < _RATE_LIMIT_MAX_RETRIES:
-            actual_cost, cost_basis = _attempt_cost(job, result.get("attempt_before"), outcome if error is None else None)
+            actual_cost, cost_basis = _attempt_cost(
+                job, result.get("attempt_before"), outcome if error is None else None,
+                scoped_calls=result.get("job_calls"), scoped_authoritative=bool(result.get("scoped_authoritative")),
+            )
             if cost_basis in {"actual_ai_settled", "actual_reported"} and actual_cost > 0:
                 job["prior_actual_cost"] = float(job.get("prior_actual_cost") or 0.0) + actual_cost
                 spent_actual += actual_cost
+            # Accumulate this attempt's scoped calls so retry provenance/cost stays issuer-complete.
+            job["prior_job_calls"] = list(job.get("prior_job_calls") or []) + list(result.get("job_calls") or [])
             job["rate_limit_retries"] += 1
             rate_limit_events += 1
             rate_limit_retries += 1
@@ -2485,7 +2769,7 @@ def execute_research_plan(
                     try:
                         result = future.result()
                     except Exception as exc:  # defensive: worker boundary should not raise
-                        result = {"outcome": None, "error": exc, "attempt_before": None}
+                        result = {"outcome": None, "error": exc, "attempt_before": None, "calls_before": 0, "auth_before": set()}
                     reserved_estimates -= job["estimated_cost"]
                     _handle_completed(job, result)
                 continue

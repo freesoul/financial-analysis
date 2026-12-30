@@ -330,7 +330,8 @@ def run_controlled_investigation(
     evidence_list = _payload_evidence(payload)
     effective_client = client
     client_created = False
-    if effective_client is None and budget_eur and _has_api_key():
+    _preflight_roles = list(roles or ["forensic_accounting", "management_governance"]) + [str(f.get("role")) for f in followups if f.get("role")]
+    if effective_client is None and budget_eur and _has_api_key(_preflight_roles):
         effective_client = _make_client(cache_dir, budget_eur)
         client_created = True
     usage_before = effective_client.usage_summary() if effective_client is not None else {}
@@ -380,20 +381,26 @@ def _payload_evidence(payload: dict) -> list[dict]:
     return out
 
 
-def _has_api_key() -> bool:
-    try:  # pragma: no cover - env dependent
-        from invest.config import env  # pylint: disable=import-outside-toplevel
+def _has_api_key(roles=None) -> bool:
+    """Whether any role that would run has a configured key for its effective routed provider.
 
-        return bool(env("OPENAI_API_KEY"))
+    With no roles, falls back to the baseline provider key. Library-safe: env-only resolution,
+    never loads dotenv and never raises (any config error means no key).
+    """
+    try:  # pragma: no cover - env dependent
+        from invest.ai.provider import ai_task_key_configured  # pylint: disable=import-outside-toplevel
+
+        if not roles:
+            return ai_task_key_configured("redflags_investigation")
+        return any(ai_task_key_configured(str(role)) for role in roles)
     except Exception:  # pylint: disable=broad-except
         return False
 
 
 def _make_client(cache_dir, budget_eur):
     from invest.company.ai import OpenAIClient  # pylint: disable=import-outside-toplevel
-    from invest.config import env  # pylint: disable=import-outside-toplevel
 
-    return OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=float(budget_eur), cache_dir=cache_dir)
+    return OpenAIClient(budget_eur=float(budget_eur), cache_dir=cache_dir)
 
 
 def _usage_delta(before: dict, after: dict) -> dict:

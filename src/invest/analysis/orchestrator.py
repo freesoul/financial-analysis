@@ -1718,7 +1718,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     reference = _market_reference(http)
     local_ai = ai_client is None
     if local_ai:
-        ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=budget_eur, http=http, cache_dir=cache_root / "_ai_cache")
+        ai_client = OpenAIClient(budget_eur=budget_eur, http=http, cache_dir=cache_root / "_ai_cache")
     ai_before = ai_client.usage_summary()
     interventions = []
     progress.step("1/19 identity and market profile")

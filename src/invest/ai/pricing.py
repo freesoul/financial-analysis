@@ -1,12 +1,14 @@
-"""OpenAI model pricing and token-cost computation (Milestone 7.3.5).
+"""AI model pricing and token-cost computation (Milestone 7.3.5).
 
-Prices are **standard**, **cached-input**, **long-context** and **batch** rates in USD per 1,000,000 tokens,
-verified against https://platform.openai.com/docs/pricing on 2026-12-25. They are configuration, not
-invariants: ``MODEL_PRICING`` is the single source of truth and every consumer (reserve guard, usage ledger,
-CLI estimate) reads from here so the estimate and the actual computation agree.
+OpenAI prices are **standard**, **cached-input**, **long-context** and **batch** rates in USD per 1,000,000
+tokens, verified against https://platform.openai.com/docs/pricing on 2026-12-25. The OpenRouter entry uses
+the public OpenRouter catalog prices for its exact model id. They are configuration, not invariants:
+``MODEL_PRICING`` is the single source of truth and every consumer (reserve guard, usage ledger, CLI
+estimate) reads from here so the estimate and the actual computation agree. Each entry records the provider
+that prices it; provider/model/credential resolution lives in :mod:`invest.ai.provider`.
 
-The project forbids models older than GPT-6; :func:`pricing_for` raises for an unknown model rather than
-silently assuming a price, so a misconfigured model is a visible error, not a billing surprise.
+:func:`pricing_for` raises for an unknown model rather than silently assuming a price, so a misconfigured
+model is a visible error, not a billing surprise.
 """
 
 from __future__ import annotations
@@ -32,6 +34,8 @@ class ModelPricing:
     batch_input_usd_per_m: float | None = None
     batch_output_usd_per_m: float | None = None
     batch_cached_input_usd_per_m: float | None = None
+    #: Provider that prices this model (``openai`` unless stated otherwise).
+    provider: str = "openai"
 
     def cached_rate(self) -> float:
         """Return cached input rate."""
@@ -88,6 +92,14 @@ MODEL_PRICING: dict[str, ModelPricing] = {
         batch_input_usd_per_m=1.00,
         batch_output_usd_per_m=5.00,
         batch_cached_input_usd_per_m=0.05,
+    ),
+    # OpenRouter public catalog (per 1M tokens): input $0.07, output $0.35, cache read $0.002.
+    "meta/muse-ember-1.1": ModelPricing(
+        model="meta/muse-ember-1.1",
+        input_usd_per_m=0.07,
+        output_usd_per_m=0.35,
+        cached_input_usd_per_m=0.002,
+        provider="openrouter",
     ),
 }
 

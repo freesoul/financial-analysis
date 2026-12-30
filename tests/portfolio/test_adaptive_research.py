@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -171,6 +172,12 @@ class NewsSignalTests(unittest.TestCase):
 
 class PlannerContractTests(unittest.TestCase):
     def setUp(self):
+        # Budget/deferral thresholds below are calibrated to Terra pricing; pin the planning
+        # inputs to Terra so a locally configured provider (e.g. OpenRouter via dotenv) cannot
+        # change estimated costs and silently flip deferral expectations.
+        provider_env = patch.dict(os.environ, {"INVEST_AI_PROVIDER": "openai", "INVEST_AI_MODEL": "gpt-6.1-terra"})
+        provider_env.start()
+        self.addCleanup(provider_env.stop)
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
@@ -184,6 +191,7 @@ class PlannerContractTests(unittest.TestCase):
         target.write_text(json.dumps(document), encoding="utf-8")
 
     def plan(self, issuers, **kwargs):
+        kwargs.setdefault("model", "gpt-6.1-terra")
         return build_research_plan(issuers, analyses_dir=self.analyses, cache_root=self.cache, as_of=AS_OF, **kwargs)
 
     def test_target_is_independent_of_cache_presence_and_artifacts_prove_achieved_depth(self):
@@ -295,7 +303,7 @@ class PlannerContractTests(unittest.TestCase):
         saved = json.loads(state_path.read_text(encoding="utf-8"))
         self.assertEqual(len(saved["queue"]), 2)
         queue_before = {key: dict(value) for key, value in saved["queue"].items()}
-        second = build_research_plan(issuers, analyses_dir=self.analyses, cache_root=self.cache, as_of=AS_OF, mode="standard", budget_eur=0.05, resume_state=saved)
+        second = build_research_plan(issuers, analyses_dir=self.analyses, cache_root=self.cache, as_of=AS_OF, mode="standard", budget_eur=0.05, model="gpt-6.1-terra", resume_state=saved)
         rows = {row["issuer_id"]: row for row in second["issuers"]}
         for issuer_id, entry in queue_before.items():
             self.assertEqual(rows[issuer_id]["first_deferred_seq"], entry["first_deferred_seq"])

@@ -189,6 +189,22 @@ DEFAULT_PROVIDER_POLICIES = {
         cost_note="paid_token_usage_budget_guarded",
         usage_policy="OpenAI API paid usage; budget guard and token/cost logging required; do not log secrets.",
     ),
+    "openrouter": ProviderPolicy(
+        provider="openrouter",
+        display_name="OpenRouter",
+        min_interval_seconds=0.5,
+        requests_per_minute=60,
+        daily_quota=500,
+        monthly_quota=5000,
+        max_concurrency=2,
+        connect_timeout_seconds=10,
+        read_timeout_seconds=60,
+        max_retries=1,
+        freshness_seconds=86400,
+        stale_retention_seconds=604800,
+        cost_note="paid_token_usage_budget_guarded",
+        usage_policy="OpenRouter API paid usage; budget guard and token/cost logging required; do not log secrets.",
+    ),
     "news_rss": ProviderPolicy(
         provider="news_rss",
         display_name="Public news RSS",
@@ -368,6 +384,7 @@ PROVIDER_HOSTS = {
     "api.eia.gov": "eia",
     "api.equibles.com": "equibles",
     "api.openai.com": "openai",
+    "openrouter.ai": "openrouter",
     "news.google.com": "news_rss",
 }
 

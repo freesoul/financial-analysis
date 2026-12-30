@@ -167,7 +167,7 @@ class CompactRoleIntegrationTests(unittest.TestCase):
                 return 200, "application/json", _json.dumps(body).encode(), {}
 
         http = CachedHttpClient(transport=_Transport(), policies={"openai": ProviderPolicy(provider="openai", display_name="OpenAI")}, min_interval_seconds=0)
-        client = OpenAIClient(api_key="test", http=http, budget_eur=5.0)
+        client = OpenAIClient(api_key="test", provider="openai", model="gpt-6.1-terra", http=http, budget_eur=5.0)
         company = {"company_id": "tst", "name": "Testco", "region": "US", "sector_id": "Technology", "guidance": [], "segments": [], "_peer_candidate_context": []}
         evidence = [
             {"evidence_id": "EV1", "kind": "filing_excerpt", "text": "Revenue grew 12% to $5.0B.", "locator": "10-K filed 2026-01-01 accession 0001 chars 1-50", "source_url": "https://example.test/f"}

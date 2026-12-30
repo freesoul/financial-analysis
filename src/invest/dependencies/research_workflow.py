@@ -10,6 +10,7 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ..ai.provider import provenance_from_usage
 from ..artifacts import file_digests, iso_utc
 from ..artifacts import load_json as _load_json
 from ..cases.conditions_case import build_conditions_case_report
@@ -415,6 +416,7 @@ def _assemble_research_snapshot(
     merged_evidence: dict,
     extra_usage: dict | None = None,
     model: str = "gpt-6.1-terra",
+    provider: str | None = None,
 ) -> dict:
     """Assemble the frozen AI/research snapshot used for deterministic offline replay."""
     usage_calls = []
@@ -434,11 +436,15 @@ def _assemble_research_snapshot(
         "estimated_cost_eur": sum(float(call.get("estimated_cost_eur", 0.0)) for call in usage_calls),
         "call_records": usage_calls,
     }
+    _provenance = provenance_from_usage({"call_records": usage_calls})
     metadata = {
         "generated_at": json.loads((fixtures / "dependencies" / "research_evidence.json").read_text()).get("recorded_at")
         if (fixtures / "dependencies" / "research_evidence.json").exists()
         else iso_utc(as_of),
-        "model": model,
+        "provider": _provenance["provider"] or provider,
+        "model": _provenance["model"] or model,
+        "providers": _provenance["providers"] or ([provider] if provider else []),
+        "models": _provenance["models"] or ([model] if model else []),
         "snapshot_recorded_usage": total_usage,
         "global_development_usage": extra_usage or total_usage,
         "budget_eur": 3.0,
@@ -688,7 +694,8 @@ def run_live_research_snapshot(
         planner_plans=planner_outputs,
         estimator_responses=estimator_outputs,
         merged_evidence=merged,
-        model=model,
+        model=getattr(ai_client, "model", None) or model,
+        provider=getattr(ai_client, "provider", None),
     )
     if save_snapshot_path is not None:
         save_snapshot_path.parent.mkdir(parents=True, exist_ok=True)

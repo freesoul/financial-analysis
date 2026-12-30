@@ -157,6 +157,38 @@ def offline_mode_requested() -> bool:
     return str(os.environ.get("INVEST_OFFLINE", "")).strip().lower() in {"1", "true", "yes", "on"}
 
 
+#: Providers whose requests are authenticated paid AI calls (no redirect following with
+#: credentials, no auth-denial/redirect cache persistence, no automatic POST retries).
+AI_HTTP_PROVIDERS = frozenset({"openai", "openrouter"})
+_AI_HOSTS = frozenset({"api.openai.com", "openrouter.ai"})
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+
+
+def _url_origin(url: str) -> tuple[str, str, int]:
+    parts = urllib.parse.urlsplit(url)
+    scheme = (parts.scheme or "http").lower()
+    port = parts.port or (443 if scheme == "https" else 80)
+    return scheme, (parts.hostname or "").lower(), port
+
+
+def _should_follow_redirect(method: str, current_url: str, next_url: str, headers: dict[str, str]) -> bool:
+    """Whether an authenticated request may follow a redirect.
+
+    Credentials must never leak cross-origin: an ``Authorization`` header is never forwarded to a
+    different origin, authenticated AI-host requests are never redirected (a redirected paid POST
+    is ambiguous), and non-idempotent authenticated methods are never redirected either.
+    Unauthenticated requests keep the historical follow behaviour.
+    """
+    has_auth = any(str(key).lower() == "authorization" for key in headers)
+    if not has_auth:
+        return True
+    if _url_origin(next_url) != _url_origin(current_url):
+        return False
+    if (urllib.parse.urlsplit(current_url).hostname or "").lower() in _AI_HOSTS:
+        return False
+    return method.upper() in {"GET", "HEAD"}
+
+
 class UrllibTransport:
     """Standard-library HTTP transport with separate connect and read timeouts."""
 
@@ -195,8 +227,15 @@ class UrllibTransport:
                 raise TransientProviderError(f"request failed for {sanitize_url(url)}: {exc}") from exc
             finally:
                 connection.close()
-            if status in (301, 302, 303, 307, 308) and "location" in response_headers:
-                current_url = urllib.parse.urljoin(current_url, response_headers["location"])
+            if status in _REDIRECT_STATUSES and "location" in response_headers:
+                next_url = urllib.parse.urljoin(current_url, response_headers["location"])
+                if not _should_follow_redirect(current_method, current_url, next_url, headers):
+                    # Return the redirect unfollowed (credentials stay on the original origin and
+                    # no ambiguous redirected paid request is issued); callers surface the status.
+                    if response_headers.get("content-encoding", "").lower() == "gzip" or data[:2] == b"\x1f\x8b":
+                        data = gzip.decompress(data)
+                    return status, content_type, data, response_headers
+                current_url = next_url
                 if status == 303:
                     current_method = "GET"
                     current_body = None
@@ -220,6 +259,12 @@ class ResponseStore:
         material = f"{method}|{url}|".encode()
         material += _sha256(body).encode("ascii") if body else b""
         return _sha256(material)
+
+    def delete(self, key: str) -> None:
+        """Remove a cached response snapshot (used to evict entries after an AI auth denial)."""
+        for suffix in (".json", ".body"):
+            with contextlib.suppress(OSError):
+                (self.directory / f"{key}{suffix}").unlink(missing_ok=True)
 
     def load(self, key: str) -> HttpResponse | None:
         """Load a response snapshot from disk."""
@@ -454,6 +499,13 @@ class CachedHttpClient:
         cached = self.store.load(key)
         if cached is None:
             return None, None
+        if provider in AI_HTTP_PROVIDERS and (cached.status in (401, 403) or cached.status in _REDIRECT_STATUSES):
+            # Auth denials and unfollowed redirects for authenticated AI are never served from
+            # cache, including entries persisted by older versions. Offline checks only ignore
+            # them (caches are read-only offline); online runs evict them on sight.
+            if not (offline_mode_requested() or isinstance(self.transport, OfflineTransport)):
+                self.store.delete(key)
+            return None, None
         cached = replace(cached, provider=provider)
         fresh_until = cached.fresh_until or (cached.retrieved_at + timedelta(seconds=policy.freshness_seconds))
         if freshness_seconds is not None and not cached.negative_cache:
@@ -494,6 +546,10 @@ class CachedHttpClient:
         response: HttpResponse,
         policy: ProviderPolicy,
     ) -> HttpResponse:
+        if response.provider in AI_HTTP_PROVIDERS and (response.status in (401, 403) or response.status in _REDIRECT_STATUSES):
+            # Never persist an AI auth denial or an unfollowed redirect: both are credential /
+            # routing state that must be re-evaluated live on the next identical request.
+            return replace(response, fresh_until=None, stale_until=None, negative_cache=False)
         now = response.retrieved_at
         is_negative = not 200 <= response.status < 300
         if is_negative:
@@ -771,6 +827,10 @@ class CachedHttpClient:
         policy = self._policy(provider)
         if freshness_seconds is not None:
             policy = replace(policy, freshness_seconds=max(0.0, float(freshness_seconds)))
+        if provider in AI_HTTP_PROVIDERS and method.upper() not in {"GET", "HEAD"}:
+            # Paid AI POSTs are never retried automatically: a timeout/5xx after dispatch is
+            # ambiguous (the request may already have been billed), so one transport attempt only.
+            policy = replace(policy, max_retries=0)
         now = self.clock()
         self.metrics_collector.increment(provider, "requests")
         cached, stale_candidate = self._check_cache(key, provider, policy, now, freshness_seconds)
@@ -809,6 +869,13 @@ class CachedHttpClient:
             status = response.status
             if 200 <= status < 300 or status in (401, 403):
                 finalized = self._finalize_status(response, provider, breaker)
+                if status in (401, 403) and provider in AI_HTTP_PROVIDERS:
+                    # Auth denial: persist nothing and (online only) evict any previously cached
+                    # entry for this exact request so a later identical call cannot read the old
+                    # cached success. Offline caches are read-only, so checks there only ignore.
+                    if self.store is not None and not (offline_mode_requested() or isinstance(self.transport, OfflineTransport)):
+                        self.store.delete(key)
+                    return finalized
                 return self._save_response(key, method, url, finalized, policy)
             if status in (408, 425) or status >= 500 or status == 429:
                 fallback, should_retry = self._handle_transient_response(

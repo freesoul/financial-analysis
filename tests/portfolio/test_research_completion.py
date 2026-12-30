@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -78,6 +79,11 @@ class OutcomeModelTests(unittest.TestCase):
 
 class OutcomeAwarePlanTests(unittest.TestCase):
     def setUp(self):
+        # Budget/deferral expectations are calibrated to Terra estimate pricing; pin the
+        # planning provider/model so the built-in OpenRouter default cannot reprice them.
+        terra_env = patch.dict(os.environ, {"INVEST_AI_PROVIDER": "openai", "INVEST_AI_MODEL": "gpt-6.1-terra"})
+        terra_env.start()
+        self.addCleanup(terra_env.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
@@ -91,6 +97,7 @@ class OutcomeAwarePlanTests(unittest.TestCase):
         target.write_text(json.dumps(document), encoding="utf-8")
 
     def plan(self, issuers, **kwargs):
+        kwargs.setdefault("model", "gpt-6.1-terra")
         return build_research_plan(issuers, analyses_dir=self.analyses, cache_root=self.cache, as_of=AS_OF, **kwargs)
 
     def test_refresh_missing_selects_statements_and_depth_gap_but_only_triages_refusals(self):
@@ -175,6 +182,9 @@ class ActualBudgetAndStopTests(unittest.TestCase):
             return {"estimated_cost_eur": self.spent}
 
     def setUp(self):
+        terra_env = patch.dict(os.environ, {"INVEST_AI_PROVIDER": "openai", "INVEST_AI_MODEL": "gpt-6.1-terra"})
+        terra_env.start()
+        self.addCleanup(terra_env.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
@@ -188,6 +198,7 @@ class ActualBudgetAndStopTests(unittest.TestCase):
             as_of=AS_OF,
             mode="standard",
             budget_eur=0.18,
+            model="gpt-6.1-terra",
         )
 
     def test_pre_ai_failure_consumes_no_ai_budget_and_does_not_block_next(self):
@@ -254,6 +265,7 @@ class ActualBudgetAndStopTests(unittest.TestCase):
             as_of=AS_OF,
             mode="standard",
             budget_eur=3.0,
+            model="gpt-6.1-terra",
         )
         second = execute_research_plan(second_plan, offline=False, acquire_fn=failing, cache_root=self.cache, analyses_dir=self.analyses, as_of=AS_OF, budget_eur=3.0, resume_state=loaded, state_path=state_path)
         self.assertEqual(len(calls), 2)

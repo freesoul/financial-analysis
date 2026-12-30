@@ -1483,17 +1483,21 @@ def _load_pipeline():
     src = str(ROOT / "src")
     if src not in sys.path:
         sys.path.insert(0, src)
+    from invest.ai.provider import resolve_ai_config
     from invest.analysis.orchestrator import analyze_ticker
     from invest.company.ai import BudgetExceededError, OpenAIClient
     from invest.config import env, load_dotenv, sec_user_agent
     from invest.data.http import CachedHttpClient
 
     load_dotenv()
+    _ai_config = resolve_ai_config()
     return {
         "analyze_ticker": analyze_ticker,
         "BudgetExceededError": BudgetExceededError,
         "OpenAIClient": OpenAIClient,
         "env": env,
+        "ai_api_key_env_var": _ai_config.api_key_env_var,
+        "ai_provider": _ai_config.provider,
         "sec_user_agent": sec_user_agent,
         "CachedHttpClient": CachedHttpClient,
     }
@@ -1555,7 +1559,10 @@ def run_batch(args) -> dict:
         fingerprint_path.write_text(json.dumps(fingerprint, indent=2) + "\n", encoding="utf-8")
 
     ai_http = pipeline["CachedHttpClient"](cache_dir=ai_cache, user_agent=pipeline["sec_user_agent"](), min_interval_seconds=0.0)
-    client = pipeline["OpenAIClient"](api_key=pipeline["env"]("OPENAI_API_KEY"), budget_eur=float(args.total_budget), http=ai_http, cache_dir=ai_cache)
+    _client_kwargs = {"api_key": pipeline["env"](pipeline.get("ai_api_key_env_var") or "OPENAI_API_KEY"), "budget_eur": float(args.total_budget), "http": ai_http, "cache_dir": ai_cache}
+    if pipeline.get("ai_provider"):
+        _client_kwargs["provider"] = pipeline["ai_provider"]
+    client = pipeline["OpenAIClient"](**_client_kwargs)
 
     plan = [(ticker, depth) for ticker in tickers for depth in depths]
     runs = []

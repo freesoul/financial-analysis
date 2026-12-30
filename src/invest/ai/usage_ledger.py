@@ -58,6 +58,9 @@ class LedgerRecord:
     prompt_version: str | None
     repair: bool
     error: str
+    # Default keeps pre-provider (OpenAI-only) ledger lines readable.
+    provider: str = "openai"
+    reasoning_effort: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Return the record as a plain dict."""
@@ -227,6 +230,8 @@ def aggregate(
 
 
 def _group_key(record: LedgerRecord, group_by: str) -> str:  # pylint: disable=too-many-return-statements
+    if group_by == "provider":
+        return record.provider or "openai"
     if group_by == "role":
         return record.role
     if group_by == "model":

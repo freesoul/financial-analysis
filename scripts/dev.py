@@ -32,6 +32,16 @@ sys.path.insert(0, str(ROOT / "src"))
 os.environ.setdefault("INVEST_OFFLINE", "1")
 
 
+def _default_eval_model() -> str | None:
+    """Provider-aware default model for eval-role (defers fail-closed resolution to run_role)."""
+    try:
+        from invest.ai.provider import argparse_default_ai_model
+
+        return argparse_default_ai_model()
+    except Exception:  # pylint: disable=broad-exception-caught
+        return None
+
+
 def _parse_override(values: list[str]) -> dict[str, list[float]]:
     overrides: dict[str, list[float]] = {}
     for item in values or []:
@@ -100,11 +110,24 @@ def cmd_capture_prompts(args) -> int:
         cache_dir=args.cache_dir,
         as_of=args.as_of,
         depth=args.depth,
+        provider=getattr(args, "provider", None) or "openai",
+        model=getattr(args, "model", None),
+        task_routes=getattr(args, "task_routes", None),
+        reasoning_effort=getattr(args, "reasoning_effort", None),
     )
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(artifact, indent=2), encoding="utf-8")
-    summary = {"ticker": args.ticker, "captured": artifact["prompt_count"], "out": str(out), "roles": sorted({p["role"] for p in artifact["prompts"]})}
+    summary = {
+        "ticker": args.ticker,
+        "provider": artifact.get("provider"),
+        "model": artifact.get("model"),
+        "task_routes": artifact.get("task_routes"),
+        "reasoning_effort": artifact.get("reasoning_effort"),
+        "captured": artifact["prompt_count"],
+        "out": str(out),
+        "roles": sorted({p["role"] for p in artifact["prompts"]}),
+    }
     print(json.dumps(summary, indent=2))
     return 0
 
@@ -150,9 +173,21 @@ def cmd_test(args) -> int:
 
 
 def cmd_offline_replay(args) -> int:
-    """Run the real production analyze pipeline offline against a recorded cache (zero external calls)."""
+    """Run the real production analyze pipeline offline against a recorded cache (zero external calls).
+
+    Independently pins the recorded OpenAI legacy fixtures by default (provider/model env for the
+    subprocess), regardless of ambient dotenv config; ``--provider``/``--model`` override.
+    """
+    from invest.dev.offline import replay_provider_env
+
     out = Path(args.out) if args.out else Path(args.cache_dir) / f"{args.ticker.lower()}_offline.json"
-    env = dict(os.environ, INVEST_OFFLINE="1")
+    pinned = replay_provider_env(
+        getattr(args, "provider", None) or "openai",
+        getattr(args, "model", None),
+        task_routes=getattr(args, "task_routes", None),
+        reasoning_effort=getattr(args, "reasoning_effort", None),
+    )
+    env = dict(os.environ, INVEST_OFFLINE="1", **pinned)
     cmd = [
         str(ROOT / "scripts" / "run-tests.sh"),
         "uv",
@@ -179,7 +214,17 @@ def cmd_offline_replay(args) -> int:
     started = time.perf_counter()
     rc = subprocess.call(cmd, cwd=str(ROOT), env=env)
     elapsed = round(time.perf_counter() - started, 3)
-    payload = {"ticker": args.ticker, "depth": args.depth, "exit_code": rc, "elapsed_seconds": elapsed, "output": str(out)}
+    payload = {
+        "ticker": args.ticker,
+        "provider": pinned["INVEST_AI_PROVIDER"],
+        "model": pinned["INVEST_AI_MODEL"],
+        "task_routes": pinned["INVEST_AI_TASK_ROUTES"] or None,
+        "reasoning_effort": pinned["INVEST_AI_REASONING_EFFORT"] or None,
+        "depth": args.depth,
+        "exit_code": rc,
+        "elapsed_seconds": elapsed,
+        "output": str(out),
+    }
     if out.exists():
         report = json.loads(out.read_text(encoding="utf-8"))
         result = (report.get("results") or [{}])[0]
@@ -229,10 +274,11 @@ def cmd_ai_cache_check(_args) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         cache = AIConclusionCache(tmp)
         ai = ScriptedAI({"forecast": {"ok": True}})
-        base = dict(model="gpt-6.1-terra", role="forecast", prompt_version="v1", system="sys", user="evidence-A", max_output_tokens=500)
+        demo_model = _default_eval_model() or "gpt-6.1-terra"
+        base = dict(model=demo_model, role="forecast", prompt_version="v1", system="sys", user="evidence-A", max_output_tokens=500)
         key = cache.key(**base)
         first = ai.chat_json(**{"role": "forecast", "system": "sys", "user": "evidence-A"})
-        cache.put(key, role="forecast", model="gpt-6.1-terra", prompt_version="v1", payload=first)
+        cache.put(key, role="forecast", model=demo_model, prompt_version="v1", payload=first)
         hit = cache.get(key)
         changed_key = cache.key(**{**base, "user": "evidence-B"})
         print(
@@ -825,6 +871,10 @@ def main(argv=None) -> int:
     p_rep.add_argument("--depth", default="standard", choices=("quick", "standard", "deep"))
     p_rep.add_argument("--as-of", default=None)
     p_rep.add_argument("--out", default=None)
+    p_rep.add_argument("--provider", default="openai", choices=("openai", "openrouter"), help="Replay provider (default: openai legacy fixtures)")
+    p_rep.add_argument("--model", default=None, help="Replay model override (default: provider default)")
+    p_rep.add_argument("--task-routes", default=None, help="Recorded INVEST_AI_TASK_ROUTES JSON override (default: cleared)")
+    p_rep.add_argument("--reasoning-effort", default=None, help="Recorded global reasoning effort override (default: cleared)")
     p_rep.set_defaults(func=cmd_offline_replay)
 
     p_cap = sub.add_parser("capture-prompts", help="Capture assembled prompts from an offline pipeline replay.")
@@ -833,6 +883,10 @@ def main(argv=None) -> int:
     p_cap.add_argument("--as-of", default="2026-12-20T00:00:00Z")
     p_cap.add_argument("--depth", default="deep", choices=("quick", "standard", "deep"))
     p_cap.add_argument("--out", required=True)
+    p_cap.add_argument("--provider", default="openai", choices=("openai", "openrouter"), help="Capture provider (default: openai legacy fixtures)")
+    p_cap.add_argument("--model", default=None, help="Capture model override (default: provider default)")
+    p_cap.add_argument("--task-routes", default=None, help="Recorded INVEST_AI_TASK_ROUTES JSON override (default: cleared)")
+    p_cap.add_argument("--reasoning-effort", default=None, help="Recorded global reasoning effort override (default: cleared)")
     p_cap.set_defaults(func=cmd_capture_prompts)
 
     p_eval = sub.add_parser("eval-role", help="Inspect/estimate one AI role prompt; validate a recorded response; optional ONE live call.")
@@ -847,7 +901,8 @@ def main(argv=None) -> int:
     p_eval.add_argument("--live", action="store_true", help="Explicitly request ONE live AI call (billable)")
     p_eval.add_argument("--budget", type=float, default=0.05)
     p_eval.add_argument("--max-output-tokens", type=int, default=None, dest="max_output_tokens")
-    p_eval.add_argument("--model", default="gpt-6.1-terra")
+    # Omitted model defers to run_role resolution (after dotenv for live calls); inspect resolves from env.
+    p_eval.add_argument("--model", default=None, help="Model override (default: resolved provider model)")
     p_eval.set_defaults(func=cmd_eval_role)
 
     p_tim = sub.add_parser("timings", help="Measure tier timings (L1-L2, plus L3 if applicable).")

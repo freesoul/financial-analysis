@@ -27,8 +27,19 @@ from pathlib import Path
 from typing import Any
 
 from ..ai.pricing import compute_cost_usd, usd_to_eur
+from ..ai.provider import (
+    PROVIDER_DEFAULT_MODELS,
+    SUPPORTED_AI_PROVIDERS,
+    ai_api_key_env_var,
+    configured_ai_api_key,
+    global_ai_reasoning_effort,
+    normalize_reasoning_effort,
+    parse_ai_task_routes,
+    resolve_ai_config,
+    resolve_ai_provider,
+    resolve_ai_task_config,
+)
 from ..company.ai import BudgetExceededError, OpenAIClient
-from ..config import env as config_env
 from ..config import load_dotenv
 from ..data.http import CachedHttpClient, OfflineViolation
 from ..data.policies import DEFAULT_PROVIDER_POLICIES
@@ -55,8 +66,9 @@ def estimate_tokens(system: str, user: str) -> dict:
     }
 
 
-def estimate_cost(system: str, user: str, max_output_tokens: int, *, model: str = "gpt-6.1-terra", cached: bool = False) -> dict:
+def estimate_cost(system: str, user: str, max_output_tokens: int, *, model: str | None = None, provider: str | None = None, cached: bool = False) -> dict:
     """Estimate cost if the prompt is billed at standard (or cached-input) rates with full output use."""
+    model = resolve_ai_config(provider, model=model).model
     tokens = estimate_tokens(system, user)
     cached_tokens = tokens["conservative_tokens"] if cached else 0
     usd = compute_cost_usd(model, input_tokens=tokens["conservative_tokens"], cached_input_tokens=cached_tokens, output_tokens=max_output_tokens)
@@ -188,11 +200,21 @@ def capture_prompts_in_process(
     depth: str,
     budget_eur: float = 5.0,
     output: Path | str | None = None,
+    provider: str | None = "openai",
+    model: str | None = None,
+    task_routes: str | None = None,
+    reasoning_effort: str | None = None,
 ) -> dict:
     """Run the offline pipeline in-process and capture every assembled prompt for the roles.
 
     Offline replay only: the cache dir must already contain the recorded evidence and AI responses. Returns the
     artifact dict and optionally writes it to ``output``.
+
+    Prompt capture independently pins the recorded OpenAI legacy fixtures by default
+    (``provider="openai"``, Terra unless ``model`` overrides it; ambient task routes/reasoning
+    cleared), regardless of ambient ``INVEST_AI_PROVIDER``/dotenv configuration; pass
+    ``provider``/``model``/``task_routes``/``reasoning_effort`` to capture against other recorded
+    fixtures reproducibly. The artifact records the actual provider/model/routes/effort.
     """
     from .. import cli as cli_module
     from ..company import ai as ai_module
@@ -201,22 +223,55 @@ def capture_prompts_in_process(
     original = ai_module.OpenAIClient.chat_json
 
     def _hook(self, role, system, user, **kwargs):  # type: ignore[no-untyped-def]
+        _effective = resolve_ai_task_config(
+            str(role),
+            getattr(self, "provider", None) or _config.provider,
+            getattr(self, "model", None) or _config.model,
+            baseline_reasoning_effort=getattr(self, "reasoning_effort", None),
+            call_reasoning_effort=kwargs.get("reasoning_effort"),
+        )
         captured.append(
             {
                 "role": role,
                 "system": system,
                 "user": user,
+                "provider": _effective.provider,
+                "model": _effective.model,
+                "reasoning_effort": _effective.reasoning_effort,
                 "max_output_tokens": kwargs.get("max_output_tokens"),
-                "reasoning_effort": kwargs.get("reasoning_effort") or getattr(self, "reasoning_effort", None),
                 "prompt_cache_key": kwargs.get("prompt_cache_key") or getattr(self, "prompt_cache_key", None),
             }
         )
         return original(self, role, system, user, **kwargs)
 
-    previous_offline = os.environ.get("INVEST_OFFLINE")
-    os.environ["INVEST_OFFLINE"] = "1"
+    _pinned_provider = resolve_ai_provider(provider or "openai")
+    _config = resolve_ai_config(_pinned_provider, model=model or PROVIDER_DEFAULT_MODELS[_pinned_provider])
+    _routes_record: dict = {}
+    _routes_value = ""
+    if task_routes is not None:
+        _routes_record = {key: route.to_dict() for key, route in sorted(parse_ai_task_routes(task_routes).items())}
+        _routes_value = task_routes
+    _reasoning_record = normalize_reasoning_effort(reasoning_effort, source="reasoning_effort") if reasoning_effort is not None else None
+    pinned_env = {
+        "INVEST_OFFLINE": "1",
+        "INVEST_AI_PROVIDER": _config.provider,
+        "INVEST_AI_MODEL": _config.model,
+        "INVEST_AI_TASK_ROUTES": _routes_value,
+        "INVEST_AI_REASONING_EFFORT": _reasoning_record or "",
+    }
+    previous_env = {key: os.environ.get(key) for key in pinned_env}
+    os.environ.update(pinned_env)
     ai_module.OpenAIClient.chat_json = _hook
-    artifact: dict[str, Any] = {"tickers": tickers, "as_of": as_of, "depth": depth, "prompts": captured}
+    artifact: dict[str, Any] = {
+        "tickers": tickers,
+        "as_of": as_of,
+        "depth": depth,
+        "provider": _config.provider,
+        "model": _config.model,
+        "task_routes": _routes_record,
+        "reasoning_effort": _reasoning_record,
+        "prompts": captured,
+    }
     try:
         argv = ["analyze", ",".join(tickers), "--offline", "--cache-dir", str(cache_dir), "--as-of", as_of, "--research-depth", depth, "--budget", str(budget_eur), "--format", "json"]
         if output:
@@ -225,10 +280,11 @@ def capture_prompts_in_process(
             cli_module.main(argv)
     finally:
         ai_module.OpenAIClient.chat_json = original
-        if previous_offline is None:
-            os.environ.pop("INVEST_OFFLINE", None)
-        else:
-            os.environ["INVEST_OFFLINE"] = previous_offline
+        for key, previous in previous_env.items():
+            if previous is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = previous
     artifact["prompt_count"] = len(captured)
     return artifact
 
@@ -239,27 +295,46 @@ def run_role(
     live: bool = False,
     budget_eur: float = 0.05,
     max_output_tokens: int | None = None,
-    model: str = "gpt-6.1-terra",
+    model: str | None = None,
 ) -> dict:
-    """Evaluate one role prompt: inspect/estimate, or perform ONE explicit live call (budget-capped)."""
+    """Evaluate one role prompt: inspect/estimate, or perform ONE explicit live call (budget-capped).
+
+    Dotenv is loaded for both inspect and live modes (no network either way), so configured
+    providers/routes/defaults are reflected in the estimate; an omitted model is resolved only
+    after dotenv is loaded.
+    """
     system = prompt["system"]
     user = prompt["user"]
     max_out = int(max_output_tokens or prompt.get("max_output_tokens") or 700)
+    load_dotenv()
+    _baseline = resolve_ai_config(model=model)
+    # Effective routing for this prompt's role (captured roles already carry any ``:ticker``
+    # suffix; matching handles it without adding prefixes).
+    _effective = resolve_ai_task_config(
+        str(prompt.get("role") or "role_eval"),
+        _baseline.provider,
+        _baseline.model,
+        baseline_reasoning_effort=global_ai_reasoning_effort(),
+        call_reasoning_effort=prompt.get("reasoning_effort"),
+    )
     report: dict[str, Any] = {
         "role": prompt.get("role"),
+        "provider": _effective.provider,
+        "model": _effective.model,
+        "reasoning_effort": _effective.reasoning_effort,
+        "task_route": _effective.matched_route,
         "prompt_chars": len(system) + len(user),
         "tokens": estimate_tokens(system, user),
-        "cost_standard": estimate_cost(system, user, max_out, model=model),
-        "cost_if_prompt_cached": estimate_cost(system, user, max_out, model=model, cached=True),
+        "cost_standard": estimate_cost(system, user, max_out, model=_effective.model, provider=_effective.provider),
+        "cost_if_prompt_cached": estimate_cost(system, user, max_out, model=_effective.model, provider=_effective.provider, cached=True),
         "max_output_tokens": max_out,
         "live": False,
     }
     if not live:
         return report
-    load_dotenv()
-    api_key = (config_env("OPENAI_API_KEY") or "").strip()
+    api_key = configured_ai_api_key(_effective.provider)
     if not api_key:
-        report["live_error"] = "OPENAI_API_KEY is not configured"
+        report["live_error"] = f"{ai_api_key_env_var(_effective.provider)} is not configured"
         return report
     # Live is explicit opt-in: isolate the ambient offline default for THIS call only, restoring the exact
     # previous value afterwards (an unset variable stays unset).
@@ -270,10 +345,20 @@ def run_role(
             http = CachedHttpClient(
                 cache_dir=Path(tmp),
                 user_agent="PersonalResearchInvest/0.1",
-                policies={"openai": DEFAULT_PROVIDER_POLICIES["openai"]},
+                policies={provider_id: DEFAULT_PROVIDER_POLICIES[provider_id] for provider_id in SUPPORTED_AI_PROVIDERS},
                 min_interval_seconds=0,
             )
-            client = OpenAIClient(api_key=api_key, budget_eur=budget_eur, http=http, cache_dir=Path(tmp), usage_root=Path(tmp), max_calls=1, model=model)
+            client = OpenAIClient(
+                api_key=api_key,
+                provider=_effective.provider,
+                budget_eur=budget_eur,
+                http=http,
+                cache_dir=Path(tmp),
+                usage_root=Path(tmp),
+                max_calls=1,
+                model=_effective.model,
+                reasoning_effort=_effective.reasoning_effort,
+            )
             client.use_result_cache = False
             try:
                 payload = client.chat_json(
