@@ -17,7 +17,7 @@ from ..ai.usage_ledger import LedgerRecord, UsageLedger, utc_now_iso
 from ..config import env
 from ..data.http import CachedHttpClient, OfflineTransport, OfflineViolation
 from ..data.policies import DEFAULT_PROVIDER_POLICIES
-from ..errors import AuthenticationError, ProviderError, ValidationError
+from ..errors import AuthenticationError, ProviderError, QuotaExhaustedError, ValidationError
 
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 
@@ -337,6 +337,7 @@ class OpenAIClient:
         verbosity: str | None = None,
         max_calls: int | None = None,
     ) -> None:
+        self._state_lock = threading.RLock()
         self.api_key = (api_key or env("OPENAI_API_KEY") or "").strip()
         self.model = model
         if not known_model(model):  # Fail visibly on a misconfigured (unpriced / pre-GPT-6) model.
@@ -390,23 +391,29 @@ class OpenAIClient:
         cache_root = Path(result_cache_root) if result_cache_root is not None else ledger_root
         self.result_cache = AIConclusionCache(cache_root) if cache_root is not None else None
 
+    def _record_call(self, record: AICallRecord) -> None:
+        with self._state_lock:
+            self.calls.append(record)
+
     def usage_summary(self) -> dict:
         """Return token usage, cache breakdown and estimated cost totals for this run."""
-        input_tokens = sum(call.input_tokens for call in self.calls)
-        cached_input_tokens = sum(call.cached_input_tokens for call in self.calls)
-        output_tokens = sum(call.output_tokens for call in self.calls)
-        reasoning_tokens = sum(call.reasoning_tokens for call in self.calls)
-        cost_usd = sum(call.cost_usd for call in self.calls)
-        cost_eur = sum(call.cost_eur for call in self.calls)
-        local_cache_calls = sum(1 for c in self.calls if c.cache_source in {"local_cache", "ai_result_cache"})
-        prompt_cache_calls = sum(1 for c in self.calls if c.cache_source == "provider_prompt_cache")
+        with self._state_lock:
+            calls = list(self.calls)
+        input_tokens = sum(call.input_tokens for call in calls)
+        cached_input_tokens = sum(call.cached_input_tokens for call in calls)
+        output_tokens = sum(call.output_tokens for call in calls)
+        reasoning_tokens = sum(call.reasoning_tokens for call in calls)
+        cost_usd = sum(call.cost_usd for call in calls)
+        cost_eur = sum(call.cost_eur for call in calls)
+        local_cache_calls = sum(1 for c in calls if c.cache_source in {"local_cache", "ai_result_cache"})
+        prompt_cache_calls = sum(1 for c in calls if c.cache_source == "provider_prompt_cache")
         # "savings" = what would have been spent if locally-cached calls were billed at the exact same usage.
         local_cache_savings_eur = None
         return {
             "model": self.model,
-            "calls": len(self.calls),
-            "successful_calls": sum(1 for c in self.calls if c.status in {"ok", "cached"}),
-            "cached_calls": sum(1 for c in self.calls if c.status == "cached"),
+            "calls": len(calls),
+            "successful_calls": sum(1 for c in calls if c.status in {"ok", "cached"}),
+            "cached_calls": sum(1 for c in calls if c.status == "cached"),
             "local_cache_calls": local_cache_calls,
             "provider_prompt_cache_calls": prompt_cache_calls,
             "input_tokens": input_tokens,
@@ -420,7 +427,7 @@ class OpenAIClient:
             "local_cache_savings_eur": local_cache_savings_eur,
             "budget_eur": self.budget_eur,
             "pricing_note": "Estimated from provider-reported token usage with configured prices and EUR/USD rate; cached input billed at the cached rate. Verify against the provider invoice.",
-            "call_records": [call.to_dict() for call in self.calls],
+            "call_records": [call.to_dict() for call in calls],
         }
 
     def _estimate_input_tokens_upper(self, system: str, user: str) -> int:
@@ -515,7 +522,7 @@ class OpenAIClient:
                     prompt_version=prompt_version,
                     repair=repair,
                 )
-                self.calls.append(record)
+                self._record_call(record)
                 self._record_ledger(record, purpose=role)
                 ticker_suffix = f" [{ticker}]" if ticker else ""
                 progress.info(f"AI cache hit: {role}{ticker_suffix} (0 tokens, EUR 0.00)")
@@ -558,6 +565,17 @@ class OpenAIClient:
             if response.status in (401, 403):
                 self.auth_failed = True
                 raise AuthenticationError("OpenAI authentication failed (401/403)")
+            if response.status == 429:
+                retry_after = getattr(response, "retry_after_seconds", None)
+                headers = getattr(response, "headers", None)
+                if retry_after is None and isinstance(headers, dict):
+                    raw_retry_after = next((value for key, value in headers.items() if str(key).lower() == "retry-after"), None)
+                    if raw_retry_after is not None:
+                        try:
+                            retry_after = float(str(raw_retry_after).strip())
+                        except ValueError:
+                            retry_after = None
+                raise QuotaExhaustedError("OpenAI HTTP 429 rate limit", retry_after_seconds=retry_after)
             if response.status != 200:
                 raise ProviderError(f"OpenAI HTTP {response.status}")
             data = response.json()
@@ -627,7 +645,7 @@ class OpenAIClient:
                 prompt_version=prompt_version,
                 repair=repair,
             )
-            self.calls.append(record)
+            self._record_call(record)
             self._record_ledger(record, purpose=role)
             return parsed
         except BudgetExceededError:
@@ -636,7 +654,7 @@ class OpenAIClient:
         except AuthenticationError as exc:
             self.auth_failed = True
             record = AICallRecord(role, self.model, "auth_error", 0, 0, 0.0, 0.0, type(exc).__name__, stage=stage, ticker=ticker, prompt_version=prompt_version, repair=repair)
-            self.calls.append(record)
+            self._record_call(record)
             self._record_ledger(record, purpose=role)
             raise
         except (ProviderError, KeyError, json.JSONDecodeError, ValidationError, ValueError) as exc:
@@ -660,7 +678,7 @@ class OpenAIClient:
                 prompt_version=prompt_version,
                 repair=repair,
             )
-            self.calls.append(record)
+            self._record_call(record)
             self._record_ledger(record, purpose=role)
             raise
         except Exception as exc:  # pylint: disable=broad-exception-caught
@@ -684,7 +702,7 @@ class OpenAIClient:
                 prompt_version=prompt_version,
                 repair=repair,
             )
-            self.calls.append(record)
+            self._record_call(record)
             self._record_ledger(record, purpose=role)
             raise
         finally:

@@ -348,6 +348,15 @@ def _add_security_options(sub: argparse.ArgumentParser, *, analyze: bool = False
         sub.add_argument("--risk-config", default=None, help="Optional risk/stress configuration JSON")
         sub.add_argument("--refresh-missing", action="store_true", default=False, help="Refresh current files with missing required research outcomes at the requested depth (statements-only, incomplete or shallower depth); evidence-blocked/refused cases stay in triage unless explicitly refreshed")
         sub.add_argument("--refresh-all", dest="refresh_all", action="store_true", default=False, help="Refresh all research caches (subject to budget/offline)")
+        sub.add_argument(
+            "--parallelize",
+            nargs="?",
+            const=4,
+            type=int,
+            default=None,
+            metavar="N",
+            help="Run per-company research in parallel with up to N concurrent companies (default 4 when passed without N); provider rate limits automatically reduce concurrency and retry",
+        )
         sub.add_argument("--state-path", default=None, help="Private research resume-state path (default under --out-dir)")
     else:
         sub.add_argument("--format", dest="portfolio_format", choices=("text", "json", "markdown"), default="text")
@@ -1943,7 +1952,9 @@ def _handle_portfolio_analyze(args) -> None:  # pylint: disable=too-many-locals,
         export_integrated_report,
         write_integrated_reports,
     )
+    from .portfolio.research_orchestration import resolve_parallel_workers  # pylint: disable=import-outside-toplevel
 
+    parallel_workers = resolve_parallel_workers(getattr(args, "parallelize", None))
     progress.step("loading portfolio inputs, market data and analyses")
     market_data = load_market_data(args.market_data) if getattr(args, "market_data", None) else {}
     analysis = {}
@@ -2024,6 +2035,8 @@ def _handle_portfolio_analyze(args) -> None:  # pylint: disable=too-many-locals,
         refresh_missing=bool(getattr(args, "refresh_missing", False)),
         force_refresh=bool(getattr(args, "refresh_all", False)),
         estimate_only=bool(getattr(args, "estimate_only", False)),
+        parallelize=parallel_workers,
+        max_workers=parallel_workers,
         state_path=state_path,
         scenarios=getattr(args, "scenario", None),
         risk_config=risk_config,

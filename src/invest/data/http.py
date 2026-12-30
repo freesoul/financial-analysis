@@ -10,6 +10,7 @@ import random
 import threading
 import time
 import urllib.parse
+import uuid
 from concurrent.futures import Future
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -265,8 +266,9 @@ class ResponseStore:
         digest = _sha256(response.body)
         body_path = self.directory / f"{key}.body"
         meta_path = self.directory / f"{key}.json"
-        temp_body = self.directory / f"{key}.body.tmp"
-        temp_meta = self.directory / f"{key}.json.tmp"
+        temp_suffix = f".{uuid.uuid4().hex}.tmp"
+        temp_body = self.directory / f"{key}.body{temp_suffix}"
+        temp_meta = self.directory / f"{key}.json{temp_suffix}"
         temp_body.write_bytes(response.body)
         temp_body.replace(body_path)
         meta = {
@@ -400,7 +402,10 @@ class CachedHttpClient:
         if response.status in (404, 410):
             raise MissingDataError(f"HTTP {response.status} missing data from {url}")
         if response.status in (402, 429):
-            raise QuotaExhaustedError(f"HTTP {response.status} quota/plan-entitlement response from {url}")
+            raise QuotaExhaustedError(
+                f"HTTP {response.status} quota/plan-entitlement response from {url}",
+                retry_after_seconds=response.retry_after_seconds,
+            )
         if response.status in (408, 425) or response.status >= 500:
             raise TransientProviderError(f"HTTP {response.status} transient error from {url}")
         raise ProviderError(f"HTTP {response.status} from {url}")
@@ -673,7 +678,11 @@ class CachedHttpClient:
         breaker.record_failure(policy, self._monotonic())
         error_name = "QuotaExhaustedError" if status == 429 else "TransientProviderError"
         self.metrics_collector.record_error(provider, error_name)
-        error = QuotaExhaustedError(f"HTTP 429 from {sanitize_url(response.url)}") if status == 429 else TransientProviderError(f"HTTP {status} from {sanitize_url(response.url)}")
+        error = (
+            QuotaExhaustedError(f"HTTP 429 from {sanitize_url(response.url)}", retry_after_seconds=retry_after)
+            if status == 429
+            else TransientProviderError(f"HTTP {status} from {sanitize_url(response.url)}")
+        )
         if status == 429 and retry_after is not None and retry_after > policy.max_retry_after_seconds:
             fallback = self._stale_fallback(stale_candidate, policy, "retry_after_too_long", provider)
             if fallback is not None:
@@ -795,6 +804,8 @@ class CachedHttpClient:
             response = replace(response, attempts=attempts)
             self._observe_rate_limit_headers(provider, response)
             retry_after = self._parse_retry_after(response.headers or {})
+            if retry_after is not None:
+                response = replace(response, retry_after_seconds=retry_after)
             status = response.status
             if 200 <= status < 300 or status in (401, 403):
                 finalized = self._finalize_status(response, provider, breaker)

@@ -170,6 +170,9 @@ Pipeline notes:
 - `--refresh-missing` refreshes stale or partial research (statements-only, incomplete
   or below requested depth); use `--refresh-all` for every holding or
   `--refresh-tickers A,B,C` for explicit names.
+- `--parallelize` runs per-company research concurrently (default 4 companies when passed
+  without a value; `--parallelize N` sets the bound). Provider rate limits automatically
+  reduce the concurrency and retry the affected companies with bounded backoff.
 - `portfolio analyze` writes the private integrated report under `--out-dir`
   (default `.cache/rebuild/portfolio/`) as JSON, Markdown, Excel and a standalone
   interactive HTML file, then prints only the generated file paths. Use

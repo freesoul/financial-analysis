@@ -4,6 +4,7 @@ import contextlib
 import json
 import os
 import threading
+import uuid
 from collections import deque
 from datetime import UTC, datetime
 from pathlib import Path
@@ -176,7 +177,7 @@ class QuotaStore:
         if self.path is None:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        temp = self.path.with_suffix(self.path.suffix + ".tmp")
+        temp = self.path.with_suffix(self.path.suffix + f".{uuid.uuid4().hex}.tmp")
         temp.write_text(json.dumps(self._data, sort_keys=True, indent=2), encoding="utf-8")
         temp.replace(self.path)
 
@@ -218,7 +219,7 @@ class HttpMetrics:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         payload = {"date": self._date, "providers": self._data}
-        temp = self.path.with_suffix(self.path.suffix + ".tmp")
+        temp = self.path.with_suffix(self.path.suffix + f".{uuid.uuid4().hex}.tmp")
         temp.write_text(json.dumps(payload, sort_keys=True, indent=2), encoding="utf-8")
         temp.replace(self.path)
 

@@ -33,7 +33,7 @@ from .coverage import _outcome_stage_summary
 from .decision_engine import build_decision_report
 from .factors import economic_factor_exposure_analysis
 from .integrated_html import render_integrated_html
-from .research_orchestration import base_total_and_currency, build_research_plan, execute_research_plan, load_research_state, normalise_unique_issuers
+from .research_orchestration import base_total_and_currency, build_research_plan, execute_research_plan, load_research_state, normalise_unique_issuers, resolve_parallel_workers
 from .research_outcomes import assessment_outcome
 from .research_signals import collect_priority_context
 from .sector_reporting import build_sector_analysis, render_sector_analysis
@@ -1427,9 +1427,12 @@ def build_integrated_analysis(
     include_news: bool = True,
     include_events: bool = True,
     max_event_scan: int = 5,
+    max_workers: int = 1,
+    parallelize: int | bool | None = None,
     **decision_kwargs,
 ) -> dict:
     """Build the unified 7.4 portfolio analysis report (private, JSON-serializable)."""
+    worker_count = resolve_parallel_workers(parallelize if parallelize is not None else max_workers)
     as_of_text = as_of or computed.get("as_of") or datetime.now(UTC).date().isoformat()
     cache_root = Path(cache) if cache else DEFAULT_CACHE_DIR
     analyses_root = Path(analyses_dir) if analyses_dir else DEFAULT_ANALYSES_DIR
@@ -1502,6 +1505,7 @@ def build_integrated_analysis(
             state_path=None if estimate_only else state_path,
             resume_state=resume_state,
             skip_governance=True,
+            max_workers=worker_count,
         )
     if estimate_only:
         # Retain the plan's cached availability; execution above used cached-only lookups.

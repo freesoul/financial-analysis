@@ -84,6 +84,9 @@ coverage, risk, expected return, allocation eligibility and execution feasibilit
   when measurable; a failed pre-AI identity lookup consumes no AI budget. Unaffordable items are
   skipped without starving cheaper later work, authentication failures stop remaining paid attempts,
   and unchanged failed attempts are not repeated until identity/evidence or the cutoff changes.
+  Per-company research may run concurrently under an explicit `--parallelize` bound; rate-limited
+  attempts lower that concurrency, apply bounded backoff (honouring provider Retry-After when
+  available) and retry the affected company without duplicating settled budget.
 - Statements-only acquisition may persist normalized primary-report evidence with exact missing
   observations, but it remains partial and never counts as a valuation. Cached specialized-input
   recovery and deterministic revaluation run only from already-acquired evidence and are revalidated

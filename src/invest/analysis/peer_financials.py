@@ -10,6 +10,8 @@ import json
 import math
 import os
 import re
+import threading
+import uuid
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -21,6 +23,7 @@ from .financial_reconciliation import assess_capital_claims
 from .peer_discovery import canonical_issuer_key, resolve_peer_identity
 
 CACHE_SCHEMA = "peer_financial_package_cache_v1"
+_PEER_CACHE_LOCK = threading.RLock()
 COMPARABILITY = {"directly_comparable", "comparable_after_adjustment", "partially_comparable", "incompatible", "insufficient_evidence"}
 
 
@@ -99,33 +102,36 @@ class PeerFinancialCache:
         parent_versions: list[str] | None = None,
     ) -> dict:
         """Append a new package version, reusing an existing identical source version."""
-        existing = self.get(issuer_key=issuer_key, as_of=as_of, evidence_scope=evidence_scope, freshness_policy=freshness_policy)
-        if existing and source_fingerprint and existing.get("source_fingerprint") == source_fingerprint:
-            existing["cache_status"] = "reused_existing_version"
-            return existing
-        versions = [int(existing.get("version") or 0)] if existing else []
-        # Version files are append-only; never overwrite an older version payload.
-        version = (max(versions) + 1) if versions else 1
-        key = canonical_financial_key(issuer_key=issuer_key, as_of=as_of, evidence_scope=evidence_scope, data_version=data_version, freshness_policy=freshness_policy)
-        record = {
-            "schema": CACHE_SCHEMA,
-            "cache_key": key,
-            "canonical_issuer_key": issuer_key,
-            "as_of": _as_date(as_of) or str(as_of)[:10],
-            "evidence_scope": evidence_scope,
-            "data_version": data_version,
-            "freshness_policy": freshness_policy,
-            "source_fingerprint": source_fingerprint,
-            "dependent_tags": list((payload or {}).get("dependent_tags") or []),
-            "version": version,
-            "created_at": datetime.now(UTC).isoformat(),
-            "parent_versions": list(parent_versions or []),
-            "payload": copy.deepcopy(payload),
-        }
-        path = self._path(f"{key}_v{version}")
-        path.write_text(json.dumps(record, indent=2, default=str, sort_keys=True), encoding="utf-8")
-        record["cache_status"] = "written_new_version"
-        return record
+        with _PEER_CACHE_LOCK:
+            existing = self.get(issuer_key=issuer_key, as_of=as_of, evidence_scope=evidence_scope, freshness_policy=freshness_policy)
+            if existing and source_fingerprint and existing.get("source_fingerprint") == source_fingerprint:
+                existing["cache_status"] = "reused_existing_version"
+                return existing
+            versions = [int(existing.get("version") or 0)] if existing else []
+            # Version files are append-only; never overwrite an older version payload.
+            version = (max(versions) + 1) if versions else 1
+            key = canonical_financial_key(issuer_key=issuer_key, as_of=as_of, evidence_scope=evidence_scope, data_version=data_version, freshness_policy=freshness_policy)
+            record = {
+                "schema": CACHE_SCHEMA,
+                "cache_key": key,
+                "canonical_issuer_key": issuer_key,
+                "as_of": _as_date(as_of) or str(as_of)[:10],
+                "evidence_scope": evidence_scope,
+                "data_version": data_version,
+                "freshness_policy": freshness_policy,
+                "source_fingerprint": source_fingerprint,
+                "dependent_tags": list((payload or {}).get("dependent_tags") or []),
+                "version": version,
+                "created_at": datetime.now(UTC).isoformat(),
+                "parent_versions": list(parent_versions or []),
+                "payload": copy.deepcopy(payload),
+            }
+            path = self._path(f"{key}_v{version}")
+            temp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+            temp.write_text(json.dumps(record, indent=2, default=str, sort_keys=True), encoding="utf-8")
+            temp.replace(path)
+            record["cache_status"] = "written_new_version"
+            return record
 
     def invalidate_dependents(self, *, issuer_key: str, as_of: str, changed_source_hash: str, dependent_tags: list[str] | None = None) -> dict:
         """Selective invalidation: only matching issuer/cutoff dependent versions flagged, history retained."""
@@ -981,11 +987,16 @@ def load_peer_profile_library(cache_dir: str | Path | None = None) -> dict:
 
 def save_peer_profile_library(library: dict, cache_dir: str | Path | None = None) -> Path:
     """Persist append-only/versioned business-profile evidence for offline recomputation."""
-    path = _peer_profile_library_path(cache_dir)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"schema": "peer_profile_library_v1", "profiles": library.get("profiles") or {}}
-    path.write_text(json.dumps(payload, indent=2, default=str, sort_keys=True) + "\n", encoding="utf-8")
-    return path
+    with _PEER_CACHE_LOCK:
+        path = _peer_profile_library_path(cache_dir)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        existing = load_peer_profile_library(cache_dir)
+        profiles = {**(existing.get("profiles") or {}), **((library or {}).get("profiles") or {})}
+        payload = {"schema": "peer_profile_library_v1", "profiles": profiles}
+        temp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+        temp.write_text(json.dumps(payload, indent=2, default=str, sort_keys=True) + "\n", encoding="utf-8")
+        temp.replace(path)
+        return path
 
 
 def _library_entry_for(candidate: dict, library: dict) -> dict | None:

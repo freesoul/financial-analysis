@@ -29,6 +29,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
+import time
+from collections import deque
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import UTC, datetime
 from pathlib import Path
 from statistics import median
@@ -37,6 +41,7 @@ from ..ai.cli import _DEFAULT_DEPTH_PROFILE
 from ..ai.pricing import compute_cost_usd, pricing_for, usd_to_eur
 from ..coercion import as_text as _text
 from ..coercion import to_float as _num
+from ..errors import QuotaExhaustedError
 from ..redflags.portfolio_service import (
     DEFAULT_ANALYSES_DIR,
     DEFAULT_CACHE_DIR,
@@ -74,6 +79,23 @@ DEFAULT_STALE_AFTER_DAYS = 90
 
 _DEPTHS = DEPTHS
 _PROVIDER_REQUESTS = {"quick": 14, "standard": 26, "deep": 40}
+DEFAULT_PARALLEL_WORKERS = 4
+MAX_PARALLEL_WORKERS = 16
+_RATE_LIMIT_MAX_RETRIES = 3
+_RATE_LIMIT_BACKOFF_BASE_SECONDS = 0.1
+_RATE_LIMIT_BACKOFF_MAX_SECONDS = 30.0
+
+
+def resolve_parallel_workers(value=None, *, default: int = 1) -> int:
+    """Normalise a ``--parallelize``/``max_workers`` value to a bounded worker count."""
+    if value is True:
+        return DEFAULT_PARALLEL_WORKERS
+    if value is False or value is None or (isinstance(value, str) and not value.strip()):
+        return max(1, min(MAX_PARALLEL_WORKERS, int(default or 1)))
+    try:
+        return max(1, min(MAX_PARALLEL_WORKERS, int(value)))
+    except (TypeError, ValueError):
+        return max(1, min(MAX_PARALLEL_WORKERS, int(default or 1)))
 
 
 # --------------------------------------------------------------------------------------
@@ -1586,7 +1608,9 @@ def _execution_limitation_kind(limitation, outcome: dict | None = None) -> str |
             _text((outcome or {}).get("rejection_reason") if isinstance(outcome, dict) else ""),
         ]
     ).casefold()
-    if "quota" in text and ("exceed" in text or "rate limit" in text or "provider" in text or text.strip().startswith("provider_quota")):
+    if "429" in text or "rate limit" in text or "rate_limit" in text or "too many requests" in text:
+        return "provider_quota"
+    if "quota" in text and ("exceed" in text or "provider" in text or text.strip().startswith("provider_quota")):
         return "provider_quota"
     if "no_adapter" in text or "no route" in text or "no_route" in text:
         return "no_route"
@@ -1595,6 +1619,79 @@ def _execution_limitation_kind(limitation, outcome: dict | None = None) -> str |
     if "budget" in text and ("defer" in text or "does not fit" in text or "exhaust" in text):
         return "budget_deferred"
     return None
+
+
+def _rate_limit_signal_text(text: str) -> bool:
+    lowered = str(text or "").casefold()
+    return any(
+        token in lowered
+        for token in (
+            "429",
+            "rate limit",
+            "rate_limit",
+            "too many requests",
+            "provider_quota",
+            "quota exceeded",
+            "quota/plan-entitlement",
+            "quota exhausted",
+            "daily quota",
+        )
+    )
+
+
+def _is_rate_limit_exception(exc: BaseException | None) -> bool:
+    if exc is None:
+        return False
+    if isinstance(exc, QuotaExhaustedError):
+        return True
+    return _rate_limit_signal_text(f"{type(exc).__name__}: {exc}")
+
+
+def _is_rate_limit_outcome(outcome: dict | None) -> bool:
+    if not isinstance(outcome, dict):
+        return False
+    if _text(outcome.get("limitation_kind")).casefold() == "provider_quota":
+        return True
+    if _execution_limitation_kind(outcome.get("limitation"), outcome) == "provider_quota":
+        return True
+    text = " ".join(
+        _text(outcome.get(key))
+        for key in ("limitation", "rejection_reason", "error", "research_outcome", "status")
+    )
+    return _rate_limit_signal_text(text)
+
+
+def _rate_limit_retry_delay(exc: BaseException | None, outcome: dict | None, attempt: int) -> float:
+    explicit = None
+    for source in (exc, outcome if isinstance(outcome, dict) else None):
+        if source is None:
+            continue
+        value = getattr(source, "retry_after_seconds", None)
+        if value is None and isinstance(source, dict):
+            value = source.get("retry_after_seconds")
+        if value is not None:
+            try:
+                explicit = float(value)
+                break
+            except (TypeError, ValueError):
+                pass
+    if explicit is None:
+        text = " ".join(
+            [
+                f"{type(exc).__name__}: {exc}" if exc is not None else "",
+                _text((outcome or {}).get("limitation") if isinstance(outcome, dict) else ""),
+            ]
+        )
+        match = re.search(r"retry[-_ ]?after\s*[:=]\s*([0-9]+(?:\.[0-9]+)?)", text, flags=re.IGNORECASE)
+        if match:
+            try:
+                explicit = float(match.group(1))
+            except ValueError:
+                explicit = None
+    if explicit is not None and explicit > 0:
+        return min(_RATE_LIMIT_BACKOFF_MAX_SECONDS, explicit)
+    base = _RATE_LIMIT_BACKOFF_BASE_SECONDS * (2 ** max(0, attempt - 1))
+    return min(_RATE_LIMIT_BACKOFF_MAX_SECONDS, base)
 
 
 def _execution_cache_decision(item: dict) -> dict:
@@ -1687,6 +1784,7 @@ def execute_research_plan(
     resolve_ticker=None,
     issuer_resolver=None,
     max_workers: int = 1,
+    parallelize: int | bool | None = None,
 ) -> dict:
     """Execute a research plan in priority order with isolation and a budget cap.
 
@@ -1696,7 +1794,10 @@ def execute_research_plan(
     injected for deterministic testing/integration; by default the existing
     ``_acquire_analyses`` chain is reused per issuer so one failure never discards the
     successes of the others. Booked spend uses the plan's deterministic estimates, so
-    budget exhaustion is reproducible. No shared caches are deleted.
+    budget exhaustion is reproducible. ``max_workers > 1`` runs per-company research
+    concurrently up to that bound; provider rate limits automatically lower the
+    concurrency and retry the affected issuer after a bounded backoff. No shared caches
+    are deleted.
     """
     plan = plan or {}
     items = [row for row in (plan.get("issuers") or []) if isinstance(row, dict)]
@@ -1708,13 +1809,16 @@ def execute_research_plan(
         return (0, int(_num(row.get("priority_rank")) or 999999), str(row.get("issuer_id")))
 
     items.sort(key=_execution_order)
+    workers = resolve_parallel_workers(parallelize if parallelize is not None else max_workers)
+    adaptive = workers > 1
     as_of_text = _date_text(as_of) or _date_text(plan.get("as_of")) or datetime.now(UTC).date().isoformat()
     as_of_dt = _as_datetime(as_of_text)
     effective_budget = float(budget_eur) if budget_eur is not None else float(_num(plan.get("budget_eur")) or 0.0)
     completed: dict[str, dict] = {}
     library = _AnalysisLibrary(Path(analyses_dir) if analyses_dir else DEFAULT_ANALYSES_DIR, cache_root=Path(cache_root) if cache_root else DEFAULT_CACHE_DIR)
 
-    rows: list[dict] = []
+    rows_by_index: dict[int, dict] = {}
+    live_jobs: list[dict] = []
     outcomes: dict[str, dict] = {}
     analyses: dict[str, dict] = {}
     spent_estimate = 0.0
@@ -1726,9 +1830,11 @@ def execute_research_plan(
     client_before = _client_spend(ai_client)
     if client_before is not None:
         actual_known = True
-        client_start = client_before
+        billed_cursor: float | None = client_before
+    else:
+        billed_cursor = None
 
-    for item in items:
+    for index, item in enumerate(items):
         issuer_id = _text(item.get("issuer_id"))
         stub = _issuer_stub_from_plan_row(item)
         planned_depth = _text(item.get("planned_depth")) or "cached"
@@ -1785,7 +1891,7 @@ def execute_research_plan(
             )
             _apply_outcome_fields(row, None, identity_status="conflict", limitation=row["limitation"])
             _mark_no_spend(row, "blocked_before_research_no_spend")
-            rows.append(row)
+            rows_by_index[index] = row
             outcomes[issuer_id] = {
                 "status": row["status"],
                 "analysis_available": False,
@@ -1873,7 +1979,7 @@ def execute_research_plan(
                     raise _ResearchNeeded()
                 if planned_depth == "cached_only":
                     _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row.get("limitation"))
-                rows.append(row)
+                rows_by_index[index] = row
                 outcomes[issuer_id] = {
                     "status": row["status"],
                     "analysis_available": row["status"] == "cached",
@@ -1908,7 +2014,7 @@ def execute_research_plan(
         except Exception as exc:  # per-issuer isolation for the cached path
             row.update({"status": "failed", "limitation": f"{type(exc).__name__}: {exc}"})
             row["limitation_kind"] = _execution_limitation_kind(row["limitation"])
-            rows.append(row)
+            rows_by_index[index] = row
             outcomes[issuer_id] = {
                 "status": "failed",
                 "analysis_available": False,
@@ -1936,7 +2042,7 @@ def execute_research_plan(
             _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
             row["coverage_action"] = "defer"
             _mark_no_spend(row, "skipped_repeat_failure_no_spend")
-            rows.append(row)
+            rows_by_index[index] = row
             outcomes[issuer_id] = {
                 "status": row["status"],
                 "analysis_available": False,
@@ -1956,7 +2062,7 @@ def execute_research_plan(
             _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
             row["coverage_action"] = "defer"
             _mark_no_spend(row, "offline_no_spend")
-            rows.append(row)
+            rows_by_index[index] = row
             outcomes[issuer_id] = {
                 "status": row["status"],
                 "analysis_available": False,
@@ -1971,62 +2077,72 @@ def execute_research_plan(
                 "limitation_kind": row["limitation_kind"],
             }
             continue
-        if auth_blocked:
-            row.update(
-                {
-                    "status": "deferred_auth",
-                    "budget_status": "deferred_auth",
-                    "coverage_action": "defer",
-                    "limitation": "paid research stopped after an authentication failure; remaining work was not attempted and no further paid calls were made",
-                }
-            )
-            _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
-            row["coverage_action"] = "defer"
-            _mark_no_spend(row, "auth_denied_no_spend")
-            rows.append(row)
-            outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "limitation": row["limitation"], "research_outcome": row["research_outcome"], "predicted_cost_eur": row["predicted_cost_eur"], "actual_cost_eur": row["actual_cost_eur"], "cost_basis": row["cost_basis"], "spend_type": row["spend_type"], "cache_decision": row["cache_decision"], "limitation_kind": row["limitation_kind"]}
-            continue
-        accounted_spend = spent_actual if actual_known else spent_estimate
-        if accounted_spend + estimated_cost > effective_budget + 1e-9:
-            row.update(
-                {
-                    "status": "deferred_budget",
-                    "budget_status": "deferred_budget",
-                    "coverage_action": "defer",
-                    "limitation": f"estimated cost EUR {estimated_cost:.6f} does not fit the remaining EUR {max(0.0, effective_budget - accounted_spend):.6f} cap; completed work is preserved",
-                }
-            )
-            _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
-            row["coverage_action"] = "defer"
-            _mark_no_spend(row, "budget_denied_no_spend", "budget_deferred")
-            rows.append(row)
-            outcomes[issuer_id] = {
-                "status": row["status"],
-                "analysis_available": False,
-                "research_depth": row.get("research_depth"),
-                "limitation": row["limitation"],
-                "research_outcome": row["research_outcome"],
-                "predicted_cost_eur": row["predicted_cost_eur"],
-                "actual_cost_eur": row["actual_cost_eur"],
-                "cost_basis": row["cost_basis"],
-                "spend_type": row["spend_type"],
-                "cache_decision": row["cache_decision"],
-                "limitation_kind": row["limitation_kind"],
+        live_jobs.append(
+            {
+                "index": index,
+                "item": item,
+                "stub": stub,
+                "row": row,
+                "issuer_id": issuer_id,
+                "planned_depth": planned_depth,
+                "effective_research_depth": effective_research_depth,
+                "estimated_cost": estimated_cost,
+                "cache_decision": cache_decision,
+                "rate_limit_retries": 0,
+                "prior_actual_cost": 0.0,
             }
-            continue
+        )
+
+    # --- execute live research (serial or bounded parallel with adaptive backoff) ---
+    initial_limit = max(1, min(workers, max(1, len(live_jobs))))
+    limit = initial_limit
+    pending: deque[dict] = deque(live_jobs)
+    active: dict = {}
+    reserved_estimates = 0.0
+    cooldown_until = 0.0
+    rate_limit_events = 0
+    rate_limit_retries = 0
+    rate_limit_reductions: list[dict] = []
+    executor = ThreadPoolExecutor(max_workers=workers) if adaptive and len(live_jobs) > 1 else None
+
+    def _auth_fully_blocked() -> bool:
+        return bool(auth_blocked)
+
+    def _attempt_cost(job: dict, attempt_before: float | None, outcome: dict | None) -> tuple[float, str]:
+        nonlocal actual_known, billed_cursor
+        attempt_after = _client_spend(ai_client)
+        if workers > 1:
+            if attempt_before is not None and attempt_after is not None and billed_cursor is not None:
+                actual = max(0.0, attempt_after - billed_cursor)
+                billed_cursor = max(billed_cursor, attempt_after)
+                actual_known = True
+                return actual, "actual_ai_settled"
+        elif attempt_before is not None and attempt_after is not None:
+            actual_known = True
+            return max(0.0, attempt_after - attempt_before), "actual_ai_settled"
+        usage = outcome.get("ai_usage") if isinstance(outcome, dict) and isinstance(outcome.get("ai_usage"), dict) else {}
+        explicit_actual = _num(outcome.get("actual_cost_eur")) if isinstance(outcome, dict) else None
+        if explicit_actual is None:
+            explicit_actual = _num(usage.get("estimated_cost_eur"))
+        if explicit_actual is not None:
+            actual_known = True
+            return max(0.0, float(explicit_actual)), "actual_reported"
+        return job["estimated_cost"], "estimated_fallback"
+
+    def _run_acquire(job: dict, budget_for_job: float) -> dict:
         attempt_before = _client_spend(ai_client)
         try:
             if acquire_fn is not None:
-                outcome = acquire_fn(stub)
+                outcome = acquire_fn(job["stub"])
             else:
                 single = _acquire_analyses(
-                    [stub],
+                    [job["stub"]],
                     analyses_dir=Path(analyses_dir) if analyses_dir else DEFAULT_ANALYSES_DIR,
                     cache_root=Path(cache_root) if cache_root else DEFAULT_CACHE_DIR,
                     as_of_text=as_of_text,
                     offline=False,
                     ai_client=ai_client,
-                    budget_eur=max(0.0, effective_budget - accounted_spend),
+                    budget_eur=budget_for_job,
                     skip_governance=skip_governance,
                     max_workers=1,
                     resolve_ticker=resolve_ticker,
@@ -2035,53 +2151,92 @@ def execute_research_plan(
                     # decision the planner used for its estimate (plus explicit
                     # row tightening), never a separately re-derived rule.
                     force_refresh=bool(
-                        cache_decision.get("bypass_cache_on_execute")
-                        or item.get("needs_refresh")
-                        or item.get("refresh_selected")
-                        or item.get("cache_status") == "available_stale"
+                        job["cache_decision"].get("bypass_cache_on_execute")
+                        or job["item"].get("needs_refresh")
+                        or job["item"].get("refresh_selected")
+                        or job["item"].get("cache_status") == "available_stale"
                     ),
-                    research_depth=planned_depth if planned_depth in _DEPTHS else effective_research_depth,
+                    research_depth=job["planned_depth"] if job["planned_depth"] in _DEPTHS else job["effective_research_depth"],
                 )
-                outcome = single.get(issuer_id) or {}
-            outcome = outcome if isinstance(outcome, dict) else {}
-            attempt_after = _client_spend(ai_client)
-            outcome_usage = outcome.get("ai_usage") if isinstance(outcome.get("ai_usage"), dict) else {}
-            explicit_actual = _num(outcome.get("actual_cost_eur"))
-            if explicit_actual is None:
-                explicit_actual = _num(outcome_usage.get("estimated_cost_eur"))
-            if attempt_before is not None and attempt_after is not None:
-                actual_cost = max(0.0, attempt_after - attempt_before)
-                actual_known = True
-                cost_basis = "actual_ai_settled"
-            elif explicit_actual is not None:
-                actual_cost = max(0.0, float(explicit_actual))
-                actual_known = True
-                cost_basis = "actual_reported"
-            else:
-                actual_cost = estimated_cost
-                cost_basis = "estimated_fallback"
-            spent_estimate += estimated_cost
-            spent_actual += actual_cost
-            row["actual_cost_eur"] = round(actual_cost, 6)
-            row["cost_basis"] = cost_basis
-            row["spend_type"] = "actual" if cost_basis in {"actual_ai_settled", "actual_reported"} else "estimated_fallback"
-            row["limitation_kind"] = _execution_limitation_kind(outcome.get("limitation"), outcome)
-            row["budget_status"] = "executed_within_budget"
+                outcome = single.get(job["issuer_id"]) or {}
+            return {"outcome": outcome, "error": None, "attempt_before": attempt_before}
         except Exception as exc:
-            attempt_after = _client_spend(ai_client)
-            if attempt_before is not None and attempt_after is not None:
-                actual_cost = max(0.0, attempt_after - attempt_before)
-                actual_known = True
-                cost_basis = "actual_ai_settled"
-            else:
-                actual_cost = estimated_cost
-                cost_basis = "estimated_fallback"
+            return {"outcome": None, "error": exc, "attempt_before": attempt_before}
+
+    def _defer_auth(job: dict) -> None:
+        row = job["row"]
+        issuer_id = job["issuer_id"]
+        row.update(
+            {
+                "status": "deferred_auth",
+                "budget_status": "deferred_auth",
+                "coverage_action": "defer",
+                "limitation": "paid research stopped after an authentication failure; remaining work was not attempted and no further paid calls were made",
+            }
+        )
+        _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
+        row["coverage_action"] = "defer"
+        _mark_no_spend(row, "auth_denied_no_spend")
+        rows_by_index[job["index"]] = row
+        outcomes[issuer_id] = {"status": row["status"], "analysis_available": False, "limitation": row["limitation"], "research_outcome": row["research_outcome"], "predicted_cost_eur": row["predicted_cost_eur"], "actual_cost_eur": row["actual_cost_eur"], "cost_basis": row["cost_basis"], "spend_type": row["spend_type"], "cache_decision": row["cache_decision"], "limitation_kind": row["limitation_kind"]}
+
+    def _defer_budget(job: dict, accounted_spend: float) -> None:
+        row = job["row"]
+        issuer_id = job["issuer_id"]
+        estimated = job["estimated_cost"]
+        row.update(
+            {
+                "status": "deferred_budget",
+                "budget_status": "deferred_budget",
+                "coverage_action": "defer",
+                "limitation": f"estimated cost EUR {estimated:.6f} does not fit the remaining EUR {max(0.0, effective_budget - accounted_spend):.6f} cap; completed work is preserved",
+            }
+        )
+        prior_actual = float(job.get("prior_actual_cost") or 0.0)
+        _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
+        row["coverage_action"] = "defer"
+        if prior_actual > 0:
+            row["actual_cost_eur"] = round(prior_actual, 6)
+            row["cost_basis"] = "actual_ai_settled"
+            row["spend_type"] = "actual"
+            row["limitation_kind"] = "budget_deferred"
+        else:
+            _mark_no_spend(row, "budget_denied_no_spend", "budget_deferred")
+        rows_by_index[job["index"]] = row
+        outcomes[issuer_id] = {
+            "status": row["status"],
+            "analysis_available": False,
+            "research_depth": row.get("research_depth"),
+            "limitation": row["limitation"],
+            "research_outcome": row["research_outcome"],
+            "predicted_cost_eur": row["predicted_cost_eur"],
+            "actual_cost_eur": row["actual_cost_eur"],
+            "cost_basis": row["cost_basis"],
+            "spend_type": row["spend_type"],
+            "cache_decision": row["cache_decision"],
+            "limitation_kind": row["limitation_kind"],
+        }
+
+    def _finalize_attempt(job: dict, result: dict) -> None:
+        nonlocal spent_estimate, spent_actual, actual_known, auth_blocked
+        row = job["row"]
+        item = job["item"]
+        issuer_id = job["issuer_id"]
+        planned_depth = job["planned_depth"]
+        effective_research_depth = job["effective_research_depth"]
+        estimated_cost = job["estimated_cost"]
+        outcome = result.get("outcome")
+        error = result.get("error")
+        attempt_before = result.get("attempt_before")
+        prior_actual = float(job.get("prior_actual_cost") or 0.0)
+        if error is not None:
+            actual_cost, cost_basis = _attempt_cost(job, attempt_before, None)
             spent_estimate += estimated_cost
             spent_actual += actual_cost
-            row["actual_cost_eur"] = round(actual_cost, 6)
+            row["actual_cost_eur"] = round(prior_actual + actual_cost, 6)
             row["cost_basis"] = cost_basis
             row["spend_type"] = "actual" if cost_basis in {"actual_ai_settled", "actual_reported"} else "estimated_fallback"
-            row.update({"status": "failed", "coverage_action": "defer", "limitation": f"{type(exc).__name__}: {exc}; issuer is unassessed, not healthy"})
+            row.update({"status": "failed", "coverage_action": "defer", "limitation": f"{type(error).__name__}: {error}; issuer is unassessed, not healthy"})
             row["limitation_kind"] = _execution_limitation_kind(row["limitation"])
             if _auth_failed(ai_client, {"limitation": row["limitation"]}):
                 auth_blocked = True
@@ -2105,7 +2260,7 @@ def execute_research_plan(
             }
             _apply_outcome_fields(row, None, identity_status=row.get("identity_status"), limitation=row["limitation"])
             row["coverage_action"] = "defer"
-            rows.append(row)
+            rows_by_index[job["index"]] = row
             outcomes[issuer_id] = {
                 "status": "failed",
                 "analysis_available": False,
@@ -2119,10 +2274,19 @@ def execute_research_plan(
                 "spend_type": row["spend_type"],
                 "cache_decision": row["cache_decision"],
             }
-            continue
+            return
+        outcome = outcome if isinstance(outcome, dict) else {}
+        actual_cost, cost_basis = _attempt_cost(job, attempt_before, outcome)
+        spent_estimate += estimated_cost
+        spent_actual += actual_cost
+        row["actual_cost_eur"] = round(prior_actual + actual_cost, 6)
+        row["cost_basis"] = cost_basis
+        row["spend_type"] = "actual" if cost_basis in {"actual_ai_settled", "actual_reported"} else "estimated_fallback"
+        row["limitation_kind"] = _execution_limitation_kind(outcome.get("limitation"), outcome)
+        row["budget_status"] = "executed_within_budget"
         if _auth_failed(ai_client, outcome):
             auth_blocked = True
-        analysis = outcome.get("analysis") if isinstance(outcome, dict) else None
+        analysis = outcome.get("analysis")
         if analysis is not None:
             analyses[issuer_id] = analysis
             status = "researched" if outcome.get("auto_analyzed") else "cached_reused"
@@ -2231,7 +2395,7 @@ def execute_research_plan(
                 "coverage_action": item.get("coverage_action"),
                 "at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
             }
-        rows.append(row)
+        rows_by_index[job["index"]] = row
         outcomes[issuer_id] = {
             "status": row["status"],
             "analysis_available": analysis is not None,
@@ -2262,6 +2426,78 @@ def execute_research_plan(
             "coverage_status": row.get("coverage_status"),
             "coverage_action": row.get("coverage_action"),
         }
+
+    def _handle_completed(job: dict, result: dict) -> None:
+        nonlocal limit, cooldown_until, rate_limit_events, rate_limit_retries, spent_actual
+        outcome = result.get("outcome")
+        error = result.get("error")
+        rate_limited = _is_rate_limit_exception(error) or (error is None and _is_rate_limit_outcome(outcome))
+        if adaptive and rate_limited and job["rate_limit_retries"] < _RATE_LIMIT_MAX_RETRIES:
+            actual_cost, cost_basis = _attempt_cost(job, result.get("attempt_before"), outcome if error is None else None)
+            if cost_basis in {"actual_ai_settled", "actual_reported"} and actual_cost > 0:
+                job["prior_actual_cost"] = float(job.get("prior_actual_cost") or 0.0) + actual_cost
+                spent_actual += actual_cost
+            job["rate_limit_retries"] += 1
+            rate_limit_events += 1
+            rate_limit_retries += 1
+            previous_limit = limit
+            if limit > 1:
+                limit = max(1, (limit + 1) // 2)
+                if limit < previous_limit:
+                    rate_limit_reductions.append({"from": previous_limit, "to": limit, "issuer_id": job["issuer_id"]})
+            delay = _rate_limit_retry_delay(error, outcome if error is None else None, job["rate_limit_retries"])
+            cooldown_until = max(cooldown_until, time.monotonic() + delay)
+            pending.appendleft(job)
+            return
+        _finalize_attempt(job, result)
+
+    try:
+        while pending or active:
+            if _auth_fully_blocked() and pending:
+                while pending:
+                    _defer_auth(pending.popleft())
+            if not pending and not active:
+                break
+            while pending and not _auth_fully_blocked() and len(active) < limit and time.monotonic() >= cooldown_until:
+                job = pending.popleft()
+                accounted_spend = spent_actual if actual_known else spent_estimate
+                if accounted_spend + reserved_estimates + job["estimated_cost"] > effective_budget + 1e-9:
+                    _defer_budget(job, accounted_spend)
+                    continue
+                budget_for_job = max(0.0, effective_budget - accounted_spend - reserved_estimates)
+                reserved_estimates += job["estimated_cost"]
+                if executor is not None:
+                    future = executor.submit(_run_acquire, job, budget_for_job)
+                    active[future] = job
+                else:
+                    result = _run_acquire(job, budget_for_job)
+                    reserved_estimates -= job["estimated_cost"]
+                    _handle_completed(job, result)
+                if not pending and not active:
+                    break
+            if active:
+                timeout = None
+                if pending and cooldown_until > time.monotonic():
+                    timeout = max(0.0, cooldown_until - time.monotonic())
+                done, _ = wait(list(active.keys()), timeout=timeout, return_when=FIRST_COMPLETED)
+                for future in done:
+                    job = active.pop(future)
+                    try:
+                        result = future.result()
+                    except Exception as exc:  # defensive: worker boundary should not raise
+                        result = {"outcome": None, "error": exc, "attempt_before": None}
+                    reserved_estimates -= job["estimated_cost"]
+                    _handle_completed(job, result)
+                continue
+            if pending:
+                remaining_delay = cooldown_until - time.monotonic()
+                if remaining_delay > 0:
+                    time.sleep(min(remaining_delay, _RATE_LIMIT_BACKOFF_MAX_SECONDS))
+    finally:
+        if executor is not None:
+            executor.shutdown(wait=True)
+
+    rows = [rows_by_index[index] for index in range(len(items))]
 
     counts: dict[str, int] = {}
     for row in rows:
@@ -2388,6 +2624,15 @@ def execute_research_plan(
         "actual_spent_eur": actual_spent_value,
         "actual_spent_complete": bool(actual_known),
         "remaining_budget_eur": round(max(0.0, effective_budget - (spent_actual if actual_known else spent_estimate)), 6),
+        "parallelization": {
+            "requested_workers": workers,
+            "adaptive": adaptive,
+            "initial_workers": initial_limit,
+            "final_workers": limit,
+            "rate_limit_events": rate_limit_events,
+            "rate_limit_retries": rate_limit_retries,
+            "rate_limit_reductions": rate_limit_reductions,
+        },
         "summary": {
             "issuers": len(rows),
             "attempted": len(rows),
@@ -2456,7 +2701,6 @@ def execute_research_plan(
         "resume_state": resume_out,
         "resume_token": resume_out,
     }
-
 
 base_total_and_currency = _base_total_and_currency
 normalise_unique_issuers = _normalise_unique_issuers
