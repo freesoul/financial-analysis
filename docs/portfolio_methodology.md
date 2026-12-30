@@ -86,7 +86,24 @@ coverage, risk, expected return, allocation eligibility and execution feasibilit
   and unchanged failed attempts are not repeated until identity/evidence or the cutoff changes.
   Per-company research may run concurrently under an explicit `--parallelize` bound; rate-limited
   attempts lower that concurrency, apply bounded backoff (honouring provider Retry-After when
-  available) and retry the affected company without duplicating settled budget.
+  available) and retry the affected company without duplicating settled budget. The requested bound
+  is a ceiling, not an instantaneous launch count: live submissions start with one admitted issuer
+  and earn each additional concurrent slot only after a terminal attempt completes under safe
+  headroom and a later periodic Linux memory sample still shows safe headroom — completion credit
+  resets after every slot increase, so banked rapid completions earn at most one slot; the reduced
+  tier earns only up to its half-cap while pressure stays serial (MemAvailable and
+  finite cgroup v1/v2 headroom with inactive-file reclaim credit, discovered at the cgroup root,
+  a hybrid `unified`/`memory` mount, or a mountinfo mount; swap is never counted as RAM).
+  Fractions use the binding source's capacity (host total or binding cgroup limit), and byte
+  thresholds scale to that capacity (critical at min(1 GiB, 10% of reference) admits 0; pressure
+  at min(2 GiB, 20%) admits 1; reduced headroom below 35% admits about half). Falling headroom
+  resets the ramp to the startup cap, warns on stderr, and stops new launches; critically low
+  headroom — before any launch or once nothing is running — defers remaining live work as
+  `deferred_memory` while preserving completed/cached work and resume state. Already-running
+  work receives no memory protection and may exhaust RAM or be killed; admission only gates new
+  launches. Requested vs effective workers, admitted/total counts, and the low-memory reason are
+  reported under `parallelization`, with sparse admitted/actual-worker progress when progress
+  reporting is observable.
 - Statements-only acquisition may persist normalized primary-report evidence with exact missing
   observations, but it remains partial and never counts as a valuation. Cached specialized-input
   recovery and deterministic revaluation run only from already-acquired evidence and are revalidated
