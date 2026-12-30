@@ -89,6 +89,7 @@ Test dependency: `tests/risk/test_portfolio_risk.py` loads
 - Preserve unrelated user modifications.
 - Keep the data separated from the code as much as possible.
 - Prioritize dynamic and OpenAI use over hard-coded values.
+- Do not place the code in first place you think is fine, place it in best place where it belongs.
 
 # Architecture
 
