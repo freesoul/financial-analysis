@@ -21,9 +21,10 @@ import re
 from dataclasses import dataclass, field, replace
 
 from ..coercion import to_float as _as_float
-from ..company.ai import CitationError, validate_citations
+from ..company.ai import CitationError, call_chat_json, result_cache_allowed_for, validate_citations
 from ..company.analysis import _automotive_affirmative_signal_count, _classify_business_model, _tag_text
-from ..errors import AuthenticationError, ProviderError
+from ..company.prompt_context import dedupe_evidence
+from ..errors import AuthenticationError, ProviderError, ValidationError
 from ..resources import data_json
 
 # Pure-data classification taxonomy tables live in data/analysis/business_classification_taxonomy.json;
@@ -2222,7 +2223,7 @@ def baseline_classification(market: dict, *, sector_fallback: str | None = None,
 
 def _evidence_context(evidence: list[dict], limit: int = 12000) -> str:
     rows = []
-    for record in evidence:
+    for record in dedupe_evidence(list(evidence or [])):
         text = str(record.get("text") or record.get("excerpt") or "")
         if not text:
             continue
@@ -2277,6 +2278,33 @@ def build_classification_messages(
 # fixes that without changing the prompt or the validation. Verified by the targeted role evaluation.
 CLASSIFICATION_MAX_OUTPUT_TOKENS = 2600
 CLASSIFICATION_REASONING_EFFORT = "low"
+CLASSIFICATION_PROMPT_VERSION = "classification_analyst_v1"
+
+
+def _validate_classification_payload(payload: dict) -> None:
+    """Structural validator enabling validated result-cache reuse for ``classification_analyst``.
+
+    Citation grounding (:func:`validate_citations`) and archetype coercion remain authoritative
+    downstream in :func:`classify_company`; this only rejects payloads whose shape cannot be a
+    classification, so a stale/invalid cache entry is re-requested instead of used unvalidated.
+    """
+    if not isinstance(payload, dict):
+        raise ValidationError("classification payload must be a JSON object")
+    for key in ("claims", "template_candidates", "segments", "canonical_concepts", "secondary_archetypes"):
+        if key in payload and not isinstance(payload.get(key), list):
+            raise ValidationError(f"classification payload {key} must be a list")
+    if "descriptive" in payload and not isinstance(payload.get("descriptive"), dict):
+        raise ValidationError("classification payload descriptive must be an object")
+
+
+def _classification_payload_cacheable(payload: dict) -> bool:
+    """Cacheable classification output: at least one evidence-cited claim (placeholders are not persisted)."""
+    if not isinstance(payload, dict):
+        return False
+    claims = payload.get("claims")
+    if not isinstance(claims, list):
+        return False
+    return any(isinstance(claim, dict) and bool(claim.get("evidence_ids")) for claim in claims)
 
 
 def classify_company(
@@ -2304,14 +2332,20 @@ def classify_company(
         allowed = {str(item.get("evidence_id")) for item in evidence if item.get("evidence_id")}
         system_prompt, user = build_classification_messages(market, evidence, available_templates)
         try:
-            payload = ai_client.chat_json(
+            payload = call_chat_json(
+                ai_client,
                 "classification_analyst",
                 system_prompt,
                 user,
                 max_output_tokens=CLASSIFICATION_MAX_OUTPUT_TOKENS,
                 reasoning_effort=CLASSIFICATION_REASONING_EFFORT,
+                prompt_version=CLASSIFICATION_PROMPT_VERSION,
+                validate=_validate_classification_payload,
+                use_result_cache=result_cache_allowed_for(ai_client),
+                point_in_time_cache=True,
+                cacheable=_classification_payload_cacheable,
             )
-        except (AuthenticationError, ProviderError, ValueError, KeyError) as exc:
+        except (AuthenticationError, ProviderError, ValidationError, ValueError, KeyError) as exc:
             # Honest fallback: keep the deterministic baseline and record why the AI classification was unusable
             # (never silently conceal a degraded classification path).
             return replace(baseline, warnings=[*baseline.warnings, f"ai_classification_unavailable:{type(exc).__name__}"])

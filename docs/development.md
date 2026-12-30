@@ -122,6 +122,20 @@ Single-role evaluation: `python scripts/dev.py capture-prompts TICKER --cache-di
 .cache/invest/dev/prompts/ticker.prompts.json`, then `python scripts/dev.py eval-role <role>
 --prompt-file <artifact>` (inspect/estimate/validate recorded), adding `--live` only explicitly.
 
+Paired optimization evaluation (offline):
+
+```bash
+python scripts/dev.py eval-paired --baseline baseline.json --candidate candidate.json \
+  --labels labels.json --baseline-kind measured --candidate-kind measured
+```
+
+Use the same issuers and as-of dates on both sides. Supply independently labeled material
+findings (`paired_eval_labels_v1`), not the baseline's findings. The scorecard reports issuer
+runtime p50/p95, missed labeled findings, and cost per explicitly accepted evidence item;
+collected evidence inventory is never a substitute for accepted evidence. Run manifests
+(`paired_eval_run_v1`) can supply metrics absent from older frozen reports. Label invented
+comparisons `synthetic`, and use the capped `eval-role` workflow to measure live model quality.
+
 ## Code and documentation hygiene
 
 - Follow `AGENTS.md` (typed internal code, boundary validation, reuse existing services/tables,
@@ -151,4 +165,3 @@ theses|valuations|attribution`), `briefing_portfolio` (`action=reconcile|risk|op
 decisions|priorities`), `briefing_render`, and `briefing_run` (full offline orchestrator; same
 path as the CLI for production/component parity). Private acceptance artefacts belong under
 `.cache/reports/briefing/acceptance/` and are never committed.
-

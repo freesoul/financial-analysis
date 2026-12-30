@@ -11,6 +11,7 @@ Examples
     python scripts/dev.py timings                                  # measure L1-L3 tier timings
     python scripts/dev.py ai-cache-check                           # deterministic AI cache hit/miss demo
     python scripts/dev.py run-stage --ticker ASML --stage geography --offline
+    python scripts/dev.py eval-paired --baseline base.json --candidate cand.json --labels labels.json --baseline-kind measured --candidate-kind measured
 
 All commands run offline (INVEST_OFFLINE=1) unless a live experiment is explicitly requested; any unexpected
 external request raises rather than silently going live. NEVER delete real caches to simulate cold starts —
@@ -162,6 +163,42 @@ def cmd_eval_role(args) -> int:
             payload = payload["payload"]
         out["recorded_validation"] = role_eval.validate_recorded_response(str(prompt.get("role")), prompt["user"], payload)
     print(json.dumps(out, indent=2))
+    return 0
+
+
+def cmd_eval_paired(args) -> int:
+    """Compare frozen baseline vs candidate issuers against explicit material-finding labels (offline).
+
+    Reports p50/p95 issuer runtime, cost per accepted evidence item, and labels-relative missed
+    material findings. The baseline is never treated as ground truth. No live AI call is made;
+    ``--live-role`` (explicit user selection; default: none) only formats the existing capped
+    ``eval-role --live`` hint (one call per run); only ``classification_analyst`` is default-suggested.
+    """
+    from invest.dev.paired_eval import PairedEvalError, compare_paired, load_labels, load_run_artifact
+
+    try:
+        labels = load_labels(args.labels)
+        baseline = load_run_artifact(args.baseline, kind=args.baseline_kind, label=args.baseline_label)
+        candidate = load_run_artifact(args.candidate, kind=args.candidate_kind, label=args.candidate_label)
+        result = compare_paired(
+            baseline,
+            candidate,
+            labels,
+            allow_unpaired=args.allow_unpaired,
+            allow_mixed_kinds=args.allow_mixed_kinds,
+            live_role=args.live_role,
+            live_report=args.live_report,
+            live_budget_eur=args.live_budget,
+        )
+    except PairedEvalError as exc:
+        print(json.dumps({"error": str(exc)}, indent=2))
+        return 2
+    text = json.dumps(result, indent=2)
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(text + "\n", encoding="utf-8")
+    print(text)
     return 0
 
 
@@ -904,6 +941,25 @@ def main(argv=None) -> int:
     # Omitted model defers to run_role resolution (after dotenv for live calls); inspect resolves from env.
     p_eval.add_argument("--model", default=None, help="Model override (default: resolved provider model)")
     p_eval.set_defaults(func=cmd_eval_role)
+
+    p_paired = sub.add_parser(
+        "eval-paired",
+        help="Compare frozen baseline vs candidate issuers (p50/p95 runtime, cost/accepted item, missed material findings vs explicit labels). Offline; no live calls.",
+    )
+    p_paired.add_argument("--baseline", required=True, help="Baseline run manifest or frozen analyze report JSON")
+    p_paired.add_argument("--candidate", required=True, help="Candidate run manifest or frozen analyze report JSON")
+    p_paired.add_argument("--labels", required=True, help="Explicit material-finding labels artifact (paired_eval_labels_v1); never derived from the baseline")
+    p_paired.add_argument("--baseline-kind", default=None, choices=("measured", "synthetic"), help="Kind of baseline values (required for frozen reports; manifests must declare it)")
+    p_paired.add_argument("--candidate-kind", default=None, choices=("measured", "synthetic"), help="Kind of candidate values (required for frozen reports; manifests must declare it)")
+    p_paired.add_argument("--baseline-label", default=None, help="Display label for the baseline side")
+    p_paired.add_argument("--candidate-label", default=None, help="Display label for the candidate side")
+    p_paired.add_argument("--allow-unpaired", action="store_true", help="Compare over the ticker intersection only (unpaired issuers are reported)")
+    p_paired.add_argument("--allow-mixed-kinds", action="store_true", help="Explicitly allow measured-vs-synthetic comparison (flagged in output)")
+    p_paired.add_argument("--live-role", default=None, help="Explicit user-selected role for a capped eval-role hint (default: none; only classification_analyst default-suggested)")
+    p_paired.add_argument("--live-report", default=None, help="Frozen report path embedded in the live-comparison hint command")
+    p_paired.add_argument("--live-budget", type=float, default=0.05, help="EUR budget cap shown in the live-comparison hint (default: 0.05, matching eval-role)")
+    p_paired.add_argument("--out", default=None, help="Also write the full JSON result to this path")
+    p_paired.set_defaults(func=cmd_eval_paired)
 
     p_tim = sub.add_parser("timings", help="Measure tier timings (L1-L2, plus L3 if applicable).")
     p_tim.set_defaults(func=cmd_timings)

@@ -9,7 +9,8 @@ import json
 import re
 from dataclasses import dataclass
 
-from ..company.ai import OpenAIClient
+from ..company.ai import OpenAIClient, call_chat_json, result_cache_allowed_for
+from ..company.prompt_context import dedupe_evidence
 from ..errors import ProviderError, ValidationError
 from .estimation import METHOD_LABELS
 from .research import ALLOWED_FACT_METRICS, ALLOWED_FILING_FORMS, ALLOWED_ROUTES, ResearchConfig
@@ -21,6 +22,9 @@ RESEARCH_PLANNER_PROMPT = (
     "and shared conditions before requesting more. News is context only and cannot be the sole quantitative evidence. "
     "Return only valid JSON matching the requested schema."
 )
+
+RESEARCH_PLANNER_PROMPT_VERSION = "research_planner_v1"
+ESTIMATION_PLANNER_PROMPT_VERSION = "estimation_planner_v1"
 
 ESTIMATION_PLANNER_PROMPT = (
     "You are a quantitative dependency estimation designer. Your job is to propose defensible estimation methods and the exact cited "
@@ -75,9 +79,61 @@ def _usage_delta(before: dict, after: dict) -> dict:
     }
 
 
+def _validate_research_plan_payload(payload: dict) -> None:
+    """Structural validator enabling validated result-cache reuse for ``research_planner``.
+
+    Downstream :func:`validate_research_plan` remains authoritative; this only rejects payloads
+    whose shape cannot be a research plan at all, so a stale/invalid cache entry is re-requested.
+    """
+    if not isinstance(payload, dict):
+        raise ValidationError("research plan payload must be a JSON object")
+    if "assessment" in payload and not isinstance(payload.get("assessment"), dict):
+        raise ValidationError("research plan assessment must be an object")
+    if "research_requests" in payload and not isinstance(payload.get("research_requests"), list):
+        raise ValidationError("research plan research_requests must be a list")
+    if "stop_conditions" in payload and not isinstance(payload.get("stop_conditions"), list):
+        raise ValidationError("research plan stop_conditions must be a list")
+
+
+def _research_plan_cacheable(payload: dict) -> bool:
+    """Cacheable planner output: real requests or a substantive assessment (not an empty placeholder)."""
+    if not isinstance(payload, dict):
+        return False
+    if payload.get("research_requests"):
+        return True
+    assessment = payload.get("assessment") if isinstance(payload.get("assessment"), dict) else {}
+    return bool(assessment.get("missing_information") or assessment.get("economic_justification") or assessment.get("initial_evidence_sufficient") is not None)
+
+
+def _estimation_payload_cacheable(payload: dict) -> bool:
+    """Cacheable estimation output: at least one dependency (refusal-only/empty payloads are not persisted)."""
+    if not isinstance(payload, dict):
+        return False
+    dependencies = payload.get("dependencies")
+    return isinstance(dependencies, list) and len(dependencies) > 0
+
+
+def _validate_estimation_payload(payload: dict) -> None:
+    """Structural validator enabling validated result-cache reuse for ``estimation_planner``.
+
+    Downstream normalization and the deterministic estimator remain authoritative (partial
+    acceptance is preserved); this only rejects payloads whose shape cannot be an estimation
+    proposal, so a stale/invalid cache entry is re-requested instead of returned unvalidated.
+    """
+    if not isinstance(payload, dict):
+        raise ValidationError("estimation payload must be a JSON object")
+    for key in ("dependencies", "refusals", "additional_research_needed"):
+        if key in payload and not isinstance(payload.get(key), list):
+            raise ValidationError(f"estimation payload {key} must be a list")
+    for key in ("dependencies", "refusals"):
+        items = payload.get(key)
+        if isinstance(items, list) and any(not isinstance(item, dict) for item in items):
+            raise ValidationError(f"estimation payload {key} items must be objects")
+
+
 def _evidence_context(evidence: list[dict], *, max_chars: int = 1500, max_items: int = 40) -> list[dict]:
     rows = []
-    for record in evidence[:max_items]:
+    for record in dedupe_evidence(list(evidence or []))[:max_items]:
         rows.append(
             {
                 "evidence_id": record["evidence_id"],
@@ -129,10 +185,31 @@ def _effective_call_provenance(before: dict, after: dict, role: str) -> dict:
     return {"provider": None, "model": None, "reasoning_effort": None}
 
 
-def _chat_json(ai_client: OpenAIClient, role: str, system: str, user: str, *, max_output_tokens: int) -> tuple[dict | None, AICallRecord]:
+def _chat_json(
+    ai_client: OpenAIClient,
+    role: str,
+    system: str,
+    user: str,
+    *,
+    max_output_tokens: int,
+    prompt_version: str | None = None,
+    validate=None,
+    cacheable=None,
+) -> tuple[dict | None, AICallRecord]:
     before = ai_client.usage_summary()
     try:
-        payload = ai_client.chat_json(role, system, user, max_output_tokens=max_output_tokens)
+        payload = call_chat_json(
+            ai_client,
+            role,
+            system,
+            user,
+            max_output_tokens=max_output_tokens,
+            prompt_version=prompt_version,
+            validate=validate,
+            use_result_cache=result_cache_allowed_for(ai_client),
+            point_in_time_cache=True,
+            cacheable=cacheable,
+        )
         after = ai_client.usage_summary()
         delta = _usage_delta(before, after)
         return payload, AICallRecord(role=role, ok=True, **delta, **_effective_call_provenance(before, after, role))
@@ -295,7 +372,16 @@ def plan_research(
             f"quantitative dependency estimates, and request only economically justified, bounded evidence. Return JSON resembling {json.dumps(schema)}. "
             f"Prefer SEC filings/notes and FRED statistical series; news is context only. Context:\n{json.dumps(context, ensure_ascii=False)[:17000]}"
         )
-        payload, call_record = _chat_json(ai_client, f"research_planner:{company_id}", RESEARCH_PLANNER_PROMPT, user, max_output_tokens=3500)
+        payload, call_record = _chat_json(
+            ai_client,
+            f"research_planner:{company_id}",
+            RESEARCH_PLANNER_PROMPT,
+            user,
+            max_output_tokens=3500,
+            prompt_version=RESEARCH_PLANNER_PROMPT_VERSION,
+            validate=_validate_research_plan_payload,
+            cacheable=_research_plan_cacheable,
+        )
         mode = "live"
     if payload is None:
         return {
@@ -331,8 +417,17 @@ def propose_estimates(  # pylint: disable=unused-argument
     allowed_nodes: list[dict] | None = None,
     snapshot: dict | None = None,
     assumption_fallback: bool = False,
+    resolved_factors: list | None = None,
+    unresolved_material_candidates: list | None = None,
 ) -> dict:
-    """Ask AI (or replay snapshot) for estimation proposals; arithmetic is executed deterministically afterward."""
+    """Ask AI (or replay snapshot) for estimation proposals; arithmetic is executed deterministically afterward.
+
+    ``resolved_factors`` are factors already resolved quantitatively by deterministic disclosed-
+    sensitivity extraction: their dedicated disclosed-sensitivity excerpts are filtered from the
+    estimator payload and the model is told not to re-propose them. ``unresolved_material_candidates``
+    (defaulting to ``company["material_driver_candidates"]``) scopes the estimation to the
+    exposures that still need a proposal.
+    """
     snapshot_entry = (snapshot or {}).get(company_id) if snapshot else None
     if snapshot_entry is not None:
         payload = json.loads(json.dumps(snapshot_entry))
@@ -422,7 +517,23 @@ def propose_estimates(  # pylint: disable=unused-argument
             ],
             "additional_research_needed": ["..."],
         }
-        company_evidence = [record for record in evidence if record.get("company_id") in (company_id, "global") or record.get("kind") == "peer_financial_metric"]
+        resolved_factor_rows: list[dict] = []
+        resolved_evidence_ids: set[str] = set()
+        for item in resolved_factors or []:
+            if isinstance(item, dict):
+                resolved_factor_rows.append(item)
+                resolved_evidence_ids.update(str(eid) for eid in (item.get("evidence_ids") or []) if eid)
+            elif item:
+                resolved_factor_rows.append({"factor_id": str(item)})
+        unresolved_candidates = list(unresolved_material_candidates) if unresolved_material_candidates is not None else list(company.get("material_driver_candidates") or [])
+        # Filter already-resolved disclosed-sensitivity excerpts (dedicated single-purpose records);
+        # all other evidence — including filing excerpts needed for unresolved exposures — is preserved.
+        company_evidence = [
+            record
+            for record in evidence
+            if (record.get("company_id") in (company_id, "global") or record.get("kind") == "peer_financial_metric")
+            and not (record.get("kind") == "disclosed_sensitivity_excerpt" and str(record.get("evidence_id")) in resolved_evidence_ids)
+        ]
         compact_factors = [
             {
                 "factor_id": item.get("factor_id"),
@@ -492,6 +603,10 @@ def propose_estimates(  # pylint: disable=unused-argument
                 ),
                 "Method C empirical transform must be 'differences' or 'levels' (or frequency 'quarterly' with transform containing 'differences'); lag_candidates and sample bounds are deterministic inputs; formula converts regression slope to edge units with allowed constants.",
             ],
+            "resolved_factors": [
+                {key: value for key, value in row.items() if key != "evidence_ids"} for row in resolved_factor_rows
+            ],
+            "unresolved_material_candidates": unresolved_candidates,
             "evidence": _evidence_context(company_evidence, max_chars=1000, max_items=24),
             "series_available_for_empirical": _series_context(series),
             "research_plan_summary": {
@@ -499,6 +614,17 @@ def propose_estimates(  # pylint: disable=unused-argument
                 "requests": [{"route": req.get("source_route"), "reason": req.get("reason"), "status": req.get("status")} for req in research_plan.get("ledger", [])],
             },
         }
+        resolved_instruction = ""
+        if resolved_factor_rows:
+            resolved_ids = [str(row.get("factor_id")) for row in resolved_factor_rows if row.get("factor_id")]
+            context["important_constraints"].append(
+                "RESOLVED FACTORS: the factors in resolved_factors are already resolved quantitatively by deterministic "
+                "disclosed-sensitivity extraction and will be prepended by the deterministic engine. Do NOT re-propose them "
+                "(no dependency, refusal or assumption range for a resolved factor); their disclosed-sensitivity excerpts "
+                "have been filtered from the evidence. Propose only for unresolved_material_candidates and other "
+                "unresolved material exposures supported by the remaining evidence."
+            )
+            resolved_instruction = f" Factors already resolved quantitatively (do not re-propose): {', '.join(resolved_ids)}. Focus only on unresolved material exposures."
         fallback_instruction = (
             " This is a method-E explicit-assumption fallback pass. Return wide quantitative dependencies for each distinct material exposure supported by a plausible mechanism and evidence "
             "(normally 2-3, up to 5; do not stop at one convenient dependency), using the exact method E label from METHOD_LABELS, assumption=true, low/base/high, reason/basis, uncertainty, "
@@ -512,10 +638,19 @@ def propose_estimates(  # pylint: disable=unused-argument
         user = (
             f"Propose quantitatively grounded dependencies for {company.get('name', company_id)} ({company_id}) using the evidence below. "
             f"Prioritize directly disclosed sensitivities and deterministic derivations; use empirical/comparable/assumption methods only where justified; explicitly refuse unsupported exposures with method F."
-            f"{fallback_instruction} "
+            f"{resolved_instruction}{fallback_instruction} "
             f"Return JSON resembling {json.dumps(schema)}. Keep at most 5 quantitative dependencies + 2 refusals; be concise. Context:\n{json.dumps(context, ensure_ascii=False)[:36000]}"
         )
-        payload, call_record = _chat_json(ai_client, f"estimation_planner:{company_id}", ESTIMATION_PLANNER_PROMPT, user, max_output_tokens=5000)
+        payload, call_record = _chat_json(
+            ai_client,
+            f"estimation_planner:{company_id}",
+            ESTIMATION_PLANNER_PROMPT,
+            user,
+            max_output_tokens=5000,
+            prompt_version=f"{ESTIMATION_PLANNER_PROMPT_VERSION}:{'assumption_fallback' if assumption_fallback else 'standard'}",
+            validate=_validate_estimation_payload,
+            cacheable=_estimation_payload_cacheable,
+        )
         mode = "live"
     if payload is None:
         return {

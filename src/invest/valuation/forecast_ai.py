@@ -11,10 +11,40 @@ import json
 import re
 from pathlib import Path
 
-from ..company.ai import OpenAIClient
+from ..company.ai import OpenAIClient, call_chat_json, result_cache_allowed_for
+from ..company.prompt_context import dedupe_evidence
 from ..errors import ProviderError, ValidationError
 from .archetypes import profile_canonical_archetype, resolve_valuation_family
 from .forecasting import SUPPORTED_ASSUMPTION_METRICS, validate_ai_forecast_proposal
+
+FORECAST_PLANNER_PROMPT_VERSION = "forecast_planner_v1"
+FORECAST_PLANNER_REPAIR_PROMPT_VERSION = "forecast_planner_repair_v1"
+
+
+def _validate_forecast_payload(payload: dict) -> None:
+    """Structural validator enabling validated result-cache reuse for ``forecast_planner``.
+
+    :func:`validate_ai_forecast_proposal` remains authoritative downstream (partial acceptance
+    of individual assumptions is preserved); this only rejects payloads whose shape cannot be a
+    forecast proposal, so a stale/invalid cache entry is re-requested instead of used unvalidated.
+    """
+    if not isinstance(payload, dict):
+        raise ValidationError("forecast payload must be a JSON object")
+    for key in ("assumptions", "forecasting_requirements", "missing_information"):
+        if key in payload and not isinstance(payload.get(key), list):
+            raise ValidationError(f"forecast payload {key} must be a list")
+    assumptions = payload.get("assumptions")
+    if isinstance(assumptions, list) and any(not isinstance(item, dict) for item in assumptions):
+        raise ValidationError("forecast payload assumptions items must be objects")
+
+
+def _forecast_payload_cacheable(payload: dict) -> bool:
+    """Cacheable forecast output: at least one assumption (empty/placeholder payloads are not persisted)."""
+    if not isinstance(payload, dict):
+        return False
+    assumptions = payload.get("assumptions")
+    return isinstance(assumptions, list) and len(assumptions) > 0
+
 
 FORECAST_SYSTEM_PROMPT = (
     "You are a skeptical equity research forecasting assistant. Propose company-specific forecasting requirements and assumptions grounded in "
@@ -147,7 +177,7 @@ def propose_forecast_assumptions(
         selected_ids = {r.get("evidence_id") for r in selected}
         guidance_terms = ("guidance", "outlook", "expects", "expect", "target", "full year", "full-year", "reaffirm", "operating cash flow")
         guidance_extra = [r for r in company_evidence if r.get("evidence_id") not in selected_ids and any(t in str(r.get("text") or "").lower() for t in guidance_terms)][:6]
-        selected = selected + guidance_extra
+        selected = dedupe_evidence(selected + guidance_extra)
         sanitized_profile = {key: value for key, value in (profile or {}).items() if key not in {"price", "market_cap", "market_price", "market_cap_provider", "market_source"}}
         # WP3: specialized parameters belong to their validated input contracts,
         # not the generic operating forecast. Tell the proposer the canonical
@@ -278,7 +308,18 @@ def propose_forecast_assumptions(
             )
         before = ai_client.usage_summary()
         try:
-            payload = ai_client.chat_json(f"forecast_planner:{company_id}", FORECAST_SYSTEM_PROMPT, user, max_output_tokens=5200)
+            payload = call_chat_json(
+                ai_client,
+                f"forecast_planner:{company_id}",
+                FORECAST_SYSTEM_PROMPT,
+                user,
+                max_output_tokens=5200,
+                prompt_version=FORECAST_PLANNER_PROMPT_VERSION,
+                validate=_validate_forecast_payload,
+                use_result_cache=result_cache_allowed_for(ai_client),
+                point_in_time_cache=True,
+                cacheable=_forecast_payload_cacheable,
+            )
             after = ai_client.usage_summary()
             call = {
                 "role": f"forecast_planner:{company_id}",
@@ -326,7 +367,18 @@ def propose_forecast_assumptions(
         )
         try:
             before_repair = ai_client.usage_summary()
-            repaired = ai_client.chat_json(f"forecast_planner_repair:{company_id}", FORECAST_SYSTEM_PROMPT, repair_user, max_output_tokens=4500)
+            repaired = call_chat_json(
+                ai_client,
+                f"forecast_planner_repair:{company_id}",
+                FORECAST_SYSTEM_PROMPT,
+                repair_user,
+                max_output_tokens=4500,
+                prompt_version=FORECAST_PLANNER_REPAIR_PROMPT_VERSION,
+                validate=_validate_forecast_payload,
+                use_result_cache=result_cache_allowed_for(ai_client),
+                point_in_time_cache=True,
+                cacheable=_forecast_payload_cacheable,
+            )
             after_repair = ai_client.usage_summary()
             repair_call = {
                 "role": f"forecast_planner_repair:{company_id}",

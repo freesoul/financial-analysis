@@ -47,6 +47,16 @@ def _compact_evidence(evidence: list[dict], *, max_items: int = 18, per_item_cha
             "excerpt": excerpt[:per_item_chars],
             "substantive": bool(item.get("substantive", True)),
         }
+        # Structured scope fields let the scout/analyst match the same product, destination and
+        # effective date that the deterministic reassessment gate later verifies.
+        for key in ("products", "jurisdictions", "entities"):
+            values = item.get(key)
+            if isinstance(values, list) and values:
+                entry[key] = [str(value)[:120] for value in values[:8]]
+        metadata = item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
+        effective_on = metadata.get("effective_on") or metadata.get("effective_date") or item.get("effective_date")
+        if effective_on:
+            entry["effective_on"] = str(effective_on)[:40]
         used += len(str(entry))
         if len(out) >= max_items or used > total_chars:
             break

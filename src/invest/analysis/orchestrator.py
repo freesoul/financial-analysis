@@ -5,16 +5,19 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import hashlib
 import json
 import os
 import re
 import tempfile
+import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
+from functools import wraps
 from pathlib import Path
 
 from .. import progress
@@ -26,6 +29,7 @@ from ..data.http import CachedHttpClient, offline_mode_requested
 from ..data.market_reference import MarketReference
 from ..data.sec import SecEdgarClient
 from ..dependencies.cold_start import resolve_unseen_company
+from ..dependencies.research import ResearchConfig, ResearchExecutor
 from ..errors import ProviderError, ValidationError
 from ..resources import data_json
 from ..valuation.decision import freeze_valuation
@@ -36,6 +40,7 @@ from ..valuation.inputs import build_cost_of_capital, build_profile
 from ..valuation.methods import build_base_assumptions, build_frozen_valuation_payload
 from .accounting import apply_accounting_bridge_to_actuals, assess_accounting_bridge, verify_accounting_bridge_effect
 from .acquisition import _profile_snapshot, estimate_robust_beta
+from .bounded_guidance_extraction import ai_disclosure_extractor, derive_driver_targets, derive_guidance_targets, rebuild_guidance_with_extracted_commitments
 from .classification import classify_company
 from .dependencies import run_generic_dependency_research
 from .disclosed_sensitivities import extract_disclosed_sensitivities
@@ -49,6 +54,7 @@ from .equibles import (
 from .evidence import run_initial_acquisition
 from .financial_reconciliation import prepare_financial_package_evidence
 from .financials import acquire_financial_package
+from .forecast_challenge_evidence import run_forecast_challenge_evidence_check
 from .geopolitical import investigate_geopolitical_exposure
 from .guidance import (
     build_structured_guidance,
@@ -58,7 +64,7 @@ from .guidance import (
     summary_for_research,
 )
 from .news import assess_events_with_evidence, assess_news_evidence
-from .operating_drivers import apply_driver_forecast, extract_operating_drivers, propose_driver_forecast
+from .operating_drivers import apply_driver_forecast, extract_operating_drivers, merge_extracted_driver_facts, propose_driver_forecast
 from .peers import discover_peers
 from .reliability import _compute_claim_bounds, _confidence_and_uncertainty, assess_cost_of_capital_valuation_reliability
 from .research import build_company_research
@@ -68,6 +74,8 @@ from .research_loop import (
     make_deterministic_dependencies_callback,
     make_geopolitical_adapter,
     make_guidance_adapter,
+    make_guidance_extraction_adapter,
+    make_operating_driver_extraction_adapter,
     make_operating_drivers_adapter,
     make_segment_adapter,
     research_policy_for_depth,
@@ -377,6 +385,54 @@ def _deterministic_adversarial_validation(
         actuals=actuals,
         forecast={"warnings": list((economic_validation or {}).get("warnings") or [])} if isinstance(economic_validation, dict) else None,
     )
+
+
+def _check_adversarial_disclosure(adversarial, *, ai_client, assumptions, evidence, evidence_by_id, profile, identity, economic_validation, http, as_of) -> None:
+    """Check one issuer disclosure and revalidate the unchanged forecast only on new evidence."""
+    cik = identity.get("cik")
+    owner = profile.get("company_id")
+    if not (cik and owner and http is not None and ai_client is not None and adversarial.get("ok")):
+        return
+
+    def acquire_filing(request):
+        executor = ResearchExecutor(http, config=ResearchConfig(max_requests=1, max_items_per_request=3), existing_evidence=evidence)
+        catalog = {"companies": {owner: {"cik": cik, "name": identity.get("name") or owner, "tickers": [identity.get("ticker") or owner]}}}
+        return executor.execute([{**request, "company_id": owner}], catalog, as_of=as_of, company_id=owner)
+
+    check = run_forecast_challenge_evidence_check(
+        ai_client=ai_client,
+        adversarial_validation=adversarial.get("validation") or {},
+        assumptions=assumptions,
+        evidence=evidence,
+        profile=profile,
+        subject={**identity, "company_id": owner},
+        as_of=as_of,
+        acquire_filing=acquire_filing,
+    )
+    adversarial["disclosure_check"] = check
+    new_evidence = [row for row in check.get("verified_evidence", []) if row["evidence_id"] not in evidence_by_id] if check.get("revalidate_once") else []
+    if not new_evidence:
+        return
+    evidence.extend(new_evidence)
+    evidence_by_id.update((row["evidence_id"], row) for row in new_evidence)
+    raw_challenges = list(adversarial.get("material_challenges") or [])
+    target_index = (check.get("selected_challenge") or {}).get("challenge_index")
+    # A supporting disclosure is not evidence *for* the challenge. Contradictory evidence
+    # may support it, but only the existing validator can decide whether it changes the gate.
+    if check.get("evidence_disposition") == "decisive_contradiction" and isinstance(target_index, int) and 0 <= target_index < len(raw_challenges) and isinstance(raw_challenges[target_index], dict):
+        challenge = raw_challenges[target_index]
+        ids = challenge.get("evidence_ids") if isinstance(challenge.get("evidence_ids"), list) else []
+        raw_challenges[target_index] = {**challenge, "evidence_ids": list(dict.fromkeys([*ids, *(row["evidence_id"] for row in new_evidence)]))}
+    validation = validate_adversarial_review(
+        {**adversarial, "material_challenges": raw_challenges},
+        evidence_by_id=evidence_by_id,
+        assumptions=assumptions,
+        actuals=profile.get("actuals"),
+        forecast={"warnings": list(economic_validation.get("warnings") or [])},
+    )
+    adversarial["validation"] = validation
+    adversarial["validated_material_challenges"] = [dict(row.get("raw") or {}) for row in validation["challenges"] if row.get("status") == "validated_material"]
+    check["revalidated"] = True
 
 
 def _sensitivity_grid_values(sensitivity) -> list[float]:
@@ -1294,6 +1350,7 @@ def _run_r9_research_loop(
     profile=None,
     classification=None,
     history_rows=None,
+    ai_client=None,
 ) -> dict:
     """Execute bounded evidence-gathering adapters (news, SEC guidance, deterministic re-extraction)."""
     policy = research_policy_for_depth(depth)
@@ -1307,6 +1364,8 @@ def _run_r9_research_loop(
     max_docs, max_rels = sec_bounds.get(depth, (6, 4))
     owner = identity.get("company_id") or state.get("company_id")
     cik = identity.get("cik")
+    use_disclosure_ai = bool(owner and ai_client is not None and depth in {"standard", "deep"} and not offline_mode_requested())
+    attempted_extraction: set[str] = set()
     sec_guidance_adapter = (
         make_guidance_adapter(
             cik=cik,
@@ -1342,7 +1401,7 @@ def _run_r9_research_loop(
         result.update({"resolved": bool(events), "state_updates": {"news": {**assessment, "items": events}}})
         return result
 
-    def guidance_adapter(gap, st, budget):
+    def deterministic_guidance(gap, st, budget):
         sec_result = None
         if sec_guidance_adapter is not None:
             sec_result = sec_guidance_adapter(gap, st, budget)
@@ -1364,6 +1423,59 @@ def _run_r9_research_loop(
                 result["limitation_kind"] = sec_result.get("limitation_kind") or "source_unavailable"
                 result["suggested_next_source"] = sec_result.get("suggested_next_source")
         return result
+
+    def add_extraction(primary, gap, st, budget, *, stage):
+        updates = primary.get("state_updates") or {}
+        if not use_disclosure_ai or stage in attempted_extraction:
+            return primary
+        remaining = {
+            **budget,
+            "remaining_cost_eur": max(0.0, float(budget["remaining_cost_eur"]) - float(primary.get("cost_eur") or 0)),
+            "remaining_http_requests": max(0, int(budget["remaining_http_requests"]) - int(primary.get("requests") or 0)),
+        }
+        registry = [*evidence, *(primary.get("evidence") or [])]
+        common = {"evidence_source": registry, "subject_id": owner, "depth": depth, "as_of": as_of}
+        patched_state = {**st, **updates}
+        if stage == "guidance":
+            targets, _revision = derive_guidance_targets(registry, patched_state.get("guidance"), subject_id=owner, as_of=as_of)
+            if not targets:
+                return primary
+            adapter = make_guidance_extraction_adapter(
+                extract=ai_disclosure_extractor(ai_client, role="guidance_extraction", subject_id=owner, allowed_metrics=targets),
+                currency=financial_package.get("reporting_currency"),
+                financial_package=financial_package,
+                target_metrics=sorted(targets),
+                **common,
+            )
+        else:
+            targets = derive_driver_targets(registry, patched_state.get("operating_drivers"), subject_id=owner, as_of=as_of)
+            if not targets:
+                return primary
+            adapter = make_operating_driver_extraction_adapter(
+                extract=ai_disclosure_extractor(ai_client, role="operating_driver_extraction", subject_id=owner, allowed_metrics=targets),
+                classification=st.get("classification") or {},
+                segment_financials=(profile or {}).get("segment_financials") or {},
+                target_kinds=sorted(targets),
+                **common,
+            )
+        attempted_extraction.add(stage)
+        extracted = adapter(gap, patched_state, remaining)
+        extracted_updates = extracted.get("state_updates") or {}
+        primary_error = primary.get("error")
+        if not primary.get("evidence") and extracted_updates and not extracted.get("error"):
+            primary_error = None
+        return {
+            **primary,
+            "cost_eur": float(primary.get("cost_eur") or 0) + float(extracted.get("cost_eur") or 0),
+            "requests": int(primary.get("requests") or 0) + int(extracted.get("requests") or 0),
+            "state_updates": {**updates, **extracted_updates},
+            "error": primary_error or (extracted.get("error") if not extracted_updates else None),
+            "limitation_kind": extracted.get("limitation_kind") or primary.get("limitation_kind"),
+            "provenance": {**(primary.get("provenance") or {}), "validated_extraction": extracted.get("provenance") or {}},
+        }
+
+    def guidance_adapter(gap, st, budget):
+        return add_extraction(deterministic_guidance(gap, st, budget), gap, st, budget, stage="guidance")
 
     def classification_adapter(_gap, _state, _budget):
         candidate = classify_company(None, evidence, market).to_dict()
@@ -1388,6 +1500,11 @@ def _run_r9_research_loop(
             subject_id=owner,
         )
         return {"operating_drivers": drivers, "requests": 0, "cost_eur": 0.0}
+
+    deterministic_drivers = make_operating_drivers_adapter(extract_drivers=driver_extract, evidence_source=evidence)
+
+    def drivers_adapter(gap, st, budget):
+        return add_extraction(deterministic_drivers(gap, st, budget), gap, st, budget, stage="operating_drivers")
 
     def geo_assess(ev, st, _budget):
         assessment = investigate_geopolitical_exposure(
@@ -1422,7 +1539,7 @@ def _run_r9_research_loop(
         "corroboration": corroboration_adapter,
         "guidance": guidance_adapter,
         "classification": classification_adapter,
-        "operating_drivers": make_operating_drivers_adapter(extract_drivers=driver_extract, evidence_source=evidence),
+        "operating_drivers": drivers_adapter,
         "segments": make_segment_adapter(extract_segments=segment_extract, evidence_source=evidence),
         "geopolitical": make_geopolitical_adapter(assess=geo_assess, evidence_source=evidence),
         # WP5: deterministic callback over refreshed evidence (no AI, no re-run of dependency
@@ -1674,6 +1791,23 @@ def _acquire_guidance_release_evidence(
     return result, added, None
 
 
+def _with_analysis_scope(run):
+    """Bind point-in-time cache state and measure this issuer, not the batch."""
+
+    @wraps(run)
+    def scoped(ticker, *, as_of=None, ai_client=None, **kwargs):
+        started = time.monotonic()
+        as_of = (as_of or datetime.now(UTC)).astimezone(UTC)
+        scope = ai_client.analysis_cutoff(as_of.isoformat()) if isinstance(ai_client, OpenAIClient) else contextlib.nullcontext()
+        with scope:
+            result = run(ticker, as_of=as_of, ai_client=ai_client, **kwargs)
+        result["runtime_seconds"] = round(time.monotonic() - started, 6)
+        return result
+
+    return scoped
+
+
+@_with_analysis_scope
 def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-many-branches
     ticker: str,
     *,
@@ -1719,6 +1853,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     local_ai = ai_client is None
     if local_ai:
         ai_client = OpenAIClient(budget_eur=budget_eur, http=http, cache_dir=cache_root / "_ai_cache")
+        ai_client.as_of_cutoff = as_of.isoformat()
     ai_before = ai_client.usage_summary()
     interventions = []
     progress.step("1/19 identity and market profile")
@@ -1811,6 +1946,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         package=financial_package,
         cache_root=_cache_root,
         as_of=as_of,
+        ai_client=ai_client if depth in {"standard", "deep"} and not offline_mode_requested() else None,
     )
     financial_package = _prepared_document["financial_package"]
     financial_package["financial_evidence_assessment"] = _evidence_assessment
@@ -2203,6 +2339,11 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             release_evidence.append(record)
     initial_guidance["coverage_complete"] = bool(release_evidence)
     initial_guidance["coverage_gap_reason"] = None if release_evidence else "no_post_annual_earnings_release_guidance_evidence"
+    if depth in {"standard", "deep"} and ai_client is not None and not offline_mode_requested():
+        guidance_targets, _revision = derive_guidance_targets(evidence, initial_guidance, subject_id=company_id, as_of=as_of)
+        if guidance_targets:
+            initial_guidance["coverage_complete"] = False
+            initial_guidance["coverage_gap_reason"] = "primary_disclosure_may_contain_unparsed_guidance"
     loop_state = {
         "company_id": company_id,
         "classification": classification.to_dict(),
@@ -2234,6 +2375,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         profile=profile,
         classification=classification,
         history_rows=history_rows,
+        ai_client=ai_client,
     )
     evidence = acquisition.get("evidence") or []
     evidence_by_id = {record["evidence_id"]: record for record in evidence}
@@ -2248,6 +2390,8 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         peers=peers,
         financial_data_quality=financial_package["financial_data_quality"],
         ai_client=ai_client,
+        research_depth=depth,
+        as_of=as_of,
     )
     # Industry accounting bridge (Package I): content/intangible investment must reach the FCFF base and
     # residual uncertainty must be disclosed, not merely warned. Applied before valuation so the forecast,
@@ -2337,6 +2481,18 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         as_of=as_of,
         subject_id=company_id,
     )
+    driver_extraction = loop_state.get("operating_driver_extraction") or {}
+    operating_kpi_comparison = None
+    if driver_extraction.get("facts"):
+        operating_kpi_comparison = merge_extracted_driver_facts(
+            operating_drivers,
+            driver_extraction["facts"],
+            classification=classification.to_dict(),
+            segment_financials=profile.get("segment_financials") or {},
+            evidence_by_id={str(row["evidence_id"]): row for row in driver_evidence if row.get("evidence_id")},
+            as_of=as_of,
+            subject_id=company_id,
+        )
     profile["operating_drivers"] = {
         "available": operating_drivers.get("available"),
         "driver_count": operating_drivers.get("driver_count"),
@@ -2718,6 +2874,19 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         dependencies=dependencies,
         conditions=acquisition["conditions_report"],
     )
+    if depth in {"standard", "deep"} and not offline_mode_requested():
+        _check_adversarial_disclosure(
+            adversarial,
+            ai_client=ai_client,
+            assumptions=final_base_assumptions,
+            evidence=evidence,
+            evidence_by_id=evidence_by_id,
+            profile=profile,
+            identity={**identity, "ticker": ticker},
+            economic_validation=economic_validation,
+            http=http,
+            as_of=as_of,
+        )
     ai_validation["economic_validation"] = economic_validation
     ai_validation["adversarial_review"] = adversarial
     business_driver_assessment = {"available": False, "rows": [], "limitations": ["business-driver assessment unavailable"]}
@@ -3107,6 +3276,17 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     except (TypeError, ValueError):
         fiscal_year_end_month = None
     forecast_start_year = (int(driver_forecast["base_year"]) + 1) if isinstance((driver_forecast or {}).get("base_year"), (int, float)) else None
+    guidance_extraction = loop_state.get("guidance_extraction")
+    if guidance_extraction:
+        structured_guidance = rebuild_guidance_with_extracted_commitments(
+            structured_guidance,
+            guidance_extraction,
+            as_of=as_of,
+            currency=profile.get("reporting_currency"),
+            financial_package=financial_package,
+            subject_id=company_id,
+            evidence_rows=evidence,
+        )
     guidance_comparison = compare_guidance_to_forecast(
         structured_guidance,
         {
@@ -3205,6 +3385,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "news_evidence_assessment": news_assessment,
         "event_intelligence": event_intelligence,
         "operating_drivers": profile.get("operating_drivers"),
+        "operating_kpi_comparison": operating_kpi_comparison,
         "business_driver_assessment": business_driver_assessment,
         "operating_history_summary": {
             "schema": operating_history.get("schema"),

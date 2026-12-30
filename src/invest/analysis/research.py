@@ -245,8 +245,16 @@ def build_company_research(
     peers: dict,
     financial_data_quality: dict,
     ai_client=None,
+    research_depth: str | None = None,
+    as_of=None,
 ) -> dict:
-    """Build business, management, guidance, red-flag, news, geopolitical and sector/cycle analysis."""
+    """Build business, management, guidance, red-flag, news, geopolitical and sector/cycle analysis.
+
+    ``research_depth``/``as_of`` forward to the company-role runner, which always sends the
+    full prompts and records exact-result-cache decisions in ``ai_roles.status``; reuse only
+    via the existing validated result cache on an exact prompt+route+as-of key (honouring
+    ``--no-ai-cache``). See ``invest.company.role_refresh`` for precise limitations.
+    """
     company, role_evidence, facts, metrics, conditions_ctx = company_role_inputs(
         profile=profile,
         company_inputs=company_inputs,
@@ -257,7 +265,10 @@ def build_company_research(
         peers=peers,
         financial_data_quality=financial_data_quality,
     )
-    ai_outputs, ai_status = _run_ai_roles(ai_client, company, role_evidence, facts, metrics, conditions_ctx, {})
+    ai_outputs, ai_status = _run_ai_roles(
+        ai_client, company, role_evidence, facts, metrics, conditions_ctx, {},
+        research_depth=research_depth, as_of=as_of,
+    )
     classification = classify_business(role_evidence, profile=profile, ai_business_payload=ai_outputs.get("business_model"))
     business_model = classification.classification
     deterministic_flags = _red_flags(company, facts, metrics, [record["evidence_id"] for record in role_evidence])

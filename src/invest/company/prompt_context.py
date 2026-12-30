@@ -58,16 +58,59 @@ def _parse_doc(record: dict) -> tuple[str, str]:
     return locator, ""
 
 
+def _normalized_evidence_text(text: str) -> str:
+    """Whitespace/case-normalized text used only for duplicate detection (originals are kept verbatim)."""
+    return " ".join(str(text or "").lower().split())
+
+
+def _provenance_signature(record: dict) -> tuple[str, ...]:
+    """Like-provenance signature: owner, kind, status, period/availability, source and locator.
+
+    Records differing in any of these (independent sources, statuses, periods, owners) are never
+    treated as duplicates of one another.
+    """
+    metadata = record.get("metadata") if isinstance(record.get("metadata"), dict) else {}
+
+    def field(*names: str) -> str:
+        for name in names:
+            value = record.get(name)
+            if value in (None, ""):
+                value = metadata.get(name)
+            if value not in (None, ""):
+                return str(value)
+        return ""
+
+    return (
+        str(record.get("company_id") or ""),
+        str(record.get("kind") or ""),
+        field("status"),
+        field("period", "period_end", "period_key", "as_of", "available_at"),
+        field("publisher", "source_url", "source", "owner", "subject_id"),
+        str(record.get("locator") or ""),
+    )
+
+
 def dedupe_evidence(evidence: list[dict]) -> list[dict]:
-    """Drop exact duplicate excerpts (same text), preserving first occurrence order."""
-    seen: set[str] = set()
+    """Drop exact normalized-text duplicates within like provenance, preserving first occurrence.
+
+    Deliberately conservative: no containment or fuzzy near-duplicate collapsing across records,
+    so independent sources, different statuses/periods/owners, distinct figures and contrary or
+    near-identical phrasings are always preserved. Only whitespace/case variants of the *same*
+    text under the *same* provenance signature collapse. Records with empty text are always kept
+    (their ids/citations may still be distinct).
+    """
+    seen: set[tuple[tuple[str, ...], str]] = set()
     unique: list[dict] = []
     for record in evidence or []:
-        text = str(record.get("text") or "")
-        digest = sha256_text(text)
-        if digest in seen:
+        text = str(record.get("text") or record.get("excerpt") or "")
+        normalized = _normalized_evidence_text(text)
+        if not normalized:
+            unique.append(record)
             continue
-        seen.add(digest)
+        key = (_provenance_signature(record), sha256_text(normalized))
+        if key in seen:
+            continue
+        seen.add(key)
         unique.append(record)
     return unique
 

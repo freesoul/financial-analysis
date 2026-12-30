@@ -130,7 +130,13 @@ coefficient (unit/sign confirmed against the edge, stated in the source text) in
 flag. Bounded AI extraction is only available through :func:`make_validated_extraction_adapter`, which
 fails closed: candidate facts must validate against the PIT evidence registry, model-returned
 ``state_updates``/``resolved`` keys are ignored, and only a trusted injected projector operating on the
-verified facts may write declared ``state_keys`` updates citing those facts.
+verified facts may write declared ``state_keys`` updates citing those facts. The guidance/operating-KPI
+fallback (ai_optimization.md §3.2) is layered on that gate by :func:`make_guidance_extraction_adapter`
+and :func:`make_operating_driver_extraction_adapter`: depth/budget/primary-support gates spend
+nothing until deterministic extraction has missed a figure in acquired subject-owned primary text,
+facts are independently re-verified against exact quotes, and trusted projectors merge them through
+the existing ledger/driver validators as comparator-only evidence (deterministic rows preserved,
+revisions appended, conflicts recorded — never forecast adoption).
 
 ``acquisition`` is the evidence store: either the orchestrator acquisition dict (``evidence`` and
 ``evidence_by_id``) or a plain evidence list. New deduplicated evidence is appended in place. ``state`` is
@@ -2279,6 +2285,36 @@ def _numbers_in_text(text: str) -> list[float]:
     return values
 
 
+_PCT_LIKE_UNITS = frozenset({"pct", "%", "percent", "percentage", "fraction"})
+_BOUND_ALIASES = {"min": "min", "at_least": "min", "atleast": "min", "max": "max", "at_most": "max", "atmost": "max"}
+
+
+def _extraction_number_supported(value: float, numbers: list[float], unit: str) -> bool:
+    """Whether ``value`` appears in ``numbers`` directly or as a percent-scaled form."""
+    target = float(value)
+    tolerance = max(1e-9, abs(target) * 1e-9)
+    if any(abs(number - target) <= tolerance for number in numbers):
+        return True
+    if unit in _PCT_LIKE_UNITS:
+        if any(abs(number - target * 100.0) <= max(1e-9, abs(target * 100.0) * 1e-9) for number in numbers):
+            return True
+        if any(abs(number / 100.0 - target) <= tolerance for number in numbers):
+            return True
+    return False
+
+
+def _extraction_fact_key(row: dict, *, evidence_id: str, metric, date_text: str, scope, basis: str) -> tuple:
+    """Identity of one extracted fact (period/basis/accounting keep distinct outlooks separate)."""
+    period = str(row.get("period") or row.get("period_end") or row.get("fiscal_period") or "")
+    accounting = str(row.get("accounting_basis") or "").strip().casefold()
+    return (evidence_id, str(metric or ""), date_text, str(scope or ""), period, basis, accounting)
+
+
+def _extraction_fact_signature(row: dict, value) -> tuple:
+    bound = _BOUND_ALIASES.get(str(row.get("bound") or "").strip().casefold())
+    return (value, row.get("low"), row.get("high"), bound)
+
+
 def validate_extraction_rows(rows, *, registry_rows=None, as_of=None) -> tuple[list[dict], list[dict]]:
     """Validate candidate extraction facts against the evidence registry (WP5, deterministic).
 
@@ -2286,12 +2322,15 @@ def validate_extraction_rows(rows, *, registry_rows=None, as_of=None) -> tuple[l
     cite a row in it whose source text contains the exact ``quote``, a source
     document matching a registry source field, ``metric``, ``date`` (not after
     ``as_of``, and not after the registry row's own stamp), ``scope``,
-    currency+unit, ``actual_vs_guidance`` in {actual, guidance}, and a numeric
-    ``value`` that actually appears as a number in the quote (a quote with no
+    currency+unit (a percent/fraction unit needs no currency), ``actual_vs_guidance``
+    in {actual, guidance}, and a numeric ``value`` — or a ``low``/``high`` range whose
+    bounds are each numbers appearing in the quote (percent-scaled forms accepted for
+    percent units) — that actually appears as a number in the quote (a quote with no
     numbers can never support an invented value). Duplicates and contradictions on
-    ``(evidence_id, metric, date, scope)`` — within the batch or against registry
-    facts — are rejected. Returns ``(valid_rows, rejections)`` where each rejection
-    is ``{"evidence_id", "metric", "reasons", "resolution_kind"}``.
+    ``(evidence_id, metric, date, scope, period, actual_vs_guidance, accounting_basis)``
+    — within the batch or against registry facts — are rejected. Returns
+    ``(valid_rows, rejections)`` where each rejection is
+    ``{"evidence_id", "metric", "reasons", "resolution_kind"}``.
     """
     registry: dict[str, dict] = {}
     for row in registry_rows or []:
@@ -2303,7 +2342,8 @@ def validate_extraction_rows(rows, *, registry_rows=None, as_of=None) -> tuple[l
         if metric and reg_row.get("value") is not None:
             date = str(reg_row.get("date") or reg_row.get("available_at") or "")[:10]
             scope = reg_row.get("scope") or reg_row.get("company_id") or ""
-            seen[(reg_id, str(metric), date, str(scope))] = reg_row.get("value")
+            reg_basis = str(reg_row.get("actual_vs_guidance") or "").strip().casefold()
+            seen[_extraction_fact_key(reg_row, evidence_id=reg_id, metric=metric, date_text=date, scope=scope, basis=reg_basis)] = _extraction_fact_signature(reg_row, reg_row.get("value"))
     as_of_text = str(as_of or "")[:10]
     valid: list[dict] = []
     rejections: list[dict] = []
@@ -2340,7 +2380,8 @@ def validate_extraction_rows(rows, *, registry_rows=None, as_of=None) -> tuple[l
         scope = row.get("scope") or row.get("company_id")
         if not scope:
             reasons.append("missing_scope")
-        if not ((row.get("currency") and row.get("unit")) or row.get("currency_unit")):
+        unit_text = str(row.get("unit") or "").strip().casefold()
+        if not ((row.get("currency") and row.get("unit")) or row.get("currency_unit") or unit_text in _PCT_LIKE_UNITS):
             reasons.append("missing_currency_or_unit")
         basis = str(row.get("actual_vs_guidance") or row.get("basis") or "").strip().casefold()
         basis = "actual" if basis == "actuals" else basis
@@ -2356,30 +2397,56 @@ def validate_extraction_rows(rows, *, registry_rows=None, as_of=None) -> tuple[l
             elif str(source_doc) not in reg_sources:
                 reasons.append("source_mismatch:source_document")
         value = row.get("value", row.get("amount"))
-        if value is None:
+        low, high = row.get("low"), row.get("high")
+        bound_raw = str(row.get("bound") or "").strip().casefold()
+        bound = _BOUND_ALIASES.get(bound_raw) if bound_raw else None
+        numbers = _numbers_in_text(quote)
+        if bound_raw and bound is None:
+            reasons.append("invalid_bound")
+        if bound is not None and (low is None) == (high is None):
+            reasons.append("invalid_bound")
+        for label, endpoint in (("low", low), ("high", high)):
+            if endpoint is None:
+                continue
+            if isinstance(endpoint, bool) or not isinstance(endpoint, (int, float)):
+                reasons.append(f"invalid_{label}")
+            elif not _extraction_number_supported(float(endpoint), numbers, unit_text):
+                reasons.append("invented_value_not_in_quote")
+        if low is not None and high is not None and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (low, high)) and float(low) > float(high):
+            reasons.append("range_order_invalid")
+        if value is None and low is None and high is None:
             reasons.append("missing_value")
         elif isinstance(value, bool):
             reasons.append("invalid_value")
         elif isinstance(value, (int, float)):
             # Fail closed: a quote containing no numbers supports no numeric value.
-            numbers = _numbers_in_text(quote)
-            if not any(abs(number - float(value)) <= max(1e-9, abs(float(value)) * 1e-9) for number in numbers):
+            if not _extraction_number_supported(float(value), numbers, unit_text):
                 reasons.append("invented_value_not_in_quote")
+            elif (
+                low is not None
+                and high is not None
+                and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (low, high, value))
+                and not (float(low) - 1e-12 <= float(value) <= float(high) + 1e-12)
+            ):
+                reasons.append("value_outside_range")
         elif isinstance(value, str) and quote and value.casefold() not in quote.casefold():
             reasons.append("invented_value_not_in_quote")
-        key = (evidence_id, str(metric or ""), date_text, str(scope or ""))
+        key = _extraction_fact_key(row, evidence_id=evidence_id, metric=metric, date_text=date_text, scope=scope, basis=basis)
+        signature = _extraction_fact_signature(row, value)
         if not reasons and key in seen:
-            reasons.append("duplicate_fact" if seen[key] == value else "contradictory_fact")
+            reasons.append("duplicate_fact" if seen[key] == signature else "contradictory_fact")
         if reasons:
             rejections.append({"evidence_id": evidence_id or None, "metric": str(metric) if metric else None, "reasons": reasons, "resolution_kind": "insufficient_evidence"})
             continue
-        seen[key] = value
+        seen[key] = signature
         accepted = {**row, "text": row.get("text") or quote, "quote": quote, "actual_vs_guidance": basis}
+        if bound is not None:
+            accepted["bound"] = bound
         valid.append(accepted)
     return valid, rejections
 
 
-def make_validated_extraction_adapter(*, extract=None, evidence_source=None, state_keys: tuple[str, ...] = (), projector=None) -> Adapter:
+def make_validated_extraction_adapter(*, extract=None, evidence_source=None, state_keys: tuple[str, ...] = (), projector=None, allow_registry_citations: bool = False) -> Adapter:
     """Bounded AI-extraction adapter: model proposes facts, trusted code projects updates (WP5).
 
     ``extract(gap, state, evidence, budget)`` is the **model-controlled** callback: it may
@@ -2393,6 +2460,13 @@ def make_validated_extraction_adapter(*, extract=None, evidence_source=None, sta
     declared ``state_keys`` allowlist, with every cited evidence id required to be a
     verified fact id; resolution then follows from loop recomputation over the updated
     state, never from a model flag. Without a projector no update is ever applied.
+    ``allow_registry_citations`` (opt-in, default off) additionally permits projector
+    citations of pre-existing PIT registry evidence ids — for projectors that preserve
+    deterministic rows citing already-acquired evidence alongside the new verified
+    facts; ids outside the registry are still rejected wholesale. An ``extract``
+    callback that cannot spend (depth/budget/support gates) may signal a typed
+    ``limitation_kind`` (e.g. ``budget_deferred``) which is preserved when no fact
+    validates instead of collapsing to ``insufficient_evidence``.
     Candidates are validated fail-closed with :func:`validate_extraction_rows` against
     the PIT-filtered ``evidence_source`` registry (an empty registry rejects
     everything). With no ``extract`` callback it refuses explicitly as
@@ -2431,7 +2505,9 @@ def make_validated_extraction_adapter(*, extract=None, evidence_source=None, sta
         if not valid:
             # Fail closed (any candidate set, including none): without a verified
             # PIT fact there is no downstream update and no resolution signal.
-            return {**base, "error": "insufficient_evidence:extraction_rejected", "limitation_kind": "insufficient_evidence", "evidence": []}
+            gated_kind = str(raw.get("limitation_kind") or "")
+            kind = gated_kind if gated_kind in GAP_RESOLUTION_KINDS or gated_kind in {"provider_restriction", "source_unavailable"} else "insufficient_evidence"
+            return {**base, "error": f"{kind}:extraction_rejected", "limitation_kind": kind, "evidence": []}
         # Model-controlled writes/resolution flags are ignored entirely: `extract`
         # may only propose facts. Updates come solely from the trusted projector.
         ignored_keys = sorted(key for key in ("state_updates", "resolved") if key in raw)
@@ -2456,6 +2532,8 @@ def make_validated_extraction_adapter(*, extract=None, evidence_source=None, sta
                 declared = set(state_keys)
                 undeclared_keys = sorted(set(projected) - declared)
                 verified_ids = {str(fact.get("evidence_id")) for fact in valid if fact.get("evidence_id")}
+                if allow_registry_citations:
+                    verified_ids |= {str(row.get("evidence_id")) for row in registry if row.get("evidence_id")}
                 cited_ids = _cited_evidence_ids(projected)
                 foreign_cited = sorted(cited_ids - verified_ids)
                 if undeclared_keys:
@@ -2481,6 +2559,142 @@ def make_validated_extraction_adapter(*, extract=None, evidence_source=None, sta
         return result
 
     return _adapter
+
+
+def make_guidance_extraction_adapter(
+    *,
+    extract=None,
+    evidence_source=None,
+    subject_id=None,
+    currency=None,
+    depth: str = "standard",
+    allowed_depths: tuple[str, ...] = ("standard", "deep"),
+    target_metrics=None,
+    financial_package=None,
+    build_guidance=None,
+    max_facts: int = 4,
+    as_of=None,
+) -> Adapter:
+    """Bounded AI guidance extraction after deterministic misses (ai_optimization.md §3.2).
+
+    ``extract(gap, state, evidence, budget)`` is the model-controlled callback; it
+    receives only the narrow support envelope of acquired subject-owned primary
+    records. The wrapper (``bounded_guidance_extraction``) spends nothing unless the
+    depth allows it, budget remains, primary support exists and deterministic
+    guidance does not already cover ``target_metrics``; candidate facts are then
+    independently verified (exact quote, fiscal period, scope, currency/unit,
+    GAAP-vs-adjusted, actual-vs-outlook) before the validated-extraction gate
+    re-checks them. The trusted projector merges verified facts through
+    ``build_structured_guidance`` (the existing ledger validator): deterministic
+    rows are preserved, evidenced revisions append with the original retained,
+    and conflicts are recorded without overwriting. Updates are confined to
+    ``guidance`` + ``guidance_extraction`` (raw verified commitments, comparator
+    only — never forecast adoption). With no ``extract`` callback it refuses
+    explicitly as ``deferred_no_callback`` at zero spend.
+    """
+    if extract is None:
+        return make_refusal_adapter("guidance_extraction_deferred:no_injected_callback", limitation_kind="deferred_no_callback")
+    from .bounded_guidance_extraction import make_guidance_extraction_callback, project_guidance_facts
+
+    wrapped_extract = make_guidance_extraction_callback(
+        extract,
+        subject_id=subject_id,
+        depth=depth,
+        allowed_depths=allowed_depths,
+        target_metrics=target_metrics,
+        max_facts=max_facts,
+    )
+    seen_budget: dict[str, object] = {}
+
+    def _extract(gap, state, evidence, budget):
+        if isinstance(budget, dict) and budget.get("as_of"):
+            seen_budget["as_of"] = budget.get("as_of")
+        return wrapped_extract(gap, state, evidence, budget)
+
+    def _projector(facts, state, gap):
+        return project_guidance_facts(
+            facts,
+            state,
+            gap,
+            registry_rows=_evidence_source_rows(evidence_source, state),
+            as_of=as_of or seen_budget.get("as_of"),
+            currency=currency,
+            financial_package=financial_package,
+            build_guidance=build_guidance,
+            subject_id=subject_id,
+        )
+
+    return make_validated_extraction_adapter(
+        extract=_extract,
+        evidence_source=evidence_source,
+        state_keys=("guidance", "guidance_extraction"),
+        projector=_projector,
+        allow_registry_citations=True,
+    )
+
+
+def make_operating_driver_extraction_adapter(
+    *,
+    extract=None,
+    evidence_source=None,
+    subject_id=None,
+    depth: str = "standard",
+    allowed_depths=("standard", "deep"),
+    target_kinds=None,
+    classification=None,
+    segment_financials=None,
+    max_facts: int = 4,
+    as_of=None,
+) -> Adapter:
+    """Bounded AI operating-KPI extraction after deterministic misses (§3.2).
+
+    Same gating/verification as :func:`make_guidance_extraction_adapter`; the
+    trusted projector merges verified facts through
+    ``operating_drivers.merge_extracted_driver_facts`` (the existing candidate
+    validator over exact quotes), preserving deterministic rows and stamping new
+    rows comparator-only. Updates are confined to ``operating_drivers`` +
+    ``operating_driver_extraction`` (verified facts + new driver rows).
+    """
+    if extract is None:
+        return make_refusal_adapter("operating_driver_extraction_deferred:no_injected_callback", limitation_kind="deferred_no_callback")
+    from .bounded_guidance_extraction import make_operating_driver_extraction_callback, project_operating_driver_facts
+
+    wrapped_extract = make_operating_driver_extraction_callback(
+        extract,
+        subject_id=subject_id,
+        depth=depth,
+        allowed_depths=allowed_depths,
+        target_kinds=target_kinds,
+        max_facts=max_facts,
+    )
+    seen_budget: dict[str, object] = {}
+
+    def _extract(gap, state, evidence, budget):
+        if isinstance(budget, dict) and budget.get("as_of"):
+            seen_budget["as_of"] = budget.get("as_of")
+        return wrapped_extract(gap, state, evidence, budget)
+
+    def _projector(facts, state, gap):
+        registry_rows = _evidence_source_rows(evidence_source, state)
+        return project_operating_driver_facts(
+            facts,
+            state,
+            gap,
+            classification=classification,
+            segment_financials=segment_financials,
+            evidence_by_id={str(row.get("evidence_id")): row for row in registry_rows if row.get("evidence_id")},
+            registry_rows=registry_rows,
+            as_of=as_of or seen_budget.get("as_of"),
+            subject_id=subject_id,
+        )
+
+    return make_validated_extraction_adapter(
+        extract=_extract,
+        evidence_source=evidence_source,
+        state_keys=("operating_drivers", "operating_driver_extraction"),
+        projector=_projector,
+        allow_registry_citations=True,
+    )
 
 
 def make_peers_adapter(*, rediscover=None, evidence_source=None) -> Adapter:
@@ -2647,7 +2861,9 @@ __all__ = [
     "make_extraction_adapter",
     "make_geopolitical_adapter",
     "make_guidance_adapter",
+    "make_guidance_extraction_adapter",
     "make_news_verification_adapter",
+    "make_operating_driver_extraction_adapter",
     "make_operating_drivers_adapter",
     "make_peers_adapter",
     "make_refusal_adapter",

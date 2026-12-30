@@ -38,6 +38,15 @@ from .ai import (
     validate_claim_grounding,
 )
 from .prompt_context import build_role_tail, build_shared_context, resolve_evidence_refs
+from .role_refresh import (
+    SELECTIVE_ROLES,
+    cache_reuse_allowed,
+    effective_route,
+    is_routine_refresh,
+    normalize_as_of,
+    normalize_depth,
+    payload_unresolved,
+)
 
 DEFAULT_COMPANY_AS_OF = datetime(2026, 12, 22, 10, 35, 13, tzinfo=UTC)
 MODEL_IDENTIFIERS = {
@@ -959,9 +968,42 @@ def _run_ai_roles(
     metrics: dict,
     conditions: dict,
     ai_snapshot: dict,
+    *,
+    research_depth: str | None = None,
+    as_of=None,
 ) -> tuple[dict, dict]:
+    """Run the seven company-research roles with full prompts at every depth.
+
+    ``research_depth``/``as_of`` are recorded in status (``selective_refresh``) alongside a
+    per-role decision for ``news_and_conditions``/``synthesis`` distinguishing an exact
+    result-cache hit from fresh full evaluation. There are deliberately no narrowed prompts
+    and no caller-supplied prior outputs: news filtering cannot prove omitted reports
+    irrelevant, and narrowed synthesis would drop direct-evidence coverage, so the only
+    reuse is the validated result cache inside ``chat_json`` on an exact prompt+route+as-of
+    key. Routine news and synthesis only store resolved conclusions; raw transport replay is
+    unchanged. ``--no-ai-cache`` is honoured and recorded as the fresh reason.
+    """
+    depth_norm = normalize_depth(research_depth)
+    selective = is_routine_refresh(research_depth)
+    # Explicit caller as_of wins, then the conditions block's as_of, then the client's scoped
+    # effective cutoff (analysis_cutoff() scope if present), then its explicit attribute.
+    effective_as_of = (
+        normalize_as_of(as_of)
+        or normalize_as_of(getattr(ai_client, "effective_as_of_cutoff", None))
+        or normalize_as_of((conditions or {}).get("as_of"))
+        or normalize_as_of(getattr(ai_client, "as_of_cutoff", None))
+    )
+    selective_status: dict = {
+        "enabled": selective,
+        "research_depth": depth_norm,
+        "as_of": effective_as_of or None,
+        "reused_roles": [],
+        "rerun_roles": [],
+        "unresolved_roles": [],
+        "roles": {},
+    }
     if ai_client is None and not ai_snapshot:
-        return {}, {"mode": "offline", "status": "not_requested", "errors": []}
+        return {}, {"mode": "offline", "status": "not_requested", "errors": [], "selective_refresh": selective_status}
     allowed = {item["evidence_id"] for item in evidence}
     evidence_by_id = {item["evidence_id"]: item for item in evidence}
     # Compact, provenance-preserving shared context (same for all roles -> prompt-cache friendly prefix).
@@ -975,6 +1017,7 @@ def _run_ai_roles(
         "status": "ok",
         "errors": [],
         "grounding": {"mode": "numeric_and_lexical_evidence_support", "roles": {}, "claims_checked": 0, "supported": 0},
+        "selective_refresh": selective_status,
     }
 
     def validate_payload(role_name: str, payload: dict) -> None:
@@ -983,6 +1026,31 @@ def _run_ai_roles(
         status["grounding"]["roles"][role_name] = stats
         status["grounding"]["claims_checked"] += stats["claims_checked"]
         status["grounding"]["supported"] += stats["supported"]
+
+    def _fresh_reason() -> str:
+        if not cache_reuse_allowed(ai_client):
+            return "no_ai_cache"
+        if depth_norm == "deep":
+            return "deep_full"
+        if depth_norm is None:
+            return "default_full"
+        return "routine_full_cache_miss"
+
+    def _selective_info(role: str) -> dict:
+        return {
+            "decision": "pending",
+            "reason": "pending",
+            "cache_source": None,
+            "unresolved": False,
+            "as_of": effective_as_of or None,
+            "effective_route": effective_route(ai_client, role),
+        }
+
+    def _finish_selective(sel_info: dict, role: str, payload: dict, *, cache_source: str | None) -> None:
+        sel_info["cache_source"] = cache_source
+        if payload_unresolved(payload):
+            sel_info["unresolved"] = True
+            selective_status["unresolved_roles"].append(role)
 
     previous_key = getattr(ai_client, "prompt_cache_key", None) if ai_client is not None else None
     previous_stage = getattr(ai_client, "stage", None) if ai_client is not None else None
@@ -993,16 +1061,36 @@ def _run_ai_roles(
         ai_client.ticker = company.get("company_id")
     try:
         for role in AI_ROLES:
+            sel_info: dict | None = None
+            if role in SELECTIVE_ROLES:
+                sel_info = _selective_info(role)
+                selective_status["roles"][role] = sel_info
             if role in ai_snapshot:
                 try:
                     validate_payload(f"{role}_snapshot", copy.deepcopy(ai_snapshot[role]))
                     outputs[role] = copy.deepcopy(ai_snapshot[role])
+                    if sel_info is not None:
+                        sel_info["decision"] = "snapshot"
+                        sel_info["reason"] = "recorded_snapshot"
+                        _finish_selective(sel_info, role, outputs[role], cache_source=None)
                 except CitationError as exc:
                     status["errors"].append(f"{role}: snapshot_validation_error: {exc}")
                 continue
             if ai_client is None:
+                if sel_info is not None:
+                    sel_info["decision"] = "skipped_no_client"
+                    sel_info["reason"] = "no_client"
                 continue
+            if sel_info is not None:
+                sel_info["decision"] = "fresh_full"
+                sel_info["reason"] = _fresh_reason()
             schema = _role_schema(role, company["company_id"])
+            routine_cache = {
+                "point_in_time_cache": True,
+                "prompt_version": "company_routine_conclusion_v1",
+                "cacheable": lambda payload: not payload_unresolved(payload),
+            } if selective and sel_info is not None else {}
+            call_start = len(ai_client.calls) if isinstance(ai_client, OpenAIClient) else 0
             tail_json, tail_ref_map, _ = build_role_tail(
                 role,
                 compact["remaining"],
@@ -1030,12 +1118,32 @@ def _run_ai_roles(
                         stage="company_research",
                         ticker=company.get("company_id"),
                         prompt_cache_key=f"company_roles:{company['company_id']}",
+                        **routine_cache,
                     )
                 else:
                     payload = ai_client.chat_json(role, SYSTEM_PROMPT, user, max_output_tokens=1800)
                 payload = resolve_evidence_refs(payload, ref_map, already_canonical=allowed)
                 validate_payload(role, payload)
                 outputs[role] = payload
+                if sel_info is not None:
+                    last_call = None
+                    if isinstance(ai_client, OpenAIClient):
+                        context_tag = ai_client._current_context_tag()  # pylint: disable=protected-access
+                        last_call = next(
+                            (
+                                record for record in reversed(ai_client.calls[call_start:])
+                                if record.role == role and record.ticker == company.get("company_id") and record.context_tag == context_tag
+                            ),
+                            None,
+                        )
+                    last_source = getattr(last_call, "cache_source", None) if last_call is not None else None
+                    if last_source == "ai_result_cache" and cache_reuse_allowed(ai_client):
+                        sel_info["decision"] = "cache_reused_exact"
+                        sel_info["reason"] = "exact_prompt_result_cache_hit"
+                        selective_status["reused_roles"].append(role)
+                    else:
+                        selective_status["rerun_roles"].append(role)
+                    _finish_selective(sel_info, role, payload, cache_source=last_source)
             except CitationError as exc:
                 status["errors"].append(f"{role}: citation_or_grounding_error: {exc}")
                 # One repair attempt with explicit error feedback.
@@ -1051,12 +1159,17 @@ def _run_ai_roles(
                             stage="company_research",
                             ticker=company.get("company_id"),
                             prompt_cache_key=f"company_roles:{company['company_id']}",
+                            **routine_cache,
                         )
                     else:
                         repair = ai_client.chat_json(f"{role}_repair", SYSTEM_PROMPT, repair_user, max_output_tokens=1800)
                     repair = resolve_evidence_refs(repair, ref_map, already_canonical=allowed)
                     validate_payload(f"{role}_repair", repair)
                     outputs[role] = repair
+                    if sel_info is not None:
+                        sel_info["reason"] = f"{sel_info['reason']}_repair"
+                        selective_status["rerun_roles"].append(role)
+                        _finish_selective(sel_info, role, repair, cache_source=None)
                 except (AuthenticationError, BudgetExceededError, ProviderError, CitationError, ValueError, KeyError) as repair_exc:
                     if isinstance(repair_exc, AuthenticationError):
                         status["status"] = "unavailable_auth"
@@ -1089,6 +1202,9 @@ def _build_company_section(  # pylint: disable=too-many-locals,too-many-branches
     conditions_report: dict,
     discovery_profiles: list[dict] | None = None,
     identity_registry: dict | None = None,
+    *,
+    research_depth: str | None = None,
+    as_of=None,
 ) -> tuple[dict, dict, dict]:
     company_id = company["company_id"]
     evidence = list(company["_evidence"])
@@ -1120,7 +1236,10 @@ def _build_company_section(  # pylint: disable=too-many-locals,too-many-branches
         },
         "condition_ids": conditions_report["structured_inputs"]["condition_ids"],
     }
-    ai_outputs, ai_status = _run_ai_roles(ai_client, company, evidence, facts, metrics, conditions_context, ai_snapshot)
+    ai_outputs, ai_status = _run_ai_roles(
+        ai_client, company, evidence, facts, metrics, conditions_context, ai_snapshot,
+        research_depth=research_depth, as_of=as_of,
+    )
     text_all = " ".join(item["text"] for item in evidence)
     # Classification corpus is scoped to the issuer's own business evidence only: shared
     # condition events (present in every issuer pack), peer/macro facts and other panels'

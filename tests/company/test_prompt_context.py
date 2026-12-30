@@ -10,6 +10,7 @@ from invest.company.prompt_context import (
     build_shared_context,
     compact_conditions,
     compact_facts,
+    dedupe_evidence,
     resolve_evidence_refs,
 )
 
@@ -136,6 +137,60 @@ class ResolveRefsTests(unittest.TestCase):
         self.assertEqual(resolved["claims"][1]["evidence_ids"], ["RES_SEC_X", "RES_1"])
         self.assertEqual(resolved["driver_hypotheses"][0]["evidence_ids"], ["RES_2"])
         self.assertEqual(resolved["note"], "E1 stays in prose, only evidence_ids fields are resolved")
+
+
+class DedupeEvidenceTests(unittest.TestCase):
+    def test_whitespace_and_case_variants_collapse(self):
+        rows = [
+            {"evidence_id": "A", "text": "Revenue grew 12% to $5.0B in the year."},
+            {"evidence_id": "B", "text": "  REVENUE   grew 12% to $5.0B in the year.  "},
+            {"evidence_id": "C", "text": "Litigation risk remains in billing practices."},
+        ]
+        unique = dedupe_evidence(rows)
+        self.assertEqual([row["evidence_id"] for row in unique], ["A", "C"])
+
+    def test_near_identical_and_distinct_figure_are_preserved(self):
+        # No fuzzy collapse: one-word edits and distinct figures are unique evidence.
+        words = " ".join(f"segment{i}detail" for i in range(120))
+        base = f"The company reported subscription revenue growth of 12% across customers {words} overall."
+        near = base.replace("overall", "aggregate")
+        distinct_figure = base.replace("12%", "34%")
+        rows = [
+            {"evidence_id": "A", "text": base},
+            {"evidence_id": "B", "text": near},
+            {"evidence_id": "C", "text": distinct_figure},
+            {"evidence_id": "D", "text": "Backup manufacturing capacity was added in Asia this year."},
+        ]
+        self.assertEqual([row["evidence_id"] for row in dedupe_evidence(rows)], ["A", "B", "C", "D"])
+
+    def test_contained_quote_is_preserved(self):
+        quote = "Guidance for the next fiscal year was raised by management."
+        rows = [
+            {"evidence_id": "SHORT", "text": quote},
+            {"evidence_id": "LONG", "text": f"Operating results improved. {quote} Backlog also increased."},
+        ]
+        self.assertEqual([row["evidence_id"] for row in dedupe_evidence(rows)], ["SHORT", "LONG"])
+
+    def test_exact_duplicate_across_independent_provenance_is_preserved(self):
+        text = "Revenue grew 12% to $5.0B in the year."
+        rows = [
+            {"evidence_id": "A", "text": text, "company_id": "acme", "kind": "filing_excerpt", "source_url": "https://a.test/10k", "locator": "10-K chars 1-9"},
+            {"evidence_id": "B", "text": text, "company_id": "acme", "kind": "filing_excerpt", "source_url": "https://b.test/press", "locator": "release chars 1-9"},
+            {"evidence_id": "C", "text": text, "company_id": "acme", "kind": "earnings_release_excerpt", "source_url": "https://a.test/10k", "locator": "10-K chars 1-9"},
+            {"evidence_id": "D", "text": text, "company_id": "acme", "kind": "filing_excerpt", "source_url": "https://a.test/10k", "locator": "10-K chars 1-9", "metadata": {"status": "superseded"}},
+            {"evidence_id": "E", "text": "  REVENUE grew 12% to $5.0B in the year. ", "company_id": "acme", "kind": "filing_excerpt", "source_url": "https://a.test/10k", "locator": "10-K chars 1-9"},
+            {"evidence_id": "F", "text": text, "company_id": "other", "kind": "filing_excerpt", "source_url": "https://a.test/10k", "locator": "10-K chars 1-9"},
+        ]
+        # Only E collapses (exact normalized duplicate within identical provenance as A).
+        self.assertEqual([row["evidence_id"] for row in dedupe_evidence(rows)], ["A", "B", "C", "D", "F"])
+
+    def test_empty_text_records_are_preserved(self):
+        rows = [
+            {"evidence_id": "A", "text": ""},
+            {"evidence_id": "B", "text": ""},
+            {"evidence_id": "C", "text": "Some distinct evidence text here."},
+        ]
+        self.assertEqual([row["evidence_id"] for row in dedupe_evidence(rows)], ["A", "B", "C"])
 
 
 if __name__ == "__main__":

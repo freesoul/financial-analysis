@@ -23,6 +23,9 @@ from ..config import load_dotenv, sec_user_agent
 from ..data.http import CachedHttpClient
 from ..resources import data_json
 from ..valuation.data import extract_sec_company_inputs
+from .capital_claim_ai import ROLE as _CAPITAL_CLAIM_LOCATOR_ROLE
+from .capital_claim_ai import SUPPORTED_CAPITAL_CLAIMS as _AI_SUPPORTED_CLAIMS
+from .capital_claim_ai import recover_capital_claims_with_ai
 
 _SEC_FACTOR_TOLERANCE = 0.005
 _MATERIALITY_THRESHOLD = 0.15
@@ -2531,6 +2534,75 @@ def recompute_equity_bridge_after_claim_recovery(
     return assessment
 
 
+def _attempt_ai_capital_claim_recovery(
+    corrected: dict,
+    *,
+    pkg: dict,
+    recovery: dict,
+    cache_root: str | Path,
+    as_of: str | datetime | None,
+    ai_client,
+) -> dict:
+    """Run the single bounded locator attempt for supported unresolved priority claims, if any.
+
+    Deterministic recovery has already run. A provisional claim assessment identifies unresolved
+    material priority claims; only supported, non-conflicting ones are handed to the locator,
+    together with text from the filing body selected for this package (never a substitute
+    filing). Accepted observations mutate the live actuals targets so the caller's shared
+    reconciliation/claims/completeness computation below reruns on them.
+    """
+    ci = pkg.get("company_inputs") if isinstance(pkg.get("company_inputs"), dict) else {}
+    targets: list[dict] = []
+    seen_ids: set[int] = set()
+    for candidate in (ci.get("actuals"), ci.get("reconciliation_actuals")):
+        if isinstance(candidate, dict) and id(candidate) not in seen_ids:
+            seen_ids.add(id(candidate))
+            targets.append(candidate)
+    primary_actuals = ci.get("reconciliation_actuals") if isinstance(ci.get("reconciliation_actuals"), dict) else (ci.get("actuals") or {})
+    provisional_reconciliation = reconcile_financial_statements(primary_actuals, package=pkg)
+    claims_package = pkg if primary_actuals is (ci.get("actuals") if isinstance(ci.get("actuals"), dict) else {}) else {**pkg, "company_inputs": {**ci, "actuals": primary_actuals}}
+    provisional_claims = assess_capital_claims(
+        {**corrected, "financial_package": claims_package},
+        valuation=corrected.get("valuation"),
+        reconciliation=provisional_reconciliation,
+    )
+    claim_rows = provisional_claims.get("claims") if isinstance(provisional_claims.get("claims"), dict) else {}
+    unresolved_supported = [
+        key
+        for key in (provisional_claims.get("unresolved_priority_claims") or [])
+        if key in _AI_SUPPORTED_CLAIMS and str((claim_rows.get(key) or {}).get("status") or "") != "conflicting"
+    ]
+    filing = _filing_document_for_package(pkg)
+    fdq = pkg.get("financial_data_quality") if isinstance(pkg.get("financial_data_quality"), dict) else {}
+    expected_period_end = _text(filing.get("report_date") or filing.get("period_end") or fdq.get("annual_report_date")) or None
+    plain_text = ""
+    if unresolved_supported:
+        body = _find_filing_body(Path(cache_root), _text(filing.get("accession")), _text(filing.get("primary_document")), _text(filing.get("source_url")) or None)
+        if body is None:
+            esef_root = Path(cache_root).parent / "esef"
+            if esef_root.exists():
+                body = _find_filing_body(esef_root, _text(filing.get("accession")), _text(filing.get("primary_document")), _text(filing.get("source_url")) or None)
+        if body is not None:
+            plain_text = _plain_document_text(body)
+    identity = corrected.get("identity") if isinstance(corrected.get("identity"), dict) else {}
+    issuer = {
+        "cik": _text(identity.get("cik") or ci.get("cik") or filing.get("cik")) or None,
+        "ticker": _text(identity.get("ticker") or corrected.get("ticker")) or None,
+        "name": _text(identity.get("name") or identity.get("canonical_name") or identity.get("company_name")) or None,
+    }
+    return recover_capital_claims_with_ai(
+        ai_client=ai_client,
+        plain_text=plain_text,
+        filing=filing,
+        issuer=issuer,
+        expected_period_end=expected_period_end,
+        reporting_currency=pkg.get("reporting_currency") or identity.get("reporting_currency"),
+        cutoff=recovery.get("cutoff") or as_of,
+        unresolved_claims=unresolved_supported,
+        targets=targets,
+    )
+
+
 def prepare_financial_package_evidence(
     document: dict,
     *,
@@ -2538,11 +2610,19 @@ def prepare_financial_package_evidence(
     cache_root: str | Path = ".cache/invest/analyze",
     as_of: str | datetime | None = None,
     current_run_timestamp: str | datetime | None = None,
+    ai_client=None,
 ) -> tuple[dict, dict]:
     """Shared production preparation: recovery + reconciliation + claim assessment + completeness.
 
     Used by cached research loading and ordinary ``invest analyze`` acquisition so newly acquired
     packages receive equivalent financial evidence processing without duplicating logic.
+
+    When ``ai_client`` is supplied, one bounded capital-claim locator call may follow the
+    deterministic recovery (see ``invest.analysis.capital_claim_ai``): it runs only for
+    unresolved material priority claims in the supported scope with matching excerpts from the
+    selected cached filing, and accepted observations are written before the shared
+    reconciliation/claims/completeness rerun below. With no client (the default) behaviour is
+    exactly the deterministic preparation.
     """
     corrected, recovery = recover_frozen_financial_evidence(
         document,
@@ -2551,9 +2631,44 @@ def prepare_financial_package_evidence(
         as_of=as_of,
         current_run_timestamp=current_run_timestamp,
     )
+    ai_audit: dict = {
+        "attempted": False,
+        "status": "skipped_no_ai_client",
+        "calls": 0,
+        "role": _CAPITAL_CLAIM_LOCATOR_ROLE,
+        "accepted": [],
+        "rejected": [],
+    }
     pkg = corrected.get("financial_package") if isinstance(corrected.get("financial_package"), dict) else (package or {})
     if not isinstance(pkg, dict) or not pkg:
-        return corrected, {"recovery": recovery, "completeness": {}, "capital_claims": {}, "reconciliation": {}}
+        return corrected, {
+            "recovery": recovery,
+            "completeness": {},
+            "capital_claims": {},
+            "reconciliation": {},
+            "ai_capital_claim_recovery": ai_audit,
+        }
+    if ai_client is not None:
+        try:
+            ai_audit = _attempt_ai_capital_claim_recovery(
+                corrected,
+                pkg=pkg,
+                recovery=recovery,
+                cache_root=cache_root,
+                as_of=as_of,
+                ai_client=ai_client,
+            )
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            ai_audit = {
+                "attempted": False,
+                "status": f"failed:{type(exc).__name__}",
+                "calls": 0,
+                "role": _CAPITAL_CLAIM_LOCATOR_ROLE,
+                "accepted": [],
+                "rejected": [],
+                "notes": ["ai capital claim recovery failed before any locator call; deterministic observations unchanged"],
+            }
+    recovery["ai_capital_claim_recovery"] = ai_audit
     ci = pkg.get("company_inputs") or {}
     actuals = ci.get("reconciliation_actuals") if isinstance(ci.get("reconciliation_actuals"), dict) else (ci.get("actuals") or {})
     reconciliation = reconcile_financial_statements(actuals, package=pkg)
@@ -2587,8 +2702,10 @@ def prepare_financial_package_evidence(
                 "sec_cache_dir",
                 "filing_body",
                 "specialized_reit_evidence",
+                "ai_capital_claim_recovery",
             }
         },
+        "ai_capital_claim_recovery": ai_audit,
         "completeness_status": completeness.get("status"),
         "balance_sheet_reconciliation_grade": completeness.get("balance_sheet_reconciliation_grade"),
         "unresolved_priority_claims": capital_claims.get("unresolved_priority_claims"),

@@ -28,6 +28,7 @@ from .event_intelligence import (
     verify_event,
 )
 from .event_portfolio import aggregate_portfolio_event_exposure, render_event_portfolio_briefing
+from .event_reassessment import build_reassessed_event, evaluate_verified_event_reassessment
 from .event_registry import EventRegistry, event_timeline, normalise_claim
 from .event_sources import acquire_source_bundle, route_sources
 from .event_transmission import (
@@ -370,13 +371,27 @@ def _evidence_items_for_ai(bundle: dict) -> list[dict]:
                 "title": item.get("title") or "",
                 "summary": item.get("summary") or "",
                 "excerpt": str(item.get("text") or item.get("summary") or "")[:1500],
+                "text": str(item.get("text") or item.get("summary") or "")[:4000],
                 "source_id": item.get("source_id"),
+                "source_family": item.get("source_family"),
                 "url": item.get("url"),
+                "document_id": item.get("document_id"),
                 "published_at": item.get("published_at") or item.get("available_at"),
                 "publisher": item.get("publisher") or item.get("source_name"),
                 "substantive": bool(substance.get("substantive")),
-                "claim_type": (item.get("quality") or {}).get("claim_type"),
+                "accessible": bool(item.get("accessible")),
+                "claim_type": (item.get("quality") or {}).get("claim_type") or item.get("claim_type"),
                 "discovery_only": bool(item.get("discovery_only")),
+                # Structured scope/effective-date fields are preserved so the deterministic
+                # verified-evidence reassessment gate can match product, destination and
+                # effective date without re-reading the raw acquisition payload.
+                "products": item.get("products") or [],
+                "jurisdictions": item.get("jurisdictions") or item.get("jurisdiction") or [],
+                "entities": item.get("entities") or [],
+                "metadata": item.get("metadata") if isinstance(item.get("metadata"), dict) else {},
+                "event_kind": item.get("event_kind"),
+                "event_category": item.get("event_category"),
+                "lifecycle_status": item.get("lifecycle_status"),
             }
         )
     return items
@@ -979,6 +994,43 @@ __all__ = [
 ]
 
 
+def _event_assessment_snapshot(
+    event: dict,
+    *,
+    verification_row: dict | None = None,
+    relevance_row: dict | None = None,
+    geography_row: dict | None = None,
+    duration_row: dict | None = None,
+) -> dict:
+    """Preserve the deterministic assessment of one event for the reassessment audit trail."""
+    verification_row = verification_row if isinstance(verification_row, dict) else {}
+    relevance_row = relevance_row if isinstance(relevance_row, dict) else {}
+    geography_row = geography_row if isinstance(geography_row, dict) else {}
+    duration_row = duration_row if isinstance(duration_row, dict) else {}
+    materiality = relevance_row.get("materiality_assessment") if isinstance(relevance_row.get("materiality_assessment"), dict) else {}
+    return copy.deepcopy(
+        {
+            "event_id": event.get("canonical_event_id") or event.get("event_id"),
+            "title": event.get("title"),
+            "event_category": event.get("event_category"),
+            "event_kind": relevance_row.get("event_kind") or materiality.get("event_kind") or event.get("event_kind"),
+            "lifecycle_status": event.get("lifecycle_status"),
+            "verified_status": verification_row.get("verification_status"),
+            "relevance_level": relevance_row.get("level"),
+            "materiality_classification": materiality.get("classification"),
+            "geopolitical_applicability": {
+                "status": geography_row.get("applicability_status"),
+                "matched_products": geography_row.get("matched_products"),
+                "reasons": geography_row.get("reasons"),
+            },
+            "duration_applicability": (duration_row.get("status_assessment") or {}).get("duration_applicability")
+            if isinstance(duration_row.get("status_assessment"), dict)
+            else None,
+            "evidence_gaps": list(materiality.get("missing_for_materiality") or []),
+        }
+    )
+
+
 def summarize_company_event_intelligence(
     document: dict,
     *,
@@ -1034,6 +1086,8 @@ def summarize_company_event_intelligence(
 
     # Deep bounded AI investigation: public company/evidence only, validated outputs, no private data.
     ai_investigation = {"status": "skipped_depth", "ai_calls": 0, "cost_eur": 0.0}
+    selected_reassessment: dict | None = None
+    selected_event_id = None
     if depth == "deep" and events:
         if offline:
             ai_investigation = {"status": "skipped_offline", "ai_calls": 0, "cost_eur": 0.0}
@@ -1049,9 +1103,21 @@ def summarize_company_event_intelligence(
                 reverse=True,
             )
             target_event = ranked_ids[0]
+            selected_event_id = target_event.get("canonical_event_id")
+            # Preserve the deterministic assessment before AI discovery so a verified
+            # reassessment can keep the old assessment alongside the new one (and an
+            # unverified one can leave it byte-for-byte unchanged).
+            previous_snapshot = _event_assessment_snapshot(
+                target_event,
+                verification_row=verification_by_event.get(selected_event_id),
+                relevance_row=relevance_by_event.get(selected_event_id),
+                geography_row=geography_by_event.get(selected_event_id),
+                duration_row=duration_by_event.get(selected_event_id),
+            )
             identity = document.get("identity") if isinstance(document.get("identity"), dict) else {}
             cik = identity.get("cik") or identity.get("canonical_cik")
             evidence_items = _evidence_items_for_ai({**bundle, "documents": _dedupe_documents((bundle.get("documents") or []) + _items_from_document(document))})
+            initial_evidence = copy.deepcopy(evidence_items)
             acquisition_callback = _deep_ai_acquisition_callback(http=http, ticker=ticker, cik=str(cik) if cik else None, as_of=as_of) if (http is not None and not offline) else None
             ai_investigation = run_event_ai_investigation(
                 target_event,
@@ -1066,9 +1132,117 @@ def summarize_company_event_intelligence(
             )
             ai_investigation["event_id"] = target_event.get("canonical_event_id")
             if ai_investigation.get("evidence"):
-                # The AI-discovered evidence is retained in the result for audit; the deterministic
-                # stages above remain the authoritative production classification.
                 ai_investigation["evidence_ids"] = [str(item.get("evidence_id")) for item in ai_investigation["evidence"][:20] if isinstance(item, dict)]
+            # Verified-evidence reassessment (AI optimisation §3.4): only the selected event is
+            # reassessed, exactly once, and only when the scout discovered both a new operative
+            # official rule and a matched issuer primary disclosure (or verified exemption).
+            # The gate is deterministic and makes no additional AI call; on duplicate,
+            # conflicting, future or insufficient evidence the previous assessment is preserved.
+            combined_evidence = ai_investigation.get("evidence") or []
+            selected_reassessment = evaluate_verified_event_reassessment(
+                selected_event=target_event,
+                company_context=context,
+                initial_evidence=initial_evidence,
+                combined_evidence=combined_evidence,
+                as_of=as_of or document.get("as_of"),
+                previous_assessment=previous_snapshot,
+                analyst_mechanisms=(ai_investigation.get("analysis") or {}).get("financial_mechanisms")
+                if isinstance(ai_investigation.get("analysis"), dict)
+                else None,
+            )
+            ai_investigation["reassessment"] = selected_reassessment
+            if selected_reassessment.get("applied"):
+                evidence_by_id = {
+                    str(item.get("evidence_id") or item.get("document_id") or item.get("url")): item
+                    for item in combined_evidence
+                    if isinstance(item, dict) and (item.get("evidence_id") or item.get("document_id") or item.get("url"))
+                }
+                enriched_event = build_reassessed_event(
+                    target_event,
+                    selected_reassessment,
+                    evidence_by_id,
+                    as_of=as_of or document.get("as_of"),
+                )
+                if enriched_event is not None:
+                    events = [enriched_event if event.get("canonical_event_id") == selected_event_id else event for event in events]
+                    reassessment_dimensions = selected_reassessment.get("matched_dimensions") or {}
+                    matched_products = list(reassessment_dimensions.get("product") or [])
+                    outcome = selected_reassessment.get("outcome")
+                    geo_row = assess_event_geopolitical_exposure(enriched_event, context)
+                    distinctions = dict(geo_row.get("distinctions") or {})
+                    if outcome == "applicable":
+                        geo_row = {
+                            **geo_row,
+                            "applicability_status": "direct_legal_applicability_likely",
+                            "matched_products": matched_products,
+                            "distinctions": {**distinctions, "direct_legal_applicability": True, "verified_direct_applicability": True, "verified_exemption": False},
+                            "reasons": [
+                                *(geo_row.get("reasons") or []),
+                                "verified reassessment: operative official rule and issuer disclosure matched on product, destination, effective date and exceptions",
+                            ],
+                        }
+                    else:
+                        geo_row = {
+                            **geo_row,
+                            "applicability_status": "no_supported_applicability",
+                            "matched_products": matched_products,
+                            "distinctions": {**distinctions, "direct_legal_applicability": False, "verified_direct_applicability": False, "verified_exemption": True},
+                            "reasons": [
+                                *(geo_row.get("reasons") or []),
+                                "verified reassessment: matched exemption applies to this product and destination, so direct legal applicability is not supported",
+                            ],
+                        }
+                    geography_by_event[selected_event_id] = geo_row
+                    # Materiality is never forced from applicability: recompute it with the very
+                    # same deterministic function/invariants the production loop uses, feeding
+                    # the gate's geopolitical row. The gate only labels applicability (and
+                    # whether that applicability is qualitative-only); classification, missing
+                    # elements and dimension flags all come from assess_financial_materiality.
+                    verification_by_event[selected_event_id] = {
+                        "event_id": selected_event_id,
+                        **verify_event(enriched_event, as_of=as_of or document.get("as_of")),
+                    }
+                    relevance_new = assess_event_relevance(enriched_event, context)
+                    enriched_claims = enriched_event.get("claims") or []
+                    enriched_primary = (
+                        max(enriched_claims, key=lambda claim: (bool(claim.get("accessible")), not bool(claim.get("discovery_only")))) if enriched_claims else {}
+                    )
+                    materiality_new = assess_financial_materiality(
+                        enriched_event,
+                        context,
+                        verification=verification_by_event[selected_event_id],
+                        geopolitical=geo_row,
+                        evidence=claim_substance(enriched_primary) if enriched_primary else assess_substantive_evidence({}),
+                    )
+                    quantitative_gate = selected_reassessment.get("quantitative") or {}
+                    materiality_new["reassessment_applicability"] = {
+                        "outcome": outcome,
+                        "basis": "verified_rule_and_issuer_disclosure",
+                        "qualitative_only": not bool(quantitative_gate.get("allowed")),
+                        "quantitative_allowed": bool(quantitative_gate.get("allowed")),
+                        "evidence_ids": list(selected_reassessment.get("evidence_ids") or []),
+                    }
+                    if materiality_new.get("classification") == "verified_material_event":
+                        relevance_new["level"] = "material"
+                    elif materiality_new.get("classification") == "irrelevant_or_false_match":
+                        relevance_new["level"] = "irrelevant"
+                    elif relevance_new.get("level") == "material":
+                        relevance_new["level"] = "contextual"
+                    relevance_new["materiality_assessment"] = materiality_new
+                    relevance_by_event[selected_event_id] = relevance_new
+                    duration_by_event[selected_event_id] = assess_event_duration(enriched_event, as_of=as_of or document.get("as_of"))
+                    selected_reassessment["new_assessment"] = _event_assessment_snapshot(
+                        enriched_event,
+                        verification_row=verification_by_event.get(selected_event_id),
+                        relevance_row=relevance_by_event.get(selected_event_id),
+                        geography_row=geography_by_event.get(selected_event_id),
+                        duration_row=duration_by_event.get(selected_event_id),
+                    )
+                else:
+                    selected_reassessment["applied"] = False
+                    selected_reassessment["decision"] = "unchanged"
+                    selected_reassessment["new_assessment"] = copy.deepcopy(previous_snapshot)
+                    selected_reassessment["reassessments_applied"] = 0
 
     # Optional event-scenario dependency activation and engine valuation (supplied by caller/test).
     scenario_inputs = document.get("event_scenarios") or []
@@ -1174,9 +1348,32 @@ def summarize_company_event_intelligence(
                 "explanation": _event_production_explanation(primary_claim.get("title") or event.get("title"), materiality, exposure, verification_row),
             }
         )
+    if isinstance(selected_reassessment, dict) and selected_event_id:
+        for row in event_summaries:
+            if row.get("event_id") == selected_event_id:
+                row["reassessment"] = copy.deepcopy(selected_reassessment)
+                if selected_reassessment.get("applied"):
+                    quantitative = selected_reassessment.get("quantitative") or {}
+                    if isinstance(row.get("materiality"), dict):
+                        row["materiality"]["reassessment_applicability"] = {
+                            "outcome": selected_reassessment.get("outcome"),
+                            "basis": "verified_rule_and_issuer_disclosure",
+                            "qualitative_only": not bool(quantitative.get("allowed")),
+                            "quantitative_allowed": bool(quantitative.get("allowed")),
+                            "evidence_ids": list(selected_reassessment.get("evidence_ids") or []),
+                        }
+                        row["materiality"]["applicability_qualitative_only"] = not bool(quantitative.get("allowed"))
+                    if not quantitative.get("allowed") and "quantitative_magnitude_unsupported" not in row["evidence_gaps"]:
+                        row["evidence_gaps"] = [*row["evidence_gaps"], "quantitative_magnitude_unsupported"]
+                    row["explanation"] = f"{row.get('explanation') or ''} Verified event reassessment ({selected_reassessment.get('decision')}): {selected_reassessment.get('reason')}."
+                break
     material_events = [row for row in event_summaries if row.get("materiality_classification") == "verified_material_event"]
     leads = [row for row in event_summaries if row.get("materiality_classification") == "potential_important_lead"]
-    verified_primary_count = verification["outputs"].get("verified_primary", 0)
+    verified_primary_count = sum(
+        1
+        for row in verification_by_event.values()
+        if isinstance(row, dict) and row.get("verification_status") in {"verified_primary", "verified_primary_and_corroborated"}
+    )
     acquisition_summary = bundle.get("acquisition_summary") or {}
     ai_calls = int((ai_investigation.get("metrics") or {}).get("ai_calls", 0)) if isinstance(ai_investigation, dict) else 0
     ai_eur = float((ai_investigation.get("metrics") or {}).get("cost_eur", 0.0)) if isinstance(ai_investigation, dict) else 0.0
@@ -1231,6 +1428,8 @@ def summarize_company_event_intelligence(
             "acquisition_performed": bool(acquisition_summary.get("acquisition_performed")),
             "primary_retrieval": bool(acquisition_summary.get("acquisition_performed")),
             "ai_investigation_used": ai_calls > 0,
+            "event_reassessment_applied": bool(isinstance(selected_reassessment, dict) and selected_reassessment.get("applied")),
+            "event_reassessment_decision": selected_reassessment.get("decision") if isinstance(selected_reassessment, dict) else None,
             "evidence_condition": "acquired_or_cached_public_evidence" if events else "no_public_event_items_available",
             "reporting_populated": True,
         },

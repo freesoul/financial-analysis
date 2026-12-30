@@ -104,6 +104,7 @@ _MONETARY_SCALE_LABELS = {1.0: "absolute", 1e3: "thousand", 1e6: "million", 1e9:
 # data/analysis/operating_driver_units.json.
 _OPERATING_DRIVER_DATA = data_json("analysis/operating_driver_units.json")
 _DRIVER_UNITS = _OPERATING_DRIVER_DATA["driver_units"]
+DRIVER_KINDS = frozenset(_DRIVER_UNITS)
 _SCALE_FACTORS = _OPERATING_DRIVER_DATA["scale_factors"]
 _CURRENCY_SYMBOLS = _OPERATING_DRIVER_DATA["currency_symbols"]
 _CURRENCY_CODES = frozenset(_OPERATING_DRIVER_DATA["currency_codes"])
@@ -401,6 +402,240 @@ def extract_operating_drivers(*, classification: dict, segment_financials: dict,
             "consolidated_revenue": consolidated_revenue,
             "consolidated_revenue_source": "explicit" if isinstance(segment_financials, dict) and segment_financials.get("consolidated_revenue") is not None else "sum_of_segments_or_single_segment",
         },
+    }
+
+
+def _candidate_from_extracted_fact(fact, *, evidence_by_id: dict, cutoff: date, segment_names: list[str]) -> tuple[_Candidate | None, str | None]:
+    """Build one validator candidate from a verified extracted fact (exact-quote binding).
+
+    The printed number, scale word, currency, fiscal period and segment are all taken
+    from the fact's exact ``quote`` (the narrow support envelope); conversion mirrors
+    :func:`_collect_facts` (percent -> fraction, bps -> fraction, scale word -> factor)
+    and validation mirrors :func:`_validate_fact`, so an extracted fact is held to
+    exactly the same rules as deterministic extraction. Returns ``(candidate, None)``
+    or ``(None, reason)`` — never a partially-bound candidate.
+    """
+    if not isinstance(fact, dict):
+        return None, "malformed_fact"
+    kind = str(fact.get("kind") or fact.get("metric") or "").strip()
+    if kind not in _DRIVER_UNITS:
+        return None, "unsupported_driver_kind"
+    quote = str(fact.get("quote") or fact.get("text") or "")
+    if not quote.strip():
+        return None, "missing_exact_quote"
+    evidence_id = str(fact.get("evidence_id") or "")
+    record = evidence_by_id.get(evidence_id) if isinstance(evidence_by_id, dict) else None
+    record = record if isinstance(record, dict) else {}
+    metadata = record.get("metadata") if isinstance(record.get("metadata"), dict) else {}
+    bound_raw = str(fact.get("bound") or "").strip().casefold()
+    bound = {"min": "min", "at_least": "min", "max": "max", "at_most": "max"}.get(bound_raw)
+    raw_value = fact.get("value", fact.get("amount"))
+    if raw_value is None and bound is not None:
+        raw_value = fact.get("low") if bound == "min" else fact.get("high")
+    if raw_value is None and fact.get("low") is not None and fact.get("high") is not None:
+        return None, "driver_range_requires_guidance_extraction"
+    if isinstance(raw_value, bool) or not isinstance(raw_value, (int, float)):
+        return None, "invalid_value"
+    printed = abs(float(raw_value))
+    token = None
+    for match in re.finditer(r"-?\d[\d,]*(?:\.\d+)?", quote):
+        if abs(float(match.group(0).replace(",", "")) - printed) <= max(1e-9, printed * 1e-9):
+            token = match
+            break
+    if token is None:
+        return None, "invented_value_not_in_quote"
+    start, end = token.start(), token.end()
+    scale: float | None = None
+    scale_source: str | None = None
+    scale_text: str | None = None
+    if kind in _BPS_KINDS:
+        value = printed / 10000.0
+    elif kind in _RATE_KINDS:
+        value = printed / 100.0
+    elif kind in _RATIO_KINDS:
+        window = quote[max(0, start - 30) : min(len(quote), end + 30)].lower()
+        value = printed / 100.0 if ("%" in window or "percent" in window) else printed
+    else:
+        after = quote[end : end + 48]
+        scale_match = re.search(r"\b(trillions?|billions?|millions?|thousands?|bn|mn)\b", after, _I)
+        scale_word = scale_match.group(1).lower().rstrip("s") if scale_match else None
+        if scale_word is None:
+            unit_token = str(fact.get("unit") or "").strip().casefold()
+            if unit_token in _SCALE_FACTORS and re.search(rf"\b{re.escape(unit_token)}\b", after, _I):
+                scale_word = unit_token
+        if scale_word:
+            scale = _SCALE_FACTORS[scale_word]
+            scale_source = "explicit_word"
+            scale_text = scale_word
+        else:
+            oil_scale = _oil_abbreviation_scale(token.group(0)) if kind in {"volume", "reserves"} else None
+            if oil_scale is not None:
+                scale, scale_text = oil_scale
+                scale_source = "explicit_word"
+            else:
+                context = _scale_from_context(quote, start, end) or _scale_from_record(record, metadata)
+                if context is not None:
+                    scale, scale_text = context
+                    scale_source = "explicit_word"
+                elif kind in _MONETARY_KINDS:
+                    scale = 1.0
+                    scale_source = "assumed"
+        value = printed * scale if scale is not None else printed
+    if token.group(0).startswith("-") or float(raw_value) < 0:
+        value = -abs(value)
+    currency = _normalise_currency(fact.get("currency") or record.get("currency") or metadata.get("currency"))
+    segment, consolidated_explicit = _segment_scope_for_record(quote, {"segment": fact.get("segment")}, {}, segment_names)
+    candidate = _validate_fact(
+        _RawFact(kind=kind, value=value, currency=currency, start=start, end=end, unit=_unit_for_fact(kind, quote, start, end), scale=scale, scale_source=scale_source, scale_text=scale_text),
+        text=quote,
+        evidence_id=evidence_id,
+        segment=segment,
+        segment_names=segment_names,
+        record_currency=_normalise_currency(record.get("currency") or metadata.get("currency")),
+        record_period=_period_from_value(fact.get("period") or fact.get("period_end")),
+        record_period_start=None,
+        cutoff=cutoff,
+        consolidated_explicit=consolidated_explicit,
+    )
+    if candidate.status == "refused":
+        return None, candidate.reason or "driver_refused"
+    return candidate, None
+
+
+def merge_extracted_driver_facts(existing_payload, facts, *, classification=None, segment_financials=None, evidence_by_id=None, as_of, subject_id=None) -> dict:
+    """Merge verified extracted driver facts into a deterministic drivers payload.
+
+    Each fact is re-validated through the same candidate validator as deterministic
+    extraction (:func:`_validate_fact` over the fact's exact quote), so period/unit/
+    currency/basis/scale rules, status downgrades and range checks are identical.
+    Deterministic rows are preserved verbatim: a fact matching an existing driver
+    (same kind/segment/period/basis/unit/period_type/currency_basis/accounting_basis)
+    only corroborates it (evidence ids merged, value within
+    :data:`CONTRADICTION_TOLERANCE`) or is recorded as a conflict refusal without
+    overwriting it; a fact with no existing key appends a new driver row stamped
+    ``extraction_source="validated_ai_extraction"``. Pairs, coverage and counts are
+    rebuilt through the existing builders. The merged payload is stamped
+    comparator-only (``provenance.ai_extraction.forecast_adoption`` is ``False``):
+    callers must not feed AI-sourced rows to forecast adoption.
+    """
+    cutoff = _as_date(as_of)
+    base = copy.deepcopy(existing_payload) if isinstance(existing_payload, dict) else {}
+    drivers: list[dict] = [dict(row) for row in base.get("drivers") or [] if isinstance(row, dict)]
+    segment_rows, consolidated_revenue = _normalise_segment_rows(classification or {}, segment_financials or {})
+    segment_names = [row["name"] for row in segment_rows]
+    by_id: dict[str, dict] = {}
+    for key, row in (evidence_by_id or {}).items():
+        if isinstance(row, dict):
+            by_id[str(key)] = row
+    for row in by_id.values():
+        if row.get("evidence_id"):
+            by_id.setdefault(str(row["evidence_id"]), row)
+    accepted: list[dict] = []
+    new_drivers: list[dict] = []
+    conflicts: list[dict] = []
+    limitations: list[str] = [str(item) for item in base.get("limitations") or [] if item]
+    for fact in facts or []:
+        candidate, reason = _candidate_from_extracted_fact(fact, evidence_by_id=by_id, cutoff=cutoff, segment_names=segment_names)
+        fact_evidence_id = str(fact.get("evidence_id") or "") if isinstance(fact, dict) else ""
+        if candidate is None:
+            conflicts.append(
+                _refusal(
+                    "ai_extraction_fact_refused",
+                    f"extracted driver fact refused by the operating-driver validator: {reason}",
+                    stage="extraction",
+                    evidence_ids=[fact_evidence_id] if fact_evidence_id else None,
+                    kind=str(fact.get("kind") or fact.get("metric") or "") if isinstance(fact, dict) else None,
+                )
+            )
+            continue
+        driver = _candidate_to_driver(candidate).as_dict()
+        driver["extraction_source"] = "validated_ai_extraction"
+        driver["limitations"] = [
+            *(driver.get("limitations") or []),
+            "validated AI extraction from subject-owned primary evidence (exact quote); evidence-backed comparator/observation only — not adopted as a forecast input",
+        ]
+        key = (driver["kind"], driver.get("segment"), driver.get("period_end"), driver.get("basis"), driver.get("unit"), driver.get("period_type") or "", driver.get("currency_basis") or "", driver.get("accounting_basis") or "")
+        existing = next(
+            (
+                row
+                for row in drivers
+                if (row["kind"], row.get("segment"), row.get("period_end"), row.get("basis"), row.get("unit"), row.get("period_type") or "", row.get("currency_basis") or "", row.get("accounting_basis") or "") == key
+            ),
+            None,
+        )
+        if existing is not None:
+            existing_value, new_value = existing.get("value"), driver.get("value")
+            close = (
+                existing_value is not None
+                and new_value is not None
+                and existing.get("currency") == driver.get("currency")
+                and abs(float(new_value) - float(existing_value)) <= CONTRADICTION_TOLERANCE * max(abs(float(new_value)), abs(float(existing_value)), 1e-12)
+            )
+            if close:
+                merged_ids = sorted({*(existing.get("evidence_ids") or []), *(driver.get("evidence_ids") or [])})
+                existing["evidence_ids"] = merged_ids
+                accepted.append(fact)
+            else:
+                conflicts.append(
+                    _refusal(
+                        "ai_extraction_conflicts_with_deterministic_driver",
+                        (
+                            f"extracted value {driver.get('value')} for {driver['kind']} ({driver.get('segment') or 'consolidated'}, {driver.get('period_end')}) "
+                            f"conflicts with the deterministic driver value {existing.get('value')} (status {existing.get('status')}); the deterministic row is preserved and no value is selected from extraction"
+                        ),
+                        stage="extraction",
+                        driver_id=existing.get("driver_id"),
+                        evidence_ids=driver.get("evidence_ids") or [],
+                        kind=driver["kind"],
+                    )
+                )
+            continue
+        drivers.append(driver)
+        new_drivers.append(driver)
+        accepted.append(fact)
+    drivers.sort(key=_driver_sort_key)
+    pairs, pair_refusals = _build_pairs(drivers, segment_rows, consolidated_revenue)
+    coverage = _coverage(segment_rows, pairs, consolidated_revenue)
+    counts = _extraction_counts(drivers, pairs)
+    refusal_rows: list[dict] = []
+    seen_refusals: set[tuple] = set()
+    for row in [*(base.get("refusals") or []), *conflicts, *pair_refusals]:
+        if not isinstance(row, dict):
+            continue
+        dedupe_key = (str(row.get("stage") or ""), str(row.get("reason") or ""), str(row.get("detail") or ""), str(row.get("driver_id") or ""), str(row.get("pair_id") or ""), tuple(row.get("evidence_ids") or []))
+        if dedupe_key in seen_refusals:
+            continue
+        seen_refusals.add(dedupe_key)
+        refusal_rows.append(row)
+    if accepted:
+        limitations.append(
+            f"validated AI extraction added or corroborated {len(accepted)} operating-driver fact(s) from subject-owned primary evidence (exact quotes); "
+            "AI-sourced rows are comparator evidence only and are not adopted as forecast inputs"
+        )
+    limitations.extend(_definition_change_limitations(drivers))
+    provenance = dict(base.get("provenance") or {})
+    provenance["ai_extraction"] = {
+        "source": "validated_ai_extraction",
+        "fact_count": len(facts or []),
+        "accepted_fact_count": len(accepted),
+        "new_driver_count": len(new_drivers),
+        "conflict_count": len(conflicts),
+        "evidence_ids": sorted({str(fact.get("evidence_id")) for fact in accepted if isinstance(fact, dict) and fact.get("evidence_id")}),
+        "forecast_adoption": False,
+        "comparator_only": True,
+    }
+    return {
+        **base,
+        "available": counts["drivers"] > 0,
+        "driver_count": counts["drivers"],
+        "counts": counts,
+        "discovered_kinds": sorted({driver["kind"] for driver in drivers if driver.get("status") != "refused"}),
+        "drivers": drivers,
+        "pairs": pairs,
+        "coverage": coverage,
+        "refusals": _sorted_refusals(refusal_rows),
+        "limitations": dedupe(limitations),
+        "provenance": provenance,
     }
 
 
@@ -5136,9 +5371,11 @@ def _format_value(value) -> str:
 
 
 __all__ = [
+    "DRIVER_KINDS",
     "OperatingDriver",
     "apply_driver_forecast",
     "build_business_driver_assessment",
     "extract_operating_drivers",
+    "merge_extracted_driver_facts",
     "propose_driver_forecast",
 ]

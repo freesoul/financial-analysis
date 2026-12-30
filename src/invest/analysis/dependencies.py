@@ -6,12 +6,14 @@
 from __future__ import annotations
 
 import contextlib
+import json
 import math
 import re
 from datetime import datetime
 from pathlib import Path
 
 from ..coercion import to_float
+from ..company.prompt_context import dedupe_evidence as _dedupe_evidence_records
 from ..config import fixtures_dir
 from ..dependencies.agent import propose_estimates
 from ..dependencies.direction import direction_components, infer_economic_direction, operating_profit_effect
@@ -188,7 +190,8 @@ def _model_evidence(evidence: list[dict], company_id: str) -> list[dict]:
             continue
         seen.add(row.get("evidence_id"))
         ordered.append(row)
-    return ordered
+    # Collapse whitespace/near-identical duplicate excerpts before they reach the estimator prompt.
+    return _dedupe_evidence_records(ordered)
 
 
 def _candidate_factor_hints(market: dict, evidence: list[dict], registry: EconomicFactorRegistry) -> list[dict]:
@@ -205,6 +208,24 @@ def _candidate_factor_hints(market: dict, evidence: list[dict], registry: Econom
             hints.append({"factor_id": factor.factor_id, "name": factor.name, "unit": factor.unit, "matched_terms": sorted(tokens & ftokens), "score": overlap})
     hints.sort(key=lambda row: row["score"], reverse=True)
     return hints[:10]
+
+
+_GENERIC_HINT_TERMS = {"price", "rate", "demand", "growth", "cost", "sales", "revenue", "market", "global", "index", "level", "change", "company"}
+
+
+def _material_candidate_hints(hints: list[dict]) -> list[dict]:
+    """Subset of keyword hints that represent material candidate exposures.
+
+    A hint is material when it matches at least two factor terms or at least one factor-specific
+    (non-generic) term. Single generic-word matches (e.g. only "price") are weak keyword noise
+    and do not by themselves keep an exposure unresolved after deterministic extraction.
+    """
+    material = []
+    for hint in hints or []:
+        terms = [str(term) for term in (hint.get("matched_terms") or [])]
+        if int(hint.get("score") or 0) >= 2 or any(term not in _GENERIC_HINT_TERMS for term in terms):
+            material.append(hint)
+    return material
 
 
 def _deterministic_method_e_fallback(payload: dict, company_nodes: list[dict], evidence_by_id: dict, company_id: str) -> list[dict]:
@@ -1088,7 +1109,278 @@ def _dependency_root_analysis(edges: list) -> dict[str, dict]:
     return analysis
 
 
-def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
+def _dependency_factor_identity(dep: dict) -> tuple[str, str, str] | None:
+    """Identity of a dependency route (factor, effect node, financial line) for deterministic-first merging."""
+    if not isinstance(dep, dict):
+        return None
+    factor_id = dep.get("existing_factor_id")
+    if not factor_id and isinstance(dep.get("cause_factor_key"), dict):
+        try:
+            factor_id = FactorKey.from_dict(dep["cause_factor_key"]).normalized().canonical_id
+        except (ValidationError, KeyError, TypeError, ValueError):
+            factor_id = None
+    if not factor_id:
+        return None
+    return (str(factor_id), str(dep.get("effect_node") or dep.get("cause_node_id") or ""), str(dep.get("financial_line") or ""))
+
+
+def _merge_disclosed_proposals(disclosed_proposals: list[dict], ai_dependencies: list) -> list[dict]:
+    """Prepend deterministic disclosed proposals and drop AI duplicates of the same route.
+
+    Deterministic proposals win: an AI dependency with the same ``dependency_id`` or the same
+    (factor, effect node, financial line) identity as a disclosed proposal is not duplicated.
+    Unmatched AI dependencies are preserved in their original order.
+    """
+    merged: list[dict] = []
+    seen_ids: set[str] = set()
+    seen_keys: set[tuple[str, str, str]] = set()
+    for dep in [*(disclosed_proposals or []), *(ai_dependencies or [])]:
+        if not isinstance(dep, dict):
+            merged.append(dep)  # type: ignore[arg-type]  # preserved for downstream normalization to reject
+            continue
+        dep_id = str(dep.get("dependency_id") or "")
+        key = _dependency_factor_identity(dep)
+        if dep_id and dep_id in seen_ids:
+            continue
+        if key is not None and key in seen_keys:
+            continue
+        if dep_id:
+            seen_ids.add(dep_id)
+        if key is not None:
+            seen_keys.add(key)
+        merged.append(dep)
+    return merged
+
+
+def _merge_disclosed_for_estimation(validated_proposals: list[dict], unvalidated_proposals: list[dict], ai_dependencies: list) -> list[dict]:
+    """Merge disclosed proposals with AI dependencies without invalid proposals shadowing valid ones.
+
+    Only *validated* disclosed edges (normalization + estimator accepted) displace a same-route
+    AI dependency. Unvalidated disclosed proposals are appended afterwards (deduplicated by
+    dependency id only) so they remain auditable in normalization/estimator rejection records
+    without suppressing a valid same-route AI estimate.
+    """
+    merged = _merge_disclosed_proposals(validated_proposals, ai_dependencies)
+    seen_ids = {str(dep.get("dependency_id")) for dep in merged if isinstance(dep, dict) and dep.get("dependency_id")}
+    for dep in unvalidated_proposals or []:
+        dep_id = str(dep.get("dependency_id") or "") if isinstance(dep, dict) else ""
+        if dep_id and dep_id in seen_ids:
+            continue
+        if dep_id:
+            seen_ids.add(dep_id)
+        merged.append(dep)
+    return merged
+
+
+def _covered_factor_context(disclosed_proposals: list[dict]) -> tuple[set[str], set[str], list[dict]]:
+    """Covered factor ids, covering evidence ids and resolved-factor rows for deterministic proposals."""
+    covered_factor_ids: set[str] = set()
+    covered_evidence_ids: set[str] = set()
+    by_factor: dict[str, dict] = {}
+    for proposal in disclosed_proposals or []:
+        evidence_ids = [str(eid) for eid in (proposal.get("evidence_ids") or []) if eid]
+        for item in proposal.get("inputs") or []:
+            if isinstance(item, dict):
+                evidence_ids.extend(str(eid) for eid in (item.get("evidence_ids") or []) if eid)
+        covered_evidence_ids.update(evidence_ids)
+        factor_id = str(proposal.get("existing_factor_id") or "")
+        if not factor_id:
+            continue
+        covered_factor_ids.add(factor_id)
+        row = by_factor.setdefault(
+            factor_id,
+            {"factor_id": factor_id, "factor_name": proposal.get("factor_name"), "dependency_ids": [], "evidence_ids": set()},
+        )
+        if proposal.get("dependency_id"):
+            row["dependency_ids"].append(str(proposal["dependency_id"]))
+        row["evidence_ids"].update(evidence_ids)
+    resolved_rows = [
+        {**row, "evidence_ids": sorted(row["evidence_ids"])} for _factor_id, row in sorted(by_factor.items())
+    ]
+    return covered_factor_ids, covered_evidence_ids, resolved_rows
+
+
+def _filter_resolved_disclosed_evidence(model_evidence: list[dict], covered_evidence_ids: set[str]) -> list[dict]:
+    """Drop dedicated disclosed-sensitivity excerpts already resolved deterministically.
+
+    Only ``disclosed_sensitivity_excerpt`` records (single-purpose sensitivity quotes) are
+    filtered; filing/other excerpts that may also support unresolved exposures are preserved.
+    """
+    if not covered_evidence_ids:
+        return list(model_evidence or [])
+    return [
+        record
+        for record in (model_evidence or [])
+        if not (record.get("kind") == "disclosed_sensitivity_excerpt" and str(record.get("evidence_id")) in covered_evidence_ids)
+    ]
+
+
+def _deterministic_only_estimation_response(
+    company_id: str,
+    disclosed_proposals: list[dict],
+    *,
+    covered_factor_ids: set[str],
+    covered_evidence_ids: set[str],
+    unresolved_material_candidates: list[dict],
+    filtered_evidence_ids: list[str],
+    evidence_considered: int,
+) -> dict:
+    """Well-formed estimation response when deterministic proposals cover all material candidates.
+
+    No paid AI estimation call is made; the payload carries the deterministic proposals and the
+    provenance/call record is explicitly marked deterministic-only.
+    """
+    provenance = {
+        "deterministic_only": True,
+        "covered_factor_ids": sorted(covered_factor_ids),
+        "covered_evidence_ids": sorted(covered_evidence_ids),
+        "unresolved_material_candidate_factor_ids": [str(h.get("factor_id")) for h in unresolved_material_candidates if h.get("factor_id")],
+        "filtered_resolved_evidence_ids": list(filtered_evidence_ids),
+        "proposal_count": len(disclosed_proposals),
+    }
+    return {
+        "company_id": company_id,
+        "mode": "deterministic_only",
+        "payload": {
+            "dependencies": list(disclosed_proposals),
+            "refusals": [],
+            "additional_research_needed": [],
+            "deterministic_only": True,
+            "deterministic_provenance": provenance,
+        },
+        "call": {
+            "role": f"estimation_planner:{company_id}",
+            "ok": True,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "estimated_cost_usd": 0.0,
+            "estimated_cost_eur": 0.0,
+            "error": "",
+            "provider": None,
+            "model": None,
+            "reasoning_effort": None,
+            "deterministic_only": True,
+        },
+        "evidence_considered": evidence_considered,
+        "deterministic_only": True,
+        "provenance": provenance,
+    }
+
+
+def _material_new_evidence_ids(
+    new_records: list[dict],
+    *,
+    unresolved_material_candidates: list[dict] | None,
+    raw_dependencies: list | None,
+    covered_evidence_ids: set[str] | None,
+) -> list[str]:
+    """Ids of actually-new follow-up evidence records that are material to an unresolved exposure.
+
+    A record is material when it is cited by a current (qualitative) dependency, is evidence for a
+    deterministically covered proposal, or its text matches a factor-specific term of an
+    unresolved material candidate. Unrelated new records (e.g. an executive appointment) are not
+    material and cannot by themselves unlock the paid fallback pass.
+    """
+    if not new_records:
+        return []
+    terms: set[str] = set()
+    for hint in unresolved_material_candidates or []:
+        terms.update(str(term) for term in (hint.get("matched_terms") or []))
+        terms.update(re.findall(r"[a-z]{4,}", str(hint.get("name") or "").lower()))
+    terms.difference_update(_GENERIC_HINT_TERMS)
+    cited = {
+        str(eid)
+        for dep in (raw_dependencies or [])
+        if isinstance(dep, dict)
+        for eid in (dep.get("evidence_ids") or [])
+        if eid
+    }
+    covered = {str(eid) for eid in (covered_evidence_ids or set())}
+    material: list[str] = []
+    for record in new_records:
+        rid = str(record.get("evidence_id") or "")
+        if not rid:
+            continue
+        text_tokens = set(re.findall(r"[a-z]{4,}", str(record.get("text") or record.get("excerpt") or "").lower()))
+        if rid in cited or rid in covered or (terms and terms & text_tokens):
+            material.append(rid)
+    return material
+
+
+def _method_e_fallback_supported(
+    payload: dict,
+    company_nodes: list[dict],
+    evidence_by_id: dict,
+    company_id: str,
+    *,
+    material_new_evidence: bool,
+    unresolved_material_candidates: list[dict] | None = None,
+) -> bool:
+    """Whether the paid method-E assumption-range fallback is genuinely supported.
+
+    The fallback is preserved only when *material* new evidence arrived *after* the estimation
+    that left the exposure qualitative/refused (see :func:`_material_new_evidence_ids`, so the
+    extra pass responds to new material evidence rather than merely forcing a range on the same
+    evidence) and the deterministic support preconditions hold (qualitative
+    mechanism/direction, cited evidence text and a company scale baseline — exactly the
+    preconditions of :func:`_deterministic_method_e_fallback`). Otherwise the exposure stays
+    qualitative/refused with the limitation recorded by the caller.
+    """
+    if not material_new_evidence:
+        return False
+    if unresolved_material_candidates is not None and not unresolved_material_candidates and not (payload or {}).get("dependencies"):
+        return False
+    return bool(_deterministic_method_e_fallback(payload or {}, company_nodes, evidence_by_id, company_id))
+
+
+def run_generic_dependency_research(  # pylint: disable=too-many-locals
+    *,
+    company_id: str,
+    identity: dict,
+    financial_package: dict,
+    acquisition: dict,
+    market: dict,
+    ai_client,
+    as_of: datetime,
+    depth: str = "standard",
+    fixtures: Path | None = None,
+    horizon_quarters: int = 4,
+    valuation_horizon: int = 5,
+    disclosed_sensitivities: dict | None = None,
+    deep_scope: dict | None = None,
+) -> dict:
+    """Run generic dependency research inside a scoped per-client as-of cutoff.
+
+    The cutoff is supplied via ``OpenAIClient.analysis_cutoff`` (ContextVar) when the client
+    supports it — never by mutating shared client state — so standalone callers keep automatic
+    point-in-time wiring and parallel analyses sharing one client stay isolated. An explicit
+    earlier client bound is preserved (stricter-bound-wins). Stub clients without the scope API
+    run unwrapped. Callers that already entered their own scope (e.g. the orchestrator wrapper)
+    compose by the same stricter-bound rule.
+    """
+    cutoff_scope = contextlib.nullcontext(ai_client)
+    analysis_cutoff = getattr(ai_client, "analysis_cutoff", None) if ai_client is not None else None
+    if callable(analysis_cutoff):
+        cutoff_scope = analysis_cutoff(as_of.isoformat() if hasattr(as_of, "isoformat") else str(as_of))
+    with cutoff_scope:
+        return _run_generic_dependency_research_impl(
+            company_id=company_id,
+            identity=identity,
+            financial_package=financial_package,
+            acquisition=acquisition,
+            market=market,
+            ai_client=ai_client,
+            as_of=as_of,
+            depth=depth,
+            fixtures=fixtures,
+            horizon_quarters=horizon_quarters,
+            valuation_horizon=valuation_horizon,
+            disclosed_sensitivities=disclosed_sensitivities,
+            deep_scope=deep_scope,
+        )
+
+
+def _run_generic_dependency_research_impl(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
     *,
     company_id: str,
     identity: dict,
@@ -1176,72 +1468,107 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
         graph.add_node(node)
     estimator = DeterministicEstimator(registry, evidence_by_id, series, companies={company_id: company}, as_of=as_of)
     last_plan = planned_rounds[-1] if planned_rounds else {}
-    try:
-        propose_response = propose_estimates(
-            ai_client,
-            company={
-                "company_id": company_id,
-                "name": company.name,
-                "reporting_currency": reporting_currency,
-                "unit": unit,
-                "financial_estimates": company.financial_estimates,
-                "segments": [],
-                "material_driver_candidates": candidate_factor_hints,
-            },
-            company_id=company_id,
-            catalog=acquisition["catalog"],
-            evidence=model_evidence,
-            series=series,
-            research_plan=last_plan,
-            existing_factors=[{"factor_id": f.factor_id, "name": f.name, "key": f.key, "unit": f.unit, "baseline": registry.latest_value(f.factor_id)} for f in registry.factors()],
-            allowed_nodes=_allowed_nodes(company_id, company_nodes, registry),
+    # Point-in-time safety is provided by the scoped cutoff in the public wrapper above
+    # (OpenAIClient.analysis_cutoff); shared client state is never mutated here.
+
+    def _settled_disclosed_state(evidence_records: list[dict], model_evidence_rows: list[dict]) -> dict:
+        """Deterministic disclosed-sensitivity proposals built from settled evidence, before any AI estimation."""
+        evidence_map = {record["evidence_id"]: record for record in evidence_records if record.get("evidence_id")}
+        proposals = _merge_disclosed_proposals(
+            disclosed_proposals_for_company(
+                company_id,
+                unit,
+                reporting_currency,
+                (disclosed_sensitivities or {}).get("sensitivities") or [],
+                evidence_map,
+                registry=registry,
+            ),
+            [],
         )
-    except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
-        propose_response = {
-            "company_id": company_id,
-            "mode": "error",
-            "payload": {"dependencies": [], "refusals": [], "additional_research_needed": []},
-            "call": {"role": f"estimation_planner:{company_id}", "ok": False, "error": f"{type(exc).__name__}: {exc}"},
+        # Validate disclosed edges before excluding anything from AI estimation: only proposals
+        # that pass normalization AND are accepted as quantitative by the deterministic estimator
+        # count as covered. Unvalidated proposals stay merged for downstream rejection reporting,
+        # but their factors remain unresolved so the estimator model still sees their evidence.
+        validated_proposals: list[dict] = []
+        unvalidated_proposals: list[dict] = list(proposals)
+        normalization_rejected_ids: list[str] = []
+        estimator_rejected_ids: list[str] = []
+        if proposals:
+            normalized_valid, norm_rejected = _normalize_estimation_payload(
+                company_id, {"dependencies": proposals}, graph_nodes={company_id: company_nodes}, registry=registry, factor_ids=registry_factor_ids
+            )
+            normalization_rejected_ids = [str(item.get("dependency_id")) for item in norm_rejected if isinstance(item, dict) and item.get("dependency_id")]
+            try:
+                probe = estimator.estimate_many(company, normalized_valid)
+                accepted_quant_ids = {
+                    str(outcome.edge.edge_id)
+                    for outcome in probe.get("accepted", [])
+                    if outcome.edge is not None and outcome.edge.sensitivity and outcome.edge.sensitivity.get("base") not in (None, 0)
+                }
+            except Exception:  # pylint: disable=broad-except  # probe failure must not manufacture coverage
+                accepted_quant_ids = set()
+            validated_proposals = [item for item in normalized_valid if str(item.get("dependency_id")) in accepted_quant_ids]
+            validated_ids = {str(item.get("dependency_id")) for item in validated_proposals}
+            unvalidated_proposals = [item for item in proposals if str(item.get("dependency_id") or "") not in validated_ids]
+            estimator_rejected_ids = [str(item.get("dependency_id")) for item in normalized_valid if str(item.get("dependency_id")) not in accepted_quant_ids]
+        settled_hints = _candidate_factor_hints(market, evidence_records, registry) or candidate_factor_hints
+        covered_ids, covered_evidence, resolved_rows = _covered_factor_context(validated_proposals)
+        material_hints = _material_candidate_hints(settled_hints)
+        unresolved = [hint for hint in material_hints if hint.get("factor_id") not in covered_ids]
+        # Conservative completeness: absence of material hints is NOT proof of completeness.
+        # Deterministic-only skipping requires validated coverage of a non-empty material set.
+        deterministic_only = bool(validated_proposals) and bool(material_hints) and not unresolved
+        filtered_rows = _filter_resolved_disclosed_evidence(model_evidence_rows, covered_evidence)
+        filtered_ids = sorted({str(r.get("evidence_id")) for r in model_evidence_rows} - {str(r.get("evidence_id")) for r in filtered_rows})
+        diagnostics = {
+            "sensitivity_count": len((disclosed_sensitivities or {}).get("sensitivities") or []),
+            "evidence_ids_present": [item.get("evidence_id") for item in (disclosed_sensitivities or {}).get("sensitivities") or [] if item.get("evidence_id") in evidence_map],
+            "unit": unit,
+            "reporting_currency": reporting_currency,
+            "proposal_count": len(proposals),
+            "registry_factor_ids_count": len(registry.factor_ids()),
+            "covered_factor_ids": sorted(covered_ids),
+            "covered_evidence_ids": sorted(covered_evidence),
+            "candidate_factor_ids": [str(h.get("factor_id")) for h in settled_hints if h.get("factor_id")],
+            "material_candidate_factor_ids": [str(h.get("factor_id")) for h in material_hints if h.get("factor_id")],
+            "unresolved_material_candidate_factor_ids": [str(h.get("factor_id")) for h in unresolved if h.get("factor_id")],
+            "filtered_resolved_evidence_ids": filtered_ids,
+            "deterministic_only": deterministic_only,
+            "validated_disclosed_proposal_count": len(validated_proposals),
+            "estimator_rejected_disclosed_proposal_ids": estimator_rejected_ids,
+            "normalization_rejected_disclosed_proposal_ids": normalization_rejected_ids,
         }
-    payload = propose_response.get("payload") or {}
-    raw_dependencies = payload.get("dependencies") if isinstance(payload.get("dependencies"), list) else []
-    disclosed_evidence_map = {record["evidence_id"]: record for record in acquisition["evidence"] if record.get("evidence_id")}
-    disclosed_proposals = disclosed_proposals_for_company(
-        company_id,
-        unit,
-        reporting_currency,
-        (disclosed_sensitivities or {}).get("sensitivities") or [],
-        disclosed_evidence_map,
-        registry=registry,
-    )
-    disclosed_proposal_diagnostics = {
-        "sensitivity_count": len((disclosed_sensitivities or {}).get("sensitivities") or []),
-        "evidence_ids_present": [item.get("evidence_id") for item in (disclosed_sensitivities or {}).get("sensitivities") or [] if item.get("evidence_id") in disclosed_evidence_map],
-        "unit": unit,
-        "reporting_currency": reporting_currency,
-        "proposal_count": len(disclosed_proposals),
-        "registry_factor_ids_count": len(registry.factor_ids()),
-    }
-    if disclosed_proposals:
-        raw_dependencies = disclosed_proposals + raw_dependencies
-        payload = {**payload, "dependencies": raw_dependencies, "prepended_disclosed_sensitivity_proposals": [item["dependency_id"] for item in disclosed_proposals]}
-    valid_proposals, normalization_rejected = _normalize_estimation_payload(
-        company_id, {"dependencies": raw_dependencies}, graph_nodes={company_id: company_nodes}, registry=registry, factor_ids=registry_factor_ids
-    )
-    # Recursive follow-up if estimator explicitly requests additional research and rounds remain.
-    additional_research_needed = [str(item) for item in (payload.get("additional_research_needed") or []) if str(item).strip()]
-    if additional_research_needed and len(planned_rounds) < max_planner_rounds:
+        return {
+            "proposals": proposals,
+            "validated_proposals": validated_proposals,
+            "unvalidated_proposals": unvalidated_proposals,
+            "hints": settled_hints,
+            "material_hints": material_hints,
+            "covered_factor_ids": covered_ids,
+            "covered_evidence_ids": covered_evidence,
+            "resolved_factors": resolved_rows,
+            "unresolved_material_candidates": unresolved,
+            "estimator_evidence": filtered_rows,
+            "filtered_evidence_ids": filtered_ids,
+            "diagnostics": diagnostics,
+            "evidence_map": evidence_map,
+            "deterministic_only": deterministic_only,
+        }
+
+    def _estimate_with_state(state: dict, research_plan: dict) -> dict:
+        """First/rerun estimation: deterministic-only skip, otherwise AI only for unresolved exposures."""
+        if state["deterministic_only"]:
+            return _deterministic_only_estimation_response(
+                company_id,
+                state["proposals"],
+                covered_factor_ids=state["covered_factor_ids"],
+                covered_evidence_ids=state["covered_evidence_ids"],
+                unresolved_material_candidates=state["unresolved_material_candidates"],
+                filtered_evidence_ids=state["filtered_evidence_ids"],
+                evidence_considered=len(state["estimator_evidence"]),
+            )
         try:
-            extra_round = run_planner_round(ai_client=ai_client, acquisition=acquisition, gaps=additional_research_needed, depth=depth, round_index=len(planned_rounds) + 1)
-            extra_round["trigger"] = "estimator_additional_research_needed"
-            planned_rounds.append(extra_round)
-            evidence = sorted(acquisition["evidence"], key=lambda record: EVIDENCE_KIND_PRIORITY.get(record.get("kind"), 9))
-            acquisition["evidence"] = evidence
-            evidence_by_id = {record["evidence_id"]: record for record in evidence}
-            model_evidence = _model_evidence(evidence, company_id)
-            estimator = DeterministicEstimator(registry, evidence_by_id, series, companies={company_id: company}, as_of=as_of)
-            # Re-run estimator after recursive evidence acquisition.
-            propose_response = propose_estimates(
+            return propose_estimates(
                 ai_client,
                 company={
                     "company_id": company_id,
@@ -1250,30 +1577,178 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
                     "unit": unit,
                     "financial_estimates": company.financial_estimates,
                     "segments": [],
-                    "material_driver_candidates": candidate_factor_hints,
+                    "material_driver_candidates": state["unresolved_material_candidates"],
                 },
                 company_id=company_id,
                 catalog=acquisition["catalog"],
-                evidence=model_evidence,
+                evidence=state["estimator_evidence"],
                 series=series,
-                research_plan=extra_round,
+                research_plan=research_plan,
                 existing_factors=[{"factor_id": f.factor_id, "name": f.name, "key": f.key, "unit": f.unit, "baseline": registry.latest_value(f.factor_id)} for f in registry.factors()],
                 allowed_nodes=_allowed_nodes(company_id, company_nodes, registry),
+                resolved_factors=state["resolved_factors"],
+                unresolved_material_candidates=state["unresolved_material_candidates"],
             )
+        except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
+            return {
+                "company_id": company_id,
+                "mode": "error",
+                "payload": {"dependencies": [], "refusals": [], "additional_research_needed": []},
+                "call": {"role": f"estimation_planner:{company_id}", "ok": False, "error": f"{type(exc).__name__}: {exc}"},
+            }
+
+    disclosed_state = _settled_disclosed_state(evidence, model_evidence)
+    disclosed_proposals = disclosed_state["proposals"]
+    candidate_factor_hints = disclosed_state["hints"]
+    covered_factor_ids = disclosed_state["covered_factor_ids"]
+    covered_evidence_ids = disclosed_state["covered_evidence_ids"]
+    resolved_factors = disclosed_state["resolved_factors"]
+    unresolved_material_candidates = disclosed_state["unresolved_material_candidates"]
+    estimator_evidence = disclosed_state["estimator_evidence"]
+    disclosed_proposal_diagnostics = disclosed_state["diagnostics"]
+    propose_response = _estimate_with_state(disclosed_state, last_plan)
+    payload = propose_response.get("payload") or {}
+    raw_ai_dependencies = payload.get("dependencies") if isinstance(payload.get("dependencies"), list) else []
+    raw_dependencies = _merge_disclosed_for_estimation(
+        disclosed_state["validated_proposals"], disclosed_state["unvalidated_proposals"], raw_ai_dependencies
+    )
+    payload = {
+        **payload,
+        "dependencies": raw_dependencies,
+        "prepended_disclosed_sensitivity_proposals": [item["dependency_id"] for item in disclosed_proposals if item.get("dependency_id")],
+        "deterministic_first": {
+            "deterministic_only": bool(disclosed_state["deterministic_only"]),
+            "covered_factor_ids": sorted(covered_factor_ids),
+            "covered_evidence_ids": sorted(covered_evidence_ids),
+            "unresolved_material_candidate_factor_ids": [str(h.get("factor_id")) for h in unresolved_material_candidates if h.get("factor_id")],
+            "filtered_resolved_evidence_ids": list(disclosed_state["filtered_evidence_ids"]),
+        },
+    }
+    valid_proposals, normalization_rejected = _normalize_estimation_payload(
+        company_id, {"dependencies": raw_dependencies}, graph_nodes={company_id: company_nodes}, registry=registry, factor_ids=registry_factor_ids
+    )
+    # Recursive follow-up if estimator explicitly requests additional research and rounds remain.
+    # The rerun uses the same deterministic-first flow on the newly settled evidence: disclosed
+    # proposals are rebuilt, resolved excerpts filtered, and deterministic proposals merged
+    # without duplication (previously the rerun could drop them).
+    additional_research_needed = [str(item) for item in (payload.get("additional_research_needed") or []) if str(item).strip()]
+    followup_new_evidence_ids: list[str] = []
+    material_new_evidence_ids: list[str] = []
+    if additional_research_needed and len(planned_rounds) < max_planner_rounds:
+        try:
+            evidence_ids_before_followup = {str(record.get("evidence_id")) for record in evidence if record.get("evidence_id")}
+            # Materiality is judged against exposures unresolved BEFORE this round: evidence
+            # created by the round cannot manufacture its own material hint.
+            pre_followup_unresolved = list(unresolved_material_candidates)
+            prior_qualitative_dependencies = [
+                dep
+                for dep in (raw_dependencies or [])
+                if isinstance(dep, dict) and str(dep.get("estimation_method") or dep.get("method") or "").startswith("F")
+            ]
+            extra_round = run_planner_round(ai_client=ai_client, acquisition=acquisition, gaps=additional_research_needed, depth=depth, round_index=len(planned_rounds) + 1)
+            extra_round["trigger"] = "estimator_additional_research_needed"
+            planned_rounds.append(extra_round)
+            evidence = sorted(acquisition["evidence"], key=lambda record: EVIDENCE_KIND_PRIORITY.get(record.get("kind"), 9))
+            acquisition["evidence"] = evidence
+            evidence_by_id = {record["evidence_id"]: record for record in evidence}
+            model_evidence = _model_evidence(evidence, company_id)
+            estimator = DeterministicEstimator(registry, evidence_by_id, series, companies={company_id: company}, as_of=as_of)
+            disclosed_state = _settled_disclosed_state(evidence, model_evidence)
+            disclosed_proposals = disclosed_state["proposals"]
+            candidate_factor_hints = disclosed_state["hints"]
+            covered_factor_ids = disclosed_state["covered_factor_ids"]
+            covered_evidence_ids = disclosed_state["covered_evidence_ids"]
+            resolved_factors = disclosed_state["resolved_factors"]
+            unresolved_material_candidates = disclosed_state["unresolved_material_candidates"]
+            estimator_evidence = disclosed_state["estimator_evidence"]
+            disclosed_proposal_diagnostics = disclosed_state["diagnostics"]
+            # Re-run estimator after recursive evidence acquisition (deterministic-only when covered).
+            propose_response = _estimate_with_state(disclosed_state, extra_round)
             payload = propose_response.get("payload") or payload
-            raw_dependencies = payload.get("dependencies") if isinstance(payload.get("dependencies"), list) else []
+            # Preserve first-pass qualitative findings: prior method-F dependencies are re-merged
+            # after the rerun payload (deduplicated by id/route, so a rerun quantification of the
+            # same route wins and a deterministic-only rerun cannot erase qualitative exposures).
+            rerun_dependencies = payload.get("dependencies") if isinstance(payload.get("dependencies"), list) else []
+            raw_dependencies = _merge_disclosed_for_estimation(
+                disclosed_state["validated_proposals"],
+                disclosed_state["unvalidated_proposals"],
+                [*rerun_dependencies, *prior_qualitative_dependencies],
+            )
+            followup_new_records = [
+                record for record in evidence if str(record.get("evidence_id")) not in evidence_ids_before_followup and record.get("evidence_id")
+            ]
+            followup_new_evidence_ids = [str(record["evidence_id"]) for record in followup_new_records]
+            material_new_evidence_ids = _material_new_evidence_ids(
+                followup_new_records,
+                unresolved_material_candidates=pre_followup_unresolved,
+                raw_dependencies=raw_dependencies,
+                covered_evidence_ids=covered_evidence_ids,
+            )
+            payload = {
+                **payload,
+                "dependencies": raw_dependencies,
+                "prepended_disclosed_sensitivity_proposals": [item["dependency_id"] for item in disclosed_proposals if item.get("dependency_id")],
+                "deterministic_first": {
+                    "deterministic_only": bool(disclosed_state["deterministic_only"]),
+                    "covered_factor_ids": sorted(covered_factor_ids),
+                    "covered_evidence_ids": sorted(covered_evidence_ids),
+                    "unresolved_material_candidate_factor_ids": [str(h.get("factor_id")) for h in unresolved_material_candidates if h.get("factor_id")],
+                    "filtered_resolved_evidence_ids": list(disclosed_state["filtered_evidence_ids"]),
+                    "rerun_after_new_evidence": bool(followup_new_evidence_ids),
+                    "new_evidence_ids": list(followup_new_evidence_ids),
+                    "material_new_evidence_ids": list(material_new_evidence_ids),
+                    "preserved_prior_qualitative_dependencies": [str(dep.get("dependency_id")) for dep in prior_qualitative_dependencies if dep.get("dependency_id")],
+                },
+            }
             valid_proposals, normalization_rejected = _normalize_estimation_payload(
                 company_id, {"dependencies": raw_dependencies}, graph_nodes={company_id: company_nodes}, registry=registry, factor_ids=registry_factor_ids
             )
         except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
+            followup_new_evidence_ids = []
+            material_new_evidence_ids = []
             planned_rounds.append({"round": len(planned_rounds) + 1, "trigger": "estimator_additional_research_needed", "error": f"{type(exc).__name__}: {exc}", "new_evidence_count": 0})
     result = estimator.estimate_many(company, valid_proposals)
-    # If the rigorous first pass proposed only qualitative/refused relationships, request explicit
-    # wide assumption-range edges (method E) for material plausible exposures; arithmetic remains deterministic.
+    # Method-E assumption-range fallback: preserved only when genuinely supported — material
+    # new evidence arrived after the last estimation and deterministic preconditions
+    # (mechanism/direction, cited evidence, scale baseline) hold. Otherwise exposures stay
+    # qualitative/refused (preserved as-is) and no extra paid call is made merely to force a
+    # quantitative range (see _method_e_fallback_supported).
     quantitative_probe = [item for item in result.get("accepted", []) if item.edge is not None and item.edge.sensitivity and item.edge.sensitivity.get("base") not in (None, 0)]
     assumption_fallback_used = False
     fallback_attempt = None
+    fallback_supported = False
     if not quantitative_probe:
+        fallback_supported = _method_e_fallback_supported(
+            {"dependencies": raw_dependencies},
+            company_nodes,
+            evidence_by_id,
+            company_id,
+            material_new_evidence=bool(material_new_evidence_ids),
+            unresolved_material_candidates=unresolved_material_candidates,
+        )
+        if not fallback_supported:
+            fallback_attempt = {
+                "skipped": True,
+                "reason": "quantitative_range_not_supported_by_new_evidence",
+                "call": None,
+                "payload": {"dependencies": [], "refusals": [], "additional_research_needed": []},
+                "normalization_rejected": [],
+                "estimator_rejected": [],
+                "quantitative_count": 0,
+                "deterministic_method_e_used": False,
+                "accepted_methods": [],
+                "new_evidence_ids": list(followup_new_evidence_ids),
+                "material_new_evidence_ids": list(material_new_evidence_ids),
+                "unresolved_material_candidate_factor_ids": [str(h.get("factor_id")) for h in unresolved_material_candidates if h.get("factor_id")],
+                "limitations": [
+                    (
+                        "No quantitative edge was estimated; exposures remain qualitative/refused. The paid method-E "
+                        "assumption-range fallback was not invoked merely to force a range: it is preserved only when "
+                        "material new evidence arrived after the last estimation and supports mechanism/direction/scale."
+                    )
+                ],
+            }
+    if not quantitative_probe and fallback_supported:
         try:
             fallback_response = propose_estimates(
                 ai_client,
@@ -1284,16 +1759,18 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
                     "unit": unit,
                     "financial_estimates": company.financial_estimates,
                     "segments": [],
-                    "material_driver_candidates": candidate_factor_hints,
+                    "material_driver_candidates": unresolved_material_candidates,
                 },
                 company_id=company_id,
                 catalog=acquisition["catalog"],
-                evidence=model_evidence,
+                evidence=estimator_evidence,
                 series=series,
                 research_plan={"plan": {"assessment": {}}, "ledger": []},
                 existing_factors=[{"factor_id": f.factor_id, "name": f.name, "key": f.key, "unit": f.unit, "baseline": registry.latest_value(f.factor_id)} for f in registry.factors()],
                 allowed_nodes=_allowed_nodes(company_id, company_nodes, registry),
                 assumption_fallback=True,
+                resolved_factors=resolved_factors,
+                unresolved_material_candidates=unresolved_material_candidates,
             )
             fb_payload = fallback_response.get("payload") or {}
             fb_deps = fb_payload.get("dependencies") if isinstance(fb_payload.get("dependencies"), list) else []
@@ -1301,6 +1778,7 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
             fb_result = estimator.estimate_many(company, fb_valid)
             fb_quant = [item for item in fb_result.get("accepted", []) if item.edge is not None and item.edge.sensitivity and item.edge.sensitivity.get("base") not in (None, 0)]
             deterministic_used = False
+            det_raw: list[dict] = []
             if not fb_quant:
                 det_source = {"dependencies": fb_deps or raw_dependencies}
                 det_raw = _deterministic_method_e_fallback(det_source, company_nodes, evidence_by_id, company_id)
@@ -1333,10 +1811,68 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
                 "accepted_methods": [item.edge.estimation_method for item in fb_result.get("accepted", []) if item.edge is not None],
             }
             if fb_quant:
-                result = fb_result
-                payload = fb_payload
-                valid_proposals = fb_valid
-                normalization_rejected = fb_rejected
+                # Merge prior outputs instead of overwriting them: fallback-quantified edges take
+                # precedence by route (deterministic E first, then fallback AI), prior method-F /
+                # qualitative findings the fallback does not repeat are preserved, and unvalidated
+                # disclosed proposals stay as an auditable tail. Refusals merge with provenance kept.
+                fb_all_deps = [*det_raw, *fb_deps] if deterministic_used else list(fb_deps)
+                fb_all_ids = {str(dep.get("dependency_id")) for dep in fb_all_deps if isinstance(dep, dict) and dep.get("dependency_id")}
+                merged_deps = _merge_disclosed_proposals(fb_all_deps, raw_dependencies)
+                merged_dep_ids = {str(dep.get("dependency_id")) for dep in merged_deps if isinstance(dep, dict) and dep.get("dependency_id")}
+                for dep in disclosed_state.get("unvalidated_proposals", []):
+                    dep_id = str(dep.get("dependency_id") or "") if isinstance(dep, dict) else ""
+                    if dep_id and dep_id in merged_dep_ids:
+                        continue
+                    if dep_id:
+                        merged_dep_ids.add(dep_id)
+                    merged_deps.append(dep)
+                merged_valid, merged_rejected = _normalize_estimation_payload(
+                    company_id, {"dependencies": merged_deps}, graph_nodes={company_id: company_nodes}, registry=registry, factor_ids=registry_factor_ids
+                )
+                merged_result = estimator.estimate_many(company, merged_valid)
+                merged_quant = [
+                    item
+                    for item in merged_result.get("accepted", [])
+                    if item.edge is not None and item.edge.sensitivity and item.edge.sensitivity.get("base") not in (None, 0)
+                ]
+                prior_refusals = payload.get("refusals") if isinstance(payload.get("refusals"), list) else []
+                fb_refusals = fb_payload.get("refusals") if isinstance(fb_payload.get("refusals"), list) else []
+                merged_refusals: list = []
+                seen_refusals: set[str] = set()
+                for refusal in [*fb_refusals, *prior_refusals]:
+                    refusal_key = json.dumps(refusal, sort_keys=True, default=str) if isinstance(refusal, dict) else str(refusal)
+                    if refusal_key in seen_refusals:
+                        continue
+                    seen_refusals.add(refusal_key)
+                    merged_refusals.append(refusal)
+                if merged_quant:
+                    preserved_prior_ids = [
+                        str(dep.get("dependency_id"))
+                        for dep in (raw_dependencies or [])
+                        if isinstance(dep, dict)
+                        and dep.get("dependency_id")
+                        and str(dep.get("dependency_id")) in merged_dep_ids
+                        and str(dep.get("dependency_id")) not in fb_all_ids
+                    ]
+                    fallback_attempt["prior_estimator_rejected_dependency_ids"] = [
+                        str(item.get("dependency_id")) for item in (result.get("rejected") or []) if isinstance(item, dict) and item.get("dependency_id")
+                    ]
+                    result = merged_result
+                    payload = {**payload, "dependencies": merged_deps, "refusals": merged_refusals}
+                    valid_proposals = merged_valid
+                    normalization_rejected = merged_rejected
+                    fallback_attempt["normalization_rejected"] = merged_rejected
+                    fallback_attempt["estimator_rejected"] = merged_result.get("rejected", [])
+                    fallback_attempt["accepted_methods"] = [
+                        item.edge.estimation_method for item in merged_result.get("accepted", []) if item.edge is not None
+                    ]
+                    fallback_attempt["merged_quantitative_count"] = len(merged_quant)
+                    fallback_attempt["preserved_prior_dependency_ids"] = preserved_prior_ids
+                else:
+                    result = fb_result
+                    payload = fb_payload
+                    valid_proposals = fb_valid
+                    normalization_rejected = fb_rejected
                 assumption_fallback_used = True
                 planned_rounds.append(
                     {

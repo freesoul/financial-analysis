@@ -1,6 +1,8 @@
 """Controlled AI research client (OpenAI/OpenRouter) with budget, usage and citation validation."""
 
 import contextlib
+import contextvars
+import inspect
 import json
 import math
 import re
@@ -9,6 +11,7 @@ import time
 import unicodedata
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .. import progress
@@ -24,7 +27,7 @@ from ..ai.provider import (
     resolve_ai_config,
     resolve_ai_task_config,
 )
-from ..ai.result_cache import AIConclusionCache
+from ..ai.result_cache import POINT_IN_TIME_CACHE_FORMAT_VERSION, AIConclusionCache
 from ..ai.usage_ledger import LedgerRecord, UsageLedger, utc_now_iso
 from ..config import env
 from ..data.http import CachedHttpClient, OfflineTransport, OfflineViolation
@@ -337,6 +340,104 @@ def validate_citations(payload, allowed_ids: set[str]) -> None:
             validate_citations(item, allowed_ids)
 
 
+def result_cache_allowed_for(ai_client) -> bool:
+    """Whether a caller may reuse the persistent AI result cache for this client.
+
+    Offline clients (flagged ``offline`` or backed by the offline transport) never read or write
+    the persistent result cache through the planner/forecast/classification stages that use this
+    helper; warm HTTP/recorded replay remains available to those stages. A client whose
+    ``use_result_cache`` is disabled (e.g. ``--no-ai-cache``/``--refresh``) likewise opts out.
+    Stub clients without those attributes are treated as enabled (they ignore cache kwargs).
+    """
+    if getattr(ai_client, "offline", False):
+        return False
+    http = getattr(ai_client, "http", None)
+    if isinstance(getattr(http, "transport", None), OfflineTransport):
+        return False
+    return bool(getattr(ai_client, "use_result_cache", True))
+
+
+def call_chat_json(
+    ai_client,
+    role: str,
+    system: str,
+    user: str,
+    *,
+    max_output_tokens: int = 700,
+    prompt_version: str | None = None,
+    validate: Callable[[dict], None] | None = None,
+    use_result_cache: bool | None = None,
+    point_in_time_cache: bool = False,
+    cacheable: Callable[[dict], bool] | None = None,
+    reasoning_effort: str | None = None,
+    stage: str | None = None,
+    ticker: str | None = None,
+    prompt_cache_key: str | None = None,
+) -> dict:
+    """Call ``ai_client.chat_json``, passing cache/validation kwargs only when supported.
+
+    Real :class:`OpenAIClient` instances receive ``prompt_version``/``validate``/``use_result_cache``
+    so validated reuse is keyed correctly; test stubs with narrower signatures receive only the
+    parameters they declare (a ``**kwargs`` stub receives all of them, as before).
+    """
+    desired: dict = {}
+    if prompt_version is not None:
+        desired["prompt_version"] = prompt_version
+    if validate is not None:
+        desired["validate"] = validate
+    if use_result_cache is not None:
+        desired["use_result_cache"] = use_result_cache
+    if point_in_time_cache:
+        desired["point_in_time_cache"] = True
+    if cacheable is not None:
+        desired["cacheable"] = cacheable
+    if reasoning_effort is not None:
+        desired["reasoning_effort"] = reasoning_effort
+    if stage is not None:
+        desired["stage"] = stage
+    if ticker is not None:
+        desired["ticker"] = ticker
+    if prompt_cache_key is not None:
+        desired["prompt_cache_key"] = prompt_cache_key
+    try:
+        parameters = inspect.signature(ai_client.chat_json).parameters
+    except (TypeError, ValueError):
+        return ai_client.chat_json(role, system, user, max_output_tokens=max_output_tokens, **desired)
+    accepted = desired
+    if not any(parameter.kind == inspect.Parameter.VAR_KEYWORD for parameter in parameters.values()):
+        accepted = {key: value for key, value in desired.items() if key in parameters}
+    return ai_client.chat_json(role, system, user, max_output_tokens=max_output_tokens, **accepted)
+
+
+def _parse_cutoff(value: str | None):
+    """Parse an ISO cutoff (date or datetime, ``Z`` suffix tolerated) to an aware datetime, or None."""
+    if not value:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00") if text.endswith("Z") else text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed
+
+
+def _stricter_cutoff(explicit: str | None, scoped: str | None) -> str | None:
+    """Stricter (earlier) of two cutoff bounds; scoped wins when either side is unparseable."""
+    if not explicit:
+        return scoped
+    if not scoped:
+        return explicit
+    explicit_dt = _parse_cutoff(explicit)
+    scoped_dt = _parse_cutoff(scoped)
+    if explicit_dt is None or scoped_dt is None:
+        return scoped
+    return explicit if explicit_dt <= scoped_dt else scoped
+
+
 class OpenAIClient:
     """Minimal JSON-structured AI client (OpenAI/OpenRouter) with budget and usage controls.
 
@@ -471,6 +572,10 @@ class OpenAIClient:
         self._reserved_eur = 0.0
         self._dispatched_calls = 0
         self.as_of_cutoff: str | None = None
+        # Per-client scoped analysis cutoff (ContextVar: thread/async-safe, entered via analysis_cutoff()).
+        self._analysis_cutoff_var: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+            f"invest_analysis_cutoff_{id(self):x}", default=None
+        )
         # Per-call context set by callers to attribute cost to a stage/ticker without changing signatures.
         self.stage: str | None = None
         self.ticker: str | None = None
@@ -505,6 +610,39 @@ class OpenAIClient:
         self.use_result_cache = True
         cache_root = Path(result_cache_root) if result_cache_root is not None else ledger_root
         self.result_cache = AIConclusionCache(cache_root) if cache_root is not None else None
+
+    @property
+    def effective_as_of_cutoff(self) -> str | None:
+        """Effective point-in-time bound for this client in the current scope.
+
+        The stricter (earlier) of the explicit ``as_of_cutoff`` attribute and any active
+        :meth:`analysis_cutoff` scope wins, so a scope can narrow but never widen an explicit
+        bound, and a later explicit bound never overrides an earlier scoped bound. This is the
+        cutoff used in point-in-time result-cache keys. Legacy cache paths keep using the explicit
+        attribute only (see ``chat_json``), preserving historical semantics.
+        """
+        scoped = self._analysis_cutoff_var.get() if hasattr(self, "_analysis_cutoff_var") else None
+        return _stricter_cutoff(self.as_of_cutoff, scoped)
+
+    @contextlib.contextmanager
+    def analysis_cutoff(self, cutoff: str | None) -> Iterator["OpenAIClient"]:
+        """Scope a per-analysis as-of cutoff for this client (thread/async-safe, per-client).
+
+        Entering the scope sets a ContextVar (never mutates shared client state, so parallel
+        analyses sharing one client stay isolated); exiting restores the previous value.
+        Nested scopes compose by stricter-bound-wins via :attr:`effective_as_of_cutoff`.
+        ``cutoff=None`` is a no-op scope. Accepts an ISO date/datetime string (a ``datetime``
+        is rendered with ``isoformat()``).
+        """
+        if cutoff is None:
+            yield self
+            return
+        value = cutoff.isoformat() if hasattr(cutoff, "isoformat") else str(cutoff)
+        token = self._analysis_cutoff_var.set(value)
+        try:
+            yield self
+        finally:
+            self._analysis_cutoff_var.reset(token)
 
     def usage_summary(self) -> dict:
         """Return token usage, cache breakdown and estimated cost totals for this run."""
@@ -621,14 +759,25 @@ class OpenAIClient:
         ticker: str | None = None,
         prompt_cache_key: str | None = None,
         reasoning_effort: str | None = None,
+        use_result_cache: bool | None = None,
+        point_in_time_cache: bool = False,
+        cacheable: Callable[[dict], bool] | None = None,
     ) -> dict:
         """Call the selected AI provider and return parsed JSON; validates budget before requesting.
 
-        A deterministic result cache (keyed by model/role/prompt_version/system/user and generation controls)
-        is consulted first, so an identical repeated analytical request is served locally at zero cost
-        independent of the HTTP TTL. Exactly one usage record is recorded per call: a 200 response whose body
-        fails parsing/validation retains its billed token usage in that single error record. Error messages
-        never include response bodies or credentials.
+        A deterministic result cache is consulted first when a ``validate`` callable is supplied,
+        so an identical repeated analytical request is served locally at zero cost independent of
+        the HTTP TTL. Legacy callers keep the historical v1 key (explicit ``as_of_cutoff`` only,
+        no provider); explicitly point-in-time callers (``point_in_time_cache=True``, new validated
+        stages) use the versioned v2 key (provider + :attr:`effective_as_of_cutoff`). In both
+        formats ``max_created_at`` does not evict (isolation is by key inclusion).
+        ``use_result_cache`` overrides the client-level setting for this call only (``None`` keeps
+        the client setting, preserving offline warm-replay for callers that do not pass it).
+        ``cacheable``, when supplied, gates only the cache *write* (refusal/placeholder payloads are
+        returned live but never persisted); it never affects the returned payload. Exactly one
+        usage record is recorded per call: a 200 response whose body fails parsing/validation
+        retains its billed token usage in that single error record. Error messages never include
+        response bodies or credentials.
         """
         repair = repair or role.endswith("_repair")
         stage = stage if stage is not None else self.stage
@@ -656,9 +805,14 @@ class OpenAIClient:
         # omitting them from both the payload and the result-cache key keeps requests coherent.
         effective_verbosity = self.verbosity if effective_provider == "openai" else None
         supports_prompt_cache_key = effective_provider == "openai"
+        effective_use_result_cache = self.use_result_cache if use_result_cache is None else bool(use_result_cache)
+        # Point-in-time stages key on the effective (scoped, stricter-bound-wins) cutoff; legacy
+        # stages keep the historical explicit-only cutoff in their v1 key, byte-for-byte.
+        cache_as_of_cutoff = self.effective_as_of_cutoff if point_in_time_cache else self.as_of_cutoff
         cache_key = None
-        if self.use_result_cache and self.result_cache is not None and validate is not None and not role.startswith("portfolio_"):
+        if effective_use_result_cache and self.result_cache is not None and validate is not None and not role.startswith("portfolio_"):
             cache_key = self.result_cache.key(
+                provider=effective_provider,
                 model=effective_model,
                 role=role,
                 prompt_version=prompt_version,
@@ -667,13 +821,16 @@ class OpenAIClient:
                 max_output_tokens=max_output_tokens,
                 reasoning_effort=effective_reasoning_effort,
                 verbosity=effective_verbosity,
-                as_of_cutoff=self.as_of_cutoff,
+                as_of_cutoff=cache_as_of_cutoff,
+                point_in_time=point_in_time_cache,
             )
-            cached_payload = self.result_cache.get(cache_key, max_created_at=self.as_of_cutoff)
+            cached_payload = self.result_cache.get(cache_key, max_created_at=cache_as_of_cutoff)
             if cached_payload is not None:
                 try:
                     validate(cached_payload)
-                except (ValidationError, ValueError):
+                except (ValidationError, ValueError, KeyError, TypeError, AttributeError):
+                    # Stale/invalid cached payload: never return it unvalidated; fall through to a
+                    # fresh request (which re-validates and overwrites the cache entry on success).
                     cached_payload = None
             if cached_payload is not None:
                 record = AICallRecord(
@@ -814,8 +971,24 @@ class OpenAIClient:
                 validate(parsed)
             # Hermetic replay is read-only for the persistent result cache: never write/overwrite entries offline.
             offline_transport = isinstance(getattr(self.http, "transport", None), OfflineTransport)
-            if cache_key is not None and not self.offline and not offline_transport:
-                self.result_cache.put(cache_key, role=role, model=effective_model, prompt_version=prompt_version, payload=parsed)
+            # Cacheable gate (point-in-time stages): refusal/placeholder payloads are returned live
+            # but never persisted, so a later identical run can re-attempt instead of replaying a refusal.
+            cacheable_ok = True
+            if cacheable is not None:
+                try:
+                    cacheable_ok = bool(cacheable(parsed))
+                except (TypeError, ValueError, KeyError, AttributeError):
+                    cacheable_ok = False
+            if cache_key is not None and cacheable_ok and not self.offline and not offline_transport:
+                self.result_cache.put(
+                    cache_key,
+                    role=role,
+                    model=effective_model,
+                    prompt_version=prompt_version,
+                    payload=parsed,
+                    provider=effective_provider,
+                    format_version=POINT_IN_TIME_CACHE_FORMAT_VERSION if point_in_time_cache else None,
+                )
             record = AICallRecord(
                 role,
                 effective_model,
